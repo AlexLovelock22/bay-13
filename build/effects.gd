@@ -1,0 +1,322 @@
+class_name RCEffects
+extends Node3D
+## Sparks, debris, flashes, laser bolts and explosions, after RC26's RCEffects.cpp. Nothing here casts shadows.
+
+const BOLT_SPEED := 500.0 # m/s: the shot lands at once, this is just how fast its streak flies
+const BOLT_LENGTH := 20.0
+const LIGHTS := 8
+const BEAM_LIFE := 0.7
+
+## How bright glowing things are next to RC26's colours.
+const GLOW := 4.0
+
+var _sparks := _system(1536, 9.0, 2.0, true, true, Vector3(0.025, 0.09, 0.025), true)
+var _motes := _system(1024, 0.0, 0.0, false, false, Vector3.ONE, true)
+var _chips := _system(3072, 9.8, 0.3, true, false, Vector3.ONE, false)
+var _hover_sparks := _system(1024, 0.0, 0.0, false, false, Vector3.ONE, true)
+var _dust := _system(1024, -0.6, 3.0, false, false, Vector3.ONE, false)
+var _bolts := _layer(_streak_mesh(), true)
+var _balls := _layer(_ball_mesh(), false)
+var _beams := _layer(_beam_mesh(), true)
+var _static := _layer(QuadMesh.new(), false, preload("res://build/static.gdshader"))
+var _sight := _layer(_beam_mesh(), false, preload("res://build/laser_line.gdshader"))
+var _live_beams: Array[Dictionary] = []
+var _live_bolts: Array[Dictionary] = []
+var _live_balls: Array[Dictionary] = []
+var _lights: Array[OmniLight3D] = []
+var _flashes: Array[Dictionary] = []
+var _next_light := 0
+
+func _ready() -> void:
+	process_priority = 70 # after the robot, the camera and the weapons
+	for i in LIGHTS:
+		_lights.append(make_light())
+		_flashes.append({ age = 1.0, life = 1.0, energy = 0.0 })
+
+func make_light() -> OmniLight3D:
+	var light := OmniLight3D.new()
+	light.shadow_enabled = false
+	light.light_specular = 0.3
+	light.hide()
+	add_child(light)
+	return light
+
+func _system(amount: int, gravity: float, drag: float, bounce: bool, along_path: bool, size: Vector3, glows: bool) -> GPUParticles3D:
+	var process := ShaderMaterial.new()
+	process.shader = preload("res://build/particles.gdshader")
+	process.set_shader_parameter("gravity", gravity)
+	process.set_shader_parameter("drag", drag)
+	process.set_shader_parameter("bounce", bounce)
+	process.set_shader_parameter("along_path", along_path)
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	if glows:
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh.material = material
+	var p := GPUParticles3D.new()
+	p.process_material = process
+	p.draw_pass_1 = mesh
+	p.amount = amount
+	p.lifetime = 2.0
+	p.fixed_fps = 0
+	p.local_coords = false
+	p.emitting = false
+	p.visibility_aabb = AABB(Vector3(-200, -20, -200), Vector3(400, 80, 400))
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.layers = RCBuilder.ROBOT_LAYER
+	add_child(p)
+	return p
+
+func _layer(mesh: Mesh, long_way: bool, shader: Shader = preload("res://build/streak.gdshader")) -> MultiMesh:
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.use_colors = true
+	multi.mesh = mesh
+	multi.instance_count = 64
+	multi.visible_instance_count = 0
+	multi.custom_aabb = AABB(Vector3.ONE * -2000, Vector3.ONE * 4000)
+	var node := MultiMeshInstance3D.new()
+	node.top_level = true # its pieces are placed in the world
+	node.multimesh = multi
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.layers = RCBuilder.ROBOT_LAYER
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.set_shader_parameter("long_way", long_way)
+	node.material_override = material
+	add_child(node)
+	return multi
+
+## A long teardrop along +Z, 1 m long and 1 m thick: round head, tapering and dimming to the tail.
+static func _streak_mesh() -> ArrayMesh:
+	var profile: Array[Vector2] = [] # thickness, brightness
+	for ring in 33:
+		var t := ring / 32.0
+		var head := (t - 0.94) / 0.06
+		var r := 0.5 * (sqrt(maxf(1.0 - head * head, 0.0)) if t >= 0.94 else 0.12 + 0.88 * pow(t / 0.94, 1.6))
+		profile.append(Vector2(0.0 if ring == 0 else r, smoothstep(0.0, 0.85, t)))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for ring in 32:
+		for side in 16:
+			for corner: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+				var at := profile[ring + corner.x]
+				var angle := (side + corner.y) * TAU / 16
+				var out := Vector3(cos(angle), sin(angle), 0)
+				st.set_normal(out)
+				st.set_uv(Vector2(at.y, 0))
+				st.add_vertex(out * at.x + Vector3(0, 0, (ring + corner.x) / 32.0 - 0.5))
+	st.index()
+	return st.commit()
+
+## A plain tube along +Z, 1 m long and 1 m thick.
+static func _beam_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for side in 16:
+		for corner: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+			var angle := (side + corner.y) * TAU / 16
+			var out := Vector3(cos(angle), sin(angle), 0)
+			st.set_normal(out)
+			st.set_uv(Vector2.ONE)
+			st.add_vertex(out * 0.5 + Vector3(0, 0, corner.x - 0.5))
+	st.index()
+	return st.commit()
+
+static func _ball_mesh() -> ArrayMesh:
+	var sphere := SphereMesh.new()
+	sphere.radial_segments = 24
+	sphere.rings = 12
+	var arrays := sphere.get_mesh_arrays()
+	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	uv.fill(Vector2.ONE)
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+static func scatter(size: float) -> Vector3:
+	return Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).normalized() * size
+
+## A random direction within this many degrees of another.
+static func cone(dir: Vector3, degrees: float) -> Vector3:
+	if degrees >= 180.0:
+		return scatter(1.0)
+	var away := acos(lerpf(1.0, cos(deg_to_rad(degrees)), randf()))
+	var side := dir.cross(Vector3.UP if absf(dir.y) < 0.9 else Vector3.RIGHT).normalized()
+	return dir.rotated(side, away).rotated(dir, randf() * TAU)
+
+static func _send(to: GPUParticles3D, where: Vector3, moving: Vector3, color: Color, life: float, spin: float, size: float, shrink: float) -> void:
+	var turned := Basis(Vector3.UP, randf() * TAU) * Basis(Vector3.RIGHT, randf() * PI) if spin else Basis()
+	to.emit_particle(Transform3D(turned, where), moving, color, Color(life, spin, size, shrink), 31)
+
+# --- The effects ---
+
+func sparks(where: Vector3, dir: Vector3, color: Color, count: int, speed: float, spread: float) -> void:
+	for i in count:
+		_send(_sparks, where, cone(dir, spread) * speed * randf_range(0.4, 1.0), color * GLOW, randf_range(0.2, 0.45), 0.0, randf_range(0.7, 1.3), 0.2)
+
+func debris(where: Vector3, color: Color, count: int, speed: float) -> void:
+	for i in count:
+		var moving := (scatter(1.0) + Vector3(0, 0.8, 0)).normalized() * speed * randf_range(0.4, 1.0)
+		_send(_chips, where + scatter(0.15), moving, color, randf_range(0.8, 1.6), randf_range(4.0, 12.0), randf_range(0.06, 0.14), 0.3)
+
+func dust(where: Vector3, moving: Vector3, size := 0.11) -> void:
+	_send(_dust, where + scatter(0.08), moving + scatter(0.4) + Vector3(0, 0.4, 0), Color(0.2, 0.19, 0.18), randf_range(0.5, 0.9), 2.0, size, 0.25)
+
+func hover_spark(where: Vector3, moving: Vector3) -> void:
+	_send(_hover_sparks, where + scatter(0.1), moving + scatter(0.6), Color(0.2, 1.1, 1.5), randf_range(0.15, 0.25), 0.0, randf_range(0.035, 0.05), 0.1)
+
+func trail(where: Vector3, color: Color) -> void:
+	_send(_motes, where + scatter(0.06), scatter(0.6), color * GLOW * 0.35, 0.3, 1.0, 0.12, 0.1)
+
+func flash(where: Vector3, color: Color, energy: float, radius: float, life: float) -> void:
+	var light := _lights[_next_light] # the oldest is cut short
+	_flashes[_next_light] = { age = 0.0, life = life, energy = energy }
+	_next_light = (_next_light + 1) % LIGHTS
+	light.global_position = where
+	light.light_color = color.linear_to_srgb()
+	light.omni_range = radius
+	light.light_energy = energy
+	light.show()
+
+func ball(where: Vector3, color: Color, from: Vector3, to: Vector3, life: float, facing := Basis()) -> void:
+	if _live_balls.size() < 64:
+		_live_balls.append({ age = 0.0, life = life, at = Transform3D(facing, where), from = from, to = to, color = color })
+
+func explosion(where: Vector3, radius: float, color: Color) -> void:
+	var scale_by := radius / 3.0
+	flash(where, color, 14.0 * scale_by, radius * 4.0, 0.35)
+	sparks(where, Vector3.UP, color, roundi(40 * scale_by), 16.0 * scale_by, 180.0)
+	sparks(where, Vector3.UP, Color(1.0, 0.85, 0.6), roundi(20 * scale_by), 9.0 * scale_by, 180.0)
+	ball(where, color * GLOW, Vector3.ONE * radius * 0.4, Vector3.ONE * radius * 1.3, 0.18)
+	for i in roundi(12 * scale_by):
+		dust(where, scatter(4.0 * scale_by), 0.5 * scale_by)
+
+## A laser shot: its muzzle flash, the streak, and (once that gets there) what it does to whatever it hit.
+func bolt(from: Vector3, to: Vector3, hit: Dictionary) -> void:
+	var dir := (to - from).normalized()
+	var length := from.distance_to(to)
+	var facing := Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT, true)
+	if _live_bolts.size() < 64:
+		_live_bolts.append({ age = 0.0, from = from, dir = dir, facing = facing, length = length, hit = hit })
+	sparks(from, dir, Color(1.0, 0.12, 0.06), 2, 4.0, 25.0)
+	flash(from, Color(0.75, 0.88, 1.0), 1.2, 3.0, 0.05)
+	ball(from + dir * 0.03, Color.WHITE * GLOW, Vector3.ONE * 0.14, Vector3.ONE * 0.05, 0.05)
+	ball(from + dir * 0.14, Color(0.45, 0.75, 1.0) * GLOW, Vector3(0.09, 0.09, 0.42), Vector3(0, 0, 0.2), 0.06, facing)
+
+## Static at the muzzles of loaded rail guns, as if overcharged. An empty one's place is null, so the others keep their own.
+func crackle(muzzles: Array, color: Color, delta: float) -> void:
+	_static.visible_instance_count = mini(muzzles.size(), _static.instance_count)
+	for i in _static.visible_instance_count:
+		if muzzles[i] == null:
+			_static.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))
+			continue
+		var at: Transform3D = muzzles[i]
+		_static.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * 0.6), at.origin))
+		_static.set_instance_color(i, color * GLOW)
+		if randf() < delta * 3.0: # now and then it spits a few sparks
+			for spark in randi_range(1, 4):
+				_send(_sparks, at.origin + scatter(0.04), cone(at.basis.z, 80.0) * randf_range(1.0, 3.0), color * GLOW, randf_range(0.12, 0.3), 0.0, randf_range(0.3, 0.5), 0.2)
+
+## A thin laser line, until it's moved or hidden.
+func sight(from: Vector3, to: Vector3, color: Color) -> void:
+	var dir := (to - from).normalized()
+	var facing := Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT, true)
+	_sight.visible_instance_count = 1
+	_sight.set_instance_transform(0, Transform3D(facing.scaled_local(Vector3(1, 1, from.distance_to(to))), (from + to) / 2.0))
+	_sight.set_instance_color(0, color)
+
+func hide_sight() -> void:
+	_sight.visible_instance_count = 0
+
+## A rail gun's shot: a straight beam that hangs in the air and thins out, with motes drifting off it.
+func rail(from: Vector3, to: Vector3, hit: Dictionary, color: Color) -> void:
+	var dir := (to - from).normalized()
+	var length := from.distance_to(to)
+	var facing := Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT, true)
+	if _live_beams.size() < 16:
+		_live_beams.append({ age = 0.0, at = Transform3D(facing, (from + to) / 2.0), length = length, color = color })
+	for i in mini(roundi(length * 2.0), 160):
+		trail(from + dir * randf() * length, color)
+	sparks(from, dir, color, 16, 9.0, 25.0)
+	flash(from, color, 5.0, 7.0, 0.15)
+	ball(from + dir * 0.1, color * GLOW, Vector3.ONE * 0.45, Vector3.ONE * 0.1, 0.1)
+	if hit:
+		sparks(to, hit.normal, color, 24, 12.0, 70.0)
+		sparks(to, hit.normal, Color(1.0, 0.85, 0.6), 16, 9.0, 60.0)
+		flash(to, color, 6.0, 8.0, 0.2)
+		ball(to, color * GLOW, Vector3.ONE * 0.3, Vector3.ONE * 1.1, 0.12)
+
+func _land(hit: Dictionary) -> void:
+	if hit.get("robot"): # white-hot, with metal chips and a brighter flash, so hits read clearly
+		sparks(hit.position, hit.normal, Color(1.0, 0.9, 0.6), 12, 10.0, 75.0)
+		sparks(hit.position, hit.normal, Color(1.0, 0.45, 0.1), 6, 6.0, 50.0)
+		debris(hit.position + hit.normal * 0.05, Color(0.38, 0.40, 0.43), 3, 4.5)
+		flash(hit.position, Color(1.0, 0.8, 0.5), 2.5, 4.5, 0.1)
+	else:
+		sparks(hit.position, hit.normal, Color(1.0, 0.5, 0.15), 6, 7.0, 70.0)
+		flash(hit.position, Color(1.0, 0.12, 0.06), 1.0, 3.0, 0.08)
+
+func clear() -> void:
+	_live_bolts.clear()
+	_live_beams.clear()
+	_static.visible_instance_count = 0
+	hide_sight()
+	_live_balls.clear()
+	for system: GPUParticles3D in [_sparks, _motes, _chips, _hover_sparks, _dust]:
+		system.restart()
+		system.emitting = false
+
+func _process(delta: float) -> void:
+	for i in range(_live_bolts.size() - 1, -1, -1):
+		var b := _live_bolts[i]
+		var was: float = b.age * BOLT_SPEED
+		b.age += delta
+		var flown: float = b.age * BOLT_SPEED
+		if b.hit and was < b.length and flown >= b.length:
+			_land(b.hit)
+		if flown - BOLT_LENGTH >= b.length:
+			_live_bolts.remove_at(i)
+	_bolts.visible_instance_count = _live_bolts.size()
+	for i in _live_bolts.size():
+		var b := _live_bolts[i]
+		var head: float = minf(b.age * BOLT_SPEED, b.length)
+		var tail: float = maxf(b.age * BOLT_SPEED - BOLT_LENGTH, 0.0)
+		_bolts.set_instance_transform(i, Transform3D(b.facing.scaled_local(Vector3(0.22, 0.22, maxf(head - tail, 0.01))), b.from + b.dir * (head + tail) / 2.0))
+		_bolts.set_instance_color(i, Color(0.2, 0.5, 1.0) * GLOW)
+
+	for i in range(_live_beams.size() - 1, -1, -1):
+		_live_beams[i].age += delta
+		if _live_beams[i].age >= BEAM_LIFE:
+			_live_beams.remove_at(i)
+	_beams.visible_instance_count = _live_beams.size()
+	for i in _live_beams.size():
+		var b := _live_beams[i]
+		var left: float = pow(1.0 - b.age / BEAM_LIFE, 2.0)
+		_beams.set_instance_transform(i, b.at.scaled_local(Vector3(0.04 + 0.14 * left, 0.04 + 0.14 * left, b.length)))
+		_beams.set_instance_color(i, b.color * GLOW * left)
+
+	for i in range(_live_balls.size() - 1, -1, -1):
+		_live_balls[i].age += delta
+		if _live_balls[i].age >= _live_balls[i].life:
+			_live_balls.remove_at(i)
+	_balls.visible_instance_count = _live_balls.size()
+	for i in _live_balls.size():
+		var b := _live_balls[i]
+		var t: float = b.age / b.life
+		var size: Vector3 = b.from.lerp(b.to, t).max(Vector3.ONE * 0.001)
+		_balls.set_instance_transform(i, b.at.scaled_local(size))
+		_balls.set_instance_color(i, b.color * (1.0 - t * t))
+
+	for i in LIGHTS:
+		var f := _flashes[i]
+		if f.age < f.life:
+			f.age += delta
+			var left: float = maxf(1.0 - f.age / f.life, 0.0)
+			_lights[i].light_energy = f.energy * left * left
+			_lights[i].visible = left > 0.0

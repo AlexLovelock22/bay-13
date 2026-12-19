@@ -1,0 +1,60 @@
+extends Camera3D
+## The player's view while building: mouse to look, WASD to move, Space up, Shift down.
+## Esc frees the mouse and a click takes it back. build/drive.gd switches this off and moves the camera itself.
+
+@export var speed := 10.0 ## m/s
+@export var acceleration := 40.0
+@export var braking := 80.0
+@export var sensitivity := 0.15
+var held := false ## Still, with the mouse free: a menu is open.
+var _yaw := 0.0
+var _pitch := 0.0
+var _velocity := Vector3.ZERO
+
+func _ready() -> void:
+	_yaw = rotation_degrees.y
+	_pitch = rotation_degrees.x
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func _input(event: InputEvent) -> void:
+	if held:
+		return
+	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if event is InputEventMouseMotion and captured:
+		_turn(event.relative.x, event.relative.y)
+	elif event is InputEventMouseButton and event.pressed and not captured:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and captured:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+func _turn(dx: float, dy: float) -> void:
+	_yaw -= dx * sensitivity
+	_pitch = clampf(_pitch - dy * sensitivity, -89.0, 89.0)
+	rotation_degrees = Vector3(_pitch, _yaw, 0.0)
+
+static func _axis(plus: Key, minus: Key) -> float:
+	return float(Input.is_physical_key_pressed(plus)) - float(Input.is_physical_key_pressed(minus))
+
+func _process(delta: float) -> void:
+	var want := Vector3.ZERO
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not Input.is_key_pressed(KEY_CTRL): # Ctrl+Z and the like aren't movement
+		want = basis.x * _axis(KEY_D, KEY_A) - basis.z * _axis(KEY_W, KEY_S) + Vector3.UP * _axis(KEY_SPACE, KEY_SHIFT)
+		want = want.limit_length() * speed
+	_velocity = _velocity.move_toward(want, (acceleration if want else braking) * delta)
+	if _velocity:
+		position += _velocity * delta
+		position.y = maxf(position.y, 0.3)
+
+## Off while driving.
+func set_active(on: bool) -> void:
+	_velocity = Vector3.ZERO
+	set_process(on)
+	_yaw = rotation_degrees.y
+	_pitch = rotation_degrees.x

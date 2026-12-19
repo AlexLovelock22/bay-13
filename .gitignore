@@ -1,0 +1,10 @@
+# Godot's own cache: it rebuilds this when the project is opened
+.godot/
+
+# Blender backups and Python's cache
+*.blend1
+*.blend2
+__pycache__/
+
+*.tmp
+*.log

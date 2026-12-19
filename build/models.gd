@@ -1,0 +1,208 @@
+class_name RCModels
+extends RefCounted
+## What robots look like: the meshes from parts.glb, and a set of MultiMeshes that draws one robot.
+
+const Part = RCGrid.Part
+const Block = RCGrid.Block
+
+## The models that make up each part (names in parts.glb). A weapon's are its base, its gun, and whatever never moves. Both stand on the same stand.
+const PIECES := {
+	Part.PILOT: ["Cube"], Part.CUBE: ["Cube"], Part.WEDGE: ["Wedge"], Part.CORNER: ["Corner"], Part.INNER_CORNER: ["InnerCorner"],
+	Part.WHEEL: ["WheelTyre", "WheelSuspension"], Part.HOVER: ["HoverFrame", "HoverRotor"],
+	Part.LASER: ["PlasmaBase", "SmgTurret", "PlasmaMount"], Part.PLASMA: ["PlasmaBase", "PlasmaTurret", "PlasmaMount"],
+	Part.RAIL: ["PlasmaBase", "RailTurret", "PlasmaMount"],
+}
+## Driving moves the suspension's pieces, so it needs them separate.
+const DRIVE_WHEEL := ["WheelTyre", "WheelPlate", "WheelKnuckle", "WheelArmUpper", "WheelArmLower", "WheelShockBody", "WheelShockRod", "WheelSpring", "WheelShaft"]
+const LIGHTS := 3.0 # how brightly the lights on guns, wheels and hoverblades shine: 1 is flat, 3 has a soft halo
+const HOVER_GLOW := 1.1 * LIGHTS
+## The middle of a hoverblade's disc, from the middle of its space: the bracket takes the room behind it (tools/make_hover.py).
+const HOVER_PIVOT := Vector3(0, 0, 0.06)
+const BLOCKS := ["Cube", "Wedge", "Corner", "InnerCorner"] # these wear by where they are
+
+## A twin gun's other muzzle is the mirror image of the one given.
+## Where a weapon's gun hinges above the floor its base stands on, where the barrel ends from there, and whether the
+## base turns with it (RCVisuals::GetModelPart).
+const WEAPONS := {
+	Part.PLASMA: { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0, 0.205, 1.0), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 },
+	Part.LASER: { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0.128, 0.185, 1.178), twin = true, base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 },
+	Part.RAIL: { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0, 0.205, 1.45), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 },
+}
+const FLOOR := Vector3(0, -RCGrid.CELL / 2, 0) # of the cell a weapon is in, from its middle
+
+static var meshes := {} # model name -> Mesh
+static var _hover_glow: StandardMaterial3D
+static var _hover_plasma: ShaderMaterial
+static var _dark: StandardMaterial3D
+static var _glow: StandardMaterial3D
+
+var root: Node3D
+var hover_glow: StandardMaterial3D # brightens as the blades work harder
+var hover_plasma: ShaderMaterial # so does this
+var _multi := {} # model name -> MultiMesh, made when first needed
+var _bounds := AABB()
+
+## Draws under `under`. Robots that move want a hover glow of their own.
+func _init(under: Node3D, own_glow := false) -> void:
+	_load_meshes()
+	root = under
+	hover_glow = _hover_glow.duplicate() if own_glow else _hover_glow
+	hover_plasma = _hover_plasma.duplicate() if own_glow else _hover_plasma
+	# The pilot seat's visor and light: it faces the front of the robot (+Z).
+	var seat := RCGrid.cell_to_godot(Vector3(RCGrid.PILOT_CELL))
+	for piece: Array in [[Vector3(0, 0.255, 0.15), Vector3(0.18, 0.02, 0.09), _dark], [Vector3(0, 0.06, 0.255), Vector3(0.30, 0.05, 0.015), _glow]]:
+		var box := BoxMesh.new()
+		box.size = piece[1]
+		box.material = piece[2]
+		var node := MeshInstance3D.new()
+		node.mesh = box
+		node.position = seat + piece[0]
+		node.layers = RCBuilder.ROBOT_LAYER
+		root.add_child(node)
+
+static func lit(albedo: Color, metallic: float, roughness: float, painted := false) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color.WHITE if painted else albedo.linear_to_srgb()
+	m.vertex_color_use_as_albedo = painted # each part's paint colour
+	m.metallic = metallic
+	m.roughness = roughness
+	return m
+
+static func glowing(color: Color, strength: float) -> StandardMaterial3D:
+	var m := lit(color, 0.0, 0.5)
+	m.emission_enabled = true
+	m.emission = color.linear_to_srgb()
+	m.emission_energy_multiplier = strength
+	return m
+
+## A weapon's baked paint, from tools/bake_part.py.
+static func _skin(color: Texture2D, orm: Texture2D, normal: Texture2D) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://build/plasma_skin.gdshader")
+	m.set_shader_parameter("color_map", color)
+	m.set_shader_parameter("orm_map", orm)
+	m.set_shader_parameter("normal_map", normal)
+	return m
+
+static func _load_meshes() -> void:
+	if meshes:
+		return
+	_dark = lit(Color(0.04, 0.04, 0.05), 0.1, 0.6)
+	_glow = glowing(Color(0.15, 0.75, 1.0), 2.5)
+	_hover_glow = glowing(Color(0.0, 0.50, 0.72), HOVER_GLOW)
+	_hover_plasma = ShaderMaterial.new()
+	_hover_plasma.shader = preload("res://build/plasma_swirl.gdshader")
+	_hover_plasma.set_shader_parameter("noise_map", preload("res://parts/paint_noise.png"))
+	var block := ShaderMaterial.new()
+	block.shader = preload("res://build/block_paint.gdshader")
+	block.set_shader_parameter("mask_map", preload("res://parts/block_mask.png"))
+	block.set_shader_parameter("normal_map", preload("res://parts/block_normal.png"))
+	block.set_shader_parameter("noise_map", preload("res://parts/paint_noise.png"))
+	var by_slot := {
+		BLOCK = block, GLOW = _glow, PALE = lit(Color(0.72, 0.74, 0.76), 0.1, 0.45), ALLOY = lit(Color(0.50, 0.52, 0.55), 0.6, 0.35),
+		METAL = lit(Color(0.38, 0.40, 0.43), 0.6, 0.4), HULL = lit(Color.WHITE, 0.1, 0.45, true),
+		SKIN = _skin(preload("res://parts/plasma_color.png"), preload("res://parts/plasma_orm.png"), preload("res://parts/plasma_normal.png")),
+		SMGSKIN = _skin(preload("res://parts/smg_color.png"), preload("res://parts/smg_orm.png"), preload("res://parts/smg_normal.png")),
+		RAILSKIN = _skin(preload("res://parts/rail_color.png"), preload("res://parts/rail_orm.png"), preload("res://parts/rail_normal.png")),
+		WHEELSKIN = _skin(preload("res://parts/wheel_color.png"), preload("res://parts/wheel_orm.png"), preload("res://parts/wheel_normal.png")),
+		HOVERSKIN = _skin(preload("res://parts/hover_color.png"), preload("res://parts/hover_orm.png"), preload("res://parts/hover_normal.png")),
+		PLASMA = _hover_plasma,
+		AMBER = glowing(Color(1.0, 0.30, 0.03), 1.2 * LIGHTS),
+	}
+	by_slot.STRUT = by_slot.HULL
+	by_slot.CHASSIS = by_slot.HULL
+	by_slot.PISTON = by_slot.METAL
+	var glows := {}
+	for piece: String in DRIVE_WHEEL + PIECES[Part.WHEEL]:
+		glows[piece] = glowing(Color(0.0, 0.50, 0.72), 1.1 * LIGHTS) # as the weapons'
+	for piece: String in PIECES[Part.HOVER]:
+		glows[piece] = _hover_glow
+	for type: int in WEAPONS:
+		for piece: String in PIECES[type]:
+			glows[piece] = glowing(WEAPONS[type].glow, WEAPONS[type].glow_strength * LIGHTS)
+	var models: Node = preload("res://parts/parts.glb").instantiate()
+	for node: MeshInstance3D in models.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node.mesh
+		for i in mesh.get_surface_count():
+			var slot := mesh.surface_get_material(i).resource_name
+			var kind := slot.get_slice("_", slot.get_slice_count("_") - 1)
+			var material: Material = by_slot.get(kind, _dark)
+			if kind == "GLOW":
+				material = glows.get(String(node.name), _glow)
+			mesh.surface_set_material(i, material)
+		meshes[String(node.name)] = mesh
+	models.free()
+
+func multi(model: String) -> MultiMesh:
+	if not _multi.has(model):
+		var made := MultiMesh.new()
+		made.transform_format = MultiMesh.TRANSFORM_3D
+		made.use_colors = true
+		made.use_custom_data = model in BLOCKS
+		made.custom_aabb = _bounds
+		made.mesh = meshes[model]
+		if model in PIECES[Part.HOVER] and hover_glow != _hover_glow:
+			made.mesh = made.mesh.duplicate()
+			for i in made.mesh.get_surface_count():
+				match made.mesh.surface_get_material(i):
+					_hover_glow: made.mesh.surface_set_material(i, hover_glow)
+					_hover_plasma: made.mesh.surface_set_material(i, hover_plasma)
+		_multi[model] = made
+		add_multi(root, made)
+	return _multi[model]
+
+## Saves working out the bounds of every moving piece each frame.
+func set_bounds(bounds: AABB) -> void:
+	_bounds = bounds
+	for made: MultiMesh in _multi.values():
+		made.custom_aabb = bounds
+
+static func add_multi(to: Node3D, made: MultiMesh) -> MultiMeshInstance3D:
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = made
+	node.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
+	node.layers = RCBuilder.ROBOT_LAYER
+	to.add_child(node)
+	return node
+
+static func fill(made: MultiMesh, transforms: Array[Transform3D], colors: Array[Color], places: Array[Color] = []) -> void:
+	if transforms.size() > made.instance_count:
+		made.instance_count = maxi(transforms.size(), mini(made.instance_count * 2, RCGrid.MAX_BLOCKS))
+	made.visible_instance_count = transforms.size()
+	for i in transforms.size():
+		made.set_instance_transform(i, transforms[i])
+		if colors:
+			made.set_instance_color(i, colors[i])
+		if places:
+			made.set_instance_custom_data(i, places[i])
+
+## Where a part's model sits at rest, from the part's own place.
+static func rest(type: int, model: String) -> Vector3:
+	if not WEAPONS.has(type):
+		return HOVER_PIVOT if model == "HoverRotor" else Vector3.ZERO
+	return FLOOR + WEAPONS[type].hinge if model == PIECES[type][1] else FLOOR
+
+## Shows a robot. Each part is drawn in the order it's in the design, so whatever moves them can find them.
+func draw(design: RCDesign, driving: bool) -> void:
+	var transforms := {}
+	var colors := {}
+	var places := {}
+	for block: Block in design.blocks.values():
+		if design.is_buried(block):
+			continue
+		var at := RCGrid.model_transform(block)
+		var color := RCGrid.PALETTE[block.color]
+		for model: String in DRIVE_WHEEL if driving and block.type == Part.WHEEL else PIECES[block.type]:
+			if not transforms.has(model):
+				transforms[model] = [] as Array[Transform3D]
+				colors[model] = [] as Array[Color]
+				places[model] = [] as Array[Color]
+			transforms[model].append(at.translated_local(rest(block.type, model)))
+			colors[model].append(color)
+			if model in BLOCKS:
+				places[model].append(Color(block.cell.x, block.cell.y, block.cell.z))
+	for model: String in transforms:
+		fill(multi(model), transforms[model], colors[model], places[model])
+	for model: String in _multi:
+		if not transforms.has(model):
+			_multi[model].visible_instance_count = 0

@@ -1,0 +1,115 @@
+"""RC26's part models (blocks, wheel, hoverblade, weapons) -> parts/parts.glb. tools/block_textures.py makes the blocks' textures. RC26 isn't changed.
+
+    blender -b --python tools/make_parts.py -- "<RC26>/SourceArt"
+
+Axes: RC26 robot space is x forward, y right, z up (cm); here that's +Z forward, -X right, +Y up (metres), which puts
+the hangar window in front, as in Unreal. The FBX files are RC26 space with y flipped.
+"""
+import bpy, bmesh, math, os, sys
+from mathutils import Matrix, Vector
+
+ART = sys.argv[sys.argv.index("--") + 1]
+OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "parts")
+FROM_FBX = Matrix.Diagonal((1, -1, 1, 1))                                     # FBX -> RC26 space
+TO_BLENDER = Matrix(((0, -1, 0, 0), (-1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)))  # RC26 -> what glTF turns into our axes
+
+
+def lie(start, end):
+    """RCRobot._lie: a piece lying along -X from its pivot, laid from start towards end. Both (x, up), in metres."""
+    (x0, z0), (x1, z1) = start, end
+    far = math.dist(start, end)
+    x, z = (x0 - x1) / far, (z0 - z1) / far
+    return Matrix(((x, 0, -z, x0), (0, 1, 0, 0), (z, 0, x, z0), (0, 0, 0, 1)))
+
+
+# The wheel's suspension at rest, as RCRobot.pose_suspension has it
+UH, UJ, LH, LJ = (1.2075, .15), (.7125, .2175), (1.2075, -.1725), (.7125, -.2175)
+TOP, FOOT = (1.165, .185), tuple(a + (b - a) * .58 for a, b in zip(LH, LJ))
+ALONG = tuple((a - b) / math.dist(TOP, FOOT) for a, b in zip(TOP, FOOT))
+LOWER_SEAT, UPPER_SEAT = tuple(f + a * .087 for f, a in zip(FOOT, ALONG)), tuple(t - a * .036 for t, a in zip(TOP, ALONG))
+
+
+def about_disc(quarters):
+    """Turned round the middle of the hoverblade's disc, which is 6 cm in front of its own middle."""
+    middle = Matrix.Translation((0, -.06, 0))
+    return middle @ Matrix.Rotation(quarters * math.tau / 4, 4, "Z") @ middle.inverted()
+
+
+def weapon(scale, facing, pivot):
+    """RCVisuals' FModelPart: turned so the barrel points forward, scaled, and moved so `pivot` (cm, model space) is the origin."""
+    return Matrix.Scale(scale, 4) @ Matrix.Rotation(math.radians(facing), 4, "Z") @ Matrix.Translation(-Vector(pivot) / 100)
+
+
+I, HALF = Matrix.Identity(4), Matrix.Scale(0.5, 4)                            # blocks are modelled at twice their size
+PARTS = {
+    "Cube": [("Blocks/SM_BlockCube", HALF)], "Wedge": [("Blocks/SM_BlockWedge", HALF)],
+    "Corner": [("Blocks/SM_BlockCorner", HALF)], "InnerCorner": [("Blocks/SM_BlockInnerCorner", HALF)],
+    # The wheel is this project's own too. Its .blend holds a third of the tyre. The suspension is in pieces for driving,
+    # each on its own pivot, and in one for building.
+    "WheelTyre": [("wheel.blend", Matrix.Rotation(i * math.tau / 3, 4, "X")) for i in range(3)],
+    "WheelSuspension": [("wheel.blend:" + n, p) for n, p in (
+        ("WheelPlate", I), ("WheelKnuckle", I), ("WheelArmUpper", lie(UH, UJ)), ("WheelArmLower", lie(LH, LJ)), ("WheelShockBody", lie(FOOT, TOP)),
+        ("WheelShockRod", lie(TOP, FOOT)), ("WheelSpring", lie(LOWER_SEAT, UPPER_SEAT)), ("WheelShaft", lie((1.178, 0), (.760, 0))))],
+    **{"Wheel" + p: [("wheel.blend", None)] for p in ("Plate", "Knuckle", "ArmUpper", "ArmLower", "ShockBody", "ShockRod", "Spring", "Shaft")},
+    # So is the hoverblade: a quarter of its ring, one lobe, its bracket, and a third of the rotor.
+    "HoverFrame": [("hover.blend:HoverRing", about_disc(i)) for i in range(4)] + [("hover.blend:HoverLobe", about_disc(i)) for i in (0, 1, 3)] + [("hover.blend:HoverMount", None)],
+    "HoverRotor": [("hover.blend:HoverRotor", Matrix.Rotation(i * math.tau / 3, 4, "Z")) for i in range(3)],
+    # Weapons: a base that stands on its cell's floor, and a gun that tilts on its hinge (RCModels.WEAPONS has where it goes).
+    # The weapons are this project's own models: art/*.blend, already the right way round, with each object's
+    # origin where it goes (the gun's on its hinge). tools/make_*.py made them, tools/bake_part.py their textures.
+    "PlasmaBase": [("plasma.blend", None)], "PlasmaTurret": [("plasma.blend", None)], "PlasmaMount": [("plasma.blend", None)],
+    "SmgTurret": [("smg.blend", None)], "RailTurret": [("rail.blend", None)],  # these stand on the plasma's base and mount
+}
+bpy.ops.wm.read_factory_settings(use_empty=True)
+for name, pieces in PARTS.items():
+    objs = []
+    for path, pose in pieces:
+        before = set(bpy.data.objects)
+        path, _, piece = path.partition(":")
+        own = path.endswith(".blend")
+        if own:
+            with bpy.data.libraries.load(os.path.join(os.path.dirname(OUT), "art", path)) as (_, wanted):
+                wanted.objects = [piece or name]
+            bpy.context.collection.objects.link(wanted.objects[0])
+            bpy.context.view_layer.objects.active = wanted.objects[0]
+            wanted.objects[0].select_set(True)
+            bpy.ops.object.convert(target="MESH")                              # applies any modifiers
+        else:
+            bpy.ops.import_scene.fbx(filepath=os.path.join(ART, path + ".fbx"))
+        for o in set(bpy.data.objects) - before:
+            m = (pose or I) @ Matrix.LocRotScale(None, o.rotation_euler, o.scale) if own else TO_BLENDER @ pose @ FROM_FBX @ o.matrix_world
+            o.matrix_world = I
+            o.data.transform(m)
+            objs.append(o)
+            for i, slot in enumerate(o.material_slots):                        # WHEEL_METAL.001 -> WHEEL_METAL
+                base = bpy.data.materials.get(slot.material.name.split(".")[0])
+                o.data.materials[i] = base or slot.material
+            if own:                                                            # all but what glows is in its textures
+                skin = {"plasma.blend": "SKIN", "smg.blend": "SMGSKIN", "rail.blend": "RAILSKIN", "wheel.blend": "WHEELSKIN", "hover.blend": "HOVERSKIN"}[path]
+                bpy.data.materials.get(skin) or bpy.data.materials.new(skin)
+                glows = [s.material.name if s.material.name in ("GLOW", "AMBER", "PLASMA") else skin for s in o.material_slots]
+                names = sorted(set(glows))
+                slots = [names.index(glows[p.material_index]) for p in o.data.polygons]
+                o.data.materials.clear()
+                for n in names:
+                    o.data.materials.append(bpy.data.materials[n])
+                o.data.polygons.foreach_set("material_index", slots)
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    if len(objs) > 1:
+        bpy.ops.object.join()
+    if name in ("WheelTyre", "HoverFrame", "HoverRotor"):                      # sews the shares together
+        bm = bmesh.new()
+        bm.from_mesh(objs[0].data)
+        bmesh.ops.remove_doubles(bm, verts=[v for v in bm.verts if any(e.is_boundary for e in v.link_edges)], dist=.0001)
+        bm.to_mesh(objs[0].data)
+        bm.free()
+    objs[0].name = objs[0].data.name = name
+    v = [x.co for x in objs[0].data.vertices]
+    print("PART", name, "size", [round(max(p[i] for p in v) - min(p[i] for p in v), 3) for i in range(3)],
+          "from", [round(min(p[i] for p in v), 3) for i in range(3)], "tris", sum(len(p.vertices) - 2 for p in objs[0].data.polygons), [m.name for m in objs[0].data.materials])
+os.makedirs(OUT, exist_ok=True)
+bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "parts.glb"), export_format="GLB", export_tangents=True)
+print("PARTS DONE")

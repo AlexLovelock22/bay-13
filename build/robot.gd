@@ -1,0 +1,714 @@
+class_name RCRobot
+extends Node3D
+## One live robot: its body, RC26's wheel and hoverblade physics and animation (ported from RCRobot.cpp and RCVisuals.cpp),
+## its aiming weapons, and its parts' health. build/drive.gd drives the player's; build/arena.gd has the targets.
+##
+## Forces are worked out as accelerations and shared by mass, so robots of any size handle alike.
+## The robot's body uses the same axes and origin as the build pad: forward is +Z, right is -X.
+
+const Part = RCGrid.Part
+const Block = RCGrid.Block
+
+const WHEEL_RADIUS := 0.75
+const TREAD_HALF_WIDTH := 0.45
+const TRACE_STEPS := 3       # ground rays either side of straight down, round the tyre
+const TRACE_ARC := PI / 3
+const FOLLOW_SPEED := 12.0   # how quickly a drawn wheel follows the ground, and droops when it leaves it
+const DROOP_SPEED := 6.0
+const VISUAL_SINK := 0.08
+const FAN_SPEED := 18.85     # rad/s
+const BLADE_LIFT_KG := 150.0
+const BANK_SPREAD := 1.0
+const GRAVITY := 9.8
+const WORLD_LAYER := 1
+const WEAPON_RADIUS := 0.35 # what bumps into things: the stand and the body of the gun, not the barrel
+const WEAPON_HEIGHT := 0.9
+const ROBOT_LAYER := 2
+
+class Wheel:
+	var block: RCGrid.Block
+	var mount: Vector3 # the middle of the tyre
+	var root: Transform3D
+	var side: float    # +1 faces RC26's +Y, -1 is turned around
+	var steer_factor := 0.0
+	var steer := 0.0
+	var drop := 0.0
+	var grounded := false
+	var visual_drop := 0.0
+	var spin := 0.0
+
+class Hover:
+	var block: RCGrid.Block
+	var mount: Vector3
+	var root: Transform3D
+
+class Weapon:
+	var block: RCGrid.Block
+	var root: Transform3D
+	var info: Dictionary # in RCModels.WEAPONS
+	var yaw := 0.0
+	var pitch := 0.0
+	var in_arc := true # whether it can turn to what's being aimed at
+	var loaded := true # rail guns: whether it has its shot
+
+signal destroyed
+
+var tune: RCDrive # has the handling numbers
+var fx: RCEffects
+var design: RCDesign
+var models: RCModels
+var body := RigidBody3D.new()
+var wheels: Array[Wheel] = []
+var hovers: Array[Hover] = []
+var weapons: Array[Weapon] = []
+var health := {} # Block -> what's left
+var at := Transform3D() # where it's drawn
+var extent := 1.0
+var target_height := 1.2
+var steer := 0.0
+var wheels_on_ground := 0
+var hover_effort := 0.0
+var alive := true
+
+var _drawn := Node3D.new()
+var _bounds := AABB()
+var _solid_low := 0.0 # the lowest thing that can touch the ground, from its own origin
+var _clearance := 0.0 # how high the blades have to be for that to clear the ground
+var _ray := PhysicsRayQueryParameters3D.new()
+var _previous := Transform3D()
+var _current := Transform3D()
+var _drawn_steer := 0.0
+var _fan_spin := 0.0
+var _looseness := 1.0 # how easily the robot banks (see _hover_forces)
+var _damaged := false
+var _calm := 0.0
+
+func _init(for_design: RCDesign, drive: RCDrive, effects: RCEffects) -> void:
+	design = for_design
+	tune = drive
+	fx = effects
+	target_height = tune.start_hover_height
+	_ray.collision_mask = WORLD_LAYER
+	add_child(_drawn)
+	models = RCModels.new(_drawn, true)
+
+	body.collision_layer = ROBOT_LAYER
+	body.collision_mask = WORLD_LAYER | ROBOT_LAYER
+	body.can_sleep = false
+	body.linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	body.angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	body.linear_damp = 0.05
+	body.angular_damp = 0.8
+	body.physics_material_override = PhysicsMaterial.new()
+	body.physics_material_override.friction = 0.7
+	body.physics_material_override.bounce = 0.15
+	_bounds = AABB(RCGrid.cell_to_godot(Vector3(RCGrid.PILOT_CELL)), Vector3.ZERO)
+	for block: Block in design.blocks.values():
+		health[block] = RCGrid.HEALTH[block.type]
+		var box := RCGrid.box_of(block)
+		box.position += Vector3(block.cell)
+		_bounds = _bounds.merge(in_metres(box))
+		match block.type:
+			Part.WHEEL:
+				var wheel := Wheel.new()
+				wheel.block = block
+				wheel.root = RCGrid.model_transform(block)
+				wheel.mount = wheel.root.origin
+				wheel.side = RCGrid.wheel_side(block)
+				wheels.append(wheel)
+			Part.HOVER:
+				var hover := Hover.new()
+				hover.block = block
+				hover.root = RCGrid.model_transform(block)
+				hover.mount = hover.root.origin
+				hovers.append(hover)
+			Part.LASER, Part.PLASMA, Part.RAIL:
+				var weapon := Weapon.new()
+				weapon.block = block
+				weapon.root = RCGrid.model_transform(block)
+				weapon.info = RCModels.WEAPONS[block.type]
+				weapons.append(weapon)
+	extent = _bounds.size.length() / 2.0
+	models.set_bounds(_bounds.grow(1.5))
+	_build_body()
+	add_child(body)
+
+func _ready() -> void:
+	_arrange()
+	_draw(0.0)
+
+static func in_metres(cells: AABB) -> AABB:
+	return AABB(RCGrid.cell_to_godot(cells.position), Vector3.ZERO).expand(RCGrid.cell_to_godot(cells.end))
+
+static func add_shape(to: CollisionObject3D, shape: Shape3D, at: Transform3D) -> void:
+	var node := CollisionShape3D.new()
+	node.shape = shape
+	node.transform = at
+	to.add_child(node)
+
+static func add_box(to: CollisionObject3D, box: AABB) -> void:
+	var shape := BoxShape3D.new()
+	shape.size = box.size
+	add_shape(to, shape, Transform3D(Basis(), box.get_center()))
+
+## One body for the whole robot: its blocks and hoverblades, and the parts of its wheels that shouldn't go through walls.
+## Its look goes with it, since both change when parts are shot off.
+func _build_body() -> void:
+	for shape in body.get_children():
+		shape.free()
+	var solid := {}
+	var mass := 0.0
+	for block: Block in design.blocks.values():
+		mass += RCGrid.MASS[block.type]
+		for c in solid_cells(block):
+			solid[c] = true
+	body.mass = mass
+	var volume := 0.0
+	var balance := Vector3.ZERO
+	_solid_low = INF
+	for cells in merge_cells(solid):
+		var box := in_metres(cells).grow(-0.01) # a hair smaller than the cells, as in RC26
+		add_box(body, box)
+		volume += box.get_volume()
+		balance += box.get_center() * box.get_volume()
+		_solid_low = minf(_solid_low, box.position.y)
+	# Weapons bump into things too, whichever way they're turned, but don't count towards the balance: the handling is the
+	# same with and without them.
+	body.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	body.center_of_mass = balance / volume
+	for block: Block in design.weapons.values():
+		var drum := CylinderShape3D.new()
+		drum.radius = WEAPON_RADIUS
+		drum.height = WEAPON_HEIGHT
+		var place := RCGrid.model_transform(block).translated_local(RCModels.FLOOR + Vector3.UP * WEAPON_HEIGHT / 2.0)
+		add_shape(body, drum, place)
+		var up := absf(place.basis.y.y)
+		_solid_low = minf(_solid_low, place.origin.y - WEAPON_HEIGHT / 2.0 * up - WEAPON_RADIUS * sqrt(maxf(1.0 - up * up, 0.0)))
+	_clearance = 0.0
+	for hover in hovers:
+		_clearance += (hover.mount.y - _solid_low + 0.03) / hovers.size()
+	models.draw(design, true)
+
+## How the wheels steer and how easily the robot leans: needs its centre of mass, so the body has to be in the world.
+func _arrange() -> void:
+	# Wheels steer by how far in front of the centre of mass they are; rear ones the other way, half as much.
+	var middle := centre()
+	var furthest := 0.0
+	for wheel in wheels:
+		furthest = maxf(furthest, absf(wheel.mount.z - middle.z))
+	for wheel in wheels:
+		wheel.steer_factor = (wheel.mount.z - middle.z) / furthest if furthest > RCGrid.CELL else 0.0
+		if wheel.steer_factor < 0.0:
+			wheel.steer_factor *= 0.5
+	# Heavy robots on a few narrow-set blades bank further and level out more slowly.
+	if hovers:
+		var spread := 0.0
+		for hover in hovers:
+			spread += pow(hover.mount.x - middle.x, 2)
+		spread = maxf(sqrt(spread / hovers.size()), RCGrid.CELL)
+		_looseness = clampf(body.mass / (hovers.size() * BLADE_LIFT_KG) * BANK_SPREAD / spread, 0.1, 4.0)
+
+## The cells of a part that bump into things. Wheels: the suspension, and the tyre's middle and top. The bottom stays
+## clear, or it would drag on the ground and fight the suspension.
+static func solid_cells(block: RCGrid.Block) -> Array[Vector3i]:
+	var cells: Array[Vector3i] = []
+	if RCGrid.is_weapon(block.type):
+		return cells
+	for c in RCGrid.footprint(block):
+		var from := c - block.cell
+		match block.type:
+			Part.WHEEL:
+				if absi(from.y) < 2:
+					if from.x != 0 or from.z != 0:
+						continue
+				elif from.z < 0 or (from.x != 0 and from.z != 0): # the corners of its box are mostly empty
+					continue
+			Part.HOVER:
+				var filled := 0
+				var mask := RCGrid.build_mask(block, c)
+				for bit in 64:
+					filled += (mask >> bit) & 1
+				if filled < 40:
+					continue
+		cells.append(c)
+	return cells
+
+## Joins cells into as few boxes as it easily can (in cells): far quicker to simulate.
+static func merge_cells(cells: Dictionary) -> Array[AABB]:
+	var left := cells.duplicate()
+	var order: Array = left.keys()
+	order.sort()
+	var boxes: Array[AABB] = []
+	for c: Vector3i in order:
+		if not left.has(c):
+			continue
+		var size := Vector3i.ONE
+		for axis in 3:
+			while true:
+				var layer := size
+				layer[axis] = 1
+				var from := c
+				from[axis] += size[axis]
+				if not _cells_in(from, layer).all(func(n: Vector3i) -> bool: return left.has(n)):
+					break
+				size[axis] += 1
+		for n in _cells_in(c, size):
+			left.erase(n)
+		boxes.append(AABB(Vector3(c) - Vector3(0.5, 0.5, 0.5), Vector3(size)))
+	return boxes
+
+static func _cells_in(from: Vector3i, size: Vector3i) -> Array[Vector3i]:
+	var cells: Array[Vector3i] = []
+	for x in size.x:
+		for y in size.y:
+			for z in size.z:
+				cells.append(from + Vector3i(x, y, z))
+	return cells
+
+# --- Moving ---
+
+func centre() -> Vector3:
+	return PhysicsServer3D.body_get_direct_state(body.get_rid()).center_of_mass_local
+
+## The middle of the robot, where it's drawn.
+func middle() -> Vector3:
+	return at * centre()
+
+## Its lowest part's height, from its own origin: below 0 if it was built downwards.
+func lowest() -> float:
+	return _bounds.position.y
+
+func teleport(to: Transform3D) -> void:
+	body.transform = to
+	body.linear_velocity = Vector3.ZERO
+	body.angular_velocity = Vector3.ZERO
+	_previous = to
+	_current = to
+	at = to
+	_drawn.transform = to
+
+## Back onto its wheels, where it is, facing the way it was.
+func flip_upright() -> void:
+	var forward := body.basis.z
+	var up := Basis(Vector3.UP, atan2(forward.x, forward.z))
+	var middle_now := body.transform * centre()
+	teleport(Transform3D(up, middle_now + Vector3.UP * 1.5 - up * centre()))
+
+## One physics step, with the controls from -1 to 1.
+func step(delta: float, throttle: float, steer_wanted: float, climb: float) -> void:
+	_previous = _current
+	_current = body.transform
+	drive(delta, throttle, steer_wanted, climb)
+
+## The same for a target. One that has settled costs nothing until something comes near or hits it.
+func idle_step(delta: float, throttle: float, near: bool) -> void:
+	var busy := near or throttle != 0.0
+	if body.freeze:
+		_previous = _current
+		if not busy:
+			return
+		wake()
+	step(delta, throttle, 0.0, 0.0)
+	var moving := body.linear_velocity.length_squared() + body.angular_velocity.length_squared()
+	_calm = 0.0 if busy or moving > 0.002 else _calm + delta
+	if _calm > 1.0:
+		body.freeze = true
+
+func wake() -> void:
+	body.freeze = false
+	_calm = 0.0
+
+func drive(delta: float, throttle: float, steer_wanted: float, climb: float) -> void:
+	var returning := absf(steer_wanted) < absf(steer) or steer_wanted * steer < 0.0
+	steer = move_toward(steer, steer_wanted, (tune.steer_return_speed if returning else tune.steer_speed) * delta)
+	var least := maxf(tune.min_hover_height, _clearance)
+	target_height = clampf(target_height + climb * tune.hover_climb_rate * delta, least, maxf(least, tune.max_hover_height))
+	var effort := clampf(absf(throttle) * 0.8 + absf(steer) * 0.35 + absf(climb) * 0.6, 0.0, 1.0)
+	hover_effort = lerpf(hover_effort, effort, minf(delta * 4.0, 1.0))
+	var state := PhysicsServer3D.body_get_direct_state(body.get_rid())
+	if wheels:
+		_wheel_forces(delta, throttle, state)
+	if hovers:
+		_hover_forces(delta, throttle, state)
+
+func _wheel_forces(delta: float, throttle: float, state: PhysicsDirectBodyState3D) -> void:
+	var space := state.get_space_state()
+	var at := body.transform
+	var up := at.basis.y
+	var right := -at.basis.x
+	var centre := at.origin + state.center_of_mass # which Godot gives from the body's origin, not the world's
+	var velocity := state.linear_velocity
+	var turning := state.angular_velocity
+	# Springs are sized to the robot's weight, so every wheel rests at the same height whatever it weighs.
+	var share := body.mass / wheels.size()
+	var stiffness := share * GRAVITY / (tune.suspension_sag * tune.suspension_travel)
+	var damping := 2.0 * 0.6 * sqrt(stiffness * share)
+	var rolling := velocity.dot(at.basis.z)
+	# With no throttle, the robot comes to a stop, and steering then turns it on the spot: the tyres grip towards a slow
+	# spin about its middle. (RC26's skid steer did this on its own, and crept forwards through the angled wheels.)
+	var spot := 0.0 if absf(throttle) > 0.05 else 1.0 - clampf(absf(rolling) / 0.7, 0.0, 1.0)
+	var spot_turning := up * -steer * deg_to_rad(tune.spot_turn_speed)
+	wheels_on_ground = 0
+	for wheel in wheels:
+		wheel.steer = deg_to_rad(tune.max_steer_angle) * steer * wheel.steer_factor
+		var mount := at * wheel.mount
+		var tread_forward := at.basis.z.rotated(up, -wheel.steer)
+		var tread_side := right.rotated(up, -wheel.steer)
+		# The wheel is a disc, not a point: look down from points across its tread and ride on whichever holds it
+		# highest, so bumps lift it smoothly as the tyre rolls onto them.
+		wheel.grounded = false
+		wheel.drop = tune.suspension_travel
+		var normal := Vector3.UP
+		var contact := Vector3.ZERO
+		for step in range(-TRACE_STEPS, TRACE_STEPS + 1):
+			var angle := TRACE_ARC * step / TRACE_STEPS
+			var lift := WHEEL_RADIUS * cos(angle)
+			var start_at := mount + tread_forward * (WHEEL_RADIUS * sin(angle))
+			for edge: float in [-TREAD_HALF_WIDTH, TREAD_HALF_WIDTH]:
+				var from := start_at + tread_side * edge
+				_ray.from = from
+				_ray.to = from - up * (tune.suspension_travel + lift)
+				var hit := space.intersect_ray(_ray)
+				if hit:
+					var drop := from.distance_to(hit.position) - lift
+					if not wheel.grounded or drop < wheel.drop:
+						wheel.grounded = true
+						wheel.drop = drop
+						normal = hit.normal
+						contact = hit.position
+		wheel.drop = clampf(wheel.drop, -tune.suspension_compression, tune.suspension_travel)
+		if not wheel.grounded:
+			continue
+		wheels_on_ground += 1
+
+		var moving := velocity + turning.cross(mount - centre)
+		# Carries the weight at the rest height; drooping into a dip unloads the spring.
+		var spring := maxf(0.0, share * GRAVITY + stiffness * (minf(tune.suspension_rest_drop, tune.suspension_travel) - wheel.drop) - damping * moving.dot(up))
+		var ahead := tread_forward.slide(normal).normalized()
+		var across := ahead.cross(normal) # to the right
+		var ahead_speed := moving.dot(ahead)
+		var across_speed := moving.dot(across)
+
+		# Skid steer on top of the steering angle: outside wheels push harder.
+		var offset := (mount - centre).dot(right)
+		var side := 0.0 if absf(offset) < 0.1 else signf(offset)
+		var push := clampf(throttle - steer * side * tune.skid_steer, -1.0, 1.0)
+		var accel := -ahead_speed * tune.coast_brake
+		var spin := spot_turning.cross(mount - centre)
+		if absf(throttle) < 0.05:
+			var coasting := -steer * side * tune.skid_steer * tune.wheel_accel - rolling * tune.coast_brake
+			accel = lerpf(coasting, (spin.dot(ahead) - ahead_speed) * tune.slow_brake, spot)
+			across_speed -= spin.dot(across) * spot
+		elif absf(push) > 0.05:
+			accel = push * tune.wheel_accel
+			if push * ahead_speed > 0.0:
+				accel *= clampf(1.0 - absf(ahead_speed) / tune.wheel_max_speed, 0.0, 1.0)
+		# Drift: sideways grip fades with speed, mostly while steering, and more at the rear.
+		var fast := clampf((absf(ahead_speed) - tune.drift_start_speed) / maxf(tune.wheel_max_speed - tune.drift_start_speed, 0.01), 0.0, 1.0)
+		var behind := (mount - centre).dot(at.basis.z) < 0.0
+		var loss := (1.0 - tune.drift_grip) * fast * (0.4 + 0.6 * absf(steer)) * (tune.rear_drift_bias if behind else 1.0)
+		var grip := clampf(1.0 - loss, 0.1, 1.0)
+		var limit := spring * tune.wheel_friction
+		var sideways := clampf(-across_speed * 0.5 * grip / delta * share, -limit * grip, limit * grip)
+		var traction := (ahead * accel * share + across * sideways).limit_length(limit)
+		body.apply_force(up * spring + traction, mount - at.origin)
+
+		# Dust when skidding or going fast.
+		var slip := absf(across_speed) + absf(ahead_speed) * 0.3
+		if randf() < clampf(slip / 15.0, 0.0, 1.0) * delta * 30.0:
+			fx.dust(contact, moving * -0.1)
+
+func _hover_forces(delta: float, throttle: float, state: PhysicsDirectBodyState3D) -> void:
+	var space := state.get_space_state()
+	var at := body.transform
+	var centre := at.origin + state.center_of_mass # which Godot gives from the body's origin, not the world's
+	var velocity := state.linear_velocity
+	var turning := state.angular_velocity
+	var share := body.mass / hovers.size()
+	var reach := target_height * 2.0
+	var in_range := 0
+	# Each blade holds its own height above the ground, which also levels the robot.
+	for hover in hovers:
+		var mount := at * hover.mount
+		if randf() < delta * (15.0 + 30.0 * hover_effort):
+			fx.hover_spark(mount - at.basis.y * 0.14, Vector3(0, -3.5, 0))
+		_ray.from = mount
+		_ray.to = mount + Vector3.DOWN * reach
+		var hit := space.intersect_ray(_ray)
+		if not hit:
+			continue
+		in_range += 1
+		var distance: float = mount.y - hit.position.y
+		var rising := (velocity + turning.cross(mount - centre)).y
+		var lift := clampf(GRAVITY + tune.hover_stiffness * (target_height - distance) - tune.hover_damping * rising, 0.0, tune.hover_max_lift * GRAVITY)
+		body.apply_force(Vector3.UP * lift * share, mount - at.origin)
+		# Ground wash, stronger the closer the blade is.
+		if randf() < (1.0 - distance / reach) * delta * 12.0:
+			var out := RCEffects.scatter(1.0)
+			fx.dust(hit.position, Vector3(out.x, 0, out.z).normalized() * 3.0)
+	if in_range == 0:
+		return
+	var authority := float(in_range) / hovers.size()
+	var forward := Vector3(at.basis.z.x, 0, at.basis.z.z).normalized()
+	var flat := Vector3(velocity.x, 0, velocity.z)
+	body.apply_central_force((forward * throttle * tune.hover_accel - flat * tune.hover_drag) * authority * body.mass)
+
+	# Lean into turns by how hard the robot is really turning.
+	var inward := Vector3(0, turning.y, 0).cross(flat)
+	var bank := minf(atan(inward.length() / GRAVITY) * tune.hover_bank * _looseness, deg_to_rad(tune.hover_max_bank))
+	var up_wanted := Vector3.UP * cos(bank) + inward.normalized() * sin(bank)
+	# Looser robots level more softly; damping keeps the same ratio, so they rock rather than wobble.
+	var firmness := tune.hover_upright / maxf(_looseness, 0.5)
+	var settle := tune.hover_upright_damping * sqrt(firmness / tune.hover_upright)
+	var twist := at.basis.y.cross(up_wanted) * firmness - Vector3(turning.x, 0, turning.z) * settle
+	twist.y = (-steer * tune.hover_yaw_rate - turning.y) * 4.0
+	body.apply_torque(state.inverse_inertia_tensor.inverse() * twist * authority)
+
+# --- Being shot ---
+
+## Where a ray first meets the robot: { position, normal, distance, robot, block }, or {}. By the parts' real shapes.
+## Solid: only its blocks count, not its wheels, hoverblades and weapons.
+func raycast(from: Vector3, dir: Vector3, reach: float, solid := false) -> Dictionary:
+	var to_local := at.affine_inverse()
+	var local_from := to_local * from
+	var local_dir := to_local.basis * dir
+	if not _bounds.intersects_segment(local_from, local_from + local_dir * reach):
+		return {}
+	var hit := design.raycast(RCGrid.godot_to_cell(local_from), RCGrid.TO_GODOT.transposed() * local_dir, reach / RCGrid.CELL, solid)
+	if not hit:
+		return {}
+	var distance: float = hit.distance * RCGrid.CELL
+	return { position = from + dir * distance, normal = at.basis * (RCGrid.TO_GODOT * hit.normal), distance = distance, robot = self, block = hit.block }
+
+## Splash damage: full in the middle, falling to nothing at the edge. Blocks shield what's behind them: each one in the way
+## lets only some of it through, so it eats armour layer by layer. Returns as damage() does.
+func blast(where: Vector3, radius: float, amount: float, falloff: float, pass_through: float) -> int:
+	if not alive or not _bounds.grow(radius).has_point(at.affine_inverse() * where):
+		return -1
+	var from := RCGrid.godot_to_cell(at.affine_inverse() * where)
+	var reach := radius / RCGrid.CELL
+	var hurt := {}
+	for block: Block in health:
+		var cell := Vector3(block.cell)
+		var away := cell.distance_to(from)
+		var left := 1.0 - maxf(away - 0.5, 0.0) / reach
+		if left <= 0.0:
+			continue
+		var share := amount * pow(left, falloff)
+		var samples := ceili(away * 2.0)
+		var last := block.cell
+		var i := 1
+		while i < samples and share > 1.0:
+			var c := Vector3i(from.lerp(cell, float(i) / samples).round())
+			if c != block.cell and c != last and design.blocks.has(c):
+				share *= pass_through
+				last = c
+			i += 1
+		if share > 1.0:
+			hurt[block] = share
+	return damage(hurt)
+
+## A shot that drills in where it hits: it spends its damage on the part it struck, then on those nearest behind it along
+## its path, until it's used up or too far in. Returns as damage() does.
+func pierce(struck: Block, where: Vector3, dir: Vector3, amount: float, reach: float) -> int:
+	if not alive or not health.has(struck):
+		return -1
+	var from := RCGrid.godot_to_cell(at.affine_inverse() * where)
+	var way := (RCGrid.TO_GODOT.transposed() * (at.basis.inverse() * dir)).normalized()
+	var order := []
+	for block: Block in health:
+		var off := Vector3(block.cell) - from
+		var deep := off.dot(way)
+		var aside := (off - way * deep).length()
+		var far := absf(deep) + 2.0 * aside # half as far sideways as it goes in
+		if block != struck and deep > -0.5 and far <= reach / RCGrid.CELL:
+			order.append([far, block])
+	order.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	order.push_front([0.0, struck])
+	var hurt := {}
+	for next: Array in order:
+		if amount <= 0.0:
+			break
+		hurt[next[1]] = minf(amount, health[next[1]])
+		amount -= hurt[next[1]]
+	return damage(hurt)
+
+## Hurts parts (Block -> how much). Returns how many that destroyed, or -1 if it hit nothing.
+func damage(hurt: Dictionary) -> int:
+	if not alive or hurt.is_empty():
+		return -1
+	var dead: Array[Block] = []
+	for block: Block in hurt:
+		health[block] -= hurt[block]
+		if health[block] <= 0.0:
+			dead.append(block)
+	wake()
+	if dead.is_empty():
+		return 0
+	if dead.any(func(b: Block) -> bool: return b.type == Part.PILOT):
+		_die()
+		return dead.size()
+	for block in dead:
+		_break(block)
+	# Anything no longer connected to the pilot falls apart.
+	for block in design.disconnected():
+		_break(block)
+	_damaged = true
+	return dead.size()
+
+func _break(block: Block) -> void:
+	var where := at * RCGrid.cell_to_godot(Vector3(block.cell))
+	fx.debris(where, RCGrid.PALETTE[block.color], 8, 4.0)
+	fx.sparks(where, Vector3.UP, Color(1.0, 0.55, 0.15), 8, 6.0, 90.0)
+	design.remove(block.cell)
+	health.erase(block)
+
+func _die() -> void:
+	alive = false
+	fx.explosion(middle(), 5.0, Color(1.0, 0.45, 0.1))
+	for block: Block in design.blocks.values():
+		fx.debris(at * RCGrid.cell_to_godot(Vector3(block.cell)), RCGrid.PALETTE[block.color], 3, 8.0)
+	destroyed.emit()
+
+func _mend() -> void:
+	_damaged = false
+	var left := func(part: Variant) -> bool: return health.has(part.block)
+	wheels.assign(wheels.filter(left))
+	hovers.assign(hovers.filter(left))
+	weapons.assign(weapons.filter(left))
+	_build_body()
+	_arrange()
+
+# --- Weapons ---
+
+const SWIVEL_EASE := 30.0 # how sharply a gun settles on its target
+
+## Turns a weapon towards a point, as far as its arc and as fast as its swivel speed let it. It turns on the robot, so the
+## robot turning under it costs it time too.
+func aim(weapon: Weapon, target: Vector3, delta: float) -> void:
+	var local := (at.basis * weapon.root.basis).inverse() * (target - (at * gun(weapon)).origin)
+	if local.length_squared() < 0.0001:
+		return
+	var wanted := rad_to_deg(atan2(local.y, Vector2(local.x, local.z).length()))
+	weapon.in_arc = wanted >= RCGrid.WEAPON_MIN_PITCH - 1.0 and wanted <= RCGrid.WEAPON_MAX_PITCH + 1.0
+	var ease_by := 1.0 - exp(-SWIVEL_EASE * delta)
+	var most := deg_to_rad({ Part.LASER: tune.laser_swivel, Part.PLASMA: tune.plasma_swivel, Part.RAIL: tune.rail_swivel }[weapon.block.type]) * delta
+	weapon.yaw = wrapf(weapon.yaw + clampf(angle_difference(weapon.yaw, atan2(local.x, local.z)) * ease_by, -most, most), -PI, PI)
+	var pitch := deg_to_rad(clampf(wanted, RCGrid.WEAPON_MIN_PITCH, RCGrid.WEAPON_MAX_PITCH))
+	weapon.pitch += clampf((pitch - weapon.pitch) * ease_by, -most, most)
+
+## Where a weapon's gun is on the robot: its hinge, with +Z down the barrel.
+func gun(weapon: Weapon) -> Transform3D:
+	var turned := Transform3D(Basis(Vector3.UP, weapon.yaw), RCModels.FLOOR)
+	var hinge: Vector3 = weapon.info.hinge
+	if not weapon.info.base_turns:
+		turned.origin += hinge
+		hinge = Vector3.ZERO
+	return weapon.root * turned * Transform3D(Basis(Vector3.RIGHT, -weapon.pitch), hinge)
+
+func _draw_weapons() -> void:
+	if not weapons:
+		return
+	var pieces: Array = RCModels.PIECES[weapons[0].block.type]
+	var guns := models.multi(pieces[1])
+	var bases := models.multi(pieces[0])
+	for i in weapons.size():
+		var weapon := weapons[i]
+		guns.set_instance_transform(i, gun(weapon))
+		if weapon.info.base_turns:
+			bases.set_instance_transform(i, weapon.root * Transform3D(Basis(Vector3.UP, weapon.yaw), RCModels.FLOOR))
+
+# --- Drawing (every frame; the physics runs 120 times a second) ---
+
+## Moves what's drawn to where the robot is now.
+func draw(delta: float) -> void:
+	if _damaged:
+		_mend()
+	if not body.freeze:
+		_draw(delta)
+
+func _draw(delta: float) -> void:
+	at = _previous.interpolate_with(_current, Engine.get_physics_interpolation_fraction())
+	_drawn.transform = at
+	_drawn_steer = lerpf(_drawn_steer, steer, 1.0 - exp(-40.0 * delta))
+	_draw_wheels(delta)
+	_draw_hovers(delta)
+
+func _draw_wheels(delta: float) -> void:
+	if not wheels:
+		return
+	var tyres := models.multi("WheelTyre")
+	var middle := at * centre()
+	for i in wheels.size():
+		var wheel := wheels[i]
+		# Eases towards the suspension instead of snapping, but never sinks more than a little into the ground.
+		if wheel.grounded:
+			wheel.visual_drop = minf(lerpf(wheel.visual_drop, wheel.drop, minf(delta * FOLLOW_SPEED, 1.0)), wheel.drop + VISUAL_SINK)
+		else:
+			wheel.visual_drop = lerpf(wheel.visual_drop, wheel.drop, minf(delta * DROOP_SPEED, 1.0))
+		var steered := Basis(Vector3.UP, -deg_to_rad(tune.max_steer_angle) * _drawn_steer * wheel.steer_factor)
+		# Each rolls at its own speed: the outside ones faster in a turn, and opposite ways turning on the spot.
+		var moving := body.linear_velocity + body.angular_velocity.cross(at * wheel.mount - middle)
+		wheel.spin = fmod(wheel.spin + moving.dot(at.basis * steered.z) * delta / WHEEL_RADIUS, TAU)
+		var turned := steered * Basis(Vector3.RIGHT, wheel.spin * wheel.side)
+		tyres.set_instance_transform(i, wheel.root * Transform3D(turned, Vector3(0, -wheel.visual_drop, 0)))
+		var pose := pose_suspension(wheel.visual_drop)
+		for piece: String in pose:
+			models.multi(piece).set_instance_transform(i, wheel.root * pose[piece])
+
+# Where the suspension hinges at rest, in the wheel's space: -X is out towards the tyre, whose middle is the origin.
+# tools/make_wheel.py and make_parts.py have the same numbers. The shock stays within the one block it's fixed to.
+const UPPER_HINGE := Vector3(1.2075, 0.15, 0)
+const UPPER_JOINT := Vector3(0.7125, 0.2175, 0)
+const LOWER_HINGE := Vector3(1.2075, -0.1725, 0)
+const LOWER_JOINT := Vector3(0.7125, -0.2175, 0)
+const SHOCK_TOP := Vector3(1.165, 0.185, 0)
+const SHOCK_FOOT := 0.58         # how far along the lower arm it stands
+const SPRING_SEATS := Vector2(0.087, 0.036) # in from the shock's ends
+const SPRING_LENGTH := 0.3319
+const SHAFT_IN := Vector3(1.178, 0, 0)
+const SHAFT_OUT := Vector3(0.760, 0, 0)
+
+## The suspension's pieces for a wheel hanging this far below its rest height. The plate stays on its block and the
+## knuckle rides with the wheel; the arms swing between them, and the spring squeezes and stretches.
+static func pose_suspension(drop: float) -> Dictionary:
+	var down := Vector3(0, -drop, 0)
+	var upper := UPPER_JOINT + down
+	var lower := LOWER_JOINT + down
+	var foot := LOWER_HINGE.lerp(lower, SHOCK_FOOT)
+	var along := (SHOCK_TOP - foot).normalized()
+	return {
+		WheelKnuckle = Transform3D(Basis(), down),
+		WheelArmUpper = _lie(UPPER_HINGE, upper, UPPER_HINGE.distance_to(UPPER_JOINT)),
+		WheelArmLower = _lie(LOWER_HINGE, lower, LOWER_HINGE.distance_to(LOWER_JOINT)),
+		WheelShockBody = _lie(foot, SHOCK_TOP),
+		WheelShockRod = _lie(SHOCK_TOP, foot),
+		WheelSpring = _lie(foot + along * SPRING_SEATS.x, SHOCK_TOP - along * SPRING_SEATS.y, SPRING_LENGTH),
+		WheelShaft = _lie(SHAFT_IN, SHAFT_OUT + down, SHAFT_IN.distance_to(SHAFT_OUT)),
+	}
+
+## A piece modelled lying along -X from its pivot, laid from one point towards another and stretched to reach it.
+static func _lie(from: Vector3, to: Vector3, rest_length := 0.0) -> Transform3D:
+	var reach := to - from
+	var x := -reach.normalized()
+	return Transform3D(Basis(x * (reach.length() / rest_length if rest_length else 1.0), Vector3.BACK.cross(x), Vector3.BACK), from)
+
+func _draw_hovers(delta: float) -> void:
+	if not hovers:
+		return
+	models.hover_glow.emission_energy_multiplier = lerpf(0.6, 1.4, hover_effort) * RCModels.LIGHTS
+	models.hover_plasma.set_shader_parameter("strength", lerpf(0.5, 1.8, hover_effort))
+	var rotors := models.multi("HoverRotor")
+	_fan_spin = fmod(_fan_spin + FAN_SPEED * delta, TAU)
+	# The rotors lean into the direction of travel, fully at 60% of top speed.
+	var travel := at.basis.inverse() * body.linear_velocity
+	var full_lean_at := tune.hover_accel / tune.hover_drag * 0.6
+	var spin := Basis(Vector3.UP, -_fan_spin)
+	for i in hovers.size():
+		var hover := hovers[i]
+		var flat := hover.root.basis.inverse() * travel
+		flat.y = 0.0
+		var lean := Basis()
+		if flat.length() > 0.001:
+			lean = Basis(Vector3.UP.cross(flat).normalized(), deg_to_rad(30.0) * minf(flat.length() / full_lean_at, 1.0))
+		rotors.set_instance_transform(i, hover.root * Transform3D(lean * spin, RCModels.HOVER_PIVOT))

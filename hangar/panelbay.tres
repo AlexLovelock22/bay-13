@@ -1,0 +1,14 @@
+[gd_resource type="ShaderMaterial" load_steps=6 format=3]
+
+[ext_resource type="Shader" path="res://hangar/wall.gdshader" id="0"]
+[ext_resource type="Texture2D" path="res://hangar/panelbay_color.png" id="1"]
+[ext_resource type="Texture2D" path="res://hangar/panelbay_orm.png" id="2"]
+[ext_resource type="Texture2D" path="res://hangar/panelbay_normal.png" id="3"]
+[ext_resource type="Texture2D" path="res://hangar/detail.png" id="4"]
+
+[resource]
+shader = ExtResource("0")
+shader_parameter/color_map = ExtResource("1")
+shader_parameter/orm_map = ExtResource("2")
+shader_parameter/normal_map = ExtResource("3")
+shader_parameter/detail_map = ExtResource("4")

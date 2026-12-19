@@ -1,0 +1,57 @@
+extends Node3D
+## Shows the frame rate and handles fullscreen. The game starts maximised (project.godot); F11 goes to fullscreen and back.
+## F4 swaps between the two hangars.
+## F1 hides everything that isn't the world itself.
+
+const HANGARS := ["res://main.tscn", "res://bay13.tscn"]
+static var _view := Transform3D() # where you were looking from, kept when changing hangars
+static var _changed := false
+
+func _ready() -> void:
+	# Cheaper contact shading: looks the same here, and it's the slowest effect in the room.
+	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_LOW, true, 0.5, 2, 50.0, 300.0)
+	if _changed:
+		_changed = false
+		$Camera.global_transform = _view
+		$Camera.set_active(true) # it takes up the new direction
+	if has_node("WindowGlow"):
+		$WindowGlow.show() # only the reflection probe sees it (layer 11): puts the window's shine on the pad
+
+func _set_fullscreen(on: bool) -> void:
+	get_window().mode = Window.MODE_FULLSCREEN if on else Window.MODE_MAXIMIZED
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event.is_pressed() or event.is_echo():
+		return
+	var key := (event as InputEventKey).keycode
+	var full := get_window().mode == Window.MODE_FULLSCREEN
+	if key == KEY_F1 and has_node("Builder"):
+		var bare: bool = not $Builder.bare
+		$UI.visible = not bare
+		$Builder.set_bare(bare)
+		$Drive.sights.visible = not bare
+	elif key == KEY_F4 and scene_file_path in HANGARS and not $Drive.active:
+		_view = $Camera.global_transform
+		_changed = true
+		get_tree().change_scene_to_file.call_deferred(HANGARS[1 - HANGARS.find(scene_file_path)])
+	elif key == KEY_F11:
+		_set_fullscreen(not full)
+	elif key == KEY_ESCAPE and full:
+		_set_fullscreen(false)
+
+func _process(_delta: float) -> void:
+	var size := get_window().size
+	var text := "%d FPS at %d x %d    F1: hide all this    F11: fullscreen    F4: other hangar    " % [Engine.get_frames_per_second(), size.x, size.y]
+	text += "Esc: free the mouse" if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else "Click to carry on"
+	if not has_node("Builder"):
+		text += "\nmain_realtime has no building: run main.tscn"
+	elif $Drive.active:
+		text += "\n%d km/h" % $Drive.speed_kmh()
+		var robot: RCRobot = $Drive.robot
+		if robot.hovers:
+			text += "    Hover height %.1f m" % robot.target_height
+		elif not robot.wheels:
+			text += "    This robot has no wheels or hoverblades: press T and build some on"
+		text += "\nWASD: drive    %s%sF: flip upright    Wheel: camera distance    T: back to building" % [
+			"Space / Shift: higher / lower    " if robot.hovers else "", "Left click: fire    Right click: zoom    R: reload    " if $Drive.weapons.has_rails() else "Left click: fire    " if robot.weapons else ""]
+	$UI/Info.text = text

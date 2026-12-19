@@ -1,0 +1,357 @@
+class_name RCGrid
+## RC26's part and build rules, ported from Source/RC26/RCTypes.cpp. Cells use RC26's axes: x forward, y right, z up.
+
+enum Part { PILOT, CUBE, WHEEL, HOVER, LASER, PLASMA, WEDGE, CORNER, INNER_CORNER, RAIL } # saved robots store these numbers: add new ones at the end
+
+const CELL := 0.5
+const MAX_CPU := 1511
+const MAX_BLOCKS := 1600
+const PILOT_CELL := Vector3i(0, 0, 1)
+const PILOT_COLOR := 3
+const MIN_CELL := Vector3i(-12, -12, 0)
+const MAX_CELL := Vector3i(12, 12, 24)
+const DIRS: Array[Vector3i] = [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]
+const UPS: Array[Vector3i] = [Vector3i(0, 0, 1), Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, -1)]
+const NAMES := { Part.PILOT: "Pilot Seat", Part.CUBE: "Cube", Part.WHEEL: "Wheel", Part.HOVER: "Hoverblade", Part.WEDGE: "Wedge", Part.CORNER: "Corner", Part.INNER_CORNER: "Inner Corner", Part.LASER: "SMG", Part.PLASMA: "Plasma Cannon", Part.RAIL: "Rail Gun" }
+const CPU := { Part.PILOT: 0, Part.CUBE: 1, Part.WHEEL: 15, Part.HOVER: 20, Part.WEDGE: 1, Part.CORNER: 1, Part.INNER_CORNER: 1, Part.LASER: 30, Part.PLASMA: 45, Part.RAIL: 60 }
+const MASS := { Part.PILOT: 40.0, Part.CUBE: 10.0, Part.WHEEL: 20.0, Part.HOVER: 15.0, Part.WEDGE: 6.0, Part.CORNER: 3.0, Part.INNER_CORNER: 9.0, Part.LASER: 15.0, Part.PLASMA: 30.0, Part.RAIL: 35.0 } # kg
+const HEALTH := { Part.PILOT: 400.0, Part.CUBE: 100.0, Part.WHEEL: 120.0, Part.HOVER: 80.0, Part.WEDGE: 70.0, Part.CORNER: 40.0, Part.INNER_CORNER: 90.0, Part.LASER: 80.0, Part.PLASMA: 140.0, Part.RAIL: 110.0 }
+const BUILD_ORDER: Array[int] = [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.WHEEL, Part.HOVER, Part.LASER, Part.PLASMA, Part.RAIL]
+## Paint colours, linear.
+const PALETTE: Array[Color] = [Color(0.75, 0.75, 0.78), Color(0.80, 0.08, 0.06), Color(0.95, 0.38, 0.04), Color(0.95, 0.75, 0.05),
+	Color(0.15, 0.65, 0.15), Color(0.08, 0.30, 0.85), Color(0.45, 0.15, 0.70), Color(0.04, 0.04, 0.05)]
+## A weapon stands two cells tall on whatever face it's on. Its gun turns all the way round, but only tilts this far (degrees
+## from the face), and sweeps a ball this big round the middle of its second cell, where nothing else may be built.
+const WEAPON_MIN_PITCH := -28.0
+const WEAPON_MAX_PITCH := 90.0
+const WEAPON_REACH := { Part.LASER: 2.5, Part.PLASMA: 2.5, Part.RAIL: 3.0 } # cells
+const WHEEL_LAYERS := 4 # cells out from the block: suspension 0..1.5, tyre 1.5..3.75, 3 cells across
+
+## RC26 axes -> Godot axes.
+const TO_GODOT := Basis(Vector3(0, 0, 1), Vector3(-1, 0, 0), Vector3(0, 1, 0))
+
+class Block:
+	var cell: Vector3i
+	var type: int
+	var color: int
+	var rot: int
+	func _init(c: Vector3i, t: int, col := 0, r := 0) -> void:
+		cell = c; type = t; color = col; rot = r
+
+static var _bases: Array[Basis] = []
+static var _faces := {}
+static var _masks := {}
+static var _hulls := {}
+static var _zones := {}
+
+static func cell_to_godot(c: Vector3) -> Vector3:
+	return TO_GODOT * (c * CELL) + Vector3(0, CELL * 0.5, 0)
+
+static func godot_to_cell(p: Vector3) -> Vector3:
+	return Vector3(p.z, -p.x, p.y - CELL * 0.5) / CELL
+
+static func is_structural(type: int) -> bool:
+	return type != Part.WHEEL and type != Part.HOVER and not is_weapon(type)
+
+static func is_side_mounted(type: int) -> bool:
+	return type == Part.WHEEL or type == Part.HOVER
+
+static func is_weapon(type: int) -> bool:
+	return type == Part.LASER or type == Part.PLASMA or type == Part.RAIL
+
+# --- Rotations: 24 = which way the part's up points (6) x a quarter-turn around it (4) ---
+
+static func make_rotation(up: Vector3i, turns: int) -> int:
+	return maxi(UPS.find(up), 0) * 4 + posmod(turns, 4)
+
+static func rotation_up(rot: int) -> Vector3i:
+	return UPS[(rot / 4) % 6]
+
+static func rotation_basis(rot: int) -> Basis:
+	if _bases.is_empty():
+		for r in 24:
+			var up := Vector3(UPS[r / 4])
+			var base := Basis(Vector3(1, 0, 0), PI)
+			if up.z > 0.5:
+				base = Basis()
+			elif up.z > -0.5:
+				base = Basis(Vector3(0, 0, 1).cross(up), PI / 2)
+			var b := Basis(up, (r % 4) * PI / 2) * base
+			_bases.append(Basis(b.x.round(), b.y.round(), b.z.round()))
+	return _bases[rot % 24]
+
+static func normal_to_dir(n: Vector3) -> Vector3i:
+	var a := n.abs()
+	if a.x >= a.y and a.x >= a.z:
+		return Vector3i(1 if n.x > 0 else -1, 0, 0)
+	if a.y >= a.z:
+		return Vector3i(0, 1 if n.y > 0 else -1, 0)
+	return Vector3i(0, 0, 1 if n.z > 0 else -1)
+
+## Whether a block has a flat face (square or triangle) that way. Nothing attaches to slopes.
+static func is_face_full(block: Block, dir: Vector3i) -> bool:
+	if not is_structural(block.type):
+		return false
+	if block.type != Part.WEDGE and block.type != Part.CORNER:
+		return true
+	var key := block.type * 32 + block.rot
+	if not _faces.has(key):
+		var full := []
+		for d in DIRS:
+			if DIRS.find(Vector3i((rotation_basis(block.rot).transposed() * Vector3(d)).round())) in ([1, 2, 3, 5] if block.type == Part.WEDGE else [1, 3, 5]):
+				full.append(d)
+		_faces[key] = full
+	return dir in _faces[key]
+
+## Whether a block's face on that side is a whole square, so nothing behind it can be seen. Stricter than is_face_full: parts
+## can be fixed to the triangular sides of wedges and corners, but those only cover half a face.
+static func hides_behind(block: Block, dir: Vector3i) -> bool:
+	if not is_structural(block.type) or block.type == Part.CORNER:
+		return false
+	if block.type != Part.WEDGE and block.type != Part.INNER_CORNER:
+		return true
+	var local := Vector3i((rotation_basis(block.rot).transposed() * Vector3(dir)).round())
+	if block.type == Part.WEDGE:
+		return local == Vector3i(-1, 0, 0) or local == Vector3i(0, 0, -1)
+	return local.x + local.y + local.z < 0
+
+# --- The space parts take up ---
+
+static func footprint(block: Block) -> Array[Vector3i]:
+	var out := rotation_up(block.rot)
+	var cells: Array[Vector3i] = []
+	match block.type:
+		Part.HOVER:
+			var across := Vector3i(out.y, out.x, 0)
+			for along in 3:
+				for side in [-1, 0, 1]:
+					cells.append(block.cell + out * along + across * side)
+		Part.WHEEL:
+			for layer in WHEEL_LAYERS:
+				for x in [-1, 0, 1]:
+					for z in [-1, 0, 1]:
+						cells.append(block.cell + Vector3i(x, wheel_side(block) * layer, z))
+		_:
+			cells.append(block.cell)
+			if is_weapon(block.type):
+				cells.append(block.cell + out)
+	return cells
+
+static func wheel_side(block: Block) -> int:
+	return -1 if rotation_up(block.rot).y < 0 else 1
+
+## Which of a cell's 4x4x4 sub-cells a part keeps others out of: just its shape, so a wedge can tuck into a hoverblade's
+## corner, or beside a wheel's suspension.
+static func build_mask(block: Block, cell: Vector3i) -> int:
+	if block.type == Part.PILOT or block.type == Part.CUBE or is_weapon(block.type):
+		return -1 # all 64 bits (cells outside the footprint are never asked for)
+	var offset := cell - block.cell
+	var key := [block.type, block.rot, offset]
+	if _masks.has(key):
+		return _masks[key]
+	var mask := 0
+	var inverse := rotation_basis(block.rot).transposed()
+	var out := Vector3(rotation_up(block.rot))
+	for z in 4:
+		for y in 4:
+			for x in 4:
+				var p := (Vector3(x, y, z) + Vector3(0.5, 0.5, 0.5)) / 4.0 - Vector3(0.5, 0.5, 0.5)
+				var inside := false
+				if block.type == Part.WHEEL:
+					var w := Vector3(offset) + p
+					inside = _in_wheel(Vector3(absf(w.x), w.y * out.y + 0.5, w.z))
+				elif block.type == Part.HOVER:
+					var q := Vector3(offset) - out + p
+					var along := q.x * out.x + q.y * out.y
+					var across := absf(q.x * out.y - q.y * out.x)
+					inside = absf(q.x) < 1.5 and absf(q.y) < 1.5 and across - along < 1.999 and across + along < 2.249
+				else:
+					var l := inverse * p
+					match block.type:
+						Part.WEDGE: inside = l.x + l.z < -0.001
+						Part.CORNER: inside = l.x + l.y + l.z < -0.501
+						Part.INNER_CORNER: inside = l.x + l.y + l.z < 0.499
+				if inside:
+					mask |= 1 << (x + 4 * y + 16 * z)
+	_masks[key] = mask
+	return mask
+
+## Whether a wheel ever reaches a point, in cells: x along the robot from the axle, y out from the block it's on, z up.
+## Counts the tyre steered as far as it goes, and the suspension arms swinging up and down.
+static func _in_wheel(p: Vector3) -> bool:
+	if p.y < 1.48: # the suspension: one cell across, and further up and down the nearer it is to the tyre
+		var swing := clampf((p.y - 0.21) / 0.99, 0.0, 1.0)
+		if p.x < 0.5 and p.z < 0.5 + 0.4 * swing and p.z > -0.5 - 0.8 * swing:
+			return true
+	var from_middle := Vector2(p.y - 2.625, p.x)
+	if absf(p.z) > 1.5 or from_middle.length() > 1.9:
+		return false
+	var spare := 0.09 if p.y > 1.0 else 0.0 # sub-cells are coarse; right beside the mount a whole block just fits
+	for degrees in [-30, -20, -10, 0, 10, 20, 30]:
+		var q := from_middle.rotated(deg_to_rad(degrees))
+		var out := absf(q.x)
+		if out < 1.152 + spare and Vector2(q.y, p.z).length() < 1.5 + spare - 0.5 * maxf(out - 0.85, 0.0): # its shoulders are rounded
+			return true
+	return false
+
+## The cells a weapon's gun swings through, from its own cell.
+static func weapon_zone(type: int, rot: int) -> Dictionary:
+	var up := rotation_up(rot)
+	var reach: float = WEAPON_REACH[type]
+	var key := [up, reach]
+	if not _zones.has(key):
+		var zone := {}
+		var slope := tan(deg_to_rad(WEAPON_MIN_PITCH))
+		for x in range(-4, 5):
+			for y in range(-4, 5):
+				for z in range(-4, 5):
+					var c := Vector3i(x, y, z)
+					if c != Vector3i.ZERO and c != up and _swings_through(Vector3(c - up), Vector3(up), slope, reach):
+						zone[c] = true
+		_zones[key] = zone
+	return _zones[key]
+
+# Tries a cell's corners, edges, faces and middle, just inside it, so one that only touches the edge doesn't count.
+static func _swings_through(from_pivot: Vector3, up: Vector3, slope: float, reach: float) -> bool:
+	for x in [-0.45, 0.0, 0.45]:
+		for y in [-0.45, 0.0, 0.45]:
+			for z in [-0.45, 0.0, 0.45]:
+				var d := from_pivot + Vector3(x, y, z)
+				var height := d.dot(up)
+				var across := sqrt(maxf(d.length_squared() - height * height, 0.0))
+				if d.length_squared() <= reach * reach and height >= slope * across:
+					return true
+	return false
+
+## The middle of a part's model from its own cell, in cells: a wheel's tyre, a hoverblade's pad.
+static func model_offset(block: Block) -> Vector3:
+	match block.type:
+		Part.WHEEL: return Vector3(rotation_up(block.rot)) * 2.125
+		Part.HOVER: return Vector3(rotation_up(block.rot))
+	return Vector3.ZERO
+
+static func model_basis(block: Block) -> Basis:
+	var b := rotation_basis(block.rot)
+	match block.type:
+		Part.PILOT: b = Basis()
+		Part.WHEEL: b = Basis(Vector3(0, 0, 1), PI if wheel_side(block) < 0 else 0.0)
+		Part.HOVER:
+			var out := rotation_up(block.rot)
+			b = Basis(Vector3(0, 0, 1), atan2(out.y, out.x))
+	return TO_GODOT * b * TO_GODOT.transposed()
+
+static func model_transform(block: Block) -> Transform3D:
+	return Transform3D(model_basis(block), cell_to_godot(Vector3(block.cell) + model_offset(block)))
+
+## The box around a part: its middle from its own cell, and size, in cells.
+static func box_of(block: Block) -> AABB:
+	var middle := Vector3.ZERO
+	var size := Vector3.ONE
+	match block.type:
+		Part.WHEEL:
+			middle = Vector3(0, wheel_side(block) * 1.5, 0)
+			size = Vector3(3, 4, 3)
+		Part.HOVER:
+			middle = Vector3(rotation_up(block.rot))
+			size = Vector3(3, 3, 1)
+		Part.LASER, Part.PLASMA, Part.RAIL:
+			middle = Vector3(rotation_up(block.rot)) / 2.0
+			size = Vector3.ONE + Vector3(rotation_up(block.rot)).abs()
+	return AABB(middle - size / 2, size)
+
+# --- Mirroring left <-> right across the pilot seat ---
+
+static func mirror_cell(c: Vector3i) -> Vector3i:
+	return Vector3i(c.x, 2 * PILOT_CELL.y - c.y, c.z)
+
+static func mirror_block(block: Block) -> Block:
+	var m := Block.new(mirror_cell(block.cell), block.type, block.color, block.rot)
+	if is_side_mounted(block.type):
+		var out := rotation_up(block.rot)
+		m.rot = make_rotation(Vector3i(out.x, -out.y, out.z), 0)
+		return m
+	var marks: Array[Vector3] = []
+	match block.type:
+		Part.WEDGE: marks = [Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(1, 1, -1), Vector3(-1, 1, -1), Vector3(-1, -1, 1), Vector3(-1, 1, 1)]
+		Part.CORNER: marks = [Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(-1, 1, -1), Vector3(-1, -1, 1)]
+		Part.INNER_CORNER: marks = [Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(-1, 1, -1), Vector3(1, 1, -1), Vector3(-1, -1, 1), Vector3(1, -1, 1), Vector3(-1, 1, 1)]
+		Part.LASER, Part.PLASMA, Part.RAIL: marks = [Vector3(0, 0, 1), Vector3(1, 0, 0)]
+		_: return m
+	var target := {}
+	for mark in marks:
+		var p := rotation_basis(block.rot) * mark
+		target[Vector3i(Vector3(p.x, -p.y, p.z).round())] = true
+	for r in 24:
+		if marks.all(func(mark: Vector3) -> bool: return target.has(Vector3i((rotation_basis(r) * mark).round()))):
+			m.rot = r
+			break
+	return m
+
+# --- Aiming: parts as convex solids ---
+
+## Convex solids of a part as planes (normal, distance), in cells from its own cell.
+static func hulls(type: int, rot: int) -> Array:
+	var key := type * 32 + rot
+	if _hulls.has(key):
+		return _hulls[key]
+	var list := []
+	var b := rotation_basis(rot)
+	match type:
+		Part.WHEEL:
+			var side := -1.0 if rotation_up(rot).y < 0 else 1.0
+			list.append(_box(Vector3(0, side * 0.25, 0), Vector3(0.5, 0.75, 0.5)))      # suspension
+			var tyre: Array[Plane] = [Plane(Vector3(0, side, 0), 3.25), Plane(Vector3(0, -side, 0), -1.0)]
+			for i in 16:
+				tyre.append(Plane(Vector3(cos(i * TAU / 16), 0, sin(i * TAU / 16)), 1.5))
+			list.append(tyre)
+		Part.HOVER:
+			var out := Vector3(rotation_up(rot))
+			var pad := _box(out, Vector3(1.5, 1.5, 0.4))
+			for side: float in [-1.0, 1.0]:
+				var across := Vector3(out.y, out.x, 0) * side
+				pad.append(Plane((across - out).normalized(), (2.0 + (across - out).dot(out)) / sqrt(2)))
+				pad.append(Plane((across + out).normalized(), (2.25 + (across + out).dot(out)) / sqrt(2)))
+			list.append(pad)
+		Part.LASER, Part.PLASMA, Part.RAIL:
+			var up := Vector3(rotation_up(rot))
+			list.append(_box(up / 2.0, Vector3(0.5, 0.5, 0.5) + up.abs() / 2.0))
+		_:
+			var planes := _box(Vector3.ZERO, Vector3(0.5, 0.5, 0.5))
+			match type:
+				Part.WEDGE: planes.append(Plane(b * Vector3(1, 0, 1).normalized(), 0))
+				Part.CORNER: planes.append(Plane(b * Vector3(1, 1, 1).normalized(), -0.5 / sqrt(3)))
+				Part.INNER_CORNER: planes.append(Plane(b * Vector3(1, 1, 1).normalized(), 0.5 / sqrt(3)))
+			list.append(planes)
+	_hulls[key] = list
+	return list
+
+static func _box(middle: Vector3, half: Vector3) -> Array[Plane]:
+	var planes: Array[Plane] = []
+	for d in DIRS:
+		var n := Vector3(d)
+		planes.append(Plane(n, n.dot(middle) + absf(n.dot(half))))
+	return planes
+
+## Where a ray (in cells, from a part's own cell) enters a part: [distance, normal], or [] if it misses.
+static func ray_part(type: int, rot: int, from: Vector3, dir: Vector3) -> Array:
+	var best := []
+	for planes: Array in hulls(type, rot):
+		var near := 0.0
+		var far := INF
+		var normal := Vector3.ZERO
+		for plane: Plane in planes:
+			var facing := plane.normal.dot(dir)
+			var gap := plane.d - plane.normal.dot(from)
+			if absf(facing) < 1e-6:
+				if gap < 0:
+					far = -1.0
+					break
+			elif facing < 0:
+				if gap / facing > near:
+					near = gap / facing
+					normal = plane.normal
+			else:
+				far = minf(far, gap / facing)
+		if near < far and normal != Vector3.ZERO and (best.is_empty() or near < best[0]):
+			best = [near, normal]
+	return best

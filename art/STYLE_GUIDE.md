@@ -1,0 +1,149 @@
+# RC26 part style guide
+
+The PC-08 plasma cannon, SG-12 twin SMG and RG-16 rail gun are the references. If a new part looks right standing next to them, it's right.
+
+## The style: worn industrial sci-fi
+
+Heavy equipment that has been used, repaired and repainted. Chunky and readable like Robocraft, with realistic materials.
+
+- **Shape:** a few big, simple forms. Smooth round drums set against angular armour. Every part has one signature feature (PC-08: the four flared vents).
+- **Function shows:** you can see what turns, what tilts, what holds it up and where the energy is.
+- **Colour:** roughly 60% painted armour, 30% dark metal, 10% or less glow and accents.
+- **Glow means energy.** Cyan is the main colour, amber a small second one. It sits inside something (behind a cage, in a recess), never as a loose sticker.
+- **Wear tells a story:** chips on edges, grime in corners, streaks running down. No random scratches everywhere.
+
+| Material | Look | Robot's paint colour? |
+|---|---|---|
+| Armour | off-white paint, fairly matt | yes |
+| Frame | near-black gunmetal, edges worn lighter | no |
+| Steel | mid grey, shinier: bolts, pivots, pistons | no |
+| Trim / rubber | almost black: gaps, seals, hoses | no |
+| Hazard | yellow and black, tiny amounts | no |
+| Glow | cyan, then amber | no |
+
+## Fidelity: three reading distances
+
+| Distance | What must read | PC-08 example |
+|---|---|---|
+| Across the arena (50 m) | silhouette and glow alone say what it is | fat barrel, flared vents |
+| Driving camera (5-10 m) | main parts and materials | cage, drum, arms, square base |
+| Building, up close (1-2 m) | bolts, panel lines, chips, markings | PC-08 text, hoses, pivot caps |
+
+**Too little:** flat single-colour surfaces, long plain stretches, sharp edges that catch no light.
+**Too much:** detail spread evenly with nowhere to rest, modelled parts smaller than about 5 mm, readable small print, glow on every panel.
+**Rule of thumb:** about 70% calm surface, 30% detail, with the detail grouped where things join, move or vent.
+
+### Numbers
+
+| | Standard | PC-08 |
+|---|---|---|
+| Main forms | 5-9 | about 8 |
+| Triangles, weapon | 15,000-30,000 | about 30,000 (the ceiling) |
+| Triangles, plain block | under 300 | - |
+| Texture sharpness | 1-1.5 mm per pixel | 1.03 mm |
+| Texture size | 2K for most parts, 4K only for the biggest | 4K (about 64 MB of video memory) |
+| Bevel on big edges | 3-5 mm | 3-5 mm |
+| Glow materials | 2 at most | 2 |
+| Frame rate at 1440p | 350 or more | 381 hangar, 502 arena, with four fitted |
+
+Model it if it changes the outline or is bigger than about 1 cm. Otherwise put it in the texture.
+
+## What concept art needs
+
+**Must have**
+1. The same design in three views: 3/4 front, straight side, straight top. A rear view if the back matters.
+2. A clear outline on a plain background, with even lighting.
+3. 5-9 main forms and one signature feature.
+4. The moving parts visible, with the pivots marked.
+5. Materials easy to tell apart: paint, dark metal, glow.
+6. Scale. One block is 0.5 m. Weapons stand on one block and the gun must stay inside a 1.25 m radius (1.5 m for the rail gun).
+
+**Not needed:** exact bolts, readable small print, backgrounds, effects, matching views down to the last detail.
+
+**Send it back if** the views show different designs, parts float or have no support, the moving parts can't be told, or dark areas hide the shape.
+
+### Prompt to start from
+
+> Concept sheet of a [PART] for a robot-building vehicle combat game. Worn industrial sci-fi, chunky readable shapes, off-white
+> chipped paint over dark gunmetal, small recessed [CYAN] glow with a little amber. Signature feature: [FEATURE]. Mounted on a
+> heavy square base with visible pivots. One large 3/4 front view plus straight side and top views of the same design, consistent
+> between views. Large calm panels, minimal small text, detail only around joints and vents. Even studio lighting, plain dark background, a few callout labels on moving parts. No scene, no effects.
+
+## Making one
+
+1. **Measure the limits:** mounting block, reach, hinge, muzzle.
+2. **Size it from the side view**, then squash what doesn't fit. Keep the signature feature's proportions.
+3. **Big forms only.** Render the concept's own angles and compare. Fix proportions before adding anything.
+4. **Split it by movement:** fixed, turning, tilting. Each piece's origin goes on its pivot.
+5. **Second layer:** frames, rails, clamps, hoses, pivots. Then bolts and grilles, grouped.
+6. **Materials by slot name:** HULL, SHELL, FRAME, STEEL, TRIM, RUBBER, HAZARD, GLOW, AMBER.
+7. **Bake the surface:** softened edges, chips, grime, panel lines, markings, and a mask for the robot's paint colour.
+8. **Look at it in the game**, in white and one strong colour, at all three distances. Check it turned, tilted and at 1440p.
+
+### The files
+
+| Step | Plasma | SMG | Rail gun |
+|---|---|---|---|
+| Model (REPLACES its .blend) | `tools/make_plasma.py` | `tools/make_smg.py` | `tools/make_rail.py` |
+| Markings and panel lines | `tools/plasma_markings.py` | `tools/smg_markings.py` | `tools/rail_markings.py` |
+| Textures | `tools/bake_part.py -- plasma` | `tools/bake_part.py -- smg` | `tools/bake_part.py -- rail` |
+| Into the game | `tools/make_parts.py` | `tools/make_parts.py` | `tools/make_parts.py` |
+
+After editing a `.blend` by hand, run only the last two. The commands are at the top of each file. `tools/part_kit.py` has the
+shared modelling tools. Both guns stand on the plasma's stand: new guns should too, with the hinge in the same place.
+
+SG-12 for comparison: about 11,000 triangles without the stand, 2K texture, 1.5 mm per pixel.
+RG-16: about 27,500 without the stand, 3K texture, 1.2 mm per pixel.
+
+Big glowing areas look flat. Break them up: a thin hot line or rings with dark metal between (RG-16's coil), or a ring round a
+dark middle (its muzzle).
+
+### Building blocks
+
+The same paint as the guns, but calmer: hundreds are seen at once. One panel line a face, bolts on about a third of blocks, no
+lettering or glow. Robots must never look scrappy: no chips or scuffs on blocks at all,
+and only gentle mottling. The guns stay the most worn thing on a robot. `tools/block_textures.py` draws the textures and
+`build/block_paint.gdshader` puts them together; `mottling`, `grime` and `bolted` at its top set how much of each there is.
+
+### The wheel (WH-04)
+
+Clean paint like the blocks, but bolts, panel lines and lettering like the guns; no chips. Pads, blades, arms and plate take
+the robot's colour. `tools/make_wheel.py` and `tools/wheel_markings.py` make it, then `bake_part.py -- wheel` and `make_parts.py`.
+
+- It repeats every third of a turn, so only a third is modelled and painted: sharper textures for the same memory.
+- The suspension is eight pieces that move. Its pivots are in three files that must agree: `make_wheel.py`, `make_parts.py`
+  and `pose_suspension` in `build/robot.gd`. Everything near the block stays within that one block (0.25 m up or down).
+- About 30,700 triangles for the tyre and 12,600 for the suspension, 3K texture, 1.6 mm per pixel. That's the ceiling: robots have
+  four or more, and four cost about 2% of the frame rate next to the old wheel.
+
+### The hoverblade (HB-04)
+
+Finished like the wheel: clean paint, with bolts, lettering and hazard stripes. `tools/make_hover.py` and `tools/hover_markings.py`
+make it, then `bake_part.py -- hover` and `make_parts.py`.
+
+- Only a quarter of the ring, one lobe, the bracket and a third of the rotor are modelled and painted.
+- The disc sits 6 cm in front of the middle of its space to leave room for the bracket. That number is in `make_hover.py`,
+  `make_parts.py`, `hover_markings.py` and `HOVER_PIVOT` in `build/models.gd`.
+- The plasma between the blades is `build/plasma_swirl.gdshader`. It and the lights brighten as the blades work harder.
+- About 28,000 triangles, 2K texture, 1.5 mm per pixel.
+
+## Known weak spots
+
+- Black markings are hard to read on dark or strong paint colours.
+- The coils look nearly flat white-cyan from a distance; they need more variation in brightness.
+- 30,000 triangles and a 4K texture are fine for one weapon type, but shouldn't be the norm.
+
+### The hangar (Bay 13, `bay13.tscn`)
+
+The guns' materials at wall size, calmer: big plain panels, with detail grouped round the doors, vents and struts. Lit mostly cool from
+above, amber lamps on the struts. The game starts here; F4 swaps it with the old hangar (`main.tscn`).
+
+- Six pieces: wide bay, door bay, strut, window end, blast door end and half the ceiling, each with its own textures (3-12 mm per
+  pixel, 3K-6K), plus a fine grain over all of them (`hangar/detail.png`, in `hangar/wall.gdshader`). About 103,000 triangles.
+- The struts follow h4's pillars: a narrow spine that kicks out at 45 degrees, with curved shoulders angled back beside it.
+- Grey and low in contrast: nothing is near black or near white, so the robot and the lamps stand out. AgX tonemapping.
+- The floor (`hangar/floor.gdshader`) mirrors the room, sharper where it's damp. `shine` and `blur` set how much. Its tiles, painted
+  markings and stains are all drawn by `tools/floor_textures.py`.
+- `tools/make_hangar.py` (REPLACES `art/hangar.blend`), then `bake_hangar.py` (4 minutes; name pieces after `--` to do only those)
+  and `place_hangar.py`, which sets out the room. After a hand edit to the .blend, run only the last two.
+- After any change to the room or its lights: open `bay13.tscn`, select Lightmap and press Bake Lightmaps (about 10 seconds).

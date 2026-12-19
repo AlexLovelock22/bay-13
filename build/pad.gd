@@ -1,0 +1,92 @@
+extends Node
+## The build pad's glass: a real mirror image of the room and robot, and grid lines that light up where you look.
+
+@export_range(0.25, 1.0) var mirror_scale := 0.5 ## Sharpness of the reflection, as a share of the window's resolution.
+
+const HALF := 6.25 # the pad is 12.5 m square, centred on the origin, its top at y = 0
+const FLOOR_LAYER := 1 << 11 # things the mirror camera must look through (it sits under the floor)
+const ROOM := "../Hangar/SM_H4FULL_"
+const FLOOR := ["BuildArea_Floor_Grid", "BuildArea_Floor_Frame", "Cube_067", "Cube_068"]
+
+@onready var _camera: Camera3D = $"../Camera"
+@onready var _grid: MeshInstance3D = get_node(ROOM + FLOOR[0])
+var _material: ShaderMaterial
+var _floor: ShaderMaterial # bay13.tscn's floor mirrors the room too
+var _floor_box := AABB()
+var _view := SubViewport.new()
+var _mirror := Camera3D.new()
+var look := 0.0
+var look_at := Vector3.ZERO
+
+func _ready() -> void:
+	process_priority = 100 # after the camera has moved
+	for part: String in FLOOR.filter(func(p: String) -> bool: return has_node(ROOM + p)): # bay13.tscn's own floor is already on it
+		(get_node(ROOM + part) as VisualInstance3D).layers = FLOOR_LAYER
+	_material = _grid.material_override
+
+	_view.use_hdr_2d = true
+	_view.positional_shadow_atlas_size = 0
+	_view.msaa_3d = Viewport.MSAA_2X # glowing edges are jagged without it
+	_view.mesh_lod_threshold = 4.0
+	add_child(_view)
+	_view.add_child(_mirror)
+	_mirror.cull_mask = _camera.cull_mask & ~(FLOOR_LAYER | RCBuilder.HELPER_LAYER)
+	var env: Environment = $"../Environment".environment.duplicate()
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR # the pad itself gets tonemapped
+	env.tonemap_exposure = 1.0
+	env.ssao_enabled = false
+	env.glow_enabled = false
+	_mirror.environment = env
+	_material.set_shader_parameter("mirror", _view.get_texture())
+	if has_node("../Hangar/Floor"):
+		var floor_: MeshInstance3D = $"../Hangar/Floor"
+		_floor = floor_.get_active_material(0)
+		_floor.set_shader_parameter("mirror", _view.get_texture())
+		_floor_box = floor_.global_transform * floor_.get_aabb()
+	get_viewport().size_changed.connect(_resize)
+	_resize()
+
+## Off while the robot is in the test area.
+func set_active(on: bool) -> void:
+	set_process(on)
+	if not on:
+		_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+
+func _exit_tree() -> void:
+	_material.set_shader_parameter("mirror", null)
+	if _floor:
+		_floor.set_shader_parameter("mirror", null)
+
+func _resize() -> void:
+	_view.size = (Vector2(get_viewport().get_visible_rect().size) * mirror_scale).max(Vector2(16, 16))
+
+func _process(delta: float) -> void:
+	var from := _camera.global_position
+	var dir := -_camera.global_basis.z
+	var looking := false
+	if from.y > 0.0 and dir.y < -0.01 and not $"../Builder".bare:
+		var p := from - dir * (from.y / dir.y)
+		if absf(p.x) <= HALF and absf(p.z) <= HALF and $"../Builder".aim_distance > from.distance_to(p):
+			looking = true
+			look_at = p
+	look = lerpf(look, float(looking), 1.0 - exp(-(8.0 if looking else 3.0) * delta))
+	_material.set_shader_parameter("look_amount", look)
+	_material.set_shader_parameter("look_at", look_at)
+
+	var seen := from.y > 0.0 and (_on_screen(Vector2.ZERO, Vector2(HALF, HALF)) or _floor != null and _on_screen(Vector2(_floor_box.get_center().x, _floor_box.get_center().z), Vector2(_floor_box.size.x, _floor_box.size.z) * 0.5))
+	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if seen else SubViewport.UPDATE_DISABLED
+	if seen:
+		# The camera mirrored through the floor. A mirrored view would be inside out, so it's also flipped
+		# upside down, and the shader flips it back.
+		var s := Basis.from_scale(Vector3(1, -1, 1))
+		_mirror.global_transform = Transform3D(s * _camera.global_basis * s, from * Vector3(1, -1, 1))
+		_mirror.fov = _camera.fov
+		_mirror.near = _camera.near
+		_mirror.far = _camera.far
+
+func _on_screen(middle: Vector2, half: Vector2) -> bool:
+	for plane in _camera.get_frustum():
+		var n := plane.normal # points out of the view
+		if n.dot(Vector3(middle.x - half.x * signf(n.x), 0, middle.y - half.y * signf(n.z))) > plane.d:
+			return false
+	return true

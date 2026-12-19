@@ -1,0 +1,252 @@
+class_name RCDesign
+## A robot as grid data, with RC26's rules for what can go where (FRCRobotDesign in RCTypes.cpp).
+
+const Block = RCGrid.Block
+const Part = RCGrid.Part
+
+var blocks := {}  # own cell -> Block, in the order they were placed
+var covered := {} # cell -> Array of the Blocks touching it
+var weapons := {}  # own cell -> Block, just the weapons
+var blocked_by: Array[Block] = [] # the parts in the way, if that was why_not's last reason
+var cpu := 0
+var lift := 0 # cells it's raised in the build area. Cells are counted from the pilot seat's usual place, so those below go negative.
+
+func _init() -> void:
+	reset()
+
+func reset() -> void:
+	blocks.clear()
+	covered.clear()
+	weapons.clear()
+	cpu = 0
+	lift = 0
+	add(Block.new(RCGrid.PILOT_CELL, Part.PILOT, RCGrid.PILOT_COLOR))
+
+func add(block: Block) -> void:
+	blocks[block.cell] = block
+	if RCGrid.is_weapon(block.type):
+		weapons[block.cell] = block
+	cpu += RCGrid.CPU[block.type]
+	for c in RCGrid.footprint(block):
+		if RCGrid.build_mask(block, c) != 0:
+			covered.get_or_add(c, []).append(block)
+
+func remove(cell: Vector3i) -> void:
+	var block: Block = blocks.get(cell)
+	if not block:
+		return
+	blocks.erase(cell)
+	weapons.erase(cell)
+	cpu -= RCGrid.CPU[block.type]
+	for c in RCGrid.footprint(block):
+		if covered.has(c):
+			covered[c].erase(block)
+			if covered[c].is_empty():
+				covered.erase(c)
+
+func in_bounds(c: Vector3i) -> bool:
+	return c.clamp(_low(), _high()) == c
+
+func _low() -> Vector3i:
+	return RCGrid.MIN_CELL - Vector3i(0, 0, lift)
+
+func _high() -> Vector3i:
+	return RCGrid.MAX_CELL - Vector3i(0, 0, lift)
+
+## Raises or lowers the whole robot in the build area. False if it would go through the floor or the top.
+func raise(by: int) -> bool:
+	lift += by
+	if covered.keys().all(in_bounds):
+		return true
+	lift -= by
+	return false
+
+## The kind of weapon this robot uses, or -1: it can only have one kind.
+func weapon_type() -> int:
+	return weapons.values()[0].type if weapons else -1
+
+## Why a part can't go there, or "" if it can. Leaves what's in its way in blocked_by.
+func why_not(block: Block, attach_to: Vector3i) -> String:
+	blocked_by = []
+	var dir := block.cell - attach_to
+	var anchor: Block = blocks.get(attach_to)
+	if not anchor or not RCGrid.is_face_full(anchor, dir):
+		return "Parts only attach to flat faces, not slopes"
+	if block.type == Part.WHEEL and dir.y == 0:
+		return "Wheels only fit on the left or right side of a block"
+	if block.type == Part.HOVER and dir.z != 0:
+		return "Hoverblades only fit on the sides of a block, not the top or bottom"
+	var armed := weapon_type()
+	if RCGrid.is_weapon(block.type) and armed >= 0 and armed != block.type:
+		return "Robots can only use one kind of weapon (this one has %ss)" % RCGrid.NAMES[armed]
+	var total: int = cpu + RCGrid.CPU[block.type]
+	if total > RCGrid.MAX_CPU:
+		return "Not enough CPU (%d / %d)" % [total, RCGrid.MAX_CPU]
+	if blocks.has(block.cell): # two wedges could share a cell by shape, but parts are told apart by their cell
+		blocked_by = _in_the_way(block)
+		return "That cell is occupied"
+	var no_room := ""
+	if RCGrid.is_side_mounted(block.type):
+		no_room = "Not enough room for a %s there" % RCGrid.NAMES[block.type].to_lower()
+	elif RCGrid.is_weapon(block.type):
+		no_room = "Not enough room for a weapon there (it stands two cells tall)"
+	for c in RCGrid.footprint(block):
+		var mask := RCGrid.build_mask(block, c)
+		if mask == 0:
+			continue
+		if not in_bounds(c):
+			return no_room if no_room else "Outside the build area"
+		for other: Block in covered.get(c, []):
+			if RCGrid.build_mask(other, c) & mask:
+				blocked_by = _in_the_way(block)
+				if no_room:
+					return no_room
+				return "That cell is occupied" if other.cell == c else "That would clip into another part (try turning it: scroll wheel / R)"
+	# Weapons need room to swing and shoot.
+	if RCGrid.is_weapon(block.type):
+		for offset: Vector3i in RCGrid.weapon_zone(block.type, block.rot):
+			for other: Block in covered.get(block.cell + offset, []):
+				blocked_by = _in_the_way(block)
+				return "Too close to %s: a weapon needs room to swing (the ring)" % ("another weapon" if RCGrid.is_weapon(other.type) else "other parts")
+	for weapon: Block in weapons.values():
+		var zone := RCGrid.weapon_zone(weapon.type, weapon.rot)
+		for c in RCGrid.footprint(block):
+			if zone.has(c - weapon.cell) and RCGrid.build_mask(block, c) != 0:
+				blocked_by = _in_the_way(block)
+				return "That's in a weapon's line of fire"
+	if blocks.size() >= RCGrid.MAX_BLOCKS:
+		return "Block limit reached (%d)" % RCGrid.MAX_BLOCKS
+	return ""
+
+## Every part that keeps another from going there: those it would touch, those a weapon would swing into, and weapons
+## that would swing into it.
+func _in_the_way(block: Block) -> Array[Block]:
+	var found := {}
+	if blocks.has(block.cell):
+		found[blocks[block.cell]] = true
+	for c in RCGrid.footprint(block):
+		var mask := RCGrid.build_mask(block, c)
+		for other: Block in covered.get(c, []):
+			if RCGrid.build_mask(other, c) & mask:
+				found[other] = true
+		for weapon: Block in weapons.values():
+			if mask != 0 and RCGrid.weapon_zone(weapon.type, weapon.rot).has(c - weapon.cell):
+				found[weapon] = true
+	if RCGrid.is_weapon(block.type):
+		for offset: Vector3i in RCGrid.weapon_zone(block.type, block.rot):
+			for other: Block in covered.get(block.cell + offset, []):
+				found[other] = true
+	var list: Array[Block] = []
+	list.assign(found.keys())
+	return list
+
+## Whether flat faces cover a block on all six sides, so it can't be seen.
+func is_buried(block: Block) -> bool:
+	if not RCGrid.is_structural(block.type):
+		return false
+	for dir in RCGrid.DIRS:
+		var other: Block = blocks.get(block.cell + dir)
+		if not other or not RCGrid.hides_behind(other, -dir):
+			return false
+	return true
+
+## Parts not connected to the pilot seat through flat faces.
+func disconnected() -> Array[Block]:
+	var reached := { RCGrid.PILOT_CELL: true }
+	var todo: Array[Vector3i] = [RCGrid.PILOT_CELL]
+	while not todo.is_empty():
+		var c: Vector3i = todo.pop_back()
+		var block: Block = blocks[c]
+		for dir in RCGrid.DIRS:
+			var next := c + dir
+			if reached.has(next) or not blocks.has(next):
+				continue
+			var other: Block = blocks[next]
+			if not RCGrid.is_face_full(block, dir) and not RCGrid.is_face_full(other, -dir):
+				continue
+			reached[next] = true
+			if RCGrid.is_structural(other.type):
+				todo.append(next)
+	var loose: Array[Block] = []
+	for block: Block in blocks.values():
+		if not reached.has(block.cell):
+			loose.append(block)
+	return loose
+
+## The first part along a ray (in cells): { block, normal, distance }, or {}. Solid: only blocks count, not what's fixed to them.
+func raycast(from: Vector3, dir: Vector3, reach: float, solid := false) -> Dictionary:
+	# Clip to the build volume, then walk its cells.
+	var low := Vector3(_low()) - Vector3(0.5, 0.5, 0.5)
+	var high := Vector3(_high()) + Vector3(0.5, 0.5, 0.5)
+	var t := 0.0
+	for i in 3:
+		if absf(dir[i]) < 1e-6:
+			if from[i] < low[i] or from[i] > high[i]:
+				return {}
+			continue
+		var a := (low[i] - from[i]) / dir[i]
+		var b := (high[i] - from[i]) / dir[i]
+		t = maxf(t, minf(a, b))
+		reach = minf(reach, maxf(a, b))
+	if t >= reach:
+		return {}
+	var c := Vector3i((from + dir * (t + 1e-4)).round()).clamp(_low(), _high())
+	var best := {}
+	var tested := {}
+	while t < reach:
+		var exit := INF
+		var axis := 0
+		for i in 3:
+			if absf(dir[i]) > 1e-6:
+				var at := (c[i] + 0.5 * signf(dir[i]) - from[i]) / dir[i]
+				if at < exit:
+					exit = at
+					axis = i
+		for block: Block in covered.get(c, []):
+			if tested.has(block):
+				continue
+			tested[block] = true
+			if solid and not RCGrid.is_structural(block.type):
+				continue
+			var hit := RCGrid.ray_part(block.type, block.rot, from - Vector3(block.cell), dir)
+			if hit and (best.is_empty() or hit[0] < best.distance):
+				best = { block = block, distance = hit[0], normal = hit[1] }
+		if best and best.distance <= exit + 1e-4:
+			break
+		t = exit
+		c[axis] += int(signf(dir[axis]))
+	return best if best and best.distance <= reach else {}
+
+## A copy without the parts that aren't connected, which is what gets driven.
+func connected() -> RCDesign:
+	var copy := RCDesign.new()
+	copy.from_data(to_data())
+	for block in copy.disconnected():
+		copy.remove(block.cell)
+	return copy
+
+## Saved with the cells it's in, so how high the pilot seat is says how far it's raised.
+func to_data() -> Array:
+	return blocks.values().map(func(b: Block) -> Array: return [b.cell.x, b.cell.y, b.cell.z + lift, b.type, b.color, b.rot])
+
+## Loads saved data, dropping anything that overlaps or isn't a part we have.
+func from_data(data: Array) -> void:
+	reset()
+	for d: Variant in data:
+		if d is Array and d.size() == 6 and int(d[3]) == Part.PILOT:
+			lift = clampi(int(d[2]), RCGrid.MIN_CELL.z, RCGrid.MAX_CELL.z) - RCGrid.PILOT_CELL.z
+	for d: Variant in data:
+		if not (d is Array and d.size() == 6):
+			continue
+		var block := Block.new(Vector3i(int(d[0]), int(d[1]), int(d[2]) - lift), int(d[3]), posmod(int(d[4]), RCGrid.PALETTE.size()), posmod(int(d[5]), 24))
+		if block.type == Part.PILOT:
+			blocks[RCGrid.PILOT_CELL].color = block.color
+			continue
+		if not block.type in RCGrid.BUILD_ORDER or cpu + RCGrid.CPU[block.type] > RCGrid.MAX_CPU or blocks.size() >= RCGrid.MAX_BLOCKS:
+			continue
+		if RCGrid.is_weapon(block.type) and weapons and weapon_type() != block.type:
+			continue
+		var fits := in_bounds(block.cell) and not blocks.has(block.cell) and RCGrid.footprint(block).all(func(c: Vector3i) -> bool:
+			return covered.get(c, []).all(func(o: Block) -> bool: return RCGrid.build_mask(o, c) & RCGrid.build_mask(block, c) == 0))
+		if fits:
+			add(block)

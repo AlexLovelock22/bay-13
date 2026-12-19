@@ -1,0 +1,463 @@
+[gd_scene format=3 uid="uid://bcawt3pw7pj3b"]
+
+[ext_resource type="Script" uid="uid://dlvnr1ri0vo62" path="res://main.gd" id="1"]
+[ext_resource type="Script" uid="uid://bppua76xcmwh8" path="res://fly_camera.gd" id="2"]
+[ext_resource type="PackedScene" uid="uid://b0w5s5byl3mm0" path="res://hangar_h4.glb" id="3"]
+[ext_resource type="Shader" uid="uid://chw6ocr5180ih" path="res://nebula.gdshader" id="4"]
+[ext_resource type="LightmapGIData" uid="uid://c5qglqjnhr5ve" path="res://main.lmbake" id="11_dg77c"]
+[ext_resource type="Material" path="res://materials/dark.tres" id="m_dark"]
+[ext_resource type="Material" path="res://materials/floor.tres" id="m_floor"]
+[ext_resource type="Material" path="res://materials/grid.tres" id="m_grid"]
+[ext_resource type="Material" path="res://materials/light_strip.tres" id="m_light_strip"]
+[ext_resource type="Material" path="res://materials/pillar.tres" id="m_pillar"]
+[ext_resource type="Material" path="res://materials/trim.tres" id="m_trim"]
+[ext_resource type="Material" path="res://materials/wall.tres" id="m_wall"]
+
+[ext_resource type="Script" path="res://build/pad.gd" id="s_pad"]
+[ext_resource type="Script" path="res://build/builder.gd" id="s_builder"]
+[ext_resource type="Script" path="res://build/drive.gd" id="s_drive"]
+
+[sub_resource type="ShaderMaterial" id="nebula"]
+shader = ExtResource("4")
+shader_parameter/space_color = Vector3(0.1942, 0.22656, 0.45313)
+shader_parameter/nebula_a = Vector3(0.08594, 0.12891, 0.40104)
+shader_parameter/nebula_b = Vector3(0.15663, 0.18824, 0.36)
+shader_parameter/nebula = 10.0
+shader_parameter/coverage = 1.0
+shader_parameter/stars = 2.388
+shader_parameter/star_density = 1.0
+shader_parameter/star_size = 0.792
+shader_parameter/yaw_degrees = 165.0
+shader_parameter/seed = 1313
+shader_parameter/exposure = 0.085
+
+[sub_resource type="Sky" id="sky"]
+sky_material = SubResource("nebula")
+radiance_size = 2
+
+[sub_resource type="Environment" id="env"]
+background_mode = 2
+sky = SubResource("sky")
+ambient_light_source = 2
+ambient_light_color = Color(0.62, 0.7, 0.9, 1)
+ambient_light_energy = 0.24
+tonemap_mode = 3
+tonemap_exposure = 1.25
+tonemap_white = 6.0
+ssao_enabled = true
+ssao_radius = 0.7
+ssao_intensity = 2.5
+glow_enabled = true
+glow_intensity = 0.5
+glow_bloom = 0.02
+
+[sub_resource type="StandardMaterial3D" id="glow_mat"]
+shading_mode = 0
+albedo_color = Color(1.155, 1.554, 2.1, 1)
+
+[sub_resource type="QuadMesh" id="glow_mesh"]
+material = SubResource("glow_mat")
+size = Vector2(12, 11)
+
+[node name="Main" type="Node3D" unique_id=829961600]
+script = ExtResource("1")
+
+[node name="Environment" type="WorldEnvironment" parent="." unique_id=1645324916]
+environment = SubResource("env")
+
+[node name="Hangar" parent="." unique_id=1734184076 instance=ExtResource("3")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.56, -1.93, -7.06)
+
+[node name="SM_H4FULL_BuildArea_Floor_Frame" parent="Hangar" index="0" unique_id=55259560]
+material_override = ExtResource("m_trim")
+
+[node name="SM_H4FULL_BuildArea_Floor_Grid" parent="Hangar" index="1" unique_id=371354413]
+material_override = ExtResource("m_grid")
+
+[node name="SM_H4FULL_Cube_001" parent="Hangar" index="2" unique_id=709496015]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_002" parent="Hangar" index="3" unique_id=101863193]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_003" parent="Hangar" index="4" unique_id=1027307869]
+material_override = ExtResource("m_trim")
+
+[node name="SM_H4FULL_Cube_004" parent="Hangar" index="5" unique_id=1276960774]
+material_override = ExtResource("m_trim")
+
+[node name="SM_H4FULL_Cube_005" parent="Hangar" index="6" unique_id=968431108]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_006" parent="Hangar" index="7" unique_id=1404916777]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_007" parent="Hangar" index="8" unique_id=2111646052]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_008" parent="Hangar" index="9" unique_id=831324762]
+material_override = ExtResource("m_pillar")
+
+[node name="SM_H4FULL_Cube_009" parent="Hangar" index="10" unique_id=1492823782]
+material_override = ExtResource("m_dark")
+
+[node name="SM_H4FULL_Cube_010" parent="Hangar" index="11" unique_id=1441524351]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_011" parent="Hangar" index="12" unique_id=1915590931]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_012" parent="Hangar" index="13" unique_id=1926436766]
+material_override = ExtResource("m_trim")
+
+[node name="SM_H4FULL_Cube_013" parent="Hangar" index="14" unique_id=640453911]
+material_override = ExtResource("m_pillar")
+
+[node name="SM_H4FULL_Cube_014" parent="Hangar" index="15" unique_id=1834962358]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_015" parent="Hangar" index="16" unique_id=1645139059]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_016" parent="Hangar" index="17" unique_id=1760436240]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_017" parent="Hangar" index="18" unique_id=1557724108]
+material_override = ExtResource("m_trim")
+
+[node name="SM_H4FULL_Cube_018" parent="Hangar" index="19" unique_id=312188148]
+material_override = ExtResource("m_trim")
+
+[node name="SM_H4FULL_Cube_019" parent="Hangar" index="20" unique_id=1155621185]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_020" parent="Hangar" index="21" unique_id=1432933774]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_021" parent="Hangar" index="22" unique_id=1574781301]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_022" parent="Hangar" index="23" unique_id=1467381969]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_023" parent="Hangar" index="24" unique_id=1462082295]
+material_override = ExtResource("m_dark")
+
+[node name="SM_H4FULL_Cube_024" parent="Hangar" index="25" unique_id=1478827477]
+material_override = ExtResource("m_trim")
+
+[node name="SM_H4FULL_Cube_025" parent="Hangar" index="26" unique_id=681306317]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_026" parent="Hangar" index="27" unique_id=157312766]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_027" parent="Hangar" index="28" unique_id=571607976]
+material_override = ExtResource("m_dark")
+
+[node name="SM_H4FULL_Cube_028" parent="Hangar" index="29" unique_id=1083573338]
+material_override = ExtResource("m_pillar")
+
+[node name="SM_H4FULL_Cube_029" parent="Hangar" index="30" unique_id=406354981]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_031" parent="Hangar" index="31" unique_id=1186138323]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_032" parent="Hangar" index="32" unique_id=1852105585]
+material_override = ExtResource("m_pillar")
+
+[node name="SM_H4FULL_Cube_033" parent="Hangar" index="33" unique_id=122686066]
+material_override = ExtResource("m_pillar")
+
+[node name="SM_H4FULL_Cube_037" parent="Hangar" index="34" unique_id=1917838333]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_038" parent="Hangar" index="35" unique_id=1253284452]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_039" parent="Hangar" index="36" unique_id=2146708184]
+material_override = ExtResource("m_pillar")
+
+[node name="SM_H4FULL_Cube_040" parent="Hangar" index="37" unique_id=464880874]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_041" parent="Hangar" index="38" unique_id=151814152]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_042" parent="Hangar" index="39" unique_id=185515859]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_043" parent="Hangar" index="40" unique_id=39526632]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_044" parent="Hangar" index="41" unique_id=1504229377]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_045" parent="Hangar" index="42" unique_id=1496179573]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_046" parent="Hangar" index="43" unique_id=262021791]
+material_override = ExtResource("m_trim")
+
+[node name="SM_H4FULL_Cube_047" parent="Hangar" index="44" unique_id=96319341]
+material_override = ExtResource("m_trim")
+
+[node name="SM_H4FULL_Cube_048" parent="Hangar" index="45" unique_id=740636533]
+material_override = ExtResource("m_dark")
+
+[node name="SM_H4FULL_Cube_049" parent="Hangar" index="46" unique_id=313188525]
+material_override = ExtResource("m_trim")
+
+[node name="SM_H4FULL_Cube_050" parent="Hangar" index="47" unique_id=924668955]
+material_override = ExtResource("m_dark")
+
+[node name="SM_H4FULL_Cube_051" parent="Hangar" index="48" unique_id=1401329103]
+material_override = ExtResource("m_light_strip")
+
+[node name="SM_H4FULL_Cube_052" parent="Hangar" index="49" unique_id=1968562383]
+material_override = ExtResource("m_light_strip")
+
+[node name="SM_H4FULL_Cube_053" parent="Hangar" index="50" unique_id=1981658112]
+material_override = ExtResource("m_pillar")
+
+[node name="SM_H4FULL_Cube_054" parent="Hangar" index="51" unique_id=1563806882]
+material_override = ExtResource("m_dark")
+
+[node name="SM_H4FULL_Cube_055" parent="Hangar" index="52" unique_id=430472821]
+material_override = ExtResource("m_light_strip")
+
+[node name="SM_H4FULL_Cube_056" parent="Hangar" index="53" unique_id=1073913125]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_057" parent="Hangar" index="54" unique_id=999715876]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_058" parent="Hangar" index="55" unique_id=989408331]
+material_override = ExtResource("m_dark")
+
+[node name="SM_H4FULL_Cube_059" parent="Hangar" index="56" unique_id=279900755]
+material_override = ExtResource("m_light_strip")
+
+[node name="SM_H4FULL_Cube_060" parent="Hangar" index="57" unique_id=1107676420]
+material_override = ExtResource("m_light_strip")
+
+[node name="SM_H4FULL_Cube_061" parent="Hangar" index="58" unique_id=499036860]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_062" parent="Hangar" index="59" unique_id=2087838382]
+material_override = ExtResource("m_wall")
+
+[node name="SM_H4FULL_Cube_063" parent="Hangar" index="60" unique_id=1694307998]
+material_override = ExtResource("m_pillar")
+
+[node name="SM_H4FULL_Cube_064" parent="Hangar" index="61" unique_id=1068865958]
+material_override = ExtResource("m_pillar")
+
+[node name="SM_H4FULL_Cube_065" parent="Hangar" index="62" unique_id=1914550935]
+material_override = ExtResource("m_trim")
+
+[node name="SM_H4FULL_Cube_066" parent="Hangar" index="63" unique_id=52652843]
+material_override = ExtResource("m_trim")
+
+[node name="SM_H4FULL_Cube_067" parent="Hangar" index="64" unique_id=1131406542]
+material_override = ExtResource("m_dark")
+
+[node name="SM_H4FULL_Cube_068" parent="Hangar" index="65" unique_id=1648282338]
+material_override = ExtResource("m_floor")
+
+[node name="SM_H4FULL_Plane" parent="Hangar" index="66" unique_id=1764042708]
+material_override = ExtResource("m_dark")
+
+[node name="SM_H4FULL_Plane_001" parent="Hangar" index="67" unique_id=1343271169]
+material_override = ExtResource("m_dark")
+
+[node name="SM_H4FULL_Plane_002" parent="Hangar" index="68" unique_id=1171928660]
+material_override = ExtResource("m_dark")
+
+[node name="SM_H4FULL_Plane_003" parent="Hangar" index="69" unique_id=624472343]
+material_override = ExtResource("m_dark")
+
+[node name="SM_H4FULL_Plane_004" parent="Hangar" index="70" unique_id=1617147283]
+material_override = ExtResource("m_dark")
+
+[node name="SM_H4FULL_Plane_005" parent="Hangar" index="71" unique_id=1370600269]
+material_override = ExtResource("m_dark")
+
+[node name="Reflections" type="ReflectionProbe" parent="." unique_id=1173087119]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6.8, 0.8)
+max_distance = 60.0
+size = Vector3(23.4, 14.6, 37)
+origin_offset = Vector3(0, -3, 0)
+box_projection = true
+ambient_mode = 0
+
+[node name="WindowKey" type="AreaLight3D" parent="." unique_id=1132910520]
+transform = Transform3D(1, 0, 0, 0, 0.99, 0.139, 0, -0.139, 0.99, 0, 7.5, 18.6)
+light_color = Color(0.55, 0.74, 1, 1)
+light_energy = 4.0
+light_specular = 0.35
+light_bake_mode = 1
+area_range = 45.0
+area_size = Vector2(12, 11)
+
+[node name="WindowBaked" type="OmniLight3D" parent="." unique_id=1637348023]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 8, 17.5)
+light_color = Color(0.55, 0.74, 1, 1)
+light_energy = 5.0
+light_size = 0.8
+light_specular = 0.0
+light_bake_mode = 1
+shadow_enabled = true
+shadow_normal_bias = 2.0
+shadow_blur = 2.0
+omni_range = 42.0
+omni_attenuation = 0.8
+
+[node name="PadBaked" type="OmniLight3D" parent="." unique_id=1569669558]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 13.5, 0)
+light_color = Color(1, 0.93, 0.83, 1)
+light_energy = 7.0
+light_size = 0.8
+light_specular = 0.3
+light_bake_mode = 1
+shadow_enabled = true
+shadow_normal_bias = 2.0
+shadow_blur = 2.0
+omni_range = 30.0
+omni_attenuation = 0.8
+
+[node name="FrontFill" type="OmniLight3D" parent="." unique_id=983658639]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 12.5, 13)
+light_color = Color(1, 0.93, 0.83, 1)
+light_energy = 4.0
+light_specular = 0.2
+light_bake_mode = 1
+omni_range = 22.0
+omni_attenuation = 0.8
+
+[node name="RearFill" type="OmniLight3D" parent="." unique_id=922061905]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 12.5, -12)
+light_color = Color(1, 0.93, 0.83, 1)
+light_energy = 4.0
+light_specular = 0.2
+light_bake_mode = 1
+omni_range = 22.0
+omni_attenuation = 0.8
+
+[node name="Strips" type="Node3D" parent="." unique_id=260391511]
+
+[node name="Strip0L" type="OmniLight3D" parent="Strips" unique_id=774822473]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9, 3.6, 7.09)
+light_color = Color(0.35, 0.72, 1, 1)
+light_energy = 1.6
+light_specular = 0.0
+light_bake_mode = 1
+omni_range = 6.0
+
+[node name="Strip0R" type="OmniLight3D" parent="Strips" unique_id=965083072]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, 3.6, 7.09)
+light_color = Color(0.35, 0.72, 1, 1)
+light_energy = 1.6
+light_specular = 0.0
+light_bake_mode = 1
+omni_range = 6.0
+
+[node name="Strip1L" type="OmniLight3D" parent="Strips" unique_id=2064070853]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9, 3.6, -7.06)
+light_color = Color(0.35, 0.72, 1, 1)
+light_energy = 1.6
+light_specular = 0.0
+light_bake_mode = 1
+omni_range = 6.0
+
+[node name="Strip1R" type="OmniLight3D" parent="Strips" unique_id=444703117]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, 3.6, -7.06)
+light_color = Color(0.35, 0.72, 1, 1)
+light_energy = 1.6
+light_specular = 0.0
+light_bake_mode = 1
+omni_range = 6.0
+
+[node name="Strip2L" type="OmniLight3D" parent="Strips" unique_id=2111545753]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9, 3.6, -16.06)
+light_color = Color(0.35, 0.72, 1, 1)
+light_energy = 1.6
+light_specular = 0.0
+light_bake_mode = 1
+omni_range = 6.0
+
+[node name="Strip2R" type="OmniLight3D" parent="Strips" unique_id=1797013844]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, 3.6, -16.06)
+light_color = Color(0.35, 0.72, 1, 1)
+light_energy = 1.6
+light_specular = 0.0
+light_bake_mode = 1
+omni_range = 6.0
+
+[node name="Strip3L" type="OmniLight3D" parent="Strips" unique_id=400999792]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9, 3.6, 16.04)
+light_color = Color(0.35, 0.72, 1, 1)
+light_energy = 1.6
+light_specular = 0.0
+light_bake_mode = 1
+omni_range = 6.0
+
+[node name="Strip3R" type="OmniLight3D" parent="Strips" unique_id=564224122]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, 3.6, 16.04)
+light_color = Color(0.35, 0.72, 1, 1)
+light_energy = 1.6
+light_specular = 0.0
+light_bake_mode = 1
+omni_range = 6.0
+
+[node name="RobotLight" type="OmniLight3D" parent="." unique_id=596868997]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 13.5, 0)
+light_color = Color(1, 0.93, 0.83, 1)
+light_energy = 3.0
+light_specular = 0.3
+light_bake_mode = 0
+shadow_enabled = true
+shadow_normal_bias = 2.0
+shadow_blur = 2.0
+omni_range = 22.0
+omni_attenuation = 0.8
+
+[node name="WindowGlow" type="MeshInstance3D" parent="." unique_id=786027804]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 7.2, 18.9)
+visible = false
+layers = 1024
+cast_shadow = 0
+gi_mode = 0
+mesh = SubResource("glow_mesh")
+
+[node name="Lightmap" type="LightmapGI" parent="." unique_id=2104726234]
+bounces = 4
+max_texture_size = 8192
+environment_mode = 3
+environment_custom_color = Color(0.62, 0.7, 0.9, 1)
+environment_custom_energy = 0.12
+light_data = ExtResource("11_dg77c")
+
+[node name="Camera" type="Camera3D" parent="." unique_id=410944727]
+transform = Transform3D(-0.822192, -0.190033, 0.536551, 0, 0.942625, 0.333854, -0.56921, 0.274492, -0.775019, 4.5, 3.8, -6.5)
+cull_mask = 1047551
+far = 500.0
+script = ExtResource("2")
+
+[node name="Pad" type="Node" parent="."]
+script = ExtResource("s_pad")
+
+[node name="Builder" type="Node3D" parent="."]
+script = ExtResource("s_builder")
+
+[node name="Drive" type="Node3D" parent="."]
+script = ExtResource("s_drive")
+
+[node name="UI" type="CanvasLayer" parent="." unique_id=1977767971]
+
+[node name="Info" type="Label" parent="UI" unique_id=1844786506]
+offset_left = 14.0
+offset_top = 10.0
+
+[editable path="Hangar"]
