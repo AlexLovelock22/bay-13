@@ -143,7 +143,7 @@ func _input(event: InputEvent) -> void:
 			close()
 		elif has_node("../Builder") and $"../Builder"._hud.inventory.visible:
 			return # closes that instead
-		elif has_node("../Lobby") and $"../Lobby".is_open():
+		elif has_node("../Lobby") and ($"../Lobby".is_open() or $"../Garage".is_open()):
 			return
 		else:
 			open()

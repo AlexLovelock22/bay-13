@@ -21,6 +21,7 @@ Build a robot out of blocks, wheels, hoverblades and guns, then take it out and 
 | Ctrl+Z / Ctrl+Y | undo / redo |
 | F2 | swap to the test robot and back |
 | T | drive it in the test area, and back |
+| G | garage: up to 10 saved robots |
 | N | multiplayer |
 
 | Driving | |

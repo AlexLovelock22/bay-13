@@ -17,6 +17,9 @@ func _ready() -> void:
 	var lobby := RCLobby.new()
 	lobby.name = "Lobby"
 	add_child(lobby)
+	var garage := RCGarageMenu.new()
+	garage.name = "Garage"
+	add_child(garage)
 	var report := RCReport.new()
 	report.name = "Report"
 	add_child(report)

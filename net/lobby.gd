@@ -88,7 +88,7 @@ func _ready() -> void:
 		field.text_submitted.connect(func(_text: String) -> void: _join())
 	var file := ConfigFile.new()
 	file.load(FILE)
-	_name.text = file.get_value("multiplayer", "name", "Player")
+	_name.text = RCPlayer.named()
 	_usual = RCLink.config()
 	_address.text = file.get_value("multiplayer", "address", "127.0.0.1")
 	_password.text = file.get_value("multiplayer", "password", "")
@@ -208,7 +208,8 @@ func _connect_to(address: String, password: String) -> void:
 		_says.text = "Your robot needs a pilot seat first."
 		return
 	var file := ConfigFile.new()
-	for setting: Array in [["name", _name.text], ["address", _address.text], ["password", _password.text], ["fill", _bots]]:
+	RCPlayer.set_named(_name.text)
+	for setting: Array in [["address", _address.text], ["password", _password.text], ["fill", _bots]]:
 		file.set_value("multiplayer", setting[0], setting[1])
 	file.save(FILE)
 	_set_busy(true)
@@ -231,6 +232,7 @@ func _on_begun() -> void:
 	var settings: RCSettings = $".."._settings
 	if settings.is_open():
 		settings.close()
+	$"../Garage".close()
 	if _drive.active: # passing the time in the test area
 		_drive.stop()
 	_hide()

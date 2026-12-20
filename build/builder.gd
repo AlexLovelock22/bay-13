@@ -1,10 +1,9 @@
 class_name RCBuilder
 extends Node3D
-## RC26's robot building, on the pad. Always on, except while build/drive.gd drives what was built. The robot is saved to user://robot.json by itself.
+## RC26's robot building, on the pad. Always on, except while build/drive.gd drives what was built. The robot is saved to the garage (build/garage.gd) by itself.
 
 const Block = RCGrid.Block
 const Part = RCGrid.Part
-const SAVE := "user://robot.json"
 ## F2 swaps to this one and back. Changes to it are kept in its own file, so they never touch yours.
 const TEST_SAVE := "user://test_robot.json"
 const TEST_ROBOT := "res://robots/smg_hover.json"
@@ -54,7 +53,9 @@ var _redo: Array[Array] = []
 var _save_in := -1.0
 var _holding := MOUSE_BUTTON_NONE # the click being held down to place or remove
 var _again_in := 0.0
-var _file := SAVE # which robot is being built
+var _testing := false # building the F2 robot rather than one from the garage
+var _file: String: # the robot that's being built
+	get: return TEST_SAVE if _testing else RCGarage.path(RCGarage.current())
 
 func _ready() -> void:
 	add_child(robot)
@@ -551,19 +552,52 @@ func _edited(keep_redo := false) -> void:
 # --- Saving ---
 
 func _swap_robot() -> void:
+	keep()
+	_testing = not _testing
+	_open_robot()
+	_hud.say("Test robot (F2: back to yours)" if _testing else RCGarage.name_of(RCGarage.current()))
+
+## Puts a robot from the garage on the pad.
+func build(key: String) -> void:
+	if key == RCGarage.current() and not _testing:
+		return
+	keep()
+	_testing = false
+	RCGarage.choose(key)
+	_open_robot()
+	_hud.say(RCGarage.name_of(key))
+
+## The robot that was out has gone from the garage, so the one that's taken its place comes out.
+func was_deleted() -> void:
+	_save_in = -1.0
+	if not _testing:
+		_open_robot()
+
+## Saves any changes now rather than in a moment.
+func keep() -> void:
 	if _save_in >= 0.0:
 		_save_robot()
-	_file = TEST_SAVE if _file == SAVE else SAVE
+
+func refresh_name() -> void:
+	_hud.refresh()
+
+func robot_name() -> String:
+	return "Test robot" if _testing else RCGarage.name_of(RCGarage.current())
+
+func _open_robot() -> void:
 	_undo.clear()
 	_redo.clear()
 	design.reset()
 	_load_robot()
 	_rebuild()
 	_glide()
-	_hud.say("Test robot (F2: back to yours)" if _file == TEST_SAVE else "Your robot")
+	_changed_selection()
 
 func _save_robot() -> void:
 	_save_in = -1.0
+	if not _testing:
+		RCGarage.store(RCGarage.current(), design.to_data())
+		return
 	var file := FileAccess.open(_file, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify({ version = 1, parts = design.to_data() }))

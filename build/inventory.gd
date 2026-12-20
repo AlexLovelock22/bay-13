@@ -44,8 +44,8 @@ var _tiles := {} # part -> Button
 var _notes := {} # part -> the line under its name
 var _panel := PanelContainer.new()
 var _delete: Button
-var _sure := PanelContainer.new() # asks before deleting the robot
-var _sure_about := _text(18, QUIET)
+var _sure := RCConfirm.new() # before deleting the robot
+var _parts := 0
 var _only_asking := false # the Delete key asks without the inventory
 var _name := _text(22, Color.WHITE)
 var _about := _text(16, QUIET)
@@ -72,50 +72,59 @@ static func _box(back: Color, border := Color.TRANSPARENT, margin := 10) -> Styl
 ## A picture of a part, taken once by a little studio of its own.
 func icon(part: int) -> Texture2D:
 	if not _icons.has(part):
-		var studio := SubViewport.new()
-		studio.size = Vector2i(ICON, ICON)
-		studio.own_world_3d = true
-		studio.transparent_bg = true
-		studio.msaa_3d = Viewport.MSAA_4X
-		studio.render_target_update_mode = SubViewport.UPDATE_ONCE
+		var nodes: Array[MeshInstance3D] = []
 		var bounds := AABB()
 		for model: String in RCModels.PIECES[part]:
 			var node := MeshInstance3D.new()
 			node.mesh = RCModels.meshes[model]
 			node.position = RCModels.rest(part, model)
-			studio.add_child(node)
+			nodes.append(node)
 			var box := AABB(node.mesh.get_aabb().position + node.position, node.mesh.get_aabb().size)
 			bounds = box if bounds.size == Vector3.ZERO else bounds.merge(box)
-		for light: Array in [[Vector3(-50, -15, 0), 0.75, Color(1, 0.96, 0.9)], [Vector3(-10, 110, 0), 0.35, Color(0.6, 0.78, 1)]]:
-			var lamp := DirectionalLight3D.new()
-			lamp.rotation_degrees = light[0]
-			lamp.light_energy = light[1]
-			lamp.light_color = light[2]
-			studio.add_child(lamp)
-		var camera := Camera3D.new()
-		camera.fov = 24
-		camera.environment = Environment.new()
-		camera.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		camera.environment.ambient_light_color = Color(0.6, 0.7, 0.9)
-		camera.environment.ambient_light_energy = 0.22
-		camera.environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 		var from := Vector3(-0.75, 0.6, 1.0).normalized()
 		if part == Part.WHEEL:
 			from = Vector3(-1.0, 0.4, 0.7).normalized()
 		elif part == Part.LEG or RCGrid.is_rod(part):
 			from = Vector3(-1.0, 0.35, 0.45).normalized()
-		camera.look_at_from_position(bounds.get_center() + from * bounds.size.length() * (2.3 if RCGrid.is_structural(part) else 1.65), bounds.get_center())
-		studio.add_child(camera)
-		add_child(studio)
+		var room := studio(Vector2i(ICON, ICON), bounds, from, 2.3 if RCGrid.is_structural(part) else 1.65)
+		for node in nodes:
+			room.add_child(node)
+		add_child(room)
 		_icons[part] = ImageTexture.new()
-		_take(studio, part)
+		take(room, _icons[part])
 	return _icons[part]
 
-func _take(studio: SubViewport, part: int) -> void:
+## Somewhere to take a picture of whatever's put in it: lamps and a camera, looking from that way and this many times its size off.
+static func studio(size_: Vector2i, bounds: AABB, from: Vector3, away: float) -> SubViewport:
+	var made := SubViewport.new()
+	made.size = size_
+	made.own_world_3d = true
+	made.transparent_bg = true
+	made.msaa_3d = Viewport.MSAA_4X
+	made.render_target_update_mode = SubViewport.UPDATE_ONCE
+	for light: Array in [[Vector3(-50, -15, 0), 0.75, Color(1, 0.96, 0.9)], [Vector3(-10, 110, 0), 0.35, Color(0.6, 0.78, 1)]]:
+		var lamp := DirectionalLight3D.new()
+		lamp.rotation_degrees = light[0]
+		lamp.light_energy = light[1]
+		lamp.light_color = light[2]
+		made.add_child(lamp)
+	var camera := Camera3D.new()
+	camera.fov = 24
+	camera.environment = Environment.new()
+	camera.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	camera.environment.ambient_light_color = Color(0.6, 0.7, 0.9)
+	camera.environment.ambient_light_energy = 0.22
+	camera.environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	camera.look_at_from_position(bounds.get_center() + from.normalized() * bounds.size.length() * away, bounds.get_center())
+	made.add_child(camera)
+	return made
+
+## Takes it, once it's been drawn, and clears up.
+static func take(studio: SubViewport, into: ImageTexture) -> void:
 	await RenderingServer.frame_post_draw
 	var image := studio.get_texture().get_image()
 	if image:
-		_icons[part].set_image(image)
+		into.set_image(image)
 	studio.queue_free()
 
 func _ready() -> void:
@@ -145,7 +154,7 @@ func _ready() -> void:
 	top.add_theme_constant_override("separation", 24)
 	_delete = RCSettings._button(top, "Delete robot", ask_delete.bind(false))
 	_delete.custom_minimum_size.x = 130
-	_redden(_delete, 0.45)
+	RCConfirm.redden(_delete, 0.45)
 	for section: String in SECTIONS:
 		var heading := _text(16, QUIET)
 		heading.text = section
@@ -159,49 +168,21 @@ func _ready() -> void:
 	rows.add_child(_name)
 	rows.add_child(_about)
 	rows.add_child(_numbers)
-	_make_sure()
+	add_child(_sure)
 	_panel.resized.connect(_centre)
-	_sure.resized.connect(_centre)
 	get_viewport().size_changed.connect(_centre)
 	_centre()
-
-func _make_sure() -> void:
-	_sure.add_theme_stylebox_override("panel", _box(Color(0.06, 0.03, 0.035, 0.98), Color(0.85, 0.25, 0.2, 0.9), 26))
-	add_child(_sure)
-	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 14)
-	_sure.add_child(rows)
-	var title := _text(26, Color.WHITE)
-	title.text = "Delete the whole robot?"
-	rows.add_child(title)
-	rows.add_child(_sure_about)
-	var answers := HBoxContainer.new()
-	answers.add_theme_constant_override("separation", 12)
-	answers.alignment = BoxContainer.ALIGNMENT_END
-	rows.add_child(answers)
-	var keep := RCSettings._button(answers, "Keep it", func() -> void:
-		if _only_asking:
-			closed.emit()
-		else:
-			_sure.hide()
-			_panel.show())
-	RCSettings._paint(keep, false)
-	var go := RCSettings._button(answers, "Yes, delete it", func() -> void: deleted.emit())
-	_redden(go, 1.0)
-	for button: Button in [keep, go]:
-		button.custom_minimum_size = Vector2(170, 40)
-
-static func _redden(button: Button, strength: float) -> void:
-	var back := Color(0.07, 0.10, 0.15, 0.9).lerp(Color(0.62, 0.10, 0.08, 0.95), strength)
-	for state: Array in [["normal", 0.0], ["hover", 0.12], ["pressed", 0.2]]:
-		button.add_theme_stylebox_override(state[0], _box(back.lightened(state[1]), Color(0.95, 0.35, 0.28, 0.8), 5))
 
 ## Asks whether to delete the robot, in place of the inventory. Alone if it's all they opened it for.
 func ask_delete(alone: bool) -> void:
 	_only_asking = alone
 	_panel.hide()
-	_sure.show()
-	_centre()
+	_sure.ask("Delete the whole robot?", "%s will go. Only the pilot seat stays, ready for a new robot.\nIf you change your mind, Ctrl+Z brings it back." % ("1 part" if _parts == 1 else "All %d parts" % _parts),
+		func() -> void: deleted.emit(), func() -> void:
+			if _only_asking:
+				closed.emit()
+			else:
+				_panel.show())
 
 func _tile(part: int) -> Button:
 	var tile := Button.new()
@@ -238,8 +219,6 @@ func _centre() -> void:
 	var view := get_viewport_rect().size
 	_panel.scale = Vector2.ONE * minf(view.y / maxf(1080.0, _panel.size.y + 40.0), view.x / (_panel.size.x + 40.0))
 	_panel.position = (view - _panel.size * _panel.scale) / 2.0
-	_sure.scale = Vector2.ONE * view.y / 1080.0
-	_sure.position = (view - _sure.size * _sure.scale) / 2.0
 
 func open(held: int, design: RCDesign) -> void:
 	_held = held
@@ -262,8 +241,7 @@ func open(held: int, design: RCDesign) -> void:
 	_sure.hide()
 	_delete.disabled = design.is_bare()
 	_delete.modulate.a = 0.35 if _delete.disabled else 1.0
-	var parts := design.blocks.size() - (1 if design.seat else 0)
-	_sure_about.text = "%s will go. Only the pilot seat stays, ready for a new robot.\nIf you change your mind, Ctrl+Z brings it back." % ("1 part" if parts == 1 else "All %d parts" % parts)
+	_parts = design.blocks.size() - (1 if design.seat else 0)
 	show()
 	_centre()
 

@@ -165,7 +165,7 @@ func _input(event: InputEvent) -> void:
 			return
 		var code := key.physical_keycode if key.physical_keycode else key.keycode
 		if not active:
-			if code != KEY_T or _camera.held and $"../Lobby".is_open():
+			if code != KEY_T or _camera.held and ($"../Lobby".is_open() or $"../Garage".is_open()):
 				return
 			start()
 		else:

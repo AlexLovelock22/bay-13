@@ -2,7 +2,7 @@ class_name RCBuildHud
 extends CanvasLayer
 ## What you see while building: crosshair, the part you're holding, CPU and messages.
 
-const HELP := "Left click: place    Right click: remove    (hold to keep going)    Middle click: copy    Wheel / R: turn    M: mirror    . / ,: raise / lower    Q: inventory\nWASD + Space / Shift: move    Ctrl+Z / Ctrl+Y: undo / redo    Delete: delete robot    F2: test robot    T: test area    N: multiplayer"
+const HELP := "Left click: place    Right click: remove    (hold to keep going)    Middle click: copy    Wheel / R: turn    M: mirror    . / ,: raise / lower    Q: inventory    G: garage\nWASD + Space / Shift: move    Ctrl+Z / Ctrl+Y: undo / redo    Delete: delete robot    F2: test robot    T: test area    N: multiplayer"
 
 var builder: RCBuilder
 var loose := 0
@@ -66,7 +66,7 @@ func refresh() -> void:
 	if not is_node_ready():
 		return
 	_holding.text = "%s\n%d CPU    Q: inventory" % [RCGrid.NAMES[builder.part], RCGrid.CPU[builder.part]]
-	_status.text = "CPU %d / %d     Parts %d     Mirror %s" % [builder.design.cpu, RCGrid.MAX_CPU, builder.design.blocks.size(), "on" if builder.mirror else "off"]
+	_status.text = "%s     CPU %d / %d     Parts %d     Mirror %s" % [builder.robot_name(), builder.design.cpu, RCGrid.MAX_CPU, builder.design.blocks.size(), "on" if builder.mirror else "off"]
 	if not builder.design.seat:
 		_status.text += "     No pilot seat"
 	elif loose:
