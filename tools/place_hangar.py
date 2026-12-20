@@ -2,7 +2,7 @@
 
     blender -b art/hangar.blend --python tools/place_hangar.py
 
-Also brings the build pad over from hangar_h4.glb. Doesn't change the .blend.
+Also brings the build pad over from art/hangar_h4.glb. Doesn't change the .blend.
 """
 import bpy, math, os
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -67,7 +67,7 @@ E, P, Q = HALF + .1, 6.3, 6.3                                            # the r
 flat("Floor", "FLOOR", [(-E, E, START - .1, -Q), (-E, E, Q, END + .1), (-E, -P, -Q, Q), (P, E, -Q, Q)], FLOOR)
 
 before = set(bpy.data.objects)
-bpy.ops.import_scene.gltf(filepath=os.path.join(ROOT, "hangar_h4.glb"))
+bpy.ops.import_scene.gltf(filepath=os.path.join(ROOT, "art", "hangar_h4.glb"))
 for o in set(bpy.data.objects) - before:
     if "BuildArea" in o.name:
         o.matrix_world.translation.x += -9.56

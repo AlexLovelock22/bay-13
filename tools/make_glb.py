@@ -1,4 +1,4 @@
-"""h4_full.blend -> hangar_h4.glb for this project. Reuses RC26's export_hangar.py; nothing in RC26 is changed.
+"""h4_full.blend -> art/hangar_h4.glb, which place_hangar.py takes the build pad from. Reuses RC26's export_hangar.py; nothing in RC26 is changed.
 
     blender -b "<RC26>/SourceArt/Hangar/Preview/h4_full.blend" --python tools/make_glb.py
 
@@ -55,6 +55,6 @@ exec(compile(src, EXPORTER, "exec"), {"__file__": EXPORTER, "__name__": "export"
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.fbx(filepath=FBX)
-bpy.ops.export_scene.gltf(filepath=os.path.join(PROJECT, "hangar_h4.glb"), export_format="GLB", export_apply=True)
+bpy.ops.export_scene.gltf(filepath=os.path.join(PROJECT, "art", "hangar_h4.glb"), export_format="GLB", export_apply=True)
 os.remove(FBX)
 print("GLB DONE", len(bpy.data.objects), "objects")

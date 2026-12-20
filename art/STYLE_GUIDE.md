@@ -158,7 +158,7 @@ The big one's small sister, not a shrunk copy. `tools/make_minithruster.py` and 
 ### The hangar (Bay 13, `bay13.tscn`)
 
 The guns' materials at wall size, calmer: big plain panels, with detail grouped round the doors, vents and struts. Lit mostly cool from
-above, amber lamps on the struts. The game starts here; F4 swaps it with the old hangar (`main.tscn`).
+above, amber lamps on the struts. The game starts here.
 
 - Six pieces: wide bay, door bay, strut, window end, blast door end and half the ceiling, each with its own textures (3-12 mm per
   pixel, 3K-6K), plus a fine grain over all of them (`hangar/detail.png`, in `hangar/wall.gdshader`). About 103,000 triangles.

@@ -20,7 +20,6 @@ Build a robot out of blocks, wheels, hoverblades and guns, then take it out and 
 | . and , | raise or lower the robot |
 | Ctrl+Z / Ctrl+Y | undo / redo |
 | F2 | swap to the test robot and back |
-| F4 | swap hangar |
 | T | drive it in the test area, and back |
 
 | Driving | |
@@ -36,7 +35,7 @@ F1 hides the interface and F11 is fullscreen.
 
 ## Where things are
 
-- `bay13.tscn`: the hangar the game starts in. `main.tscn` is the older one.
+- `bay13.tscn`: the hangar, and everything in the game. Open this one in the editor.
 - `build/`: the game's code: building, driving, weapons, effects.
 - `parts/`, `hangar/`: models and textures. `art/`: their Blender files, and `STYLE_GUIDE.md`.
 - `tools/`: the scripts that model, paint and export the art.

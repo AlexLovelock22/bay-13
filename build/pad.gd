@@ -6,12 +6,12 @@ extends Node
 const HALF := 6.25 # the pad is 12.5 m square, centred on the origin, its top at y = 0
 const FLOOR_LAYER := 1 << 11 # things the mirror camera must look through (it sits under the floor)
 const ROOM := "../Hangar/SM_H4FULL_"
-const FLOOR := ["BuildArea_Floor_Grid", "BuildArea_Floor_Frame", "Cube_067", "Cube_068"]
+const FLOOR := ["BuildArea_Floor_Grid", "BuildArea_Floor_Frame"]
 
 @onready var _camera: Camera3D = $"../Camera"
 @onready var _grid: MeshInstance3D = get_node(ROOM + FLOOR[0])
 var _material: ShaderMaterial
-var _floor: ShaderMaterial # bay13.tscn's floor mirrors the room too
+var _floor: ShaderMaterial # the room's floor mirrors it too
 var _floor_box := AABB()
 var _view := SubViewport.new()
 var _mirror := Camera3D.new()
@@ -21,7 +21,7 @@ var look_at := Vector3.ZERO
 
 func _ready() -> void:
 	process_priority = 100 # after the camera has moved
-	for part: String in FLOOR.filter(func(p: String) -> bool: return has_node(ROOM + p)): # bay13.tscn's own floor is already on it
+	for part: String in FLOOR: # the room's own floor is already on it
 		(get_node(ROOM + part) as VisualInstance3D).layers = FLOOR_LAYER
 	_material = _grid.material_override
 
