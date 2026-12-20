@@ -19,6 +19,7 @@ const UPS: Array[Vector3i] = [Vector3i(0, 0, 1), Vector3i(1, 0, 0), Vector3i(-1,
 const NAMES := { Part.PILOT: "Pilot Seat", Part.CUBE: "Cube", Part.WHEEL: "Wheel", Part.HOVER: "Hoverblade", Part.WEDGE: "Wedge", Part.CORNER: "Corner", Part.INNER_CORNER: "Inner Corner", Part.LASER: "SMG", Part.PLASMA: "Plasma Cannon", Part.RAIL: "Rail Gun", Part.LEG: "Walker Leg" }
 const CPU := { Part.PILOT: 0, Part.CUBE: 1, Part.WHEEL: 15, Part.HOVER: 20, Part.WEDGE: 1, Part.CORNER: 1, Part.INNER_CORNER: 1, Part.LASER: 30, Part.PLASMA: 45, Part.RAIL: 60, Part.LEG: 25 }
 const MASS := { Part.PILOT: 40.0, Part.CUBE: 10.0, Part.WHEEL: 20.0, Part.HOVER: 15.0, Part.WEDGE: 6.0, Part.CORNER: 3.0, Part.INNER_CORNER: 9.0, Part.LASER: 15.0, Part.PLASMA: 30.0, Part.RAIL: 35.0, Part.LEG: 40.0 } # kg
+const LEG_CARRY := 750.0 # kg each leg can hold up. A robot too heavy for its legs drags its belly.
 const HEALTH := { Part.PILOT: 400.0, Part.CUBE: 100.0, Part.WHEEL: 120.0, Part.HOVER: 80.0, Part.WEDGE: 70.0, Part.CORNER: 40.0, Part.INNER_CORNER: 90.0, Part.LASER: 80.0, Part.PLASMA: 140.0, Part.RAIL: 110.0, Part.LEG: 240.0 }
 const BUILD_ORDER: Array[int] = [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.WHEEL, Part.HOVER, Part.LEG, Part.LASER, Part.PLASMA, Part.RAIL]
 ## Paint colours, linear.

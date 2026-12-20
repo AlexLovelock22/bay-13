@@ -168,6 +168,23 @@ func debris(where: Vector3, color: Color, count: int, speed: float) -> void:
 func dust(where: Vector3, moving: Vector3, size := 0.11) -> void:
 	_send(_dust, where + scatter(0.08), moving + scatter(0.4) + Vector3(0, 0.4, 0), Color(0.2, 0.19, 0.18), randf_range(0.5, 0.9), 2.0, size, 0.25)
 
+## A foot coming down: dust thrown out along the floor, chips and sparks off its claws. Power is 0.5 for a walking
+## step, 1 at a run, and up to 3 for landing a jump.
+func stomp(where: Vector3, normal: Vector3, power: float) -> void:
+	var side := normal.cross(Vector3.RIGHT if absf(normal.x) < 0.9 else Vector3.BACK).normalized()
+	var puffs := roundi(6 + 7 * power)
+	for i in puffs:
+		var out := side.rotated(normal, (i + randf()) * TAU / puffs)
+		dust(where + out * 0.35 + normal * 0.05, out * randf_range(1.5, 3.2) * (0.6 + 0.6 * power), randf_range(0.10, 0.17) * (0.7 + 0.2 * power))
+	for i in roundi(2 + 3 * power):
+		var out := side.rotated(normal, randf() * TAU)
+		_send(_chips, where + out * 0.3 + normal * 0.06, (out * randf_range(0.8, 1.8) + normal * randf_range(1.2, 2.6)) * (0.6 + 0.5 * power), Color(0.16, 0.16, 0.17), randf_range(0.5, 1.0), randf_range(4.0, 12.0), randf_range(0.04, 0.08) * (0.8 + 0.3 * power), 0.3)
+	for i in roundi(5 * power):
+		var out := side.rotated(normal, randf() * TAU)
+		sparks(where + out * 0.35 + normal * 0.05, (out + normal * 0.5).normalized(), Color(1.0, 0.55, 0.18), 1, 3.0 + 2.5 * power, 20.0)
+	if power > 1.5:
+		flash(where + normal * 0.4, Color(0.5, 0.85, 1.0), 0.8 * power, 2.0 + power, 0.15)
+
 func hover_spark(where: Vector3, moving: Vector3) -> void:
 	_send(_hover_sparks, where + scatter(0.1), moving + scatter(0.6), Color(0.2, 1.1, 1.5), randf_range(0.15, 0.25), 0.0, randf_range(0.035, 0.05), 0.1)
 

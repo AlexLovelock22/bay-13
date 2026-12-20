@@ -37,8 +37,23 @@ extends Node3D
 @export var hover_upright_damping := 4.0
 @export var hover_bank := 0.3
 @export var hover_max_bank := 18.0 ## Degrees.
+@export_group("Legs")
+@export var leg_walk_speed := 4.0 ## m/s: how fast it sets off.
+@export var leg_run_speed := 8.0 ## m/s: what it works up to.
+@export var leg_run_up := 1.5 ## Seconds that takes.
+@export var leg_accel := 14.0 ## m/s².
+@export var leg_grip := 18.0 ## How hard it resists being pushed sideways, m/s².
+@export var leg_stride := 1.7 ## Metres each step covers at a slow walk. It grows with speed, to about 2.4 at a run.
+@export var leg_step_height := 0.5 ## Metres a foot is lifted. A little more at a run.
+@export var leg_turn_rate := 1.7 ## rad/s.
+@export var leg_jump := 10.5 ## m/s upwards by the time its feet leave the ground: this jumps about 6 m.
+@export var leg_jump_cooldown := 1.0 ## Seconds back on the ground before it can jump again.
+@export var leg_push := 80.0 ## m/s²: how hard its legs push off to get there. Lower is a longer, slower push.
+@export var leg_stiffness := 60.0 ## How firmly it's held at its height. Lower is softer.
+@export var leg_damping := 0.6 ## 1 = no bounce.
+@export var leg_upright := 35.0 ## How firmly it's kept level with the ground.
 @export_group("Sound")
-@export_range(0.0, 4.0) var sound_volume := 1.0 ## Wheels and hoverblades together (1 = as in RC26).
+@export_range(0.0, 4.0) var sound_volume := 1.0 ## Wheels, hoverblades and legs together (1 = as in RC26).
 @export_group("Weapons")
 @export var laser_damage := 100.0 ## Per shot, to the one part it hits. A cube has 100 health.
 @export var laser_refire := 0.8 ## Seconds between shots of one SMG. Up to six take turns, so more fire faster.

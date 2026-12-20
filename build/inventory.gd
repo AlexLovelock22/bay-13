@@ -16,7 +16,7 @@ const ABOUT := {
 	Part.INNER_CORNER: "A cube with one corner cut off, for inside corners.",
 	Part.WHEEL: "Fixes to the left or right side of a block. Front wheels steer, back ones help.",
 	Part.HOVER: "Fixes to the side of a block and holds the robot off the ground. Space and Shift change the height.",
-	Part.LEG: "Fixes to the side of a block and stands two cells below it. It doesn't walk yet.",
+	Part.LEG: "Fixes to the side of a block and stands two cells below it. Walks over rough ground, faster the longer it keeps going. Space jumps, Shift crouches.",
 	Part.LASER: "Hits at once, one part per shot, and swivels as fast as you can aim. Up to six take turns, so more of them fire faster.",
 	Part.PLASMA: "Lobs shells that explode. Up to six fire together, then take 4 seconds to reload. Medium swivel speed.",
 	Part.RAIL: "A sniper's gun: one click, one shot, punching deep into a small spot. Each holds one shot, up to six in all. R reloads the lot in 15 seconds. Swivels slowly; hold right click to zoom.",
@@ -212,3 +212,5 @@ func _describe(part: int) -> void:
 	elif _locked(part):
 		_about.text = "Robots carry one kind of weapon. Remove this robot's %ss to use these." % RCGrid.NAMES[_armed]
 	_numbers.text = "%d CPU      %d health      %d kg" % [RCGrid.CPU[part], RCGrid.HEALTH[part], RCGrid.MASS[part]]
+	if part == RCGrid.Part.LEG:
+		_numbers.text += "      carries %d kg" % RCGrid.LEG_CARRY

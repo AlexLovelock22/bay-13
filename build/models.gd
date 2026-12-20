@@ -15,7 +15,7 @@ const PIECES := {
 }
 ## Driving moves the suspension's pieces, so it needs them separate.
 const DRIVE_WHEEL := ["WheelTyre", "WheelPlate", "WheelKnuckle", "WheelArmUpper", "WheelArmLower", "WheelShockBody", "WheelShockRod", "WheelSpring", "WheelShaft"]
-## The walker leg's, each with its origin on the joint it turns on (tools/leg_rig.py). Nothing moves them yet.
+## The walker leg's, each with its origin on the joint it turns on (tools/leg_rig.py). build/legs.gd moves them.
 const DRIVE_LEG := ["LegMount", "LegShoulder", "LegThigh", "LegShin", "LegAnkle", "LegFoot", "LegStrutBody", "LegStrutRod"]
 const LIGHTS := 3.0 # how brightly the lights on guns, wheels and hoverblades shine: 1 is flat, 3 has a soft halo
 const HOVER_GLOW := 1.1 * LIGHTS
@@ -182,6 +182,11 @@ static func rest(type: int, model: String) -> Vector3:
 		return HOVER_PIVOT if model == "HoverRotor" else Vector3.ZERO
 	return FLOOR + WEAPONS[type].hinge if model == PIECES[type][1] else FLOOR
 
+static func _pieces(type: int, driving: bool) -> Array:
+	if driving and type == Part.WHEEL:
+		return DRIVE_WHEEL
+	return DRIVE_LEG if driving and type == Part.LEG else PIECES[type]
+
 ## Shows a robot. Each part is drawn in the order it's in the design, so whatever moves them can find them.
 func draw(design: RCDesign, driving: bool) -> void:
 	var transforms := {}
@@ -192,7 +197,7 @@ func draw(design: RCDesign, driving: bool) -> void:
 			continue
 		var at := RCGrid.model_transform(block)
 		var color := RCGrid.PALETTE[block.color]
-		for model: String in DRIVE_WHEEL if driving and block.type == Part.WHEEL else PIECES[block.type]:
+		for model: String in _pieces(block.type, driving):
 			if not transforms.has(model):
 				transforms[model] = [] as Array[Transform3D]
 				colors[model] = [] as Array[Color]

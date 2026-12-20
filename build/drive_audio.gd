@@ -17,6 +17,10 @@ var _wheel_speed := 0.0
 var _rolling := 0.0
 var _skidding := 0.0
 var _fade := 0.0
+var _steps: Array[AudioStreamPlayer3D] = []
+var _next_step := 0
+var _jump := AudioStreamPlayer3D.new()
+var _step_wait := 0.0
 
 func _ready() -> void:
 	process_priority = 60 # after the robot has moved
@@ -40,6 +44,7 @@ func _process(delta: float) -> void:
 			_mix_hovers(delta)
 		if drive.robot.wheels:
 			_mix_wheels(delta)
+		_play_steps(delta)
 	elif _fade > 0.0:
 		_fade = maxf(_fade - delta / FADE_OUT, 0.0)
 		_hover_speed = 0.0
@@ -57,6 +62,35 @@ func _process(delta: float) -> void:
 				player.play()
 			else:
 				player.stop()
+
+## A footstep for each foot that comes down, or one louder one for several at once.
+func _play_steps(delta: float) -> void:
+	_step_wait = maxf(_step_wait - delta, 0.0)
+	if drive.robot.legs.jumped:
+		drive.robot.legs.jumped = false
+		_jump.stream = load("res://audio/leg_jump.wav")
+		_jump.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+		_jump.volume_linear = 0.3 * drive.sound_volume
+		if not _jump.is_inside_tree():
+			add_child(_jump)
+		_jump.play()
+	var landings := drive.robot.legs.landings
+	if not landings or _step_wait > 0.0:
+		return
+	if not _steps:
+		for i in 8:
+			var made := AudioStreamPlayer3D.new()
+			made.stream = load("res://audio/leg_step_%d.wav" % (i % 4 + 1))
+			made.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+			add_child(made)
+			_steps.append(made)
+	var player := _steps[_next_step]
+	_next_step = (_next_step + 1) % _steps.size()
+	player.volume_linear = 0.22 * landings.max() * minf(sqrt(landings.size()), 1.6) * drive.sound_volume
+	player.pitch_scale = randf_range(0.93, 1.07)
+	player.play()
+	landings.clear()
+	_step_wait = 0.045
 
 func _mix_hovers(delta: float) -> void:
 	var velocity := drive.robot.body.linear_velocity

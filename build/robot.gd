@@ -61,6 +61,7 @@ var models: RCModels
 var body := RigidBody3D.new()
 var wheels: Array[Wheel] = []
 var hovers: Array[Hover] = []
+var legs: RCLegs
 var weapons: Array[Weapon] = []
 var health := {} # Block -> what's left
 var at := Transform3D() # where it's drawn
@@ -89,6 +90,7 @@ func _init(for_design: RCDesign, drive: RCDrive, effects: RCEffects) -> void:
 	tune = drive
 	fx = effects
 	target_height = tune.start_hover_height
+	legs = RCLegs.new(self)
 	_ray.collision_mask = WORLD_LAYER
 	add_child(_drawn)
 	models = RCModels.new(_drawn, true)
@@ -123,6 +125,10 @@ func _init(for_design: RCDesign, drive: RCDrive, effects: RCEffects) -> void:
 				hover.root = RCGrid.model_transform(block)
 				hover.mount = hover.root.origin
 				hovers.append(hover)
+			Part.LEG:
+				legs.add(block)
+				body.contact_monitor = true # so it knows when it's lying on its belly
+				body.max_contacts_reported = 4
 			Part.LASER, Part.PLASMA, Part.RAIL:
 				var weapon := Weapon.new()
 				weapon.block = block
@@ -137,6 +143,7 @@ func _init(for_design: RCDesign, drive: RCDrive, effects: RCEffects) -> void:
 
 func _ready() -> void:
 	_arrange()
+	legs.reset(body.transform)
 	_draw(0.0)
 
 static func in_metres(cells: AABB) -> AABB:
@@ -186,17 +193,13 @@ func _build_body() -> void:
 		add_shape(body, drum, place)
 		var up := absf(place.basis.y.y)
 		_solid_low = minf(_solid_low, place.origin.y - WEAPON_HEIGHT / 2.0 * up - WEAPON_RADIUS * sqrt(maxf(1.0 - up * up, 0.0)))
-	# Legs just stand there for now.
-	for block: Block in design.blocks.values():
-		if block.type == Part.LEG:
-			var leg := RCGrid.model_transform(block)
-			for bar: Array in [[RCGrid.LEG_HIP, RCGrid.LEG_KNEE, 0.46], [RCGrid.LEG_KNEE, RCGrid.LEG_ANKLE, 0.44], [RCGrid.LEG_ANKLE, Vector2(RCGrid.LEG_ANKLE.x, RCGrid.LEG_SOLE), 0.9]]:
-				var a := Vector3(0, bar[0].y, bar[0].x)
-				var b := Vector3(0, bar[1].y, bar[1].x)
-				var shape := BoxShape3D.new()
-				shape.size = Vector3(bar[2], bar[2], a.distance_to(b))
-				add_shape(body, shape, leg * Transform3D(Basis.looking_at(b - a, Vector3.RIGHT), (a + b) / 2.0))
-			_solid_low = minf(_solid_low, leg.origin.y + RCGrid.LEG_SOLE)
+	# So do legs' thighs. Their feet don't: they're placed, not bumped (build/legs.gd).
+	for leg in legs.legs:
+		var hip := Vector3(0, RCGrid.LEG_HIP.y, RCGrid.LEG_HIP.x)
+		var knee := Vector3(0, RCGrid.LEG_KNEE.y, RCGrid.LEG_KNEE.x)
+		var thigh := BoxShape3D.new()
+		thigh.size = Vector3(0.46, 0.46, hip.distance_to(knee))
+		add_shape(body, thigh, leg.root * Transform3D(Basis.looking_at(knee - hip, Vector3.RIGHT), (hip + knee) / 2.0))
 	_clearance = 0.0
 	for hover in hovers:
 		_clearance += (hover.mount.y - _solid_low + 0.03) / hovers.size()
@@ -204,6 +207,7 @@ func _build_body() -> void:
 
 ## How the wheels steer and how easily the robot leans: needs its centre of mass, so the body has to be in the world.
 func _arrange() -> void:
+	legs.arrange()
 	# Wheels steer by how far in front of the centre of mass they are; rear ones the other way, half as much.
 	var middle := centre()
 	var furthest := 0.0
@@ -299,6 +303,7 @@ func teleport(to: Transform3D) -> void:
 	_current = to
 	at = to
 	_drawn.transform = to
+	legs.reset(to)
 
 ## Back onto its wheels, where it is, facing the way it was.
 func flip_upright() -> void:
@@ -343,6 +348,8 @@ func drive(delta: float, throttle: float, steer_wanted: float, climb: float) -> 
 		_wheel_forces(delta, throttle, state)
 	if hovers:
 		_hover_forces(delta, throttle, state)
+	if legs.legs:
+		legs.step(delta, throttle, climb, state)
 
 func _wheel_forces(delta: float, throttle: float, state: PhysicsDirectBodyState3D) -> void:
 	var space := state.get_space_state()
@@ -588,6 +595,7 @@ func _mend() -> void:
 	var left := func(part: Variant) -> bool: return health.has(part.block)
 	wheels.assign(wheels.filter(left))
 	hovers.assign(hovers.filter(left))
+	legs.legs.assign(legs.legs.filter(left))
 	weapons.assign(weapons.filter(left))
 	for weapon in weapons: # what was in a gun's way may be gone
 		weapon.limits = RCAimLimits.of(design, weapon.block)
@@ -652,6 +660,7 @@ func _draw(delta: float) -> void:
 	_drawn_steer = lerpf(_drawn_steer, steer, 1.0 - exp(-40.0 * delta))
 	_draw_wheels(delta)
 	_draw_hovers(delta)
+	legs.draw(models, at, Engine.get_physics_interpolation_fraction())
 
 func _draw_wheels(delta: float) -> void:
 	if not wheels:
