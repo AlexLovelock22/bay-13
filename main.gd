@@ -6,6 +6,7 @@ extends Node3D
 const HANGARS := ["res://main.tscn", "res://bay13.tscn"]
 static var _view := Transform3D() # where you were looking from, kept when changing hangars
 static var _changed := false
+var _asteroids: RCAsteroids
 
 func _ready() -> void:
 	# Cheaper contact shading: looks the same here, and it's the slowest effect in the room.
@@ -14,6 +15,9 @@ func _ready() -> void:
 		_changed = false
 		$Camera.global_transform = _view
 		$Camera.set_active(true) # it takes up the new direction
+	if scene_file_path == "res://bay13.tscn":
+		_asteroids = RCAsteroids.new()
+		add_child(_asteroids)
 	if has_node("WindowGlow"):
 		$WindowGlow.show() # only the reflection probe sees it (layer 11): puts the window's shine on the pad
 
@@ -40,6 +44,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_set_fullscreen(false)
 
 func _process(_delta: float) -> void:
+	if _asteroids and has_node("Drive"): # no need for them in the test area
+		_asteroids.visible = not $Drive.active
+		_asteroids.set_process(_asteroids.visible)
 	var size := get_window().size
 	var text := "%d FPS at %d x %d    F1: hide all this    F11: fullscreen    F4: other hangar    " % [Engine.get_frames_per_second(), size.x, size.y]
 	text += "Esc: free the mouse" if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else "Click to carry on"

@@ -1,23 +1,25 @@
 class_name RCArena
 extends Node3D
-## The test area: RC26's test ground (RCArena::BuildGarage), with ramps, crates, target robots and a shooting range.
+## The test area: RC26's test ground (RCArena::BuildGarage), grown: rocks to climb all round, and
+## ramps, crates and a few target robots in the middle.
 ## Made the first time it's needed, well away from the hangar; its robots and crates are fresh on every visit.
 ## Positions here are in RC26's cm from its spawn point: x forward, y right, z up.
 
 const Part = RCGrid.Part
 const PLACE := Vector3(1000, 0, 0)
 const RESPAWN := 4.0 # seconds
-const GROUND := AABB(Vector3(-65, -1, -70), Vector3(130, 1, 150)) # metres
+const GROUND := AABB(Vector3(-115, -1, -95), Vector3(230, 1, 215)) # metres
 const MARKING := Color(0.9, 0.55, 0.08)
 const RAMP := Color(0.11, 0.15, 0.22)
-const RANGE := Vector3(-6000, 4400, 0)
+## Rocks to climb, in a ring round the spawn point with their slopes facing it: the slope in degrees, how far round to the
+## left of straight ahead it is, and how high, in metres.
+const ROCKS: Array[Array] = [[15.0, 130.0, 10.0], [25.0, 85.0, 14.0], [35.0, 43.0, 18.0], [45.0, 5.0, 22.0], [60.0, -33.0, 26.0], [75.0, -70.0, 28.0], [90.0, -107.0, 28.0]]
+const ROCK_TOP := 11.0 # metres from the middle of its top to the edge
+const CLEARING := 50.0 # metres from the spawn point to the foot of each slope
 
 class Target:
 	var design: RCDesign
 	var place: Transform3D
-	var throttle := 0.0 # the moving one drives itself, turning back every few seconds
-	var flip := 1.0
-	var age := 0.0
 	var robot: RCRobot
 	var wait := 0.0
 
@@ -45,8 +47,8 @@ func _ready() -> void:
 	sun.light_energy = 1.5
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 80.0
-	sun.directional_shadow_split_1 = 0.25
+	sun.directional_shadow_max_distance = 130.0
+	sun.directional_shadow_split_1 = 0.18
 	add_child(sun)
 
 	var floor_look := ShaderMaterial.new()
@@ -72,26 +74,17 @@ func _ready() -> void:
 	_crate_look.size = Vector3.ONE * 0.8
 	_crate_look.material = RCModels.lit(Color(0.30, 0.13, 0.035), 0.0, 0.8)
 
-	_target(Vector3(2600, -1000, 0), 180, _wall_bot())
-	_target(Vector3(3000, 1000, 0), 0, _tower())
-	_target(Vector3(1500, 1200, 0), 0, _hover_drone())
-	_target(Vector3(4600, -200, 0), 180, _heavy_tank())
-	_target(Vector3(4600, 2600, 0), 0, _fortress())
-	_target(Vector3(-3200, 2200, 0), 0, _heavy_hover())
-	# One drives back and forth along its strip.
-	var moving := _target(Vector3(-3000, -5000, 0), 0, _wall_bot())
-	moving.throttle = 0.6
-	moving.flip = 3.0
-	box(Vector3(-3000, -5000, 0.5), Vector3(5000, 700, 1), MARKING * 0.35)
+	var stone := ShaderMaterial.new()
+	stone.shader = preload("res://build/rock.gdshader")
+	stone.set_shader_parameter("stone", preload("res://rocks/rock_color.png"))
+	stone.set_shader_parameter("bumps", preload("res://rocks/rock_normal.png"))
+	for rock in ROCKS:
+		_climbing_rock(rock[0], deg_to_rad(rock[1]), rock[2], stone)
 
-	# The range: a firing line, then a post every 20 m.
-	box(RANGE + Vector3(0, 0, 0.5), Vector3(30, 1200, 1), MARKING)
-	_label(RANGE + Vector3(0, 0, 160), "FIRING LINE")
-	for i in range(1, 6):
-		var post := RANGE + Vector3(i * 2000, 0, 0)
-		box(post + Vector3(0, 0, 0.5), Vector3(10, 1200, 1), MARKING * 0.6)
-		_label(post + Vector3(0, 0, 480), "%d m" % (i * 20))
-		_target(post, 180, _range_post())
+	# Something to shoot at, behind you.
+	_target(Vector3(-3600, 1400, 0), 0, _heavy_tank())
+	_target(Vector3(-3800, 0, 0), 0, _fortress())
+	_target(Vector3(-3400, -1400, 0), 0, _hover_drone())
 
 static func to_metres(rc26: Vector3) -> Vector3:
 	return RCGrid.TO_GODOT * rc26 / 100.0
@@ -115,24 +108,41 @@ func _place_box(at: Transform3D, size: Vector3, material: Material, solid := tru
 		shape.size = size
 		RCRobot.add_shape(_solid, shape, at)
 
-func _label(where: Vector3, text: String) -> void:
+## A rock with one side at a set slope, and boulders about its foot: made beforehand by tools/make_rocks.gd.
+func _climbing_rock(slope: float, bearing: float, height: float, look: Material) -> void:
+	var mesh: ArrayMesh = load("res://rocks/rock_%d.res" % roundi(slope))
+	var spread := ROCK_TOP + height / tan(deg_to_rad(slope)) # from its middle to the foot of the slope
+	var at := Transform3D(Basis(Vector3.UP, bearing), Vector3.ZERO)
+	at.origin = at.basis.z * (CLEARING + spread)
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = look
+	node.transform = at
+	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	add_child(node)
+	var shape := mesh.create_trimesh_shape()
+	shape.backface_collision = true
+	RCRobot.add_shape(_solid, shape, at)
+	var sign := _label("%d\u00b0" % roundi(slope))
+	node.add_child(sign)
+	sign.position = Vector3(0, 6.0, -spread - 1.0)
+
+func _label(text: String) -> Label3D:
 	var label := Label3D.new()
 	label.text = text
 	label.font_size = 96
-	label.pixel_size = 0.007
+	label.pixel_size = 0.03
 	label.modulate = MARKING.linear_to_srgb()
-	label.position = to_metres(where)
-	label.rotation_degrees.y = 180 # read from the firing line
-	add_child(label)
+	label.rotation_degrees.y = 180
+	return label
 
 # --- Visits ---
 
-func _target(where: Vector3, yaw: float, design: RCDesign) -> Target:
+func _target(where: Vector3, yaw: float, design: RCDesign) -> void:
 	var target := Target.new()
 	target.design = design
 	target.place = Transform3D(Basis(Vector3.UP, deg_to_rad(-yaw)), PLACE + to_metres(where) + Vector3(0, 0.05, 0))
 	targets.append(target)
-	return target
 
 func open() -> void:
 	show()
@@ -173,7 +183,6 @@ func _spawn(target: Target) -> void:
 	add_child(target.robot)
 	target.robot.global_transform = Transform3D()
 	target.robot.teleport(target.place)
-	target.age = 0.0
 	target.robot.destroyed.connect(func() -> void:
 		target.robot.hide()
 		target.robot.body.process_mode = Node.PROCESS_MODE_DISABLED
@@ -190,10 +199,9 @@ func step(delta: float, player: RCRobot) -> void:
 				_spawn(target)
 				fx.sparks(target.place.origin + Vector3.UP, Vector3.UP, Color(0.5, 0.8, 1.0), 30, 6.0, 70.0)
 			continue
-		target.age += delta
 		var robot := target.robot
 		var near := robot.body.position.distance_to(player.body.position) < robot.extent + player.extent + 4.0
-		robot.idle_step(delta, target.throttle * (-1.0 if fmod(target.age, target.flip * 2.0) >= target.flip else 1.0), near)
+		robot.idle_step(delta, 0.0, near)
 
 ## Every frame.
 func draw(delta: float) -> void:
@@ -261,25 +269,6 @@ static func _fill(d: RCDesign, from: Vector3i, to: Vector3i, type: int, color: C
 static func _plain(color: int) -> Callable:
 	return func(_x: int, _y: int, _z: int) -> int: return color
 
-## A wheeled chassis carrying a chequered wall.
-static func _wall_bot() -> RCDesign:
-	var d := RCDesign.new()
-	_fill(d, Vector3i(-2, -2, 1), Vector3i(2, 2, 1), Part.CUBE, _plain(0))
-	_fill(d, Vector3i(-1, -2, 2), Vector3i(-1, 2, 4), Part.CUBE, func(_x: int, y: int, z: int) -> int: return 1 if (y + z) % 2 == 0 else 0)
-	for x in [-2, 2]:
-		for y in [-3, 3]:
-			_add(d, x, y, 1, Part.WHEEL, 7)
-	return d
-
-## A tall column with arms, good for shooting chunks off.
-static func _tower() -> RCDesign:
-	var d := RCDesign.new()
-	_fill(d, Vector3i(-1, -1, 1), Vector3i(1, 1, 1), Part.CUBE, _plain(0))
-	_fill(d, Vector3i(-1, 0, 2), Vector3i(-1, 0, 7), Part.CUBE, _plain(5))
-	for arm: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-		_add(d, arm.x - 1, arm.y, 6, Part.CUBE, 2)
-	return d
-
 ## A floating plate on four hoverblades.
 static func _hover_drone() -> RCDesign:
 	var d := RCDesign.new()
@@ -305,21 +294,4 @@ static func _heavy_tank() -> RCDesign:
 static func _fortress() -> RCDesign:
 	var d := RCDesign.new()
 	_fill(d, Vector3i(-3, -3, 0), Vector3i(2, 2, 4), Part.CUBE, func(x: int, y: int, z: int) -> int: return 0 if posmod(x + y + z, 2) == 0 else 2)
-	return d
-
-## A wide hover platform on six hoverblades.
-static func _heavy_hover() -> RCDesign:
-	var d := RCDesign.new()
-	_fill(d, Vector3i(-3, -2, 1), Vector3i(3, 2, 1), Part.CUBE, _plain(5))
-	_fill(d, Vector3i(-1, -1, 2), Vector3i(1, 1, 2), Part.CUBE, _plain(0))
-	for blade: Vector2i in [Vector2i(4, 0), Vector2i(-4, 0), Vector2i(-2, 3), Vector2i(2, 3), Vector2i(-2, -3), Vector2i(2, -3)]:
-		_add(d, blade.x, blade.y, 1, Part.HOVER, 7)
-	return d
-
-## A range post: a dark foot, a pale column and a red top.
-static func _range_post() -> RCDesign:
-	var d := RCDesign.new()
-	_fill(d, Vector3i(-1, -1, 1), Vector3i(1, 1, 1), Part.CUBE, _plain(7))
-	_fill(d, Vector3i(-1, 0, 2), Vector3i(-1, 0, 5), Part.CUBE, _plain(0))
-	_add(d, -1, 0, 6, Part.CUBE, 1)
 	return d
