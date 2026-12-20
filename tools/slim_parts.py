@@ -9,16 +9,22 @@ number of triangles in TARGETS, but not round the lights, where a missing corner
 import bmesh, bpy, math, os, random, sys
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
 
 PARTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "parts")
-## Model -> triangles to aim for.
+## Model -> triangles to aim for. Aerorods aren't here: they have under 2,500, and losing any tears their stripes. Nor are
+## thrusters' petals: tiny, and they catch the light differently.
 TARGETS = {
     "WheelTyre": 10000, "WheelPlate": 1200, "WheelKnuckle": 1400, "WheelArmUpper": 640, "WheelArmLower": 640, "WheelShockBody": 720,
     "WheelShockRod": 240, "WheelSpring": 800, "WheelShaft": 400, "WheelSuspension": 6000,
     "HoverFrame": 11020, "HoverRotor": 3600, "Leg": 10160, "LegMount": 800, "LegShoulder": 1880, "LegThigh": 2800,
     "LegShin": 2220, "LegAnkle": 440, "LegFoot": 1120, "LegStrutBody": 720, "LegStrutRod": 200,
+    "PlasmaBase": 3460, "PlasmaMount": 1240, "SmgTurret": 6000, "PlasmaTurret": 11500, "RailTurret": 14800,
+    "NanoTurret": 18000, "NanoBody": 17600, "NanoFan": 748,
+    "Thruster": 7260, "ThrusterBody": 3980, "ThrusterNozzle": 1840, "MiniThruster": 4640, "MiniThrusterBody": 2740, "MiniThrusterNozzle": 1900,
 }
 LIT = ("GLOW", "AMBER", "PLASMA")
+BARRED = ("SmgTurret", "PlasmaTurret", "RailTurret", "NanoTurret", "NanoBody") # thin bars cross their amber lights: they stay too
 RAYS = 48
 random.seed(13)
 
@@ -43,6 +49,9 @@ def buried(bm):
     for f in bm.faces:
         n, middle = f.normal, f.calc_center_median()
         spots = [middle] + [middle.lerp(v.co, .9) for v in f.verts] + [middle.lerp((a.co + b.co) / 2, .9) for a, b in zip(f.verts, f.verts[1:] + f.verts[:1])]
+        if len(f.verts) == 3 and f.calc_area() > 2e-4:                      # a big one may only show at one end
+            a, b, c = (v.co for v in f.verts)
+            spots += [(a * (i + .3) + b * (j + .3) + c * (9.1 - i - j)) / 9.7 for i in range(10) for j in range(10 - i)]
         seen = False
         for spot in spots:
             start = spot + n * .0004
@@ -63,7 +72,7 @@ def square(ob):
     if "custom_normal" in me.attributes:
         me.attributes.remove(me.attributes["custom_normal"])
     me.shade_smooth()
-    me.set_sharp_from_angle(angle=math.radians(35))
+    me.set_sharp_from_angle(angle=math.radians(20 if "Nano" in ob.name else 35)) # the healer has shallow facets
     m = ob.modifiers.new("square", "WEIGHTED_NORMAL")                        # the big faces decide, so bevels bend and faces don't
     m.keep_sharp = True
     m.weight = 100
@@ -95,6 +104,14 @@ for name, target in TARGETS.items():
         free = ob.vertex_groups.new(name="free")
         free.add(range(len(ob.data.vertices)), 1.0, "REPLACE")
         lit = {v for p in ob.data.polygons if ob.material_slots[p.material_index].material.name.split("_")[-1] in LIT for v in p.vertices}
+        if name in BARRED:
+            spots = KDTree(len(ob.data.vertices))
+            for p in ob.data.polygons:
+                if ob.material_slots[p.material_index].material.name.endswith("AMBER"):
+                    for v in p.vertices:
+                        spots.insert(ob.data.vertices[v].co, v)
+            spots.balance()
+            lit |= {v.index for v in ob.data.vertices if (spots.find(v.co)[2] or 0) < .015}
         free.add(list(lit), 0.0, "REPLACE")
         m.vertex_group = "free"
         m.vertex_group_factor = 10
