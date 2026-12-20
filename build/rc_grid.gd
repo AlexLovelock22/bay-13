@@ -1,7 +1,7 @@
 class_name RCGrid
 ## RC26's part and build rules, ported from Source/RC26/RCTypes.cpp. Cells use RC26's axes: x forward, y right, z up.
 
-enum Part { PILOT, CUBE, WHEEL, HOVER, LASER, PLASMA, WEDGE, CORNER, INNER_CORNER, RAIL } # saved robots store these numbers: add new ones at the end
+enum Part { PILOT, CUBE, WHEEL, HOVER, LASER, PLASMA, WEDGE, CORNER, INNER_CORNER, RAIL, LEG } # saved robots store these numbers: add new ones at the end
 
 const CELL := 0.5
 const MAX_CPU := 1511
@@ -16,11 +16,11 @@ const MIN_CELL := Vector3i(-12, -12, 0)
 const MAX_CELL := Vector3i(12, 12, 24)
 const DIRS: Array[Vector3i] = [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]
 const UPS: Array[Vector3i] = [Vector3i(0, 0, 1), Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, -1)]
-const NAMES := { Part.PILOT: "Pilot Seat", Part.CUBE: "Cube", Part.WHEEL: "Wheel", Part.HOVER: "Hoverblade", Part.WEDGE: "Wedge", Part.CORNER: "Corner", Part.INNER_CORNER: "Inner Corner", Part.LASER: "SMG", Part.PLASMA: "Plasma Cannon", Part.RAIL: "Rail Gun" }
-const CPU := { Part.PILOT: 0, Part.CUBE: 1, Part.WHEEL: 15, Part.HOVER: 20, Part.WEDGE: 1, Part.CORNER: 1, Part.INNER_CORNER: 1, Part.LASER: 30, Part.PLASMA: 45, Part.RAIL: 60 }
-const MASS := { Part.PILOT: 40.0, Part.CUBE: 10.0, Part.WHEEL: 20.0, Part.HOVER: 15.0, Part.WEDGE: 6.0, Part.CORNER: 3.0, Part.INNER_CORNER: 9.0, Part.LASER: 15.0, Part.PLASMA: 30.0, Part.RAIL: 35.0 } # kg
-const HEALTH := { Part.PILOT: 400.0, Part.CUBE: 100.0, Part.WHEEL: 120.0, Part.HOVER: 80.0, Part.WEDGE: 70.0, Part.CORNER: 40.0, Part.INNER_CORNER: 90.0, Part.LASER: 80.0, Part.PLASMA: 140.0, Part.RAIL: 110.0 }
-const BUILD_ORDER: Array[int] = [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.WHEEL, Part.HOVER, Part.LASER, Part.PLASMA, Part.RAIL]
+const NAMES := { Part.PILOT: "Pilot Seat", Part.CUBE: "Cube", Part.WHEEL: "Wheel", Part.HOVER: "Hoverblade", Part.WEDGE: "Wedge", Part.CORNER: "Corner", Part.INNER_CORNER: "Inner Corner", Part.LASER: "SMG", Part.PLASMA: "Plasma Cannon", Part.RAIL: "Rail Gun", Part.LEG: "Walker Leg" }
+const CPU := { Part.PILOT: 0, Part.CUBE: 1, Part.WHEEL: 15, Part.HOVER: 20, Part.WEDGE: 1, Part.CORNER: 1, Part.INNER_CORNER: 1, Part.LASER: 30, Part.PLASMA: 45, Part.RAIL: 60, Part.LEG: 25 }
+const MASS := { Part.PILOT: 40.0, Part.CUBE: 10.0, Part.WHEEL: 20.0, Part.HOVER: 15.0, Part.WEDGE: 6.0, Part.CORNER: 3.0, Part.INNER_CORNER: 9.0, Part.LASER: 15.0, Part.PLASMA: 30.0, Part.RAIL: 35.0, Part.LEG: 40.0 } # kg
+const HEALTH := { Part.PILOT: 400.0, Part.CUBE: 100.0, Part.WHEEL: 120.0, Part.HOVER: 80.0, Part.WEDGE: 70.0, Part.CORNER: 40.0, Part.INNER_CORNER: 90.0, Part.LASER: 80.0, Part.PLASMA: 140.0, Part.RAIL: 110.0, Part.LEG: 240.0 }
+const BUILD_ORDER: Array[int] = [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.WHEEL, Part.HOVER, Part.LEG, Part.LASER, Part.PLASMA, Part.RAIL]
 ## Paint colours, linear.
 const PALETTE: Array[Color] = [Color(0.75, 0.75, 0.78), Color(0.80, 0.08, 0.06), Color(0.95, 0.38, 0.04), Color(0.95, 0.75, 0.05),
 	Color(0.15, 0.65, 0.15), Color(0.08, 0.30, 0.85), Color(0.45, 0.15, 0.70), Color(0.04, 0.04, 0.05)]
@@ -31,6 +31,13 @@ const WEAPON_MAX_PITCH := 90.0
 const WEAPON_REACH := { Part.LASER: 2.5, Part.PLASMA: 1.9, Part.RAIL: 3.0 } # cells
 ## Parts no higher than a weapon's base may go in that ball from this many cells out. The gun lifts over them (RCAimLimits).
 const WEAPON_NEST := { Part.LASER: 2, Part.PLASMA: 2, Part.RAIL: 3 }
+## A walker leg's joints as it stands: how far out from the middle of its cell and how far up, in metres (tools/leg_rig.py).
+const LEG_HIP := Vector2(0.683, 0.0)
+const LEG_KNEE := Vector2(1.8512, 0.8488)
+const LEG_ANKLE := Vector2(2.3608, -0.5514)
+## The cells it needs, for each one out from its mount: from how low to how high.
+const LEG_ROOM := { 1: Vector2i(-1, 1), 2: Vector2i(-1, 2), 3: Vector2i(-2, 3), 4: Vector2i(-2, 3), 5: Vector2i(-2, 1), 6: Vector2i(-2, 1) }
+const LEG_SOLE := -1.1214
 const WHEEL_LAYERS := 4 # cells out from the block: suspension 0..1.5, tyre 1.5..3.75, 3 cells across
 
 ## RC26 axes -> Godot axes.
@@ -57,10 +64,10 @@ static func godot_to_cell(p: Vector3) -> Vector3:
 	return Vector3(p.z, -p.x, p.y - CELL * 0.5) / CELL
 
 static func is_structural(type: int) -> bool:
-	return type != Part.WHEEL and type != Part.HOVER and not is_weapon(type)
+	return type != Part.WHEEL and type != Part.HOVER and type != Part.LEG and not is_weapon(type)
 
 static func is_side_mounted(type: int) -> bool:
-	return type == Part.WHEEL or type == Part.HOVER
+	return type == Part.WHEEL or type == Part.HOVER or type == Part.LEG
 
 static func is_weapon(type: int) -> bool:
 	return type == Part.LASER or type == Part.PLASMA or type == Part.RAIL
@@ -139,6 +146,14 @@ static func footprint(block: Block) -> Array[Vector3i]:
 			for along in 3:
 				for side in [-1, 0, 1]:
 					cells.append(block.cell + out * along + across * side)
+		Part.LEG: # its mount and the strut over it, then room for it to swing
+			var across := Vector3i(out.y, out.x, 0)
+			cells.append(block.cell)
+			cells.append(block.cell + Vector3i(0, 0, 1))
+			for along in LEG_ROOM:
+				for side in [-1, 0, 1]:
+					for z in range(LEG_ROOM[along].x, LEG_ROOM[along].y + 1):
+						cells.append(block.cell + out * along + across * side + Vector3i(0, 0, z))
 		Part.WHEEL:
 			for layer in WHEEL_LAYERS:
 				for x in [-1, 0, 1]:
@@ -160,7 +175,7 @@ static func wheel_side(block: Block) -> int:
 ## Which of a cell's 4x4x4 sub-cells a part keeps others out of: just its shape, so a wedge can tuck into a hoverblade's
 ## corner, or beside a wheel's suspension.
 static func build_mask(block: Block, cell: Vector3i) -> int:
-	if block.type == Part.PILOT or block.type == Part.CUBE or is_weapon(block.type):
+	if block.type == Part.PILOT or block.type == Part.CUBE or block.type == Part.LEG or is_weapon(block.type):
 		return -1 # all 64 bits (cells outside the footprint are never asked for)
 	var offset := cell - block.cell
 	var key := [block.type, block.rot, offset]
@@ -257,7 +272,7 @@ static func model_basis(block: Block) -> Basis:
 	match block.type:
 		Part.PILOT: b = Basis()
 		Part.WHEEL: b = Basis(Vector3(0, 0, 1), PI if wheel_side(block) < 0 else 0.0)
-		Part.HOVER:
+		Part.HOVER, Part.LEG:
 			var out := rotation_up(block.rot)
 			b = Basis(Vector3(0, 0, 1), atan2(out.y, out.x))
 	return TO_GODOT * b * TO_GODOT.transposed()
@@ -276,6 +291,9 @@ static func box_of(block: Block) -> AABB:
 		Part.HOVER:
 			middle = Vector3(rotation_up(block.rot))
 			size = Vector3(3, 3, 1)
+		Part.LEG:
+			middle = Vector3(rotation_up(block.rot)) * 3.0 + Vector3(0, 0, 0.5)
+			size = Vector3(3, 3, 6) + Vector3(rotation_up(block.rot)).abs() * 4.0
 		Part.LASER, Part.PLASMA, Part.RAIL:
 			middle = Vector3(rotation_up(block.rot)) / 2.0
 			size = Vector3.ONE + Vector3(rotation_up(block.rot)).abs()
@@ -314,6 +332,20 @@ static func mirror_block(block: Block) -> Block:
 
 # --- Aiming: parts as convex solids ---
 
+## A box lying from one point to another, as planes in cells. Points are (out, up) in metres, as are its half width and depth.
+static func _bar(out: Vector3, from: Vector2, to: Vector2, wide: float, deep: float) -> Array[Plane]:
+	var along := (to - from).normalized()
+	var way := out * along.x + Vector3(0, 0, along.y)
+	var up := out * -along.y + Vector3(0, 0, along.x)
+	var across := way.cross(up)
+	var middle := (from + to) / 2.0
+	var centre := (out * middle.x + Vector3(0, 0, middle.y)) / CELL
+	var planes: Array[Plane] = []
+	for side: Array in [[way, from.distance_to(to) / 2.0], [across, wide], [up, deep]]:
+		for k: float in [1.0, -1.0]:
+			planes.append(Plane(side[0] * k, (side[0] * k).dot(centre) + side[1] / CELL))
+	return planes
+
 ## Convex solids of a part as planes (normal, distance), in cells from its own cell.
 static func hulls(type: int, rot: int) -> Array:
 	var key := type * 32 + rot
@@ -339,6 +371,15 @@ static func hulls(type: int, rot: int) -> Array:
 				pad.append(Plane((across - out).normalized(), (2.0 + (across - out).dot(out)) / sqrt(2)))
 				pad.append(Plane((across + out).normalized(), (2.25 + (across + out).dot(out)) / sqrt(2)))
 			list.append(pad)
+		Part.LEG:
+			var out := Vector3(rotation_up(rot))
+			list.append(_bar(out, Vector2(-0.25, 0), Vector2(-0.19, 0), 0.245, 0.245))
+			list.append(_bar(out, Vector2(-0.19, 0), Vector2(0.3, 0), 0.17, 0.245)) # joint 0
+			list.append(_bar(out, Vector2(0.15, 0), Vector2(0.885, 0), 0.35, 0.2))
+			list.append(_bar(out, LEG_HIP, LEG_KNEE + (LEG_KNEE - LEG_HIP) * 0.17, 0.35, 0.28))
+			list.append(_bar(out, Vector2(0.45, 0.5), Vector2(1.76, 1.34), 0.3, 0.12)) # the strut
+			list.append(_bar(out, LEG_KNEE + (LEG_KNEE - LEG_ANKLE) * 0.36, LEG_ANKLE, 0.27, 0.25))
+			list.append(_bar(out, LEG_ANKLE, Vector2(LEG_ANKLE.x, LEG_SOLE), 0.5, 0.5))
 		Part.LASER, Part.PLASMA, Part.RAIL:
 			var up := Vector3(rotation_up(rot))
 			list.append(_box(up / 2.0, Vector3(0.5, 0.5, 0.5) + up.abs() / 2.0))

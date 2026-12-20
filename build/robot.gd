@@ -186,6 +186,17 @@ func _build_body() -> void:
 		add_shape(body, drum, place)
 		var up := absf(place.basis.y.y)
 		_solid_low = minf(_solid_low, place.origin.y - WEAPON_HEIGHT / 2.0 * up - WEAPON_RADIUS * sqrt(maxf(1.0 - up * up, 0.0)))
+	# Legs just stand there for now.
+	for block: Block in design.blocks.values():
+		if block.type == Part.LEG:
+			var leg := RCGrid.model_transform(block)
+			for bar: Array in [[RCGrid.LEG_HIP, RCGrid.LEG_KNEE, 0.46], [RCGrid.LEG_KNEE, RCGrid.LEG_ANKLE, 0.44], [RCGrid.LEG_ANKLE, Vector2(RCGrid.LEG_ANKLE.x, RCGrid.LEG_SOLE), 0.9]]:
+				var a := Vector3(0, bar[0].y, bar[0].x)
+				var b := Vector3(0, bar[1].y, bar[1].x)
+				var shape := BoxShape3D.new()
+				shape.size = Vector3(bar[2], bar[2], a.distance_to(b))
+				add_shape(body, shape, leg * Transform3D(Basis.looking_at(b - a, Vector3.RIGHT), (a + b) / 2.0))
+			_solid_low = minf(_solid_low, leg.origin.y + RCGrid.LEG_SOLE)
 	_clearance = 0.0
 	for hover in hovers:
 		_clearance += (hover.mount.y - _solid_low + 0.03) / hovers.size()
@@ -214,7 +225,7 @@ func _arrange() -> void:
 ## clear, or it would drag on the ground and fight the suspension.
 static func solid_cells(block: RCGrid.Block) -> Array[Vector3i]:
 	var cells: Array[Vector3i] = []
-	if RCGrid.is_weapon(block.type):
+	if RCGrid.is_weapon(block.type) or block.type == Part.LEG:
 		return cells
 	for c in RCGrid.footprint(block):
 		var from := c - block.cell

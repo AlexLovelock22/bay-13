@@ -62,7 +62,7 @@ func _high() -> Vector3i:
 ## Raises or lowers the whole robot in the build area. False if it would go through the floor or the top.
 func raise(by: int) -> bool:
 	lift += by
-	if covered.keys().all(in_bounds):
+	if covered.keys().all(func(c: Vector3i) -> bool: return c.z >= _low().z and c.z <= _high().z):
 		return true
 	lift -= by
 	return false
@@ -110,6 +110,8 @@ func why_not(block: Block, attach_to: Vector3i) -> String:
 		return "Wheels only fit on the left or right side of a block"
 	if block.type == Part.HOVER and dir.z != 0:
 		return "Hoverblades only fit on the sides of a block, not the top or bottom"
+	if block.type == Part.LEG and dir.z != 0:
+		return "Legs only fit on the sides of a block, not the top or bottom"
 	var armed := weapon_type()
 	if RCGrid.is_weapon(block.type) and armed >= 0 and armed != block.type:
 		return "Robots can only use one kind of weapon (this one has %ss)" % RCGrid.NAMES[armed]
@@ -130,7 +132,12 @@ func why_not(block: Block, attach_to: Vector3i) -> String:
 		var mask := RCGrid.build_mask(block, c)
 		if mask == 0:
 			continue
-		if not in_bounds(c):
+		if block.type == Part.LEG: # its foot may stand outside the build area
+			if not in_bounds(block.cell) or c.z > _high().z:
+				return "Outside the build area"
+			if c.z < _low().z:
+				return "Legs reach two cells down: raise the robot first ( . )"
+		elif not in_bounds(c):
 			return no_room if no_room else "Outside the build area"
 		for other: Block in covered.get(c, []):
 			if RCGrid.build_mask(other, c) & mask:

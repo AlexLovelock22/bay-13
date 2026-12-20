@@ -5,7 +5,7 @@ extends Control
 const Part = RCGrid.Part
 const SECTIONS := {
 	"BLOCKS": [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.PILOT],
-	"MOVEMENT": [Part.WHEEL, Part.HOVER],
+	"MOVEMENT": [Part.WHEEL, Part.HOVER, Part.LEG],
 	"WEAPONS": [Part.LASER, Part.PLASMA, Part.RAIL],
 }
 const ABOUT := {
@@ -16,6 +16,7 @@ const ABOUT := {
 	Part.INNER_CORNER: "A cube with one corner cut off, for inside corners.",
 	Part.WHEEL: "Fixes to the left or right side of a block. Front wheels steer, back ones help.",
 	Part.HOVER: "Fixes to the side of a block and holds the robot off the ground. Space and Shift change the height.",
+	Part.LEG: "Fixes to the side of a block and stands two cells below it. It doesn't walk yet.",
 	Part.LASER: "Hits at once, one part per shot, and swivels as fast as you can aim. Up to six take turns, so more of them fire faster.",
 	Part.PLASMA: "Lobs shells that explode. Up to six fire together, then take 4 seconds to reload. Medium swivel speed.",
 	Part.RAIL: "A sniper's gun: one click, one shot, punching deep into a small spot. Each holds one shot, up to six in all. R reloads the lot in 15 seconds. Swivels slowly; hold right click to zoom.",
@@ -86,6 +87,8 @@ func icon(part: int) -> Texture2D:
 		var from := Vector3(-0.75, 0.6, 1.0).normalized()
 		if part == Part.WHEEL:
 			from = Vector3(-1.0, 0.4, 0.7).normalized()
+		elif part == Part.LEG:
+			from = Vector3(-1.0, 0.35, 0.45).normalized()
 		camera.look_at_from_position(bounds.get_center() + from * bounds.size.length() * (2.3 if RCGrid.is_structural(part) else 1.65), bounds.get_center())
 		studio.add_child(camera)
 		add_child(studio)

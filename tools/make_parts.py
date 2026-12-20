@@ -8,6 +8,9 @@ the hangar window in front, as in Unreal. The FBX files are RC26 space with y fl
 import bpy, bmesh, math, os, sys
 from mathutils import Matrix, Vector
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import leg_rig
+
 ART = sys.argv[sys.argv.index("--") + 1]
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "parts")
 FROM_FBX = Matrix.Diagonal((1, -1, 1, 1))                                     # FBX -> RC26 space
@@ -55,6 +58,9 @@ PARTS = {
     "HoverFrame": [("hover.blend:HoverRing", about_disc(i)) for i in range(4)] + [("hover.blend:HoverLobe", about_disc(i)) for i in (0, 1, 3)] + [("hover.blend:HoverMount", None)],
     "HoverRotor": [("hover.blend:HoverRotor", Matrix.Rotation(i * math.tau / 3, 4, "Z")) for i in range(3)],
     "PilotSeat": [("seat.blend", None)],                                       # and the pilot seat
+    # The walker leg, standing, for building. And its pieces for driving, each on its own joint (tools/leg_rig.py).
+    "Leg": [("leg.blend:" + n, Matrix.Translation((0, -out, up)) @ Matrix.Rotation(math.radians(-angle), 4, "X")) for n, ((out, up), angle) in leg_rig.pose(*leg_rig.STAND)[0].items()],
+    **{n: [("leg.blend", None)] for n in leg_rig.pose(*leg_rig.STAND)[0]},
     # Weapons: a base that stands on its cell's floor, and a gun that tilts on its hinge (RCModels.WEAPONS has where it goes).
     # The weapons are this project's own models: art/*.blend, already the right way round, with each object's
     # origin where it goes (the gun's on its hinge). tools/make_*.py made them, tools/bake_part.py their textures.
@@ -87,7 +93,7 @@ for name, pieces in PARTS.items():
                 base = bpy.data.materials.get(slot.material.name.split(".")[0])
                 o.data.materials[i] = base or slot.material
             if own:                                                            # all but what glows is in its textures
-                skin = {"plasma.blend": "SKIN", "smg.blend": "SMGSKIN", "rail.blend": "RAILSKIN", "wheel.blend": "WHEELSKIN", "hover.blend": "HOVERSKIN", "buildgun.blend": "GUNSKIN", "seat.blend": "SEATSKIN"}[path]
+                skin = {"plasma.blend": "SKIN", "smg.blend": "SMGSKIN", "rail.blend": "RAILSKIN", "wheel.blend": "WHEELSKIN", "hover.blend": "HOVERSKIN", "buildgun.blend": "GUNSKIN", "seat.blend": "SEATSKIN", "leg.blend": "LEGSKIN"}[path]
                 bpy.data.materials.get(skin) or bpy.data.materials.new(skin)
                 glows = [s.material.name if s.material.name in ("GLOW", "AMBER", "PLASMA") else skin for s in o.material_slots]
                 names = sorted(set(glows))
