@@ -1,7 +1,7 @@
 extends Node
 ## The build pad's glass: a real mirror image of the room and robot, and grid lines that light up where you look.
 
-@export_range(0.25, 1.0) var mirror_scale := 0.5 ## Sharpness of the reflection, as a share of the window's resolution.
+@export_range(0.0, 1.0) var mirror_scale := 0.5 ## Sharpness of the reflection, as a share of the window's resolution.
 
 const HALF := 6.25 # the pad is 12.5 m square, centred on the origin, its top at y = 0
 const FLOOR_LAYER := 1 << 11 # things the mirror camera must look through (it sits under the floor)
@@ -44,7 +44,18 @@ func _ready() -> void:
 		_floor.set_shader_parameter("mirror", _view.get_texture())
 		_floor_box = floor_.global_transform * floor_.get_aabb()
 	get_viewport().size_changed.connect(_resize)
+	set_quality(RCSettings.value("reflections"))
 	_resize()
+
+## How sharp the reflection is, as a share of the window's resolution. 0 is none at all.
+func set_quality(share: float) -> void:
+	mirror_scale = share
+	var image: Texture2D = _view.get_texture() if share > 0.0 else null
+	_material.set_shader_parameter("mirror", image)
+	if _floor:
+		_floor.set_shader_parameter("mirror", image)
+	if share > 0.0:
+		_resize()
 
 ## Off while the robot is in the test area.
 func set_active(on: bool) -> void:
@@ -58,6 +69,8 @@ func _exit_tree() -> void:
 		_floor.set_shader_parameter("mirror", null)
 
 func _resize() -> void:
+	if mirror_scale <= 0.0:
+		return
 	_view.size = (Vector2(get_viewport().get_visible_rect().size) * mirror_scale).max(Vector2(16, 16))
 
 func _process(delta: float) -> void:
@@ -73,7 +86,7 @@ func _process(delta: float) -> void:
 	_material.set_shader_parameter("look_amount", look)
 	_material.set_shader_parameter("look_at", look_at)
 
-	var seen := from.y > 0.0 and (_on_screen(Vector2.ZERO, Vector2(HALF, HALF)) or _floor != null and _on_screen(Vector2(_floor_box.get_center().x, _floor_box.get_center().z), Vector2(_floor_box.size.x, _floor_box.size.z) * 0.5))
+	var seen := mirror_scale > 0.0 and from.y > 0.0 and (_on_screen(Vector2.ZERO, Vector2(HALF, HALF)) or _floor != null and _on_screen(Vector2(_floor_box.get_center().x, _floor_box.get_center().z), Vector2(_floor_box.size.x, _floor_box.size.z) * 0.5))
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if seen else SubViewport.UPDATE_DISABLED
 	if seen:
 		# The camera mirrored through the floor. A mirrored view would be inside out, so it's also flipped

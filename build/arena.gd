@@ -30,6 +30,7 @@ var _crates: Array[RigidBody3D] = []
 var _ray := PhysicsRayQueryParameters3D.new()
 var _solid := StaticBody3D.new()
 var _crate_look: BoxMesh
+var sun := DirectionalLight3D.new()
 
 func _ready() -> void:
 	position = PLACE
@@ -41,15 +42,12 @@ func _ready() -> void:
 	_solid.physics_material_override.friction = 0.7
 	add_child(_solid)
 
-	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48, 150, 0)
 	sun.light_color = Color(1.0, 0.95, 0.87)
 	sun.light_energy = 1.5
-	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 130.0
-	sun.directional_shadow_split_1 = 0.18
 	add_child(sun)
+	set_shadows()
 
 	var floor_look := ShaderMaterial.new()
 	floor_look.shader = preload("res://build/arena_floor.gdshader")
@@ -85,6 +83,13 @@ func _ready() -> void:
 	_target(Vector3(-3600, 1400, 0), 0, _heavy_tank())
 	_target(Vector3(-3800, 0, 0), 0, _fortress())
 	_target(Vector3(-3400, -1400, 0), 0, _hover_drone())
+
+## As the settings say.
+func set_shadows() -> void:
+	var quality: int = RCSettings.value("shadows")
+	sun.shadow_enabled = quality > 0
+	sun.directional_shadow_max_distance = 130.0 if quality == 2 else 60.0
+	sun.directional_shadow_split_1 = 0.18 if quality == 2 else 0.3
 
 static func to_metres(rc26: Vector3) -> Vector3:
 	return RCGrid.TO_GODOT * rc26 / 100.0

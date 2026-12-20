@@ -1,0 +1,250 @@
+class_name RCSettings
+extends CanvasLayer
+## The graphics settings, on Esc. Changes show at once behind the menu and are kept in user://settings.cfg.
+## Anything that needs one can ask RCSettings.value("shadows"); what's made later than this menu asks as it's made.
+
+const FILE := "user://settings.cfg"
+const OFF_ON := [["Off", false], ["On", true]]
+## Section -> rows of: key, name, choices (name, value), what it starts as, what it does.
+const ROWS := {
+	"DISPLAY": [
+		["fullscreen", "Fullscreen", OFF_ON, false, "Fills the whole screen. F11 does the same."],
+		["vsync", "VSync", OFF_ON, false, "Stops the picture tearing, but holds the frame rate to your monitor's."],
+		["fps_limit", "FPS limit", [["60", 60], ["120", 120], ["144", 144], ["240", 240], ["None", 0]], 0, "Keeps the graphics card cooler and quieter."],
+		["scale", "Render resolution", [["50%", 0.5], ["67%", 0.67], ["75%", 0.75], ["85%", 0.85], ["100%", 1.0]], 1.0, "Draws the world smaller and enlarges it. Lower is much faster, and softer. Menus stay sharp."],
+		["smoothing", "Anti-aliasing", [["Off", 0], ["FXAA", 1], ["MSAA 2x", 2], ["MSAA 4x", 4]], 2, "Smooths jagged edges. Both MSAA choices use FXAA as well."],
+	],
+	"LIGHTING": [
+		["contact", "Contact shading", OFF_ON, true, "Soft darkening where surfaces meet."],
+		["glow", "Glow", OFF_ON, true, "Bright lights bleed a little into what's round them."],
+		["shadows", "Shadows", [["Off", 0], ["Low", 1], ["High", 2]], 2, "Robots' shadows, and how sharp and far-reaching the test area's are."],
+		["reflections", "Floor reflections", [["Off", 0.0], ["Low", 0.25], ["Medium", 0.5], ["High", 1.0]], 0.5, "The hangar mirrored in the build pad and the floor. It draws the room twice, so this is a costly one."],
+	],
+	"ATMOSPHERE": [
+		["shafts", "Light shafts", OFF_ON, true, "Beams through Bay 13's window and under its lamps."],
+		["mist", "Floor mist", OFF_ON, true, "Drifting mist by Bay 13's window and blast door."],
+		["dust", "Dust", OFF_ON, true, "Specks floating in Bay 13's air."],
+		["space", "Space clouds and ships", OFF_ON, true, "Clouds among the asteroids, and a freighter now and then."],
+		["asteroids", "Asteroids", OFF_ON, true, "The ones outside Bay 13's window."],
+	],
+}
+## What each preset sets. The display settings other than anti-aliasing are left alone.
+const PRESETS := {
+	"Low": { smoothing = 1, contact = false, glow = true, shadows = 1, reflections = 0.0, shafts = false, mist = false, dust = false, space = false, asteroids = true },
+	"Medium": { smoothing = 2, contact = true, glow = true, shadows = 1, reflections = 0.25, shafts = true, mist = false, dust = true, space = false, asteroids = true },
+	"High": { smoothing = 2, contact = true, glow = true, shadows = 2, reflections = 0.5, shafts = true, mist = true, dust = true, space = true, asteroids = true },
+}
+const TIP := "Point at a setting to see what it does."
+
+static var _values := {}
+
+var _root := Control.new()
+var _panel := PanelContainer.new()
+var _about := RCInventory._text(16, RCInventory.QUIET)
+var _fps := RCInventory._text(18, RCInventory.ACCENT)
+var _buttons := {} # key -> its buttons, in order
+var _preset_buttons := {}
+
+static func value(key: String) -> Variant:
+	if not _values:
+		_load()
+	return _values[key]
+
+static func _load() -> void:
+	var file := ConfigFile.new()
+	file.load(FILE) # if there isn't one yet, everything starts as it's set above
+	for rows: Array in ROWS.values():
+		for row: Array in rows:
+			var kept: Variant = file.get_value("graphics", row[0], row[3])
+			var known: bool = row[2].any(func(choice: Array) -> bool: return typeof(choice[1]) == typeof(kept) and choice[1] == kept)
+			_values[row[0]] = kept if known else row[3]
+
+func _ready() -> void:
+	layer = 20
+	process_mode = PROCESS_MODE_ALWAYS # the test area stops while it's open
+	_build()
+	apply()
+
+func change(key: String, to: Variant) -> void:
+	value(key)
+	_values[key] = to
+	_changed()
+
+func _changed() -> void:
+	var file := ConfigFile.new()
+	for key: String in _values:
+		file.set_value("graphics", key, _values[key])
+	file.save(FILE)
+	apply()
+	_mark()
+
+# --- What they do ---
+
+func apply() -> void:
+	var main := get_parent()
+	var window := get_window()
+	var full := window.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
+	if value("fullscreen") != full:
+		window.mode = Window.MODE_FULLSCREEN if value("fullscreen") else Window.MODE_MAXIMIZED
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if value("vsync") else DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = value("fps_limit")
+	var view := get_viewport()
+	view.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if value("scale") < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
+	view.scaling_3d_scale = value("scale")
+	view.msaa_3d = { 2: Viewport.MSAA_2X, 4: Viewport.MSAA_4X }.get(value("smoothing"), Viewport.MSAA_DISABLED)
+	view.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if value("smoothing") else Viewport.SCREEN_SPACE_AA_DISABLED
+
+	var environment: Environment = main.get_node("Environment").environment
+	environment.ssao_enabled = value("contact")
+	environment.glow_enabled = value("glow")
+	if main.has_node("RobotLight"):
+		main.get_node("RobotLight").shadow_enabled = value("shadows") > 0
+	view.positional_shadow_atlas_size = 8192 if value("shadows") == 2 else 4096
+	RenderingServer.directional_shadow_atlas_set_size(4096 if value("shadows") == 2 else 2048, true)
+	if main.has_node("Drive") and main.get_node("Drive").arena:
+		main.get_node("Drive").arena.set_shadows()
+	if main.has_node("Pad"):
+		main.get_node("Pad").set_quality(value("reflections"))
+	for child in main.get_children():
+		if child is RCAtmosphere:
+			child.refresh()
+
+# --- The menu ---
+
+func is_open() -> bool:
+	return _root.visible
+
+func open() -> void:
+	_root.show()
+	_about.text = TIP
+	_mark()
+	_centre()
+	$"../Camera".held = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	get_tree().paused = has_node("../Drive") and $"../Drive".active
+
+func close() -> void:
+	_root.hide()
+	$"../Camera".held = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	get_tree().paused = false
+
+func _input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if not key:
+		return
+	if key.pressed and not key.echo and key.keycode == KEY_ESCAPE:
+		if is_open():
+			close()
+		elif has_node("../Builder") and $"../Builder"._hud.inventory.visible:
+			return # closes that instead
+		else:
+			open()
+	elif not is_open() or key.keycode == KEY_F11 or not key.pressed:
+		return
+	get_viewport().set_input_as_handled() # nothing gets built or driven from behind the menu
+
+func _process(_delta: float) -> void:
+	if is_open():
+		_fps.text = "%d FPS" % Engine.get_frames_per_second()
+
+func _build() -> void:
+	add_child(_root)
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.hide()
+	var shade := ColorRect.new()
+	shade.color = Color(0, 0, 0, 0.2) # light, so you can see what a setting does
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	_panel.add_theme_stylebox_override("panel", RCInventory._box(Color(0.03, 0.045, 0.075, 0.94), Color(0.25, 0.45, 0.65, 0.7), 26))
+	_root.add_child(_panel)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 7)
+	_panel.add_child(rows)
+	var top := HBoxContainer.new()
+	rows.add_child(top)
+	var title := RCInventory._text(28, RCInventory.ACCENT)
+	title.text = "GRAPHICS"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(title)
+	top.add_child(_fps)
+
+	var presets := _row(rows, "Preset", "Sets everything below Display at once, and anti-aliasing. High is how the game starts.")
+	for preset: String in PRESETS:
+		_preset_buttons[preset] = _button(presets, preset, func() -> void:
+			value("glow") # loads them, if nothing has yet
+			_values.merge(PRESETS[preset], true)
+			_changed())
+	for section: String in ROWS:
+		var heading := RCInventory._text(15, RCInventory.ACCENT)
+		heading.text = section
+		rows.add_child(heading)
+		for row: Array in ROWS[section]:
+			var choices := _row(rows, row[1], row[4])
+			_buttons[row[0]] = []
+			for choice: Array in row[2]:
+				_buttons[row[0]].append(_button(choices, choice[0], change.bind(row[0], choice[1])))
+	rows.add_child(HSeparator.new())
+	_about.custom_minimum_size = Vector2(760, 46)
+	_about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rows.add_child(_about)
+	var bottom := HBoxContainer.new()
+	bottom.add_theme_constant_override("separation", 8)
+	bottom.alignment = BoxContainer.ALIGNMENT_END
+	rows.add_child(bottom)
+	for button: Button in [_button(bottom, "Quit game", func() -> void: get_tree().quit()), _button(bottom, "Back to game  (Esc)", close)]:
+		button.custom_minimum_size.x = 190
+		_paint(button, false)
+	_panel.resized.connect(_centre)
+	get_viewport().size_changed.connect(_centre)
+
+## A setting's name, with room on the right for its choices.
+func _row(into: Container, named: String, about: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.mouse_entered.connect(func() -> void: _about.text = about)
+	into.add_child(row)
+	var label := RCInventory._text(17, Color.WHITE)
+	label.text = named
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+	return row
+
+func _button(into: Container, named: String, pressed: Callable) -> Button:
+	var button := Button.new()
+	button.text = named
+	button.focus_mode = Control.FOCUS_NONE
+	button.mouse_filter = Control.MOUSE_FILTER_PASS
+	button.custom_minimum_size = Vector2(88, 0)
+	button.add_theme_font_size_override("font_size", 15)
+	button.pressed.connect(pressed)
+	into.add_child(button)
+	return button
+
+static func _paint(button: Button, chosen: bool) -> void:
+	var back := Color(0.10, 0.34, 0.54, 0.95) if chosen else Color(0.07, 0.10, 0.15, 0.9)
+	var border := RCInventory.ACCENT if chosen else Color.TRANSPARENT
+	button.add_theme_stylebox_override("normal", RCInventory._box(back, border, 5))
+	button.add_theme_stylebox_override("hover", RCInventory._box(back.lightened(0.12), border if chosen else Color(RCInventory.ACCENT, 0.5), 5))
+	button.add_theme_stylebox_override("pressed", RCInventory._box(back.lightened(0.2), RCInventory.ACCENT, 5))
+	for state: String in ["font_color", "font_hover_color", "font_pressed_color"]:
+		button.add_theme_color_override(state, Color.WHITE if chosen else RCInventory.QUIET)
+
+## Lights up what's chosen.
+func _mark() -> void:
+	for rows: Array in ROWS.values():
+		for row: Array in rows:
+			for i in row[2].size():
+				_paint(_buttons[row[0]][i], row[2][i][1] == value(row[0]))
+	for preset: String in PRESETS:
+		_paint(_preset_buttons[preset], PRESETS[preset].keys().all(func(key: String) -> bool: return value(key) == PRESETS[preset][key]))
+
+# In the middle, and the same share of the screen at any resolution.
+func _centre() -> void:
+	var view := _root.get_viewport_rect().size
+	_panel.scale = Vector2.ONE * minf(view.y / 1080.0, view.x / (_panel.size.x + 40.0))
+	_panel.position = (view - _panel.size * _panel.scale) / 2.0
