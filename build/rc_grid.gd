@@ -24,7 +24,9 @@ const PALETTE: Array[Color] = [Color(0.75, 0.75, 0.78), Color(0.80, 0.08, 0.06),
 ## from the face), and sweeps a ball this big round the middle of its second cell, where nothing else may be built.
 const WEAPON_MIN_PITCH := -28.0
 const WEAPON_MAX_PITCH := 90.0
-const WEAPON_REACH := { Part.LASER: 2.5, Part.PLASMA: 2.5, Part.RAIL: 3.0 } # cells
+const WEAPON_REACH := { Part.LASER: 2.5, Part.PLASMA: 1.9, Part.RAIL: 3.0 } # cells
+## Parts no higher than a weapon's base may go in that ball from this many cells out. The gun lifts over them (RCAimLimits).
+const WEAPON_NEST := { Part.LASER: 2, Part.PLASMA: 2, Part.RAIL: 3 }
 const WHEEL_LAYERS := 4 # cells out from the block: suspension 0..1.5, tyre 1.5..3.75, 3 cells across
 
 ## RC26 axes -> Godot axes.
@@ -194,11 +196,12 @@ static func _in_wheel(p: Vector3) -> bool:
 			return true
 	return false
 
-## The cells a weapon's gun swings through, from its own cell.
-static func weapon_zone(type: int, rot: int) -> Dictionary:
+## The cells round a weapon that have to stay empty, from its own cell. Other weapons have to keep out of all its gun
+## swings through; anything else can be low enough to nest it in.
+static func weapon_zone(type: int, rot: int, for_weapon := false) -> Dictionary:
 	var up := rotation_up(rot)
 	var reach: float = WEAPON_REACH[type]
-	var key := [up, reach]
+	var key := [up, type, for_weapon]
 	if not _zones.has(key):
 		var zone := {}
 		var slope := tan(deg_to_rad(WEAPON_MIN_PITCH))
@@ -206,6 +209,10 @@ static func weapon_zone(type: int, rot: int) -> Dictionary:
 			for y in range(-4, 5):
 				for z in range(-4, 5):
 					var c := Vector3i(x, y, z)
+					var level := c.x * up.x + c.y * up.y + c.z * up.z
+					var aside := (c - up * level).abs()
+					if not for_weapon and level <= 0 and maxi(aside.x, maxi(aside.y, aside.z)) >= WEAPON_NEST[type]:
+						continue
 					if c != Vector3i.ZERO and c != up and _swings_through(Vector3(c - up), Vector3(up), slope, reach):
 						zone[c] = true
 		_zones[key] = zone

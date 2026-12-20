@@ -20,7 +20,7 @@ DRUM = (0.205, -0.14, 0.36)
 CLEAN = NAME in ("wheel", "hover")
 WORN = 0.0 if CLEAN else 1.0                                    # how much paint is chipped off
 WHEEL = 1.50                                                              # seen along its axle: the width of its markings
-FLAT = {"smg": (0.185, -0.50, 1.00, 0.50), "rail": (0.205, -0.55, 1.50, 0.60)}
+FLAT = {"smg": (0.185, -0.50, 1.10, 0.50), "rail": (0.205, -0.55, 1.64, 0.60)}
 
 
 def image(name, size=SIZE):

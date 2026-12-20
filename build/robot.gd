@@ -48,6 +48,7 @@ class Weapon:
 	var info: Dictionary # in RCModels.WEAPONS
 	var yaw := 0.0
 	var pitch := 0.0
+	var limits: PackedVector2Array # how far it can tilt each way round (RCAimLimits)
 	var in_arc := true # whether it can turn to what's being aimed at
 	var loaded := true # rail guns: whether it has its shot
 
@@ -127,6 +128,7 @@ func _init(for_design: RCDesign, drive: RCDrive, effects: RCEffects) -> void:
 				weapon.block = block
 				weapon.root = RCGrid.model_transform(block)
 				weapon.info = RCModels.WEAPONS[block.type]
+				weapon.limits = RCAimLimits.of(design, block)
 				weapons.append(weapon)
 	extent = _bounds.size.length() / 2.0
 	models.set_bounds(_bounds.grow(1.5))
@@ -576,11 +578,14 @@ func _mend() -> void:
 	wheels.assign(wheels.filter(left))
 	hovers.assign(hovers.filter(left))
 	weapons.assign(weapons.filter(left))
+	for weapon in weapons: # what was in a gun's way may be gone
+		weapon.limits = RCAimLimits.of(design, weapon.block)
 	_build_body()
 	_arrange()
 
 # --- Weapons ---
 
+const ARC_SPARE := 0.017 # radians
 const SWIVEL_EASE := 30.0 # how sharply a gun settles on its target
 
 ## Turns a weapon towards a point, as far as its arc and as fast as its swivel speed let it. It turns on the robot, so the
@@ -589,13 +594,16 @@ func aim(weapon: Weapon, target: Vector3, delta: float) -> void:
 	var local := (at.basis * weapon.root.basis).inverse() * (target - (at * gun(weapon)).origin)
 	if local.length_squared() < 0.0001:
 		return
-	var wanted := rad_to_deg(atan2(local.y, Vector2(local.x, local.z).length()))
-	weapon.in_arc = wanted >= RCGrid.WEAPON_MIN_PITCH - 1.0 and wanted <= RCGrid.WEAPON_MAX_PITCH + 1.0
+	var bearing := atan2(local.x, local.z)
+	var wanted := atan2(local.y, Vector2(local.x, local.z).length())
+	var limit := RCAimLimits.at(weapon.limits, bearing)
+	weapon.in_arc = wanted >= limit.x - ARC_SPARE and wanted <= limit.y + ARC_SPARE
 	var ease_by := 1.0 - exp(-SWIVEL_EASE * delta)
 	var most := deg_to_rad({ Part.LASER: tune.laser_swivel, Part.PLASMA: tune.plasma_swivel, Part.RAIL: tune.rail_swivel }[weapon.block.type]) * delta
-	weapon.yaw = wrapf(weapon.yaw + clampf(angle_difference(weapon.yaw, atan2(local.x, local.z)) * ease_by, -most, most), -PI, PI)
-	var pitch := deg_to_rad(clampf(wanted, RCGrid.WEAPON_MIN_PITCH, RCGrid.WEAPON_MAX_PITCH))
-	weapon.pitch += clampf((pitch - weapon.pitch) * ease_by, -most, most)
+	weapon.yaw = wrapf(weapon.yaw + clampf(angle_difference(weapon.yaw, bearing) * ease_by, -most, most), -PI, PI)
+	weapon.pitch += clampf((clampf(wanted, limit.x, limit.y) - weapon.pitch) * ease_by, -most, most)
+	limit = RCAimLimits.at(weapon.limits, weapon.yaw) # on its way round it lifts over what it passes
+	weapon.pitch = clampf(weapon.pitch, limit.x, limit.y)
 
 ## Where a weapon's gun is on the robot: its hinge, with +Z down the barrel.
 func gun(weapon: Weapon) -> Transform3D:

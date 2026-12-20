@@ -25,8 +25,8 @@ const BLOCKS := ["Cube", "Wedge", "Corner", "InnerCorner"] # these wear by where
 ## base turns with it (RCVisuals::GetModelPart).
 const WEAPONS := {
 	Part.PLASMA: { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0, 0.205, 1.0), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 },
-	Part.LASER: { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0.128, 0.185, 1.178), twin = true, base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 },
-	Part.RAIL: { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0, 0.205, 1.45), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 },
+	Part.LASER: { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0.128, 0.185, 1.323), twin = true, base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 },
+	Part.RAIL: { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0, 0.205, 1.585), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 },
 }
 const FLOOR := Vector3(0, -RCGrid.CELL / 2, 0) # of the cell a weapon is in, from its middle
 

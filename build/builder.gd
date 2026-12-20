@@ -76,6 +76,7 @@ func _ready() -> void:
 	# Only the robot needs to cast live shadows (the room's are baked), so moving it doesn't redraw the room's.
 	if has_node("../RobotLight"):
 		$"../RobotLight".shadow_caster_mask = ROBOT_LAYER
+	RCAimLimits.warm_up()
 
 ## Shows the design as it is now.
 func _rebuild() -> void:

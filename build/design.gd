@@ -104,19 +104,25 @@ func why_not(block: Block, attach_to: Vector3i) -> String:
 				return "That cell is occupied" if other.cell == c else "That would clip into another part (try turning it: scroll wheel / R)"
 	# Weapons need room to swing and shoot.
 	if RCGrid.is_weapon(block.type):
-		for offset: Vector3i in RCGrid.weapon_zone(block.type, block.rot):
+		for offset: Vector3i in RCGrid.weapon_zone(block.type, block.rot, true):
 			for other: Block in covered.get(block.cell + offset, []):
+				if not _crowds(block, offset, other):
+					continue
 				blocked_by = _in_the_way(block)
 				return "Too close to %s: a weapon needs room to swing (the ring)" % ("another weapon" if RCGrid.is_weapon(other.type) else "other parts")
 	for weapon: Block in weapons.values():
-		var zone := RCGrid.weapon_zone(weapon.type, weapon.rot)
+		var zone := RCGrid.weapon_zone(weapon.type, weapon.rot, RCGrid.is_weapon(block.type))
 		for c in RCGrid.footprint(block):
-			if zone.has(c - weapon.cell) and RCGrid.build_mask(block, c) != 0:
+			if zone.has(c - weapon.cell) and RCGrid.build_mask(block, c) != 0 and _crowds(weapon, c - weapon.cell, block):
 				blocked_by = _in_the_way(block)
 				return "That's in a weapon's line of fire"
 	if blocks.size() >= RCGrid.MAX_BLOCKS:
 		return "Block limit reached (%d)" % RCGrid.MAX_BLOCKS
 	return ""
+
+## Whether a part in a cell a weapon's gun swings through is too close to it: another weapon always is.
+static func _crowds(weapon: Block, offset: Vector3i, other: Block) -> bool:
+	return RCGrid.is_weapon(other.type) or (RCGrid.weapon_zone(weapon.type, weapon.rot).has(offset) and not RCAimLimits.fits(weapon, other))
 
 ## Every part that keeps another from going there: those it would touch, those a weapon would swing into, and weapons
 ## that would swing into it.
@@ -130,12 +136,13 @@ func _in_the_way(block: Block) -> Array[Block]:
 			if RCGrid.build_mask(other, c) & mask:
 				found[other] = true
 		for weapon: Block in weapons.values():
-			if mask != 0 and RCGrid.weapon_zone(weapon.type, weapon.rot).has(c - weapon.cell):
+			if mask != 0 and RCGrid.weapon_zone(weapon.type, weapon.rot, RCGrid.is_weapon(block.type)).has(c - weapon.cell) and _crowds(weapon, c - weapon.cell, block):
 				found[weapon] = true
 	if RCGrid.is_weapon(block.type):
-		for offset: Vector3i in RCGrid.weapon_zone(block.type, block.rot):
+		for offset: Vector3i in RCGrid.weapon_zone(block.type, block.rot, true):
 			for other: Block in covered.get(block.cell + offset, []):
-				found[other] = true
+				if _crowds(block, offset, other):
+					found[other] = true
 	var list: Array[Block] = []
 	list.assign(found.keys())
 	return list

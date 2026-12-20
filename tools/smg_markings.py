@@ -8,7 +8,7 @@ import os
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 ART = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "art")
-LONG, WIDE = (-0.50, 1.00), 0.50                                         # as in bake_part.py: along the gun, and each band's height
+LONG, WIDE = (-0.50, 1.10), 0.50                                         # as in bake_part.py: along the gun, and each band's height
 MM = 3                                                                   # pixels
 W, H = int((LONG[1] - LONG[0]) * 1000 * MM), int(WIDE * 1000 * MM)
 BLACK = (20, 20, 22, 235)
@@ -48,8 +48,8 @@ for flip in (True, False):
     ink, dent = band(
         [[(.405, .25), (.405, .062), (.385, .045), (.385, -.25)], [(.130, .25), (.130, .075)], [(.70, .25), (.70, .03)], [(.64, -.25), (.64, -.03)],
          [(.06, -.25), (.06, -.095)], [(-.135, .062), (.130, .075)]],
-        [(.915, .032, .020, .006), (.930, .032, .020, .006), (.490, .032, .016, .0), (.502, .032, .016, .0)],
-        [(.430, .075), (.430, -.075), (.150, .085), (.480, -.045), (.840, -.045), (.720, .045), (.870, .045)])
+        [(1.002, .032, .020, .006), (1.017, .032, .020, .006), (.490, .032, .016, .0), (.502, .032, .016, .0)],
+        [(.430, .075), (.430, -.075), (.150, .085), (.480, -.045), (.927, -.045), (.720, .045), (.957, .045)])
     letter(ink, "SG-12", 54, .268, .086, flip, .8)
     turn = -1 if flip else 1                                             # the triangle comes first as it's read
     sign = Image.new("RGBA", (46 * MM, 42 * MM), (20, 20, 22, 0))
@@ -59,10 +59,10 @@ for flip in (True, False):
     place(ink, sign, .085 - turn * .062, -.016, flip)
     letter(ink, "CAUTION", 21, .085 + turn * .026, -.016, flip)
     sides.append((ink, dent))
-above = band([[(.70, k * a) for a in (.0, .25)] for k in (1, -1)] + [[(.48, k * .112), (.66, k * .112), (.685, k * .085), (.88, k * .085)] for k in (1, -1)]
+above = band([[(.70, k * a) for a in (.0, .25)] for k in (1, -1)] + [[(.48, k * .112), (.66, k * .112), (.685, k * .085), (.967, k * .085)] for k in (1, -1)]
              + [[(.130, k * a) for a in (.04, .25)] for k in (1, -1)] + [[(.130, k * .095), (.405, k * .095)] for k in (1, -1)] + [[(.405, k * a) for a in (.04, .25)] for k in (1, -1)],
-             [(f, k * .125, k * .028, 0) for k in (1, -1) for f in (.915, .932, .545, .560)],
-             [(f, k * s) for k in (1, -1) for f, s in ((.485, .075), (.485, .150), (.865, .150), (.720, .070), (.425, .075), (.425, .140), (.150, .070))])
+             [(f, k * .125, k * .028, 0) for k in (1, -1) for f in (1.002, 1.019, .545, .560)],
+             [(f, k * s) for k in (1, -1) for f, s in ((.485, .075), (.485, .150), (.952, .150), (.720, .070), (.425, .075), (.425, .140), (.150, .070))])
 for name, n, mode in (("marks", 0, "RGBA"), ("dents", 1, "L")):
     sheet = Image.new(mode, (W, H * 3))
     for i, b in enumerate((above, sides[1], sides[0])):                  # images start at the top
