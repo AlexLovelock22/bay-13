@@ -16,7 +16,7 @@ GODOT = os.environ.get("GODOT_EXPORT", str(Path.home() / "Bay13-Tools/godot/Godo
 ADDRESS = sys.argv[1] if len(sys.argv) > 1 else "mc.sconch.cc:8442"
 PORT = ADDRESS.rpartition(":")[2]
 
-GAME_CFG = """; Where the multiplayer menu (N) joins unless something else is typed there.
+GAME_CFG = """; The server that PLAY joins.
 [join]
 address="{address}"
 password="{password}"
@@ -26,21 +26,21 @@ Extract all
 
 run the .exe
 
-To join a server press N
-enter:
+Build a robot, then press N
 Name: anything
-Server address: {address}
-Password: {password}
+Click PLAY
 
-Bots button - ignore it.
+It's team deathmatch, 6 against 6, first to 50 kills. Bots fill the gaps.
+If it's full you go in a queue, and can keep building while you wait.
 
-Click "Join that server"
+Hold Tab: scores
+T: leave, to change your robot
 
 
 IF SOMETHING GOES WRONG
 
 Windows says it doesn't know the program: click More info, then Run anyway.
-It won't let you join: your robot needs a pilot seat first.
+It won't let you play: your robot needs a pilot seat first.
 It says the versions are different: get the newest download.
 It runs badly or crashes: press Esc, click Reports, and send the file it shows. After a crash, start the game again and
 wait a minute first: the file to send then has "crashed" in its name. Nothing is sent by itself.
@@ -49,10 +49,13 @@ SERVER_CFG = """[server]
 ; UDP, not TCP
 port={port}
 password="{password}"
-; robots the server drives itself, from 0
-bots=2
-; the most that can play at once, bots included: 16 at most
-players=16
+; the most people at once: 12 at most. Anyone else waits in a queue
+players=12
+; bots make each side up to this many: 0 for none, 6 at most
+fill=6
+; a team wins with this many kills, or by being ahead after this many minutes
+kills=50
+minutes=15
 """
 SERVER_SH = """#!/bin/sh
 # Runs the Bay 13 server until it's stopped with Ctrl+C. Its settings are in server.cfg.
@@ -68,7 +71,7 @@ SERVER_README = """BAY 13 SERVER, for 64-bit Intel/AMD Linux
 It should say "Bay 13 server: listening on UDP port {port}", and then who joins and leaves. It needs no graphics card,
 screen or sound, and it shouldn't be run as root. Ctrl+C stops it.
 
-Port, password, bots and how many can play are in server.cfg. Restart it after changing them.
+Port, password, bots, how many can play and what it takes to win are in server.cfg. Restart it after changing them.
 To update it, stop it and unpack the new download over the top. That replaces server.cfg too.
 """
 

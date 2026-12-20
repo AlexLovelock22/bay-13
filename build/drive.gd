@@ -92,6 +92,7 @@ func start(online: RCClient = null) -> void:
 		client.mine = _mine
 		client.arena = arena
 		sights.add_child(client.feed)
+		sights.add_child(client.hud)
 	else:
 		_mine = arena.join(_builder.design.connected(), RCArena.YOURS, spawn(), controls)
 	_on_spawned(_mine)
@@ -141,6 +142,11 @@ func stop() -> void:
 func _on_spawned(entry: RCArena.Entry) -> void:
 	if entry == _mine:
 		_fx.me = entry.robot
+		if client and client.turned: # a new round, on the other side
+			client.turned = false
+			_camera._yaw = 180.0 + rad_to_deg(entry.place.basis.get_euler().y)
+			_camera._pitch = -10.0
+			_pivot = _seat()
 		entry.robot.guns.hit.connect(_crosshair.show_hit)
 
 func _set_running(on: bool) -> void:

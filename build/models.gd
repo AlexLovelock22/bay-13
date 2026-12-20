@@ -1,6 +1,7 @@
 class_name RCModels
 extends RefCounted
 ## What robots look like: the meshes from parts.glb, and a set of MultiMeshes that draws one robot.
+## slim.glb has the same models with fewer triangles (tools/slim_parts.py). The "Slim models" setting uses those instead.
 
 const Part = RCGrid.Part
 const Block = RCGrid.Block
@@ -38,6 +39,9 @@ const LIGHTS := 3.0 # how brightly the lights on guns, wheels and hoverblades sh
 const HOVER_GLOW := 1.1 * LIGHTS
 ## The middle of a hoverblade's disc, from the middle of its space: the bracket takes the room behind it (tools/make_hover.py).
 const HOVER_PIVOT := Vector3(0, 0, 0.06)
+## Too small for anyone to miss their shadows, on a robot that moves.
+const NO_SHADOW := ["WheelPlate", "WheelKnuckle", "WheelArmUpper", "WheelArmLower", "WheelShockBody", "WheelShockRod", "WheelSpring", "WheelShaft",
+	"PlasmaMount", "PlasmaBase", "HoverRotor", "LegStrutRod", "LegAnkle", "ThrusterPetal", "ThrusterFlame", "NanoFan"]
 const BLOCKS := ["Cube", "Wedge", "Corner", "InnerCorner"] # these wear by where they are
 
 ## A twin gun's other muzzle is the mirror image of the one given.
@@ -53,7 +57,13 @@ const BLUE := Color(0.0, 0.50, 0.72) # the lights on every part
 const RED := Color(0.90, 0.055, 0.025) # and on enemies'
 const FLOOR := Vector3(0, -RCGrid.CELL / 2, 0) # of the cell a weapon is in, from its middle
 
-static var meshes := {} # model name -> Mesh
+const SLIM := "res://parts/slim.glb"
+
+static var meshes := {} # model name -> Mesh: what's in use
+static var full := {} # the same from parts.glb, whatever's in use: anything worked out from a model's shape goes by these
+static var slim := false
+static var _slimmed := {} # those that slim.glb has
+static var _live: Array[WeakRef] = [] # everything that's drawing with them
 static var _nano_glow: StandardMaterial3D
 static var _hover_glow: StandardMaterial3D
 static var _hover_plasma: ShaderMaterial
@@ -69,6 +79,15 @@ var hover_plasma: ShaderMaterial # so does this
 var nozzle_glow: StandardMaterial3D # and thrusters' nozzles
 var nano_glow: StandardMaterial3D # nano healers' lights: build/nano.gd brightens them
 var hostile := false # its lights are red (set_hostile)
+var detail := 1.0: # lower goes over to simpler models nearer by
+	set(to):
+		if to == detail:
+			return
+		detail = to
+		for node in _nodes:
+			node.lod_bias = to
+var _own := false
+var _nodes: Array[MultiMeshInstance3D] = []
 var _multi := {} # model name -> MultiMesh, made when first needed
 var _bounds := AABB()
 
@@ -76,6 +95,9 @@ var _bounds := AABB()
 func _init(under: Node3D, own_glow := false) -> void:
 	_load_meshes()
 	root = under
+	_live = _live.filter(func(one: WeakRef) -> bool: return one.get_ref() != null)
+	_live.append(weakref(self))
+	_own = own_glow
 	hover_glow = _hover_glow.duplicate() if own_glow else _hover_glow
 	hover_plasma = _hover_plasma.duplicate() if own_glow else _hover_plasma
 	nozzle_glow = _nozzle_glow.duplicate() if own_glow else _nozzle_glow
@@ -164,7 +186,47 @@ static func _load_meshes() -> void:
 	_nano_glow = glows["NanoTurret"]
 	glows["NanoBody"] = _nano_glow
 	glows["NanoFan"] = _nano_glow
-	var models: Node = preload("res://parts/parts.glb").instantiate()
+	full = _dressed(preload("res://parts/parts.glb"), by_slot, glows)
+	full["ThrusterFlame"] = _flame_mesh()
+	if ResourceLoader.exists(SLIM):
+		_slimmed = _dressed(load(SLIM), by_slot, glows)
+	meshes = full.duplicate()
+	if slim:
+		meshes.merge(_slimmed, true)
+
+## Goes over to the slim models or back to the full ones, everywhere at once.
+static func use_slim(on: bool) -> void:
+	slim = on
+	if not full:
+		return # nothing's loaded yet, and it'll go by this when it is
+	meshes = full.duplicate()
+	if slim:
+		meshes.merge(_slimmed, true)
+	_red_meshes.clear()
+	for one in _live:
+		var models: RCModels = one.get_ref()
+		if models:
+			for model: String in models._multi:
+				models._multi[model].mesh = models._own_mesh(model)
+
+## How many triangles the robots on show have between them, before any distant ones are simplified.
+static func triangles() -> int:
+	var total := 0
+	for one in _live:
+		var models: RCModels = one.get_ref()
+		if models and is_instance_valid(models.root) and models.root.is_visible_in_tree():
+			for made: MultiMesh in models._multi.values():
+				var mesh := made.mesh as ArrayMesh
+				var each := 0
+				for i in mesh.get_surface_count():
+					each += maxi(mesh.surface_get_array_index_len(i), 0 if mesh.surface_get_format(i) & Mesh.ARRAY_FORMAT_INDEX else mesh.surface_get_array_len(i)) / 3
+				total += each * (made.visible_instance_count if made.visible_instance_count >= 0 else made.instance_count)
+	return total
+
+# The models in a file, with the materials the game gives them.
+static func _dressed(file: PackedScene, by_slot: Dictionary, glows: Dictionary) -> Dictionary:
+	var found := {}
+	var models := file.instantiate()
 	for node: MeshInstance3D in models.find_children("*", "MeshInstance3D", true, false):
 		var mesh := node.mesh
 		for i in mesh.get_surface_count():
@@ -174,9 +236,9 @@ static func _load_meshes() -> void:
 			if kind == "GLOW":
 				material = glows.get(String(node.name), _glow)
 			mesh.surface_set_material(i, material)
-		meshes[String(node.name)] = mesh
+		found[String(node.name)] = mesh
 	models.free()
-	meshes["ThrusterFlame"] = _flame_mesh()
+	return found
 
 ## Three open tubes, one inside the other, that the shader shapes into a flame.
 static func _flame_mesh() -> ArrayMesh:
@@ -242,6 +304,23 @@ static func _reddened(material: Material) -> Material:
 		_red[material] = copy
 	return _red[material]
 
+# With this robot's own glows in it, if it has them.
+func _own_mesh(model: String) -> Mesh:
+	var mesh := _mesh(model)
+	var own := {}
+	if model in PIECES[Part.HOVER] and hover_glow != _hover_glow:
+		own = { _hover_glow: hover_glow, _hover_plasma: hover_plasma }
+	elif model in ["ThrusterNozzle", "MiniThrusterNozzle"] and nozzle_glow != _nozzle_glow:
+		own = { _nozzle_glow: nozzle_glow }
+	elif model in ["NanoBody", "NanoFan"] and nano_glow != _nano_glow:
+		own = { _nano_glow: nano_glow }
+	if own:
+		mesh = mesh.duplicate()
+		for i in mesh.get_surface_count():
+			if own.has(mesh.surface_get_material(i)):
+				mesh.surface_set_material(i, own[mesh.surface_get_material(i)])
+	return mesh
+
 func multi(model: String) -> MultiMesh:
 	if not _multi.has(model):
 		var made := MultiMesh.new()
@@ -249,25 +328,13 @@ func multi(model: String) -> MultiMesh:
 		made.use_colors = true
 		made.use_custom_data = model in BLOCKS or model == "ThrusterFlame"
 		made.custom_aabb = _bounds
-		made.mesh = _mesh(model)
-		if model in PIECES[Part.HOVER] and hover_glow != _hover_glow:
-			made.mesh = made.mesh.duplicate()
-			for i in made.mesh.get_surface_count():
-				match made.mesh.surface_get_material(i):
-					_hover_glow: made.mesh.surface_set_material(i, hover_glow)
-					_hover_plasma: made.mesh.surface_set_material(i, hover_plasma)
-		elif model in ["ThrusterNozzle", "MiniThrusterNozzle"] and nozzle_glow != _nozzle_glow:
-			made.mesh = made.mesh.duplicate()
-			for i in made.mesh.get_surface_count():
-				if made.mesh.surface_get_material(i) == _nozzle_glow:
-					made.mesh.surface_set_material(i, nozzle_glow)
-		elif model in ["NanoBody", "NanoFan"] and nano_glow != _nano_glow:
-			made.mesh = made.mesh.duplicate()
-			for i in made.mesh.get_surface_count():
-				if made.mesh.surface_get_material(i) == _nano_glow:
-					made.mesh.surface_set_material(i, nano_glow)
+		made.mesh = _own_mesh(model)
 		_multi[model] = made
-		add_multi(root, made)
+		var node := add_multi(root, made)
+		node.lod_bias = detail
+		if _own and model in NO_SHADOW:
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_nodes.append(node)
 	return _multi[model]
 
 ## Saves working out the bounds of every moving piece each frame.

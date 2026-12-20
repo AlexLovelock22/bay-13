@@ -461,7 +461,9 @@ func _give() -> void:
 	for patient: Variant in _doses:
 		if not is_instance_valid(patient) or not patient.alive:
 			continue
+		var before: float = patient.wholeness()
 		show_mended(patient, patient.heal(_doses[patient]))
+		_guns.healed += maxf(patient.wholeness() - before, 0.0) * patient.full_health()
 	_doses.clear()
 
 ## Lights up the parts that were just made good (patient.mended), and those that grew back.

@@ -1,9 +1,11 @@
 extends Node3D
 ## Shows the frame rate and handles fullscreen. The game starts maximised (project.godot); F11 goes to fullscreen and back.
-## Esc opens the graphics settings (build/settings.gd). F1 hides everything that isn't the world itself.
+## Esc opens the graphics settings (build/settings.gd). F3 swaps between the full part models and the slim ones, as the setting does. F1 hides everything that isn't the world itself.
 
 var _asteroids: RCAsteroids
 var _settings := RCSettings.new()
+var _triangles := ""
+var _count_in := 0.0 # seconds till they're counted again
 
 func _ready() -> void:
 	# Cheaper contact shading: looks the same here, and it's the slowest effect in the room.
@@ -32,18 +34,25 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		$UI.visible = not bare
 		$Builder.set_bare(bare)
 		$Drive.sights.visible = not bare
+	elif key == KEY_F3:
+		_settings.change("slim", not RCSettings.value("slim"))
 	elif key == KEY_F11:
 		_settings.change("fullscreen", not RCSettings.value("fullscreen"))
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_asteroids.visible = not $Drive.active and RCSettings.value("asteroids") # no need for them in the test area
 	_asteroids.set_process(_asteroids.visible)
+	_count_in -= delta
+	if _count_in <= 0.0:
+		_count_in = 0.5
+		_triangles = "Triangles: %.2fM drawn, shadows included    %.2fM in robots at full detail" % [Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, RCModels.triangles() / 1e6]
 	var size := get_window().size
-	var text := "%d FPS at %d x %d    F1: hide all this    F11: fullscreen    " % [Engine.get_frames_per_second(), size.x, size.y]
+	var text := "%d FPS at %d x %d    F1: hide all this    F3: %s models    F11: fullscreen    " % [Engine.get_frames_per_second(), size.x, size.y, "slim" if RCModels.slim else "full"]
 	text += "Esc: settings" if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else "Click to carry on"
+	text += "\n" + _triangles
 	if $Drive.active:
 		if $Drive.client:
-			text += "    " + $Drive.client.status()
+			text += "    " + $Drive.client.status() + "    Tab: scores"
 		text += "\n%d km/h" % $Drive.speed_kmh()
 		var robot: RCRobot = $Drive.robot
 		if not robot:
@@ -53,6 +62,6 @@ func _process(_delta: float) -> void:
 			text += "    Hover height %.1f m" % robot.target_height
 		elif not robot.wheels and not robot.legs.legs and not robot.thrusters:
 			text += "    This robot has no wheels, hoverblades, legs or thrusters: press T and build some on"
-		text += "\nWASD: drive    %s%sF: flip upright    Wheel: camera distance    T: back to building" % [
+		text += "\nWASD: drive    %s%sF: flip upright\nWheel: camera distance    T: back to building" % [
 			"Space / Shift: higher / lower    " if robot.hovers or robot.thrusters.any(func(t: RCRobot.Thruster) -> bool: return absf(t.push.y) > 0.5) else "", "Left click: fire    Right click: zoom    R: reload    " if $Drive.weapons.has_rails() else "Left click: heal one ally or hurt an enemy    Right click: heal all in range    " if $Drive.weapons.has_nano() else "Left click: fire    Right click: zoom    " if robot.weapons else ""]
 	$UI/Info.text = text

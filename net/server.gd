@@ -1,13 +1,19 @@
 class_name RCServer
 extends Node
 ## The server: the same test area and robots as the game, with no window, pictures or sound. Run it with server.bat, or
-##   Godot --headless --path <this folder> res://net/server.tscn -- --port=8442 --bots=2
-## The options can be in server.cfg instead: bots, port, players and password. The ones on the command line win.
+##   Godot --headless --path <this folder> res://net/server.tscn -- --port=8442 --fill=6
+## The options can be in server.cfg instead: port, password, players, fill, kills and minutes. The ones on the command line win.
 ## Each player's own computer moves their robot and fires its guns, so both answer at once. This checks they could have gone
 ## where they say, and passes it on; and it decides what every shot and beam does, by putting whoever was shot at back to where
 ## the shooter saw them. Bots are driven here.
+## It plays one team deathmatch after another: first to so many kills, or whoever's ahead when time is up. People come and go
+## as they like. Bots make each team up to size, and anyone there's no room for waits in a queue.
 
-const MOST_PLAYERS := 16 # bots included. server.cfg can ask for fewer
+const TEAM := 6 # the most on each side, bots included
+const MOST_PLAYERS := TEAM * 2 # people. server.cfg can ask for fewer
+const MOST_WAITING := 20
+const RESULT := 12.0 # seconds between one round and the next
+const TELL_EVERY := 1.0 # seconds
 const TOP_SPEED := 60.0 # m/s: faster than anything can go, falling included
 const LAG := 1.0 # seconds of that they can make up for at once after a bad moment on the line
 const SHY := 5.0 # seconds someone can be connected without saying who they are
@@ -22,6 +28,9 @@ class Player:
 	var design: PackedInt32Array
 	var entry: RCArena.Entry
 	var bot: RCWanderer
+	var kills := 0
+	var deaths := 0
+	var healed := 0.0
 	var epoch := 0
 	var allowance := 0.0 # metres they can have moved by now
 	var past: RCFollow # where they've been lately
@@ -34,6 +43,7 @@ class Player:
 var arena: RCArena
 var players: Array[Player] = []
 var _link := RCLink.new()
+var _bot_robots: Array[PackedInt32Array] = []
 var _peer := ENetMultiplayerPeer.new()
 var _strangers := {} # peer -> seconds they've been connected without saying hello
 var _next_number := 0
@@ -41,13 +51,22 @@ var _time := 0.0
 var _until_send := 0.0
 var _empty := 0.0
 var _until_empty := false
+var _queue: Array[int] = [] # peers waiting for room, first come first served
+var _called := {} # peer -> seconds since they were told there's room
+var _fill := TEAM # how many each team is made up to with bots
+var _limit := 50 # kills to win
+var _minutes := 15.0
+var _score := Vector2i.ZERO # by team
+var _left := 0.0 # seconds of this round, or until the next
+var _over := false
+var _until_tell := 0.0
 var _most := MOST_PLAYERS
 var _password := ""
 
 func _ready() -> void:
 	Engine.physics_ticks_per_second = 120
 	Engine.max_fps = 120 # the guns are worked out every frame
-	var options := { "port": str(RCLink.PORT), "bots": "0", "players": str(MOST_PLAYERS), "password": "" }
+	var options := { "port": str(RCLink.PORT), "players": str(MOST_PLAYERS), "fill": str(TEAM), "kills": "50", "minutes": "15", "password": "" }
 	var file := RCLink.config()
 	for option: String in options.keys():
 		options[option] = str(file.get_value("server", option, options[option]))
@@ -56,8 +75,11 @@ func _ready() -> void:
 		options[parts[0]] = parts[1] if parts.size() > 1 else ""
 	_until_empty = options.has("until-empty")
 	_most = clampi(int(options.players), 1, MOST_PLAYERS)
+	_fill = clampi(int(options.fill), 0, TEAM)
+	_limit = clampi(int(options.kills), 1, 9999)
+	_minutes = clampf(float(options.minutes), 0.2, 600.0)
 	_password = options.password.left(RCLink.PASSWORD_LENGTH)
-	var failed := _peer.create_server(int(options.port), MOST_PLAYERS + 4)
+	var failed := _peer.create_server(int(options.port), MOST_PLAYERS + MOST_WAITING + 4)
 	if failed:
 		printerr("Couldn't open UDP port %s: %s. Is there a server running already?" % [options.port, error_string(failed)])
 		set_process(false)
@@ -79,11 +101,10 @@ func _ready() -> void:
 	add_child(arena)
 	arena.spawned.connect(_on_spawned)
 	arena.open(false)
-	var robots := [RCArena._heavy_tank(), _smg_hover()]
-	for i in clampi(int(options.bots), 0, _most - 1):
-		var bot := _add(0, "Bot %d" % (i + 1), RCLink.pack(robots[i / 2 % robots.size()]))
-		bot.bot = RCWanderer.new(bot.entry, arena)
-	print("Bay 13 server: listening on UDP port %s, with %d bots, room for %d and %s" % [options.port, players.size(), _most, "a password" if _password else "no password"])
+	_bot_robots = [RCLink.pack(RCArena._heavy_tank()), RCLink.pack(_smg_hover())]
+	_begin_round()
+	print("Bay 13 server: listening on UDP port %s. %dv%d with %s, first to %d or %s minutes, room for %d people, %s" % [
+		options.port, TEAM, TEAM, "bots up to %d a side" % _fill if _fill else "no bots", _limit, options.minutes, _most, "a password" if _password else "no password"])
 
 static func _smg_hover() -> RCDesign:
 	var design := RCDesign.new()
@@ -93,28 +114,40 @@ static func _smg_hover() -> RCDesign:
 # --- Who's here ---
 
 func _on_hello(peer: int, version: int, named: String, numbers: PackedInt32Array, password: String) -> void:
-	if not _strangers.has(peer):
-		return # they're in already
+	var called := _called.has(peer)
+	if not called and not _strangers.has(peer):
+		return # they're in already, or waiting
 	var why := ""
 	var design: RCDesign
 	if version != RCLink.VERSION:
 		why = "The server has a different version of the game."
 	elif _password and password != _password:
 		why = "That isn't the server's password."
-	elif players.size() >= _most:
-		why = "The server is full."
+	elif _queue.size() >= MOST_WAITING:
+		why = "The server and its queue are full."
 	else:
 		design = RCLink.unpack(numbers)
 		if not design:
 			why = "The server can't use that robot."
 	_strangers.erase(peer)
+	_called.erase(peer)
 	if why:
 		print("Someone was turned away: %s" % why)
 		_link.refuse.rpc_id(peer, why)
 		_peer.get_peer(peer).peer_disconnect_later()
+		_let_in()
 		return
+	if not called and (_queue or _people().size() + _called.size() >= _most):
+		_queue.append(peer)
+		_link.tell_queue.rpc_id(peer, _queue.size())
+		print("Someone is waiting: %d in the queue" % _queue.size())
+		return
+	if not _people(): # it stopped when the last one left
+		_begin_round()
 	named = named.strip_escapes().strip_edges().left(RCLink.NAME_LENGTH)
-	var player := _add(peer, named if named else "Player", RCLink.pack(design))
+	var team := _smaller_team()
+	_make_room(team)
+	var player := _add(peer, named if named else "Player", RCLink.pack(design), team)
 	_introduce(player, peer) # they hear about themselves first
 	for other in players:
 		if other != player:
@@ -127,12 +160,13 @@ func _on_hello(peer: int, version: int, named: String, numbers: PackedInt32Array
 					_link.change_parts.rpc_id(peer, other.number, changes)
 			if other.peer:
 				_introduce(player, other.peer)
-	print("%s joined: %d playing" % [player.named, players.filter(func(p: Player) -> bool: return p.peer != 0).size()])
+	_until_tell = 0.0
+	print("%s joined: %d playing" % [player.named, _people().size()])
 
 func _introduce(who: Player, to: int) -> void:
 	_link.add_player.rpc_id(to, who.number, who.named, who.entry.team, who.entry.place, who.design, who.peer == to)
 
-func _add(peer: int, named: String, design: PackedInt32Array) -> Player:
+func _add(peer: int, named: String, design: PackedInt32Array, team: int) -> Player:
 	var player := Player.new()
 	while players.any(func(p: Player) -> bool: return p.number == _next_number):
 		_next_number = (_next_number + 1) & 255
@@ -141,10 +175,6 @@ func _add(peer: int, named: String, design: PackedInt32Array) -> Player:
 	player.peer = peer
 	player.named = named
 	player.design = design
-	var sizes := [0, 0]
-	for other in players:
-		sizes[other.entry.team] += 1
-	var team := RCArena.YOURS if sizes[RCArena.YOURS] <= sizes[RCArena.FOES] else RCArena.FOES
 	while players.any(func(p: Player) -> bool: return p.entry.team == team and p.slot == player.slot):
 		player.slot += 1
 	player.entry = arena.join(RCLink.unpack(design), team, RCArena.start_of(team, player.slot), RCControls.new())
@@ -160,15 +190,153 @@ func _add(peer: int, named: String, design: PackedInt32Array) -> Player:
 
 func _on_gone(peer: int) -> void:
 	_strangers.erase(peer)
-	for player in players:
+	_called.erase(peer)
+	if peer in _queue:
+		_queue.erase(peer)
+		_tell_queue()
+	for player in _people():
 		if player.peer == peer:
-			players.erase(player)
-			arena.leave(player.entry)
-			for other in players:
-				if other.peer:
-					_link.remove_player.rpc_id(other.peer, player.number)
-			print("%s left" % player.named)
+			_remove(player)
+			print("%s left: %d playing" % [player.named, _people().size()])
+	_let_in()
+	_add_bots()
+
+func _remove(player: Player) -> void:
+	players.erase(player)
+	arena.leave(player.entry)
+	_tell(func(to: int) -> void: _link.remove_player.rpc_id(to, player.number))
+
+func _people() -> Array[Player]:
+	return players.filter(func(p: Player) -> bool: return p.peer != 0)
+
+func _on_team(team: int, people_only := false) -> Array[Player]:
+	return players.filter(func(p: Player) -> bool: return p.entry.team == team and (p.peer != 0 or not people_only))
+
+# The one with fewer people on it, or if they're the same the one that's behind.
+func _smaller_team() -> int:
+	var more := _on_team(RCArena.YOURS, true).size() - _on_team(RCArena.FOES, true).size()
+	if more == 0:
+		more = _score[RCArena.YOURS] - _score[RCArena.FOES]
+	return RCArena.YOURS if more <= 0 else RCArena.FOES
+
+# Takes a bot off a team if it's full: one that's destroyed, if there is one.
+func _make_room(team: int) -> void:
+	var bots := _on_team(team).filter(func(p: Player) -> bool: return p.bot != null)
+	if _on_team(team).size() < maxi(_fill, 1) and _on_team(team).size() < TEAM or not bots:
+		return
+	for bot: Player in bots:
+		if not bot.entry.robot:
+			_remove(bot)
 			return
+	_remove(bots.back())
+
+func _add_bots() -> void:
+	for team in 2:
+		while _on_team(team).size() < _fill:
+			var i := 1
+			while players.any(func(p: Player) -> bool: return p.named == "Bot %d" % i):
+				i += 1
+			var mates := _on_team(team).filter(func(p: Player) -> bool: return p.bot != null).size()
+			var bot := _add(0, "Bot %d" % i, _bot_robots[mates % _bot_robots.size()], team)
+			bot.bot = RCWanderer.new(bot.entry, arena)
+			_tell(func(to: int) -> void: _introduce(bot, to))
+
+# --- The queue ---
+
+func _let_in() -> void:
+	var before := _queue.size()
+	while _queue and _people().size() + _called.size() < _most:
+		var peer: int = _queue.pop_front()
+		_called[peer] = 0.0
+		_link.tell_queue.rpc_id(peer, 0)
+	if _queue.size() != before:
+		_tell_queue()
+
+func _tell_queue() -> void:
+	for i in _queue.size():
+		_link.tell_queue.rpc_id(_queue[i], i + 1)
+
+# --- Rounds ---
+
+## Starts again from nothing, with the teams evened out: the best players of the last round take turns to be on each.
+func _begin_round() -> void:
+	_score = Vector2i.ZERO
+	_left = _minutes * 60.0
+	_over = false
+	_until_tell = 0.0
+	for player in players.duplicate():
+		if player.bot:
+			_remove(player)
+	var people := _people()
+	people.sort_custom(func(a: Player, b: Player) -> bool: return a.kills - a.deaths > b.kills - b.deaths)
+	var slots := [0, 0]
+	var first := randi() % 2
+	for i in people.size():
+		var player := people[i]
+		player.kills = 0
+		player.deaths = 0
+		player.healed = 0.0
+		var team := (first + (i + 1) / 2) % 2 # one, then two for the other side, then two...
+		player.slot = slots[team]
+		slots[team] += 1
+		player.entry.team = team
+		player.entry.place = RCArena.start_of(team, player.slot)
+	for to in people: # they need to know their own side first, to know whose robots are enemies
+		_link.tell_side.rpc_id(to.peer, to.number, to.entry.team, to.entry.place)
+		for player in people:
+			if player != to:
+				_link.tell_side.rpc_id(to.peer, player.number, player.entry.team, player.entry.place)
+	for player in people:
+		if player.entry.robot:
+			player.entry.robot.free()
+			player.entry.robot = null
+		player.news = PackedByteArray()
+		arena.respawn(player.entry)
+	_add_bots()
+
+func _count_kill(player: Player, by: int) -> void:
+	if _over:
+		return
+	player.deaths += 1
+	if by < 0:
+		return
+	_score[1 - player.entry.team] += 1 # whoever it was may have left, but their team still gets it
+	for other in players:
+		if other.number == by:
+			other.kills += 1
+	_until_tell = 0.0
+	if _score[1 - player.entry.team] >= _limit or _left <= 0.0: # with time up it was a draw, so that settles it
+		_end_round()
+
+func _end_round() -> void:
+	_over = true
+	_left = RESULT
+	_until_tell = 0.0
+	for player in players:
+		if player.entry.robot:
+			player.entry.robot.hurts = false
+	print("Round over: %d to %d" % [_score[RCArena.YOURS], _score[RCArena.FOES]])
+
+func _keep_time(delta: float) -> void:
+	_left = maxf(_left - delta, 0.0)
+	if _left <= 0.0:
+		if _over:
+			_begin_round()
+		elif _score.x != _score.y:
+			_end_round()
+	_until_tell -= delta
+	if _until_tell <= 0.0:
+		_until_tell = TELL_EVERY
+		var table := PackedInt32Array()
+		for player in players:
+			_count_healing(player)
+			table.append_array([player.number, player.kills, player.deaths, roundi(player.healed)])
+		_tell(func(to: int) -> void: _link.tell_match.rpc_id(to, _over, _left, _limit, _score, table))
+
+func _count_healing(player: Player) -> void:
+	if player.entry.robot and player.entry.robot.guns:
+		player.healed += player.entry.robot.guns.healed
+		player.entry.robot.guns.healed = 0.0
 
 func _tell(message: Callable) -> void:
 	for player in players:
@@ -180,6 +348,8 @@ func _tell(message: Callable) -> void:
 # They have a new robot.
 func _fit(player: Player) -> void:
 	var robot := player.entry.robot
+	robot.number = player.number
+	robot.hurts = not _over
 	player.allowance = TOP_SPEED * LAG
 	player.reloading = 0.0
 	player.rails = mini(robot.weapons.size(), RCWeapons.MAX_RAILS)
@@ -190,12 +360,11 @@ func _fit(player: Player) -> void:
 	robot.destroyed.connect(_on_destroyed.bind(player, robot))
 
 func _on_destroyed(player: Player, robot: RCRobot) -> void:
-	var by := -1
-	for other in players:
-		if is_instance_valid(robot.hurt_by) and other.entry.robot == robot.hurt_by:
-			by = other.number
+	var by := robot.hurt_by
+	_count_healing(player)
 	player.news = PackedByteArray()
 	_tell(func(peer: int) -> void: _link.destroy.rpc_id(peer, player.number, by))
+	_count_kill(player, by)
 
 func _on_spawned(entry: RCArena.Entry) -> void:
 	for player in players: # not there yet the first time: _add does it
@@ -317,6 +486,10 @@ func _check(player: Player, state: RCState, bytes: PackedByteArray) -> void:
 
 func _physics_process(delta: float) -> void:
 	_time += delta
+	_keep_order(delta)
+	if not _people(): # nobody to see it, so it can rest
+		return
+	_keep_time(delta)
 	for player in players:
 		if player.bot:
 			player.bot.step(delta)
@@ -327,11 +500,15 @@ func _physics_process(delta: float) -> void:
 	if _until_send <= 0.0001:
 		_until_send += 1.0 / RCLink.RATE
 		_pass_on()
-	for peer: int in _strangers.keys():
-		_strangers[peer] += delta
-		if _strangers[peer] > SHY:
-			_strangers.erase(peer)
-			_peer.disconnect_peer(peer)
+
+func _keep_order(delta: float) -> void:
+	for waiting: Dictionary in [_strangers, _called]:
+		for peer: int in waiting.keys():
+			waiting[peer] += delta
+			if waiting[peer] > SHY:
+				waiting.erase(peer)
+				_peer.disconnect_peer(peer)
+				_let_in()
 	if _until_empty:
 		_empty = 0.0 if players.any(func(p: Player) -> bool: return p.peer != 0) else _empty + delta
 		if _empty > EMPTY:
@@ -358,5 +535,7 @@ func _pass_on() -> void:
 			_link.send_states.rpc_id(player.peer, states)
 
 func _process(delta: float) -> void:
+	if not _people():
+		return
 	arena.draw(delta)
 	arena.act(delta)

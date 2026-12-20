@@ -101,7 +101,8 @@ var thrust_size := 1.0 # how big the ones firing are, on average: small ones sou
 var alive := true
 var parts: Array[Block] = [] # everything it was built with. The server and every game have them in the same order
 var changed := {} # Block -> true: those hurt or mended since take_changes()
-var hurt_by: RCRobot # the last one to damage it. Check it's still there
+var number := -1 # what the server calls whoever has it
+var hurt_by := -1 # the number of the last one to damage it, who may be gone by now
 var _every: Array[Array] = [] # the wheels, hoverblades, legs, thrusters and weapons it was built with, whatever's left of them
 var _lost: Array[Block] = [] # parts shot off, which can be grown back
 var _full_health := 0.0
@@ -756,7 +757,7 @@ func damage(hurt: Dictionary, by: RCRobot = null) -> int:
 	if not hurts or not alive or hurt.is_empty() or by and same_side(by):
 		return -1
 	if by:
-		hurt_by = by
+		hurt_by = by.number
 	var dead: Array[Block] = []
 	for block: Block in hurt:
 		health[block] -= hurt[block]
@@ -806,6 +807,10 @@ func _count_health() -> void:
 ## How much of the robot there is, 0 to 1, counting the parts it has lost.
 func wholeness() -> float:
 	return _health_share
+
+## The health it was built with.
+func full_health() -> float:
+	return _full_health
 
 ## Mends what's damaged, then grows lost parts back one at a time, working outwards from the pilot seat. Each takes as much
 ## healing as it has health. Returns where parts grew back.
@@ -1029,6 +1034,8 @@ func _draw_weapons() -> void:
 func draw(delta: float) -> void:
 	if models and models.hostile != fx.hostile(self):
 		models.set_hostile(fx.hostile(self))
+	if models:
+		models.detail = 1.0 if fx.me == self else 0.25 # yours is the one you see up close
 	if _damaged:
 		_mend()
 	if led or not body.freeze:

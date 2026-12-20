@@ -164,6 +164,7 @@ func _label(text: String) -> Label3D:
 	label.pixel_size = 0.03
 	label.modulate = MARKING.linear_to_srgb()
 	label.rotation_degrees.y = 180
+	label.double_sided = false # from behind it would only be in the way
 	return label
 
 # --- Visits ---

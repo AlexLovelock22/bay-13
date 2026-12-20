@@ -8,6 +8,7 @@ const TRY_AGAIN := 1.5
 const SILENCE := 5.0 # seconds without a word before the server's taken to be gone
 
 signal begun ## You're in: team, place and design are set.
+signal queued(position: int) ## There's no room yet. 0: there is now, so set design to the robot to bring, and call come_in().
 signal ended(why: String) ## It couldn't get in, or it's over. Why is empty if you left yourself.
 
 var named := ""
@@ -19,6 +20,15 @@ var inside := false
 var mine: RCArena.Entry
 var arena: RCArena: set = _set_arena
 var feed := Label.new() # who destroyed whom
+var waiting := false # in the queue
+var turned := false # put on the other side, so facing the other way: whoever moves the camera sets it back
+var hud := RCMatchHud.new(self)
+# How the match stands, as the server last said. Score is by team.
+var over := false
+var left := 0.0 # seconds of this round, or until the next
+var limit := 0
+var score := Vector2i.ZERO
+var table := PackedInt32Array() # four for each player: who, kills, deaths, health given
 var _number := -1
 var _news: Array[Array] = [] # [text, seconds left]
 var _link := RCLink.new()
@@ -57,6 +67,12 @@ func go(address: String, as_name: String, robot: RCDesign) -> void:
 	_link.hit_counted.connect(func(destroyed: bool) -> void:
 		if mine and mine.robot:
 			mine.robot.guns.hit.emit(destroyed))
+	_link.match_heard.connect(_on_match)
+	_link.side_changed.connect(_on_side_changed)
+	_link.queue_heard.connect(func(position: int) -> void:
+		waiting = position > 0
+		_waited = 0.0
+		queued.emit(position))
 	_link.shoved.connect(func(impulse: Vector3, offset: Vector3) -> void:
 		if mine and mine.robot:
 			mine.robot.body.apply_impulse(impulse, offset))
@@ -79,6 +95,9 @@ func _connected() -> bool:
 
 func _on_connected() -> void:
 	_peer.get_peer(1).set_timeout(0, 4000, 8000)
+	come_in()
+
+func come_in() -> void:
 	_link.say_hello.rpc_id(1, RCLink.VERSION, named, RCLink.pack(design), password)
 
 func _process(delta: float) -> void:
@@ -88,11 +107,12 @@ func _process(delta: float) -> void:
 		if _news[0][1] <= 0.0:
 			_news.pop_front()
 			_show_news()
+	left = maxf(left - delta, 0.0)
 	if inside:
 		_quiet += minf(delta, 0.1) # however long this computer stalls, that's not the server's doing
 		if _quiet > SILENCE:
 			leave("Lost the server.")
-	if inside or _over:
+	if inside or _over or waiting:
 		return
 	_waited += delta
 	_tried += delta
@@ -112,6 +132,7 @@ func leave(why := "") -> void:
 	_link.get_parent().remove_child(_link)
 	_link.queue_free()
 	feed.queue_free()
+	hud.queue_free()
 	ended.emit(why)
 	queue_free()
 
@@ -161,6 +182,45 @@ func _on_left(number: int) -> void:
 		if _others[number].has("entry"):
 			arena.leave(_others[number].entry)
 		_others.erase(number)
+
+## Who's in it and which side they're on, best first: [number, name, team, kills, deaths, health given].
+func standings() -> Array[Array]:
+	var rows: Array[Array] = []
+	for i in range(0, table.size() - 3, 4):
+		var who := table[i]
+		if who == _number or _others.has(who):
+			rows.append([who, called(who), team if who == _number else _others[who].team, table[i + 1], table[i + 2], table[i + 3]])
+	rows.sort_custom(func(a: Array, b: Array) -> bool: return a[3] > b[3] or a[3] == b[3] and (a[5] > b[5] or a[5] == b[5] and a[4] < b[4]))
+	return rows
+
+func is_me(number: int) -> bool:
+	return number == _number
+
+func _on_match(is_over: bool, time_left: float, to_win: int, by_team: Vector2i, rows: PackedInt32Array) -> void:
+	over = is_over
+	left = time_left
+	limit = to_win
+	score = by_team
+	table = rows
+
+func _on_side_changed(number: int, to: int, start: Transform3D) -> void:
+	if number == _number:
+		team = to
+		place = start
+		turned = true
+	elif _others.has(number):
+		_others[number].team = to
+		_others[number].place = start
+	var entry := _entry(number)
+	if not entry:
+		return
+	if entry.robot:
+		if arena.fx.me == entry.robot:
+			arena.fx.me = null
+		entry.robot.free()
+		entry.robot = null
+	entry.team = to
+	entry.place = start
 
 # Their name, over their robot.
 func _on_spawned(entry: RCArena.Entry) -> void:
@@ -215,7 +275,7 @@ func reloaded() -> void:
 func _entry(number: int) -> RCArena.Entry:
 	return mine if number == _number else _others.get(number, {}).get("entry")
 
-func _called(number: int) -> String:
+func called(number: int) -> String:
 	return named if number == _number else _others.get(number, {}).get("named", "")
 
 ## Tells the server what your shot hit. It works out for itself what that does.
@@ -239,7 +299,7 @@ func _on_destroyed(number: int, by: int) -> void:
 	var entry := _entry(number)
 	if entry and entry.robot:
 		entry.robot.hear_destroyed()
-	_news.append(["%s destroyed %s" % [_called(by), _called(number)] if by >= 0 else "%s was destroyed" % _called(number), 6.0])
+	_news.append(["%s destroyed %s" % [called(by), called(number)] if by >= 0 and called(by) else "%s was destroyed" % called(number), 6.0])
 	if _news.size() > 5:
 		_news.pop_front()
 	_show_news()

@@ -72,10 +72,10 @@ static func _sweep(type: int) -> Array:
 	if not _sweeps.has(type):
 		RCModels._load_meshes()
 		var stand := {}
-		for p in RCModels.meshes[RCModels.PIECES[type][0]].get_faces():
+		for p in RCModels.full[RCModels.PIECES[type][0]].get_faces():
 			stand[_ring(p.x, p.z, p.y + RCModels.FLOOR.y)] = true
 		var points := {}
-		for p in RCModels.meshes[RCModels.PIECES[type][1]].get_faces():
+		for p in RCModels.full[RCModels.PIECES[type][1]].get_faces():
 			points[Vector3i((Vector3(absf(p.x), p.y, p.z) / 0.03).round())] = p
 		var all := stand.duplicate()
 		var hinge: Vector3 = RCModels.WEAPONS[type].hinge + RCModels.FLOOR
@@ -184,7 +184,7 @@ static func _underside(type: int) -> Array:
 	for side in rough:
 		side.resize(ALONG * ACROSS)
 		side.fill(INF)
-	var corners: PackedVector3Array = RCModels.meshes[RCModels.PIECES[type][1]].get_faces()
+	var corners: PackedVector3Array = RCModels.full[RCModels.PIECES[type][1]].get_faces()
 	for i in range(0, corners.size(), 3):
 		var a := corners[i]
 		var ab := corners[i + 1] - a

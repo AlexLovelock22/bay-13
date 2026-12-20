@@ -21,7 +21,7 @@ Build a robot out of blocks, wheels, hoverblades and guns, then take it out and 
 | Ctrl+Z / Ctrl+Y | undo / redo |
 | F2 | swap to the test robot and back |
 | T | drive it in the test area, and back |
-| N | multiplayer: join a server, or start one |
+| N | multiplayer |
 
 | Driving | |
 |---|---|
@@ -31,15 +31,20 @@ Build a robot out of blocks, wheels, hoverblades and guns, then take it out and 
 | Right click | zoom (rail guns) |
 | R | reload (rail guns) |
 | F | flip upright |
+| Tab (hold) | scores |
 
 F1 hides the interface and F11 is fullscreen.
 
 ## Multiplayer
 
-Press N while building. "Start one here and join" runs a server on your computer, which closes by itself once everyone has gone;
-others join with your address, if UDP port 8442 is let through to you. `server.bat` runs one on its own.
+Press N while building, then PLAY. It's team deathmatch, 6 against 6: first to 50 kills, or whoever's ahead after 15 minutes.
+People come and go as they like, bots fill the gaps, and if it's full there's a queue. A robot is destroyed when its pilot seat
+is, and comes back after a few seconds. Hold Tab for the scores.
 
-The server decides what every shot does. Destroyed robots come back after a few seconds. There's no score yet.
+PLAY uses the server in `server.cfg`. Under Advanced, you can join any other, or start one on your own computer, which closes by
+itself once everyone has gone; others join with your address, if UDP port 8442 is let through to you. `server.bat` runs one on its own.
+
+The server decides what every shot does.
 
 ### Packaging it
 

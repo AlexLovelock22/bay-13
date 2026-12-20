@@ -4,7 +4,7 @@ extends Node
 ## top, named Link), and hear the other's messages as its signals.
 ## The server believes nothing it's told without checking it first (net/server.gd).
 
-const VERSION := 3 # goes up whenever what's said changes: a game and a server with different ones can't play together
+const VERSION := 4 # goes up whenever what's said changes: a game and a server with different ones can't play together
 const PORT := 8442 # UDP
 const RATE := 60.0 # times a second each robot's state is sent
 const NAME_LENGTH := 20
@@ -23,16 +23,21 @@ signal robot_destroyed(number: int, by: int)
 signal robot_back(number: int, epoch: int)
 signal hit_counted(destroyed: bool)
 signal shoved(impulse: Vector3, offset: Vector3)
+signal match_heard(over: bool, left: float, limit: int, score: Vector2i, table: PackedInt32Array)
+signal queue_heard(place: int)
+signal side_changed(number: int, team: int, place: Transform3D)
 
 func _init() -> void:
 	name = "Link"
 
-## The settings in server.cfg, which is next to the program, or in the project's folder while it's run from Godot.
-## Empty if there isn't one.
+## The settings in server.cfg, which is next to the program. Run from Godot, it's the one in the project's folder, or else the
+## last game that was packaged. Empty if there isn't one.
 static func config() -> ConfigFile:
 	var folder := OS.get_executable_path().get_base_dir() if OS.has_feature("template") else ProjectSettings.globalize_path("res://")
 	var file := ConfigFile.new()
 	var path := folder.path_join("server.cfg")
+	if not OS.has_feature("template") and not FileAccess.file_exists(path):
+		path = folder.path_join("builds/Bay13/server.cfg")
 	if FileAccess.file_exists(path) and file.load(path) != OK:
 		printerr("Can't read %s, so it isn't used." % path)
 		file.clear()
@@ -103,6 +108,24 @@ func count_hit(destroyed: bool) -> void:
 @rpc("authority", "call_remote", "reliable")
 func shove(impulse: Vector3, offset: Vector3) -> void:
 	shoved.emit(impulse, offset)
+
+# New messages' names must come after all the old ones' in the alphabet: that's how they're numbered, and it lets an old game
+# understand "refuse", so it can be told it's out of date.
+
+## How the match stands. Score is by team, and table is four numbers for each player: who, kills, deaths and health given.
+@rpc("authority", "call_remote", "reliable")
+func tell_match(over: bool, left: float, limit: int, score: Vector2i, table: PackedInt32Array) -> void:
+	match_heard.emit(over, left, limit, score, table)
+
+## Their place in the queue, from 1. 0 is come in: say hello again, with the robot they have now.
+@rpc("authority", "call_remote", "reliable")
+func tell_queue(place: int) -> void:
+	queue_heard.emit(place)
+
+## A new round: which team someone's on now and where they start. Their old robot goes, and bring_back follows.
+@rpc("authority", "call_remote", "reliable")
+func tell_side(number: int, team: int, place: Transform3D) -> void:
+	side_changed.emit(number, team, place)
 
 # --- Robots, as plain numbers ---
 

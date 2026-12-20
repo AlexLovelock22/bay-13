@@ -14,6 +14,9 @@ const ROWS := {
 		["scale", "Render resolution", [["50%", 0.5], ["67%", 0.67], ["75%", 0.75], ["85%", 0.85], ["100%", 1.0]], 1.0, "Draws the world smaller and enlarges it. Lower is much faster, and softer. Menus stay sharp."],
 		["smoothing", "Anti-aliasing", [["Off", 0], ["FXAA", 1], ["MSAA 2x", 2], ["MSAA 4x", 4]], 2, "Smooths jagged edges. Both MSAA choices use FXAA as well."],
 	],
+	"ROBOTS": [
+		["slim", "Slim models", OFF_ON, false, "Robot parts with far fewer triangles. Faster, and hard to tell apart unless you're right up close."],
+	],
 	"LIGHTING": [
 		["contact", "Contact shading", OFF_ON, true, "Soft darkening where surfaces meet."],
 		["glow", "Glow", OFF_ON, true, "Bright lights bleed a little into what's round them."],
@@ -30,9 +33,9 @@ const ROWS := {
 }
 ## What each preset sets. The display settings other than anti-aliasing are left alone.
 const PRESETS := {
-	"Low": { smoothing = 1, contact = false, glow = true, shadows = 1, reflections = 0.0, shafts = false, mist = false, dust = false, space = false, asteroids = true },
-	"Medium": { smoothing = 1, contact = false, glow = true, shadows = 1, reflections = 0.25, shafts = true, mist = false, dust = true, space = false, asteroids = true },
-	"High": { smoothing = 2, contact = true, glow = true, shadows = 2, reflections = 0.5, shafts = true, mist = true, dust = true, space = true, asteroids = true },
+	"Low": { slim = true, smoothing = 1, contact = false, glow = true, shadows = 1, reflections = 0.0, shafts = false, mist = false, dust = false, space = false, asteroids = true },
+	"Medium": { slim = false, smoothing = 1, contact = false, glow = true, shadows = 1, reflections = 0.25, shafts = true, mist = false, dust = true, space = false, asteroids = true },
+	"High": { slim = false, smoothing = 2, contact = true, glow = true, shadows = 2, reflections = 0.5, shafts = true, mist = true, dust = true, space = true, asteroids = true },
 }
 const TIP := "Point at a setting to see what it does."
 
@@ -94,6 +97,8 @@ func apply() -> void:
 	view.msaa_3d = { 2: Viewport.MSAA_2X, 4: Viewport.MSAA_4X }.get(value("smoothing"), Viewport.MSAA_DISABLED)
 	view.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if value("smoothing") else Viewport.SCREEN_SPACE_AA_DISABLED
 
+	if RCModels.slim != value("slim"):
+		RCModels.use_slim(value("slim"))
 	var environment: Environment = main.get_node("Environment").environment
 	environment.ssao_enabled = value("contact")
 	environment.glow_enabled = value("glow")

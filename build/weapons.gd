@@ -29,6 +29,7 @@ var tune: RCTuning
 var fx: RCStage
 var arena: RCArena
 var nano: RCNano # the nano healers' beams
+var healed := 0.0 # health its beams have given since this was last set to 0
 var aim_point := Vector3.ZERO
 var target: RCRobot # what's under the crosshair
 var _view := Transform3D()
