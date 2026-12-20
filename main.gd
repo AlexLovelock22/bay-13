@@ -47,6 +47,7 @@ func _process(delta: float) -> void:
 		_count_in = 0.5
 		_triangles = "Triangles: %.2fM drawn, shadows included    %.2fM in robots at full detail" % [Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, RCModels.triangles() / 1e6]
 	var size := get_window().size
+	$UI/Info.offset_top = 10.0 + ($Drive.client.hud.list_bottom() if $Drive.active and $Drive.client else 0.0) # under the list of players
 	var text := "%d FPS at %d x %d    F1: hide all this    F3: %s models    F11: fullscreen    " % [Engine.get_frames_per_second(), size.x, size.y, "slim" if RCModels.slim else "full"]
 	text += "Esc: settings" if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else "Click to carry on"
 	text += "\n" + _triangles

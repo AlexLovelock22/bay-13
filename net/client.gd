@@ -183,18 +183,27 @@ func _on_left(number: int) -> void:
 			arena.leave(_others[number].entry)
 		_others.erase(number)
 
-## Who's in it and which side they're on, best first: [number, name, team, kills, deaths, health given].
+## Who's in it and which side they're on, best first (dying doesn't move anyone): [number, name, team, kills, deaths, health given].
 func standings() -> Array[Array]:
 	var rows: Array[Array] = []
 	for i in range(0, table.size() - 3, 4):
 		var who := table[i]
 		if who == _number or _others.has(who):
 			rows.append([who, called(who), team if who == _number else _others[who].team, table[i + 1], table[i + 2], table[i + 3]])
-	rows.sort_custom(func(a: Array, b: Array) -> bool: return a[3] > b[3] or a[3] == b[3] and (a[5] > b[5] or a[5] == b[5] and a[4] < b[4]))
+	rows.sort_custom(func(a: Array, b: Array) -> bool: return a[3] > b[3] or a[3] == b[3] and (a[5] > b[5] or a[5] == b[5] and a[0] < b[0]))
 	return rows
 
 func is_me(number: int) -> bool:
 	return number == _number
+
+## The kind of weapon on their robot, or -1.
+func weapon_of(number: int) -> int:
+	var robot: RCDesign = design if number == _number else _others.get(number, {}).get("design")
+	return robot.weapon_type() if robot else -1
+
+func is_alive(number: int) -> bool:
+	var entry := _entry(number)
+	return entry != null and entry.robot != null
 
 func _on_match(is_over: bool, time_left: float, to_win: int, by_team: Vector2i, rows: PackedInt32Array) -> void:
 	over = is_over
