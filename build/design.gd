@@ -128,6 +128,8 @@ func why_not(block: Block, attach_to: Vector3i) -> String:
 		no_room = "Not enough room for the pilot seat there (it's two cells long and three tall)"
 	elif block.type == Part.THRUSTER:
 		no_room = "Not enough room for a thruster there: it needs 5 cells by 3 by 3 (turn it: scroll wheel / R)"
+	elif block.type == Part.MINI_THRUSTER:
+		no_room = "Not enough room for a mini thruster there: it needs 4 cells by 2 by 2 (turn it: scroll wheel / R)"
 	elif RCGrid.is_weapon(block.type):
 		no_room = "Not enough room for a weapon there (it stands two cells tall)"
 	for c in RCGrid.footprint(block):

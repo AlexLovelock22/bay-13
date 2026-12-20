@@ -9,7 +9,7 @@ const Block = RCGrid.Block
 const PIECES := {
 	Part.PILOT: ["PilotSeat"], Part.CUBE: ["Cube"], Part.WEDGE: ["Wedge"], Part.CORNER: ["Corner"], Part.INNER_CORNER: ["InnerCorner"],
 	Part.WHEEL: ["WheelTyre", "WheelSuspension"], Part.HOVER: ["HoverFrame", "HoverRotor"],
-	Part.LEG: ["Leg"], Part.THRUSTER: ["Thruster"],
+	Part.LEG: ["Leg"], Part.THRUSTER: ["Thruster"], Part.MINI_THRUSTER: ["MiniThruster"],
 	Part.LASER: ["PlasmaBase", "SmgTurret", "PlasmaMount"], Part.PLASMA: ["PlasmaBase", "PlasmaTurret", "PlasmaMount"],
 	Part.RAIL: ["PlasmaBase", "RailTurret", "PlasmaMount"],
 }
@@ -19,8 +19,16 @@ const DRIVE_WHEEL := ["WheelTyre", "WheelPlate", "WheelKnuckle", "WheelArmUpper"
 const DRIVE_LEG := ["LegMount", "LegShoulder", "LegThigh", "LegShin", "LegAnkle", "LegFoot", "LegStrutBody", "LegStrutRod"]
 ## The thruster's: the nozzle swings, its eight petals open and close, and the flame is made here (build/thruster_flame.gdshader).
 const DRIVE_THRUSTER := ["ThrusterBody", "ThrusterNozzle", "ThrusterPetal", "ThrusterFlame"]
+const DRIVE_MINI_THRUSTER := ["MiniThrusterBody", "MiniThrusterNozzle", "ThrusterFlame"] # its petals don't move
+## What a thruster's nozzle swings about, how big its flame is, how hard it pushes next to the big one, and the boxes it bumps
+## into things with, all in metres from its own cell (tools/make_thruster.py, make_minithruster.py).
+const THRUSTERS := {
+	Part.THRUSTER: { nozzle = Vector3(0, 0.504, -0.86), flame = Vector3.ONE, power = 1.0, model = "ThrusterNozzle",
+		solid = [AABB(Vector3(-0.6, -0.03, -1.22), Vector3(1.2, 1.06, 2.4)), AABB(Vector3(-0.24, -0.24, -0.24), Vector3(0.48, 0.24, 0.48))] },
+	Part.MINI_THRUSTER: { nozzle = Vector3(0, 0.33, -0.66), flame = Vector3(0.48, 0.48, 0.60), power = 0.36, model = "MiniThrusterNozzle",
+		solid = [AABB(Vector3(-0.32, -0.04, -0.98), Vector3(0.64, 0.68, 1.68)), AABB(Vector3(-0.24, -0.24, -0.24), Vector3(0.48, 0.20, 0.48))] },
+}
 const PETALS := 8
-const NOZZLE := Vector3(0, 0.504, -0.86) # what it swings about (tools/make_thruster.py)
 const PETAL := Vector3(0, 0.4333, -0.115) # the top petal's hinge, from there
 const LIGHTS := 3.0 # how brightly the lights on guns, wheels and hoverblades shine: 1 is flat, 3 has a soft halo
 const HOVER_GLOW := 1.1 * LIGHTS
@@ -111,6 +119,7 @@ static func _load_meshes() -> void:
 		SEATSKIN = _skin(preload("res://parts/seat_color.png"), preload("res://parts/seat_orm.png"), preload("res://parts/seat_normal.png")),
 		LEGSKIN = _skin(preload("res://parts/leg_color.png"), preload("res://parts/leg_orm.png"), preload("res://parts/leg_normal.png")),
 		THRUSTERSKIN = _skin(preload("res://parts/thruster_color.png"), preload("res://parts/thruster_orm.png"), preload("res://parts/thruster_normal.png")),
+		MINITHRUSTERSKIN = _skin(preload("res://parts/minithruster_color.png"), preload("res://parts/minithruster_orm.png"), preload("res://parts/minithruster_normal.png")),
 		PLASMA = _hover_plasma,
 		AMBER = glowing(Color(1.0, 0.30, 0.03), 1.2 * LIGHTS),
 	}
@@ -126,6 +135,9 @@ static func _load_meshes() -> void:
 	for piece: String in ["PilotSeat", "Leg", "Thruster", "ThrusterBody"] + DRIVE_LEG:
 		glows[piece] = glows["WheelTyre"]
 	glows["ThrusterNozzle"] = _nozzle_glow
+	glows["MiniThrusterNozzle"] = _nozzle_glow
+	glows["MiniThruster"] = glowing(Color(0.0, 0.50, 0.72), 1.8) # dimmer: its intake is two whole lit slots
+	glows["MiniThrusterBody"] = glows["MiniThruster"]
 	for piece: String in PIECES[Part.HOVER]:
 		glows[piece] = _hover_glow
 	for type: int in WEAPONS:
@@ -181,7 +193,7 @@ func multi(model: String) -> MultiMesh:
 				match made.mesh.surface_get_material(i):
 					_hover_glow: made.mesh.surface_set_material(i, hover_glow)
 					_hover_plasma: made.mesh.surface_set_material(i, hover_plasma)
-		elif model == "ThrusterNozzle" and nozzle_glow != _nozzle_glow:
+		elif model in ["ThrusterNozzle", "MiniThrusterNozzle"] and nozzle_glow != _nozzle_glow:
 			made.mesh = made.mesh.duplicate()
 			for i in made.mesh.get_surface_count():
 				if made.mesh.surface_get_material(i) == _nozzle_glow:
@@ -226,6 +238,8 @@ static func _pieces(type: int, driving: bool) -> Array:
 		return DRIVE_WHEEL
 	if driving and type == Part.THRUSTER:
 		return DRIVE_THRUSTER
+	if driving and type == Part.MINI_THRUSTER:
+		return DRIVE_MINI_THRUSTER
 	return DRIVE_LEG if driving and type == Part.LEG else PIECES[type]
 
 ## Shows a robot. Each part is drawn in the order it's in the design, so whatever moves them can find them.

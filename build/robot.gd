@@ -44,9 +44,12 @@ class Hover:
 
 class Thruster:
 	var block: RCGrid.Block
+	var info: Dictionary # in RCModels.THRUSTERS
 	var root: Transform3D
 	var push: Vector3  # the way it pushes the robot
 	var mount: Vector3 # its middle
+	var size: float    # next to the big one
+	var power: float   # and how hard it pushes next to that
 	var fire := 0.0    # how hard, 0 to 1
 	var swing := 0.0   # how far its nozzle is turned to steer, radians
 	var burst := 0.0   # 1 as it lights, then fading
@@ -85,6 +88,7 @@ var hover_effort := 0.0
 var hovering := false # whether any blade has ground under it
 var thruster_lit := false # since this was last looked at, for the sound
 var thrust_effort := 0.0 # all its thrusters together, for the sound: 1 is one flat out
+var thrust_size := 1.0 # how big the ones firing are, on average: small ones sound higher
 var alive := true
 
 var _drawn := Node3D.new()
@@ -145,12 +149,15 @@ func _init(for_design: RCDesign, drive: RCDrive, effects: RCEffects) -> void:
 				legs.add(block)
 				body.contact_monitor = true # so it knows when it's lying on its belly
 				body.max_contacts_reported = 4
-			Part.THRUSTER:
+			Part.THRUSTER, Part.MINI_THRUSTER:
 				var thruster := Thruster.new()
 				thruster.block = block
+				thruster.info = RCModels.THRUSTERS[block.type]
+				thruster.power = thruster.info.power
+				thruster.size = 1.0 if block.type == Part.THRUSTER else 0.75
 				thruster.root = RCGrid.model_transform(block)
 				thruster.push = thruster.root.basis.z
-				thruster.mount = thruster.root * THRUSTER_MIDDLE
+				thruster.mount = thruster.root * Vector3(0, thruster.info.nozzle.y, 0)
 				thrusters.append(thruster)
 			Part.LASER, Part.PLASMA, Part.RAIL:
 				var weapon := Weapon.new()
@@ -206,12 +213,12 @@ func _build_body() -> void:
 		_solid_low = minf(_solid_low, box.position.y)
 	# A thruster counts towards the balance by its weight, not the room it takes up.
 	for thruster in thrusters:
-		for box: AABB in [AABB(Vector3(-0.6, -0.03, -1.22), Vector3(1.2, 1.06, 2.4)), AABB(Vector3(-0.24, -0.24, -0.24), Vector3(0.48, 0.24, 0.48))]:
+		for box: AABB in thruster.info.solid:
 			var shape := BoxShape3D.new()
 			shape.size = box.size
 			add_shape(body, shape, thruster.root.translated_local(box.get_center()))
 			_solid_low = minf(_solid_low, (thruster.root * box).position.y)
-		var weight := pow(RCGrid.CELL, 3) * RCGrid.MASS[Part.THRUSTER] / RCGrid.MASS[Part.CUBE]
+		var weight: float = pow(RCGrid.CELL, 3) * RCGrid.MASS[thruster.block.type] / RCGrid.MASS[Part.CUBE]
 		volume += weight
 		balance += thruster.mount * weight
 	# Weapons bump into things too, whichever way they're turned, but don't count towards the balance: the handling is the
@@ -262,7 +269,7 @@ func _arrange() -> void:
 ## clear, or it would drag on the ground and fight the suspension.
 static func solid_cells(block: RCGrid.Block) -> Array[Vector3i]:
 	var cells: Array[Vector3i] = []
-	if RCGrid.is_weapon(block.type) or block.type == Part.LEG or block.type == Part.THRUSTER:
+	if RCGrid.is_weapon(block.type) or block.type == Part.LEG or RCGrid.is_thruster(block.type):
 		return cells
 	for c in RCGrid.footprint(block):
 		var from := c - block.cell
@@ -520,7 +527,6 @@ func _hover_forces(delta: float, throttle: float, state: PhysicsDirectBodyState3
 	twist.y = (-steer * tune.hover_yaw_rate - turning.y) * 4.0
 	body.apply_torque(state.inverse_inertia_tensor.inverse() * twist * authority)
 
-const THRUSTER_MIDDLE := Vector3(0, 0.504, 0) # from its own cell
 const NOZZLE_SWING := 0.21 # radians
 
 ## Thrusters really push: the same force whatever the robot weighs, from where they are. Each fires when that helps with
@@ -530,6 +536,7 @@ func _thruster_forces(delta: float, throttle: float, climb: float, state: Physic
 	var middle := centre()
 	var velocity := state.linear_velocity
 	var all := 0.0
+	var firing := 0.0
 	for thruster in thrusters:
 		var push := thruster.push
 		var lever := thruster.mount - middle
@@ -544,28 +551,31 @@ func _thruster_forces(delta: float, throttle: float, climb: float, state: Physic
 		if wanted > 0.5 and thruster.fire < 0.1 and thruster.burst <= 0.0:
 			thruster.burst = 1.0
 			thruster_lit = true
-			fx.flash(frame * (thruster.mount - push * 1.5), Color(0.25, 0.65, 1.0), 5.0, 6.0, 0.25)
+			fx.flash(frame * (thruster.mount - push * 1.5 * thruster.size), Color(0.25, 0.65, 1.0), 5.0 * thruster.power, 6.0 * thruster.size, 0.25)
 		thruster.fire = move_toward(thruster.fire, wanted, (5.0 if wanted > thruster.fire else 7.0) * delta)
 		var level := 1.0 - absf(push.y)
 		var swing := -steer * signf(lever.x * push.x + lever.z * push.z) * level * NOZZLE_SWING
 		thruster.swing = move_toward(thruster.swing, swing, 1.6 * delta)
-		all += thruster.fire
+		all += thruster.fire * thruster.power
+		firing += thruster.fire
 		if thruster.fire <= 0.0:
 			continue
 		var way := frame.basis * push.rotated(Vector3.UP, thruster.swing)
-		var force := tune.thruster_force * thruster.fire * clampf(1.0 - velocity.dot(way) / tune.thruster_max_speed, 0.0, 1.0)
+		var force := tune.thruster_force * thruster.power * thruster.fire * clampf(1.0 - velocity.dot(way) / tune.thruster_max_speed, 0.0, 1.0)
 		# Being high up or low down tips it only a little, or anything with one on its roof would go over on its nose.
 		body.apply_force(way * force, frame.basis * (middle + Vector3(lever.x, lever.y * 0.2, lever.z)))
-		if randf() < thruster.fire * (1.0 + 2.0 * thruster.burst) * delta * 55.0:
-			fx.exhaust_spark(frame * (thruster.mount - push * 1.3), velocity - way * randf_range(9.0, 17.0))
+		if randf() < thruster.fire * (1.0 + 2.0 * thruster.burst) * delta * 55.0 * thruster.size:
+			fx.exhaust_spark(frame * (thruster.mount - push * 1.3 * thruster.size), velocity - way * randf_range(9.0, 17.0))
 		# Dust where the exhaust meets the ground.
-		if randf() < thruster.fire * delta * 30.0:
-			_ray.from = frame * (thruster.mount - push * 1.2)
+		if randf() < thruster.fire * delta * 30.0 * thruster.power:
+			_ray.from = frame * (thruster.mount - push * 1.2 * thruster.size)
 			_ray.to = _ray.from - way * 4.0
 			var hit := state.get_space_state().intersect_ray(_ray)
 			if hit:
 				fx.dust(hit.position, -way.slide(hit.normal) * 5.0 + RCEffects.scatter(2.0).slide(hit.normal), 0.14)
 	thrust_effort = all
+	if firing > 0.0:
+		thrust_size = all / firing
 	# In the air, with nothing else to hold it, they keep it level and let it steer.
 	if wheels_on_ground > 0 or legs.on_ground > 0 or hovers and hovering:
 		return
@@ -816,8 +826,7 @@ static func _lie(from: Vector3, to: Vector3, rest_length := 0.0) -> Transform3D:
 func _draw_thrusters(delta: float) -> void:
 	if not thrusters:
 		return
-	var nozzles := models.multi("ThrusterNozzle")
-	var petals := models.multi("ThrusterPetal")
+	var drawn := {} # how many of each kind so far: they're drawn kind by kind, but their flames all together
 	var flames := models.multi("ThrusterFlame")
 	var hottest := 0.0
 	var middle := Vector3.ZERO
@@ -828,16 +837,20 @@ func _draw_thrusters(delta: float) -> void:
 		thruster.shown_swing = lerpf(thruster.shown_swing, thruster.swing, 1.0 - exp(-18.0 * delta))
 		hottest = maxf(hottest, thruster.shown)
 		thruster.burst = maxf(thruster.burst - delta / 0.4, 0.0)
-		middle += (thruster.mount - thruster.push * 1.9) * thruster.shown
-		all += thruster.shown
-		var nozzle := thruster.root * Transform3D(Basis(thruster.root.basis.inverse() * Vector3.UP, thruster.shown_swing), RCModels.NOZZLE)
-		nozzles.set_instance_transform(i, nozzle)
-		flames.set_instance_transform(i, nozzle.translated_local(Vector3(0, 0, -0.03)))
+		middle += (thruster.mount - thruster.push * 1.9 * thruster.size) * thruster.shown * thruster.power
+		all += thruster.shown * thruster.power
+		var nozzle := thruster.root * Transform3D(Basis(thruster.root.basis.inverse() * Vector3.UP, thruster.shown_swing), thruster.info.nozzle)
+		var place: int = drawn.get(thruster.block.type, 0)
+		drawn[thruster.block.type] = place + 1
+		models.multi(thruster.info.model).set_instance_transform(place, nozzle)
+		flames.set_instance_transform(i, nozzle.translated_local(Vector3(0, 0, -0.03)).scaled_local(thruster.info.flame))
 		flames.set_instance_custom_data(i, Color(thruster.shown, fposmod(i * 0.618, 1.0), thruster.burst * thruster.burst, 0))
+		if thruster.block.type != Part.THRUSTER:
+			continue
 		# The petals stand open at rest and squeeze the exhaust as it builds up.
 		var petal := Transform3D(Basis(Vector3.RIGHT, lerpf(0.12, -0.13, thruster.shown)), RCModels.PETAL)
 		for k in RCModels.PETALS:
-			petals.set_instance_transform(i * RCModels.PETALS + k, nozzle * Transform3D(Basis(Vector3.BACK, k * TAU / RCModels.PETALS), Vector3.ZERO) * petal)
+			models.multi("ThrusterPetal").set_instance_transform(place * RCModels.PETALS + k, nozzle * Transform3D(Basis(Vector3.BACK, k * TAU / RCModels.PETALS), Vector3.ZERO) * petal)
 	models.nozzle_glow.emission_energy_multiplier = lerpf(0.5, 1.5, hottest) * RCModels.LIGHTS
 	if not _fire_light:
 		_fire_light = OmniLight3D.new()

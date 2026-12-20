@@ -131,10 +131,10 @@ func _mix_thrusters(delta: float) -> void:
 			_light.stream = load("res://audio/thruster_light.wav")
 			_light.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
 			add_child(_light)
-		_light.volume_linear = 0.16 * drive.sound_volume
-		_light.pitch_scale = randf_range(0.94, 1.06)
+		_light.volume_linear = 0.16 * sqrt(drive.robot.thrust_size) * drive.sound_volume
+		_light.pitch_scale = randf_range(0.94, 1.06) * lerpf(1.4, 1.0, drive.robot.thrust_size)
 		_light.play()
-	_play("thruster", 0.11 * minf(sqrt(_thrust), 1.8) if _thrust > 0.01 else 0.0, 0.75 + 0.35 * hard)
+	_play("thruster", 0.11 * minf(sqrt(_thrust), 1.8) if _thrust > 0.01 else 0.0, (0.75 + 0.35 * hard) * lerpf(1.35, 1.0, drive.robot.thrust_size))
 
 ## Speeding up is heard as it happens; slowing down, however sudden, is smooth.
 func _follow(heard: float, speed: float, delta: float) -> float:

@@ -5,7 +5,7 @@ extends Control
 const Part = RCGrid.Part
 const SECTIONS := {
 	"BLOCKS": [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.PILOT],
-	"MOVEMENT": [Part.WHEEL, Part.HOVER, Part.LEG, Part.THRUSTER],
+	"MOVEMENT": [Part.WHEEL, Part.HOVER, Part.LEG, Part.THRUSTER, Part.MINI_THRUSTER],
 	"WEAPONS": [Part.LASER, Part.PLASMA, Part.RAIL],
 }
 const ABOUT := {
@@ -18,6 +18,7 @@ const ABOUT := {
 	Part.HOVER: "Fixes to the side of a block and holds the robot off the ground. Space and Shift change the height.",
 	Part.LEG: "Fixes to the side of a block and stands two cells below it. Walks over rough ground, faster the longer it keeps going. Space jumps, Shift crouches.",
 	Part.THRUSTER: "Pushes the way it points, so turn it before you place it (scroll wheel). Forward ones fire on W, backward ones on S, upward ones on Space. One off to a side turns the robot, and helps it steer. Heavy robots need more of them.",
+	Part.MINI_THRUSTER: "The small version: about a third of the push, for a third of the room. Works just like the big one, and is handy for turning, for lifting a light robot, or for filling a gap.",
 	Part.LASER: "Hits at once, one part per shot, and swivels as fast as you can aim. Up to six take turns, so more of them fire faster.",
 	Part.PLASMA: "Lobs shells that explode. Up to six fire together, then take 4 seconds to reload. Medium swivel speed.",
 	Part.RAIL: "A sniper's gun: one click, one shot, punching deep into a small spot. Each holds one shot, up to six in all. R reloads the lot in 15 seconds. Swivels slowly; hold right click to zoom.",

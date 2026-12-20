@@ -66,6 +66,9 @@ PARTS = {
     "Thruster": [("thruster.blend:ThrusterBody", None), ("thruster.blend:ThrusterNozzle", NOZZLE)]
                 + [("thruster.blend:ThrusterPetal", NOZZLE @ Matrix.Rotation(i * math.tau / 8, 4, "Y") @ Matrix.Translation((0, .115, .4333))) for i in range(8)],
     **{n: [("thruster.blend", None)] for n in ("ThrusterBody", "ThrusterNozzle", "ThrusterPetal")},
+    # The mini thruster: the same, but its nozzle is all one piece (tools/make_minithruster.py).
+    "MiniThruster": [("minithruster.blend:MiniThrusterBody", None), ("minithruster.blend:MiniThrusterNozzle", Matrix.Translation((0, .66, .33)))],
+    **{n: [("minithruster.blend", None)] for n in ("MiniThrusterBody", "MiniThrusterNozzle")},
     # Weapons: a base that stands on its cell's floor, and a gun that tilts on its hinge (RCModels.WEAPONS has where it goes).
     # The weapons are this project's own models: art/*.blend, already the right way round, with each object's
     # origin where it goes (the gun's on its hinge). tools/make_*.py made them, tools/bake_part.py their textures.
@@ -98,7 +101,7 @@ for name, pieces in PARTS.items():
                 base = bpy.data.materials.get(slot.material.name.split(".")[0])
                 o.data.materials[i] = base or slot.material
             if own:                                                            # all but what glows is in its textures
-                skin = {"plasma.blend": "SKIN", "smg.blend": "SMGSKIN", "rail.blend": "RAILSKIN", "wheel.blend": "WHEELSKIN", "hover.blend": "HOVERSKIN", "buildgun.blend": "GUNSKIN", "seat.blend": "SEATSKIN", "leg.blend": "LEGSKIN", "thruster.blend": "THRUSTERSKIN"}[path]
+                skin = {"plasma.blend": "SKIN", "smg.blend": "SMGSKIN", "rail.blend": "RAILSKIN", "wheel.blend": "WHEELSKIN", "hover.blend": "HOVERSKIN", "buildgun.blend": "GUNSKIN", "seat.blend": "SEATSKIN", "leg.blend": "LEGSKIN", "thruster.blend": "THRUSTERSKIN", "minithruster.blend": "MINITHRUSTERSKIN"}[path]
                 bpy.data.materials.get(skin) or bpy.data.materials.new(skin)
                 glows = [s.material.name if s.material.name in ("GLOW", "AMBER", "PLASMA") else skin for s in o.material_slots]
                 names = sorted(set(glows))

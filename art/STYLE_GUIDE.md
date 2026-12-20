@@ -135,9 +135,19 @@ Finished like the wheel and hoverblade. `tools/make_thruster.py` and `tools/thru
 - 5 blocks long, 2.6 wide and tall, on a one-block foot that looks right on any side of a robot. It keeps 5 x 3 x 3 cells to itself.
 - The exhaust is the bright end. The intake only has a faint light deep behind its vanes, so you can tell which way it pushes.
 - Three pieces: the body, the nozzle that swings, and one petal drawn eight times. The pivots are in `make_thruster.py`,
-  `make_parts.py` and `NOZZLE` and `PETAL` in `build/models.gd`.
+  `make_parts.py` and `THRUSTERS` and `PETAL` in `build/models.gd`.
 - The flame is `build/thruster_flame.gdshader`, on a mesh made in `build/models.gd`.
 - About 13,200 triangles with its petals, 4K texture, 2 mm per pixel.
+
+### The mini thruster (PC-08 baby thruster)
+
+The big one's small sister, not a shrunk copy. `tools/make_minithruster.py` and `tools/minithruster_markings.py` make it, then
+`bake_part.py -- minithruster` and `make_parts.py`.
+
+- 3.5 blocks long, 1.8 wide and tall, on the same one-block foot. It sits inside 4 whole cells from end to end, 2 across and 2 up.
+- The intake is two bright slots, dimmer than the exhaust. The nozzle swings but is all one piece: its plates don't move.
+- It shares the big one's flame, scaled down in `THRUSTERS` in `build/models.gd`.
+- About 8,500 triangles, 3K texture, 2 mm per pixel.
 
 ## Known weak spots
 
