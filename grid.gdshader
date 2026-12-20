@@ -26,6 +26,7 @@ group_uniforms set_by_script;
 uniform vec3 look_at;
 uniform float look_amount = 0.0;
 uniform sampler2D mirror : hint_default_black, filter_linear, repeat_disable;
+uniform mat4 mirror_from; // where you were looking from when the mirror image was taken, which may be a frame ago
 
 const float CELL = 0.5;
 varying vec3 world;
@@ -62,7 +63,8 @@ void fragment() {
 
 	vec2 w = world.xz / 1.5;
 	vec2 slope = (vec2(noise(w + vec2(0.05, 0)), noise(w + vec2(0, 0.05))) - noise(w)) / 0.05;
-	vec3 image = texture(mirror, vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + slope * wobble).rgb;
+	vec4 clip = mirror_from * vec4(world, 1.0);
+	vec3 image = texture(mirror, clip.xy / clip.w * 0.5 + 0.5 + slope * wobble).rgb;
 	float fresnel = mix(reflection_min, reflection_max, pow(1.0 - clamp(view.y, 0.0, 1.0), 4.0));
 
 	ALBEDO = glass_color;

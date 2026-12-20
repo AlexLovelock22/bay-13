@@ -31,7 +31,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not event.is_pressed() or event.is_echo():
 		return
 	var key := (event as InputEventKey).keycode
-	var full := get_window().mode == Window.MODE_FULLSCREEN
 	if key == KEY_F1 and has_node("Builder"):
 		var bare: bool = not $Builder.bare
 		$UI.visible = not bare
@@ -42,7 +41,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_changed = true
 		get_tree().change_scene_to_file.call_deferred(HANGARS[1 - HANGARS.find(scene_file_path)])
 	elif key == KEY_F11:
-		_settings.change("fullscreen", not full)
+		_settings.change("fullscreen", not RCSettings.value("fullscreen"))
 
 func _process(_delta: float) -> void:
 	if _asteroids and has_node("Drive"): # no need for them in the test area

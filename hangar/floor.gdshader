@@ -7,6 +7,7 @@ uniform sampler2D orm_map : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_map : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D marks_map : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D mirror : hint_default_black, filter_linear, repeat_disable;
+uniform mat4 mirror_from; // where you were looking from when the mirror image was taken, which may be a frame ago
 
 uniform float shine : hint_range(0.0, 1.5) = 1.1; // how strongly it mirrors
 uniform float blur : hint_range(0.0, 0.1) = 0.022;
@@ -43,10 +44,9 @@ void fragment() {
 	vec3 ray = reflect(-view, normalize(vec3(bump.x * 0.12, 1.0, -bump.y * 0.12)));
 	vec3 reach = (mix(ROOM_MIN, ROOM_MAX, step(0.0, ray)) - world) / (ray + step(abs(ray), vec3(1e-4)) * 1e-4);
 	vec3 hit = world + ray * max(min(reach.x, min(reach.y, reach.z)), 0.0);
-	vec4 clip = PROJECTION_MATRIX * VIEW_MATRIX * vec4(hit.x, -hit.y, hit.z, 1.0);
+	vec4 clip = mirror_from * vec4(hit.x, -hit.y, hit.z, 1.0);
 	vec2 spot = clip.xy / clip.w * 0.5 + 0.5;
 	vec2 inside = smoothstep(vec2(0.0), vec2(0.04), spot) * smoothstep(vec2(1.0), vec2(0.96), spot);
-	spot.y = 1.0 - spot.y;
 
 	float turn = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715)))) * 6.2832;
 	vec2 a = vec2(cos(turn), sin(turn)) * blur * rough * vec2(VIEWPORT_SIZE.y / VIEWPORT_SIZE.x, 1.6); // smeared towards you, as real floors do

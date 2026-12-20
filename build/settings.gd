@@ -8,7 +8,7 @@ const OFF_ON := [["Off", false], ["On", true]]
 ## Section -> rows of: key, name, choices (name, value), what it starts as, what it does.
 const ROWS := {
 	"DISPLAY": [
-		["fullscreen", "Fullscreen", OFF_ON, false, "Fills the whole screen. F11 does the same."],
+		["fullscreen", "Fullscreen", OFF_ON, false, "Fills the whole screen, and runs a good deal faster than a window. F11 does the same."],
 		["vsync", "VSync", OFF_ON, false, "Stops the picture tearing, but holds the frame rate to your monitor's."],
 		["fps_limit", "FPS limit", [["60", 60], ["120", 120], ["144", 144], ["240", 240], ["None", 0]], 0, "Keeps the graphics card cooler and quieter."],
 		["scale", "Render resolution", [["50%", 0.5], ["67%", 0.67], ["75%", 0.75], ["85%", 0.85], ["100%", 1.0]], 1.0, "Draws the world smaller and enlarges it. Lower is much faster, and softer. Menus stay sharp."],
@@ -31,7 +31,7 @@ const ROWS := {
 ## What each preset sets. The display settings other than anti-aliasing are left alone.
 const PRESETS := {
 	"Low": { smoothing = 1, contact = false, glow = true, shadows = 1, reflections = 0.0, shafts = false, mist = false, dust = false, space = false, asteroids = true },
-	"Medium": { smoothing = 2, contact = true, glow = true, shadows = 1, reflections = 0.25, shafts = true, mist = false, dust = true, space = false, asteroids = true },
+	"Medium": { smoothing = 1, contact = false, glow = true, shadows = 1, reflections = 0.25, shafts = true, mist = false, dust = true, space = false, asteroids = true },
 	"High": { smoothing = 2, contact = true, glow = true, shadows = 2, reflections = 0.5, shafts = true, mist = true, dust = true, space = true, asteroids = true },
 }
 const TIP := "Point at a setting to see what it does."
@@ -85,7 +85,7 @@ func apply() -> void:
 	var window := get_window()
 	var full := window.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
 	if value("fullscreen") != full:
-		window.mode = Window.MODE_FULLSCREEN if value("fullscreen") else Window.MODE_MAXIMIZED
+		window.mode = Window.MODE_EXCLUSIVE_FULLSCREEN if value("fullscreen") else Window.MODE_MAXIMIZED
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if value("vsync") else DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = value("fps_limit")
 	var view := get_viewport()

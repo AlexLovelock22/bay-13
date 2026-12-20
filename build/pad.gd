@@ -15,6 +15,7 @@ var _floor: ShaderMaterial # bay13.tscn's floor mirrors the room too
 var _floor_box := AABB()
 var _view := SubViewport.new()
 var _mirror := Camera3D.new()
+var _taken := false # the mirror image, last frame
 var look := 0.0
 var look_at := Vector3.ZERO
 
@@ -87,8 +88,10 @@ func _process(delta: float) -> void:
 	_material.set_shader_parameter("look_at", look_at)
 
 	var seen := mirror_scale > 0.0 and from.y > 0.0 and (_on_screen(Vector2.ZERO, Vector2(HALF, HALF)) or _floor != null and _on_screen(Vector2(_floor_box.get_center().x, _floor_box.get_center().z), Vector2(_floor_box.size.x, _floor_box.size.z) * 0.5))
-	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if seen else SubViewport.UPDATE_DISABLED
-	if seen:
+	# At a high frame rate, every other frame is plenty: the shaders look the image up from where it was taken.
+	_taken = seen and not (_taken and delta < 0.01)
+	_view.render_target_update_mode = SubViewport.UPDATE_ONCE if _taken else SubViewport.UPDATE_DISABLED
+	if _taken:
 		# The camera mirrored through the floor. A mirrored view would be inside out, so it's also flipped
 		# upside down, and the shader flips it back.
 		var s := Basis.from_scale(Vector3(1, -1, 1))
@@ -96,6 +99,10 @@ func _process(delta: float) -> void:
 		_mirror.fov = _camera.fov
 		_mirror.near = _camera.near
 		_mirror.far = _camera.far
+		var taken_from := _camera.get_camera_projection() * Projection(_camera.global_transform.affine_inverse())
+		_material.set_shader_parameter("mirror_from", taken_from)
+		if _floor:
+			_floor.set_shader_parameter("mirror_from", taken_from)
 
 func _on_screen(middle: Vector2, half: Vector2) -> bool:
 	for plane in _camera.get_frustum():

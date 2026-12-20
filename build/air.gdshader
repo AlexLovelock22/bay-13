@@ -8,7 +8,7 @@ uniform vec3 low = vec3(-10.4, -0.27, -17.3);
 uniform vec3 high = vec3(10.4, 13.9, 18.7);
 uniform float shafts = 1.0;
 uniform float mist = 1.0;
-const int STEPS = 8;
+const int STEPS = 5;
 const int MIST_STEPS = 3;
 const float MIST_TOP = 1.3;
 
