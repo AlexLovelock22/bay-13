@@ -35,12 +35,18 @@ const QUIET := Color(0.68, 0.74, 0.82)
 const ICON := 256
 
 signal picked(part: int)
+signal deleted # the whole robot, once they've said they're sure
+signal closed
 
 static var _icons := {} # part -> its picture
 
 var _tiles := {} # part -> Button
 var _notes := {} # part -> the line under its name
 var _panel := PanelContainer.new()
+var _delete: Button
+var _sure := PanelContainer.new() # asks before deleting the robot
+var _sure_about := _text(18, QUIET)
+var _only_asking := false # the Delete key asks without the inventory
 var _name := _text(22, Color.WHITE)
 var _about := _text(16, QUIET)
 var _numbers := _text(16, ACCENT)
@@ -136,6 +142,10 @@ func _ready() -> void:
 	var hint := _text(16, QUIET)
 	hint.text = "Click a part to build with it    Q: close"
 	top.add_child(hint)
+	top.add_theme_constant_override("separation", 24)
+	_delete = RCSettings._button(top, "Delete robot", ask_delete.bind(false))
+	_delete.custom_minimum_size.x = 130
+	_redden(_delete, 0.45)
 	for section: String in SECTIONS:
 		var heading := _text(16, QUIET)
 		heading.text = section
@@ -149,8 +159,48 @@ func _ready() -> void:
 	rows.add_child(_name)
 	rows.add_child(_about)
 	rows.add_child(_numbers)
+	_make_sure()
 	_panel.resized.connect(_centre)
+	_sure.resized.connect(_centre)
 	get_viewport().size_changed.connect(_centre)
+	_centre()
+
+func _make_sure() -> void:
+	_sure.add_theme_stylebox_override("panel", _box(Color(0.06, 0.03, 0.035, 0.98), Color(0.85, 0.25, 0.2, 0.9), 26))
+	add_child(_sure)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 14)
+	_sure.add_child(rows)
+	var title := _text(26, Color.WHITE)
+	title.text = "Delete the whole robot?"
+	rows.add_child(title)
+	rows.add_child(_sure_about)
+	var answers := HBoxContainer.new()
+	answers.add_theme_constant_override("separation", 12)
+	answers.alignment = BoxContainer.ALIGNMENT_END
+	rows.add_child(answers)
+	var keep := RCSettings._button(answers, "Keep it", func() -> void:
+		if _only_asking:
+			closed.emit()
+		else:
+			_sure.hide()
+			_panel.show())
+	RCSettings._paint(keep, false)
+	var go := RCSettings._button(answers, "Yes, delete it", func() -> void: deleted.emit())
+	_redden(go, 1.0)
+	for button: Button in [keep, go]:
+		button.custom_minimum_size = Vector2(170, 40)
+
+static func _redden(button: Button, strength: float) -> void:
+	var back := Color(0.07, 0.10, 0.15, 0.9).lerp(Color(0.62, 0.10, 0.08, 0.95), strength)
+	for state: Array in [["normal", 0.0], ["hover", 0.12], ["pressed", 0.2]]:
+		button.add_theme_stylebox_override(state[0], _box(back.lightened(state[1]), Color(0.95, 0.35, 0.28, 0.8), 5))
+
+## Asks whether to delete the robot, in place of the inventory. Alone if it's all they opened it for.
+func ask_delete(alone: bool) -> void:
+	_only_asking = alone
+	_panel.hide()
+	_sure.show()
 	_centre()
 
 func _tile(part: int) -> Button:
@@ -188,6 +238,8 @@ func _centre() -> void:
 	var view := get_viewport_rect().size
 	_panel.scale = Vector2.ONE * minf(view.y / maxf(1080.0, _panel.size.y + 40.0), view.x / (_panel.size.x + 40.0))
 	_panel.position = (view - _panel.size * _panel.scale) / 2.0
+	_sure.scale = Vector2.ONE * view.y / 1080.0
+	_sure.position = (view - _sure.size * _sure.scale) / 2.0
 
 func open(held: int, design: RCDesign) -> void:
 	_held = held
@@ -206,6 +258,12 @@ func open(held: int, design: RCDesign) -> void:
 		var have: int = design.blocks.values().filter(func(b: RCGrid.Block) -> bool: return b.type == part).size()
 		_notes[part].text = "%d CPU%s" % [RCGrid.CPU[part], "    %d on robot" % have if have else ""]
 	_describe(held)
+	_panel.show()
+	_sure.hide()
+	_delete.disabled = design.is_bare()
+	_delete.modulate.a = 0.35 if _delete.disabled else 1.0
+	var parts := design.blocks.size() - (1 if design.seat else 0)
+	_sure_about.text = "%s will go. Only the pilot seat stays, ready for a new robot.\nIf you change your mind, Ctrl+Z brings it back." % ("1 part" if parts == 1 else "All %d parts" % parts)
 	show()
 	_centre()
 

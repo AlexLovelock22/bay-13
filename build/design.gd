@@ -24,6 +24,10 @@ func reset() -> void:
 	lift = 0
 	add(Block.new(RCGrid.PILOT_CELL, Part.PILOT, RCGrid.PILOT_COLOR))
 
+## Nothing on it but the pilot seat.
+func is_bare() -> bool:
+	return blocks.size() == 1 and seat != null
+
 func add(block: Block) -> void:
 	blocks[block.cell] = block
 	if block.type == Part.PILOT:

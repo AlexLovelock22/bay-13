@@ -13,6 +13,8 @@ const RED_IN := 0.15  # seconds for a part that's in the way to turn red
 const RED_OUT := 0.25 # and to turn back
 const START_LIFT := 2 # an empty robot starts with room underneath
 const GLIDE := 14.0   # how briskly it moves to a new height: most of the way in 2 / this seconds
+const HOLD := 0.75     # seconds a click is held before it starts repeating
+const REPEAT := 0.12   # and then between one part and the next
 const ROBOT_LAYER := 1 << 1
 const HELPER_LAYER := 1 << 12 # ghosts and outlines: not in the pad's reflection
 
@@ -50,6 +52,8 @@ var _last_view := Transform3D()
 var _undo: Array[Array] = []
 var _redo: Array[Array] = []
 var _save_in := -1.0
+var _holding := MOUSE_BUTTON_NONE # the click being held down to place or remove
+var _again_in := 0.0
 var _file := SAVE # which robot is being built
 
 func _ready() -> void:
@@ -65,6 +69,10 @@ func _ready() -> void:
 		part = chosen
 		show_inventory(false)
 		_changed_selection())
+	_hud.inventory.closed.connect(show_inventory.bind(false))
+	_hud.inventory.deleted.connect(func() -> void:
+		show_inventory(false)
+		_clear())
 	_camera.add_child.call_deferred(_gun)
 	_load_robot()
 	_rebuild()
@@ -278,8 +286,10 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		if event.pressed:
 			match event.button_index:
-				MOUSE_BUTTON_LEFT: _place()
-				MOUSE_BUTTON_RIGHT: _remove()
+				MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT:
+					_holding = event.button_index
+					_again_in = HOLD
+					_place() if _holding == MOUSE_BUTTON_LEFT else _remove()
 				MOUSE_BUTTON_MIDDLE: _pick()
 				MOUSE_BUTTON_WHEEL_UP: _turn_part(1)
 				MOUSE_BUTTON_WHEEL_DOWN: _turn_part(-1)
@@ -308,7 +318,12 @@ func _key(event: InputEventKey) -> bool:
 		KEY_M:
 			mirror = not mirror
 			_mirror_line.visible = mirror
-		KEY_DELETE: _clear()
+		KEY_DELETE:
+			if design.is_bare():
+				_hud.say("There's nothing to delete")
+			else:
+				show_inventory(true)
+				_hud.inventory.ask_delete(true)
 		KEY_F2: _swap_robot()
 		_: return false
 	_changed_selection()
@@ -336,7 +351,28 @@ func _process(delta: float) -> void:
 		_last_view = _camera.global_transform
 		_aim()
 	if active:
+		_hold(delta)
 		_show_blocking(delta)
+
+## Keeps placing or removing while the click is held down, wherever you look.
+func _hold(delta: float) -> void:
+	if not _holding:
+		return
+	if not Input.is_mouse_button_pressed(_holding) or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or bare or _camera.held:
+		_holding = MOUSE_BUTTON_NONE
+		return
+	_again_in -= delta
+	if _again_in > 0.0:
+		return
+	if _holding == MOUSE_BUTTON_LEFT:
+		if not _target or _target_reason: # nothing fits here: wait till they look somewhere it does
+			return
+		_place()
+	else:
+		if not _hit or aim_distance > REACH or _hit.block.type == Part.PILOT: # the seat takes a click of its own
+			return
+		_remove()
+	_again_in = REPEAT
 
 # --- Aiming and editing ---
 
@@ -485,12 +521,12 @@ func _raise(by: int) -> void:
 		_hud.say("Can't go any higher" if by > 0 else "Can't go any lower")
 
 func _clear() -> void:
-	if design.blocks.size() > 1 or not design.seat:
+	if not design.is_bare():
 		_remember()
 		design.reset()
 		design.lift = START_LIFT
 		_edited()
-		_hud.say("Cleared (Ctrl+Z brings it back)")
+		_hud.say("Robot deleted (Ctrl+Z brings it back)")
 
 func _remember() -> void:
 	_undo.append(design.to_data())
