@@ -1,11 +1,13 @@
 class_name RCEffects
-extends Node3D
+extends RCStage
 ## Sparks, debris, flashes, laser bolts and explosions, after RC26's RCEffects.cpp. Nothing here casts shadows.
 
 const BOLT_SPEED := 500.0 # m/s: the shot lands at once, this is just how fast its streak flies
 const BOLT_LENGTH := 20.0
 const LIGHTS := 8
 const BEAM_LIFE := 0.7
+const BOLT := Color(0.2, 0.5, 1.0)
+const HOSTILE := Color(1.0, 0.11, 0.05) # enemies' shots
 
 ## How bright glowing things are next to RC26's colours.
 const GLOW := 4.0
@@ -32,6 +34,14 @@ var _clouds := {} # robot -> the cloud over the part of it being healed
 var _lights: Array[OmniLight3D] = []
 var _flashes: Array[Dictionary] = []
 var _next_light := 0
+var volume := 1.0 # of everything sound() plays
+var _crackles := [] # this frame's: each a muzzle, or null, and a colour
+var _sighted := false
+var _last := {} # sound -> which version played last
+var _playing := {} # sound -> its players, oldest first
+
+func _init() -> void:
+	draws = true
 
 func _ready() -> void:
 	process_priority = 70 # after the robot, the camera and the weapons
@@ -156,22 +166,14 @@ static func _ball_mesh() -> ArrayMesh:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
 
-static func scatter(size: float) -> Vector3:
-	return Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).normalized() * size
-
-## A random direction within this many degrees of another.
-static func cone(dir: Vector3, degrees: float) -> Vector3:
-	if degrees >= 180.0:
-		return scatter(1.0)
-	var away := acos(lerpf(1.0, cos(deg_to_rad(degrees)), randf()))
-	var side := dir.cross(Vector3.UP if absf(dir.y) < 0.9 else Vector3.RIGHT).normalized()
-	return dir.rotated(side, away).rotated(dir, randf() * TAU)
-
 static func _send(to: GPUParticles3D, where: Vector3, moving: Vector3, color: Color, life: float, spin: float, size: float, shrink: float) -> void:
 	var turned := Basis(Vector3.UP, randf() * TAU) * Basis(Vector3.RIGHT, randf() * PI) if spin else Basis()
 	to.emit_particle(Transform3D(turned, where), moving, color, Color(life, spin, size, shrink), 31)
 
 # --- The effects ---
+
+static func _blue(color: Color, hostile_: bool) -> Color:
+	return reddened(color) if hostile_ else color
 
 func sparks(where: Vector3, dir: Vector3, color: Color, count: int, speed: float, spread: float) -> void:
 	for i in count:
@@ -186,28 +188,29 @@ func dust(where: Vector3, moving: Vector3, size := 0.11) -> void:
 	_send(_dust, where + scatter(0.08), moving + scatter(0.4) + Vector3(0, 0.4, 0), Color(0.2, 0.19, 0.18), randf_range(0.5, 0.9), 2.0, size, 0.25)
 
 ## A puff out of a nano healer's exhaust.
-func vapour(where: Vector3, moving: Vector3) -> void:
-	_send(_steam, where, moving + scatter(0.12), Color(0.45, 0.85, 1.1), randf_range(0.6, 1.1), 0.0, randf_range(0.08, 0.12), randf_range(3.0, 4.2))
+func vapour(where: Vector3, moving: Vector3, hostile_ := false) -> void:
+	_send(_steam, where, moving + scatter(0.12), _blue(Color(0.45, 0.85, 1.1), hostile_), randf_range(0.6, 1.1), 0.0, randf_range(0.08, 0.12), randf_range(3.0, 4.2))
 
 ## Where nano beams land: a soft pale burst of light, and vapour rolling off. Power is up to 1, for six beams.
-func mend(where: Vector3, out: Vector3, power: float) -> void:
+func mend(where: Vector3, out: Vector3, power: float, hostile_ := false) -> void:
 	if randf() < 0.5:
-		flash(where + out * 0.35, Color(0.35, 0.75, 1.0), 1.8 * (0.4 + 0.6 * power), 4.5, 0.22)
+		flash(where + out * 0.35, _blue(Color(0.35, 0.75, 1.0), hostile_), 1.8 * (0.4 + 0.6 * power), 4.5, 0.22)
 	for i in 2 + int(randf() < power):
-		_send(_steam, where + scatter(0.35), out * randf_range(0.4, 1.4) + scatter(1.1), Color(0.60, 1.10, 1.45), randf_range(0.5, 1.0), 0.0, randf_range(0.16, 0.28), randf_range(3.0, 4.5))
+		_send(_steam, where + scatter(0.35), out * randf_range(0.4, 1.4) + scatter(1.1), _blue(Color(0.60, 1.10, 1.45), hostile_), randf_range(0.5, 1.0), 0.0, randf_range(0.16, 0.28), randf_range(3.0, 4.5))
 
 ## A part healed back on: a ring of light and a big poof, all round it.
-func mended(where: Vector3) -> void:
+func mended(where: Vector3, hostile_ := false) -> void:
 	if _live_bursts.size() < 24:
-		_live_bursts.append({ age = 0.0, at = where, own = randf() })
-	sparks(where, Vector3.UP, Color(0.35, 0.75, 1.0), 10, 8.0, 180.0)
+		_live_bursts.append({ age = 0.0, at = where, own = randf(), hostile = hostile_ })
+	sparks(where, Vector3.UP, _blue(Color(0.35, 0.75, 1.0), hostile_), 10, 8.0, 180.0)
 	for i in 12:
-		_send(_steam, where + scatter(0.30), scatter(2.4), Color(0.70, 1.20, 1.45), randf_range(0.5, 1.1), 0.0, randf_range(0.18, 0.30), randf_range(3.0, 4.4))
+		_send(_steam, where + scatter(0.30), scatter(2.4), _blue(Color(0.70, 1.20, 1.45), hostile_), randf_range(0.5, 1.1), 0.0, randf_range(0.18, 0.30), randf_range(3.0, 4.4))
 
 ## The cloud over the part of a robot being healed. Call it every frame; it dies away by itself. Power is up to 1.
 func cloud(robot: RCRobot, where: Vector3, power: float) -> void:
 	if not _clouds.has(robot):
 		_clouds[robot] = { power = 0.0, own = randf() }
+	_clouds[robot].hostile = hostile(robot)
 	_clouds[robot].at = where
 	_clouds[robot].wanted = power
 
@@ -233,12 +236,12 @@ func stomp(where: Vector3, normal: Vector3, power: float) -> void:
 	if power > 1.5:
 		flash(where + normal * 0.4, Color(0.5, 0.85, 1.0), 0.8 * power, 2.0 + power, 0.15)
 
-func hover_spark(where: Vector3, moving: Vector3) -> void:
-	_send(_hover_sparks, where + scatter(0.1), moving + scatter(0.6), Color(0.2, 1.1, 1.5), randf_range(0.15, 0.25), 0.0, randf_range(0.035, 0.05), 0.1)
+func hover_spark(where: Vector3, moving: Vector3, hostile_ := false) -> void:
+	_send(_hover_sparks, where + scatter(0.1), moving + scatter(0.6), _blue(Color(0.2, 1.1, 1.5), hostile_), randf_range(0.15, 0.25), 0.0, randf_range(0.035, 0.05), 0.1)
 
 ## Flecks thrown out with a thruster's flame: mostly blue, the odd one amber.
-func exhaust_spark(where: Vector3, moving: Vector3) -> void:
-	var color := Color(1.6, 0.65, 0.15) if randf() < 0.3 else Color(0.35, 1.1, 1.7)
+func exhaust_spark(where: Vector3, moving: Vector3, hostile_ := false) -> void:
+	var color := Color(1.6, 0.65, 0.15) if randf() < 0.3 else _blue(Color(0.35, 1.1, 1.7), hostile_)
 	_send(_hover_sparks, where + scatter(0.16), moving + scatter(2.2), color, randf_range(0.15, 0.40), 0.0, randf_range(0.04, 0.075), 0.1)
 
 func trail(where: Vector3, color: Color, size := 0.12) -> void:
@@ -268,41 +271,35 @@ func explosion(where: Vector3, radius: float, color: Color) -> void:
 		dust(where, scatter(4.0 * scale_by), 0.5 * scale_by)
 
 ## A laser shot: its muzzle flash, the streak, and (once that gets there) what it does to whatever it hit.
-func bolt(from: Vector3, to: Vector3, hit: Dictionary) -> void:
+func bolt(from: Vector3, to: Vector3, hit: Dictionary, hostile_ := false) -> void:
 	var dir := (to - from).normalized()
 	var length := from.distance_to(to)
 	var facing := Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT, true)
 	if _live_bolts.size() < 64:
-		_live_bolts.append({ age = 0.0, from = from, dir = dir, facing = facing, length = length, hit = hit })
+		_live_bolts.append({ age = 0.0, from = from, dir = dir, facing = facing, length = length, hit = hit, color = HOSTILE if hostile_ else BOLT })
 	sparks(from, dir, Color(1.0, 0.12, 0.06), 2, 4.0, 25.0)
-	flash(from, Color(0.75, 0.88, 1.0), 1.2, 3.0, 0.05)
+	flash(from, Color(1.0, 0.45, 0.35) if hostile_ else Color(0.75, 0.88, 1.0), 1.2, 3.0, 0.05)
 	ball(from + dir * 0.03, Color.WHITE * GLOW, Vector3.ONE * 0.14, Vector3.ONE * 0.05, 0.05)
-	ball(from + dir * 0.14, Color(0.45, 0.75, 1.0) * GLOW, Vector3(0.09, 0.09, 0.42), Vector3(0, 0, 0.2), 0.06, facing)
+	ball(from + dir * 0.14, (Color(1.0, 0.35, 0.22) if hostile_ else Color(0.45, 0.75, 1.0)) * GLOW, Vector3(0.09, 0.09, 0.42), Vector3(0, 0, 0.2), 0.06, facing)
 
-## Static at the muzzles of loaded rail guns, as if overcharged. An empty one's place is null, so the others keep their own.
+## Static at the muzzles of loaded rail guns, as if overcharged. Call it every frame. An empty one's place is null, so the others keep their own.
 func crackle(muzzles: Array, color: Color, delta: float) -> void:
-	_static.visible_instance_count = mini(muzzles.size(), _static.instance_count)
-	for i in _static.visible_instance_count:
-		if muzzles[i] == null:
-			_static.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))
+	for muzzle: Variant in muzzles:
+		_crackles.append([muzzle, color])
+		if muzzle == null:
 			continue
-		var at: Transform3D = muzzles[i]
-		_static.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * 0.6), at.origin))
-		_static.set_instance_color(i, color * GLOW)
+		var at: Transform3D = muzzle
 		if randf() < delta * 3.0: # now and then it spits a few sparks
 			for spark in randi_range(1, 4):
 				_send(_sparks, at.origin + scatter(0.04), cone(at.basis.z, 80.0) * randf_range(1.0, 3.0), color * GLOW, randf_range(0.12, 0.3), 0.0, randf_range(0.3, 0.5), 0.2)
 
-## A thin laser line, until it's moved or hidden.
+## A thin laser line. Call it every frame.
 func sight(from: Vector3, to: Vector3, color: Color) -> void:
 	var dir := (to - from).normalized()
 	var facing := Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT, true)
-	_sight.visible_instance_count = 1
+	_sighted = true
 	_sight.set_instance_transform(0, Transform3D(facing.scaled_local(Vector3(1, 1, from.distance_to(to))), (from + to) / 2.0))
 	_sight.set_instance_color(0, color)
-
-func hide_sight() -> void:
-	_sight.visible_instance_count = 0
 
 ## A rail gun's shot: a straight beam that hangs in the air and thins out, with motes drifting off it.
 func rail(from: Vector3, to: Vector3, hit: Dictionary, color: Color) -> void:
@@ -335,8 +332,13 @@ func _land(hit: Dictionary) -> void:
 func clear() -> void:
 	_live_bolts.clear()
 	_live_beams.clear()
+	_crackles.clear()
 	_static.visible_instance_count = 0
-	hide_sight()
+	_sight.visible_instance_count = 0
+	for thing in get_children():
+		if thing is AudioStreamPlayer3D or thing is RCPlasmaBall:
+			thing.queue_free()
+	_playing.clear()
 	_live_balls.clear()
 	_live_shells.clear()
 	_live_bursts.clear()
@@ -346,6 +348,18 @@ func clear() -> void:
 		system.emitting = false
 
 func _process(delta: float) -> void:
+	_static.visible_instance_count = mini(_crackles.size(), _static.instance_count)
+	for i in _static.visible_instance_count:
+		if _crackles[i][0] == null:
+			_static.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))
+			continue
+		var muzzle: Transform3D = _crackles[i][0]
+		_static.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * 0.6), muzzle.origin))
+		_static.set_instance_color(i, _crackles[i][1] * GLOW)
+	_crackles.clear()
+	_sight.visible_instance_count = int(_sighted)
+	_sighted = false
+
 	for i in range(_live_bolts.size() - 1, -1, -1):
 		var b := _live_bolts[i]
 		var was: float = b.age * BOLT_SPEED
@@ -361,7 +375,7 @@ func _process(delta: float) -> void:
 		var head: float = minf(b.age * BOLT_SPEED, b.length)
 		var tail: float = maxf(b.age * BOLT_SPEED - BOLT_LENGTH, 0.0)
 		_bolts.set_instance_transform(i, Transform3D(b.facing.scaled_local(Vector3(0.22, 0.22, maxf(head - tail, 0.01))), b.from + b.dir * (head + tail) / 2.0))
-		_bolts.set_instance_color(i, Color(0.2, 0.5, 1.0) * GLOW)
+		_bolts.set_instance_color(i, b.color * GLOW)
 
 	for i in range(_live_beams.size() - 1, -1, -1):
 		_live_beams[i].age += delta
@@ -410,7 +424,7 @@ func _draw_healing(delta: float) -> void:
 				size = lerpf(2.3, 1.06, pow(minf(t / 0.33, 1.0), 2.0))
 			var at: Transform3D = s.robot.at
 			_shells.set_instance_transform(shown, at * Transform3D(Basis().scaled(Vector3.ONE * RCGrid.CELL * size), s.at))
-			_shells.set_instance_color(shown, Color(t, s.own, s.bright, 1.0 if s.locking else 0.0))
+			_shells.set_instance_color(shown, Color(t, s.own, s.bright, (1.0 if s.locking else 0.0) + (2.0 if hostile(s.robot) else 0.0)))
 			shown += 1
 	_shells.visible_instance_count = shown
 
@@ -423,7 +437,7 @@ func _draw_healing(delta: float) -> void:
 			_clouds.erase(robot)
 		elif shown < _fields.instance_count:
 			_fields.set_instance_transform(shown, Transform3D(Basis().scaled(Vector3.ONE * (2.2 + 1.6 * c.power)), c.at))
-			_fields.set_instance_color(shown, Color(0.35 + 0.65 * c.power if c.power > 0.2 else c.power * 2.4, c.own, 0.0))
+			_fields.set_instance_color(shown, Color(0.35 + 0.65 * c.power if c.power > 0.2 else c.power * 2.4, c.own, 0.0, 2.0 if c.hostile else 1.0))
 			shown += 1
 	for i in range(_live_bursts.size() - 1, -1, -1):
 		var b := _live_bursts[i]
@@ -432,6 +446,58 @@ func _draw_healing(delta: float) -> void:
 			_live_bursts.remove_at(i)
 		elif shown < _fields.instance_count:
 			_fields.set_instance_transform(shown, Transform3D(Basis().scaled(Vector3.ONE * 3.2), b.at))
-			_fields.set_instance_color(shown, Color(1.0, b.own, maxf(b.age, 0.001)))
+			_fields.set_instance_color(shown, Color(1.0, b.own, maxf(b.age, 0.001), 2.0 if b.hostile else 1.0))
 			shown += 1
 	_fields.visible_instance_count = shown
+
+## Shakes the view, if it's your robot it happened to.
+func shake(robot: RCRobot, strength: float, time := 0.25) -> void:
+	if robot == me:
+		shaken.emit(strength, time)
+
+func plasma_ball(where: Vector3, color: Color, with_sound: bool) -> RCPlasmaBall:
+	var made := RCPlasmaBall.new(self, color)
+	add_child(made)
+	made.global_position = where
+	if with_sound:
+		made.sound = sound("plasma_trail", 0, where, 1.8, 15.0, 80.0, 0.0, 0, made)
+	return made
+
+# --- Sounds ---
+
+func ear() -> Vector3:
+	return get_viewport().get_camera_3d().global_position
+
+## Full volume this close, then fading evenly to nothing over a distance, as RC26's do.
+static func loudness(distance: float, full_within: float, fade_over: float) -> float:
+	return clampf(1.0 - (distance - full_within) / fade_over, 0.0, 1.0)
+
+func nearness(robot: RCRobot) -> float:
+	return 1.0 if robot == me else loudness(robot.middle().distance_to(ear()), 8.0, 45.0)
+
+## Plays one of a sound's versions at random, never the same one twice running. With a limit, a new one cuts the oldest off.
+func sound(file: String, versions: int, where: Vector3, level: float, full_within: float, fade_over: float, pitch_spread := 0.0, limit := 0, on: Node3D = null, pitch := 1.0) -> AudioStreamPlayer3D:
+	var picked := file
+	if versions:
+		var pick := randi_range(1, versions)
+		if pick == _last.get(file, 0):
+			pick = pick % versions + 1
+		_last[file] = pick
+		picked += "_%d" % pick
+	var player := AudioStreamPlayer3D.new()
+	player.stream = load("res://audio/%s.wav" % picked)
+	player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+	player.attenuation_filter_cutoff_hz = 20500 # off: Godot otherwise muffles anything that isn't at full volume
+	player.volume_linear = level * volume * loudness(where.distance_to(ear()), full_within, fade_over)
+	player.pitch_scale = pitch * (1.0 + randf_range(-pitch_spread, pitch_spread))
+	(on if on else self).add_child(player)
+	player.global_position = where
+	player.finished.connect(player.queue_free)
+	player.play()
+	if limit:
+		var playing: Array = _playing.get_or_add(file, []).filter(func(p: Variant) -> bool: return is_instance_valid(p))
+		playing.append(player)
+		while playing.size() > limit:
+			playing.pop_front().queue_free()
+		_playing[file] = playing
+	return player

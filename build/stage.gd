@@ -1,0 +1,65 @@
+class_name RCStage
+extends Node3D
+## Everything the match asks to be seen and heard. This one does none of it, which is what a server wants;
+## build/effects.gd is the real one. The rules must never depend on anything from here.
+
+signal shaken(strength: float, time: float)
+
+var draws := false # whether anyone is watching: if not, robots don't make their models either
+var me: RCRobot: # the robot of whoever is at this computer. Null while it's destroyed
+	set(robot):
+		me = robot
+		if robot:
+			_side = robot.team
+var _side := -1 # their team
+
+## Whether a robot is on the other side from whoever is at this computer: its shots and beams are red, not blue.
+func hostile(robot: RCRobot) -> bool:
+	return _side >= 0 and robot.team != _side
+
+## Turns a blue glow into an enemy's red one. White-hot goes to a pale orange.
+static func reddened(color: Color) -> Color:
+	return Color(color.b, color.g * 0.30 + color.r * 0.35, color.r * 0.45, color.a)
+
+static func scatter(size: float) -> Vector3:
+	return Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).normalized() * size
+
+## A random direction within this many degrees of another.
+static func cone(dir: Vector3, degrees: float) -> Vector3:
+	if degrees >= 180.0:
+		return scatter(1.0)
+	var away := acos(lerpf(1.0, cos(deg_to_rad(degrees)), randf()))
+	var side := dir.cross(Vector3.UP if absf(dir.y) < 0.9 else Vector3.RIGHT).normalized()
+	return dir.rotated(side, away).rotated(dir, randf() * TAU)
+
+func sparks(_where: Vector3, _dir: Vector3, _color: Color, _count: int, _speed: float, _spread: float) -> void: pass
+func debris(_where: Vector3, _color: Color, _count: int, _speed: float) -> void: pass
+func dust(_where: Vector3, _moving: Vector3, _size := 0.11) -> void: pass
+func vapour(_where: Vector3, _moving: Vector3, _hostile := false) -> void: pass
+func mend(_where: Vector3, _out: Vector3, _power: float, _hostile := false) -> void: pass
+func mended(_where: Vector3, _hostile := false) -> void: pass
+func cloud(_robot: RCRobot, _where: Vector3, _power: float) -> void: pass
+func shell(_robot: RCRobot, _block_at: Vector3, _bright: float, _locking: bool, _wait := 0.0) -> void: pass
+func stomp(_where: Vector3, _normal: Vector3, _power: float) -> void: pass
+func hover_spark(_where: Vector3, _moving: Vector3, _hostile := false) -> void: pass
+func exhaust_spark(_where: Vector3, _moving: Vector3, _hostile := false) -> void: pass
+func trail(_where: Vector3, _color: Color, _size := 0.12) -> void: pass
+func flash(_where: Vector3, _color: Color, _energy: float, _radius: float, _life: float) -> void: pass
+func explosion(_where: Vector3, _radius: float, _color: Color) -> void: pass
+func bolt(_from: Vector3, _to: Vector3, _hit: Dictionary, _hostile := false) -> void: pass
+func rail(_from: Vector3, _to: Vector3, _hit: Dictionary, _color: Color) -> void: pass
+func crackle(_muzzles: Array, _color: Color, _delta: float) -> void: pass
+func sight(_from: Vector3, _to: Vector3, _color: Color) -> void: pass
+func shake(_robot: RCRobot, _strength: float, _time := 0.25) -> void: pass
+func clear() -> void: pass
+
+## A plasma ball in flight, to be moved about with fly() and then freed. Null if nobody is watching.
+func plasma_ball(_where: Vector3, _color: Color, _with_sound: bool) -> RCPlasmaBall:
+	return null
+
+func sound(_file: String, _versions: int, _where: Vector3, _level: float, _full_within: float, _fade_over: float, _pitch_spread := 0.0, _limit := 0, _on: Node3D = null, _pitch := 1.0) -> AudioStreamPlayer3D:
+	return null
+
+## How loud a sound that goes on and on is, coming from a robot: 1 if it's yours, less the further away it is.
+func nearness(_robot: RCRobot) -> float:
+	return 0.0

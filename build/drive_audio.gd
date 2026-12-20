@@ -37,7 +37,7 @@ func _ready() -> void:
 		mix[loop] = 0.0
 
 func _process(delta: float) -> void:
-	if drive.active:
+	if drive.robot:
 		_fade = 1.0
 		global_position = drive.robot.middle()
 		for loop: String in mix:
@@ -60,7 +60,7 @@ func _process(delta: float) -> void:
 		return
 	for loop: String in _players:
 		var player: AudioStreamPlayer3D = _players[loop]
-		var wanted: bool = _fade > 0.0 and mix[loop] > 0.0 or (player.playing and drive.active)
+		var wanted: bool = _fade > 0.0 and mix[loop] > 0.0 or (player.playing and drive.robot != null)
 		player.volume_linear = mix[loop] * _fade * drive.sound_volume
 		if wanted != player.playing:
 			if wanted:
@@ -112,7 +112,7 @@ func _mix_wheels(delta: float) -> void:
 	var velocity := drive.robot.body.linear_velocity
 	var forward := absf(velocity.dot(drive.robot.body.basis.z))
 	var sideways := absf(velocity.dot(drive.robot.body.basis.x))
-	_wheel_speed = _follow(_wheel_speed, clampf(forward / drive.wheel_max_speed, 0.0, 1.0), delta)
+	_wheel_speed = _follow(_wheel_speed, clampf(forward / drive.tune.wheel_max_speed, 0.0, 1.0), delta)
 	var speed := _wheel_speed
 	var grounded := float(drive.robot.wheels_on_ground) / drive.robot.wheels.size()
 	var turning := clampf(sideways / 5.0 + absf(drive.robot.steer) * speed * 0.8, 0.0, 1.0) * grounded

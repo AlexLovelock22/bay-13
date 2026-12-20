@@ -61,13 +61,13 @@ environment = SubResource("env")
 
 [node name="Hangar" parent="." unique_id=1734184076 instance=ExtResource("3")]
 
-[node name="Floor" parent="Hangar" index="22" unique_id=2012846624]
+[node name="Floor" parent="Hangar" index="22" unique_id=1199228995]
 layers = 2048
 
-[node name="SM_H4FULL_BuildArea_Floor_Frame" parent="Hangar" index="23" unique_id=214630416]
+[node name="SM_H4FULL_BuildArea_Floor_Frame" parent="Hangar" index="23" unique_id=301461994]
 material_override = ExtResource("m_trim")
 
-[node name="SM_H4FULL_BuildArea_Floor_Grid" parent="Hangar" index="24" unique_id=1107945849]
+[node name="SM_H4FULL_BuildArea_Floor_Grid" parent="Hangar" index="24" unique_id=257517329]
 material_override = ExtResource("m_grid")
 
 [node name="Reflections" type="ReflectionProbe" parent="." unique_id=1173087119]

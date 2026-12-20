@@ -11,7 +11,7 @@ instance uniform vec3 finish = vec3(0.0, 0.0, 1.0);
 instance uniform float power = 0.0;
 instance uniform float own = 0.0;
 instance uniform float thick = 1.0; // less when it has nothing to do
-instance uniform float harm = 0.0; // 1 when it's on an enemy: red
+instance uniform float harm = 0.0; // 1 when it's an enemy's: red
 instance uniform float tail = 0.0; // 1 if it ends in mid-air, so it peters out
 
 const float PULSE_GAP = 3.2; // metres

@@ -12,6 +12,12 @@ func _ready() -> void:
 	add_child(_asteroids)
 	add_child(RCAtmosphere.new())
 	$WindowGlow.show() # only the reflection probe sees it (layer 11): puts the window's shine on the pad
+	var lobby := RCLobby.new()
+	lobby.name = "Lobby"
+	add_child(lobby)
+	var report := RCReport.new()
+	report.name = "Report"
+	add_child(report)
 	add_child(_settings) # last, so it hears the keys first
 
 func _exit_tree() -> void:
@@ -36,8 +42,13 @@ func _process(_delta: float) -> void:
 	var text := "%d FPS at %d x %d    F1: hide all this    F11: fullscreen    " % [Engine.get_frames_per_second(), size.x, size.y]
 	text += "Esc: settings" if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else "Click to carry on"
 	if $Drive.active:
+		if $Drive.client:
+			text += "    " + $Drive.client.status()
 		text += "\n%d km/h" % $Drive.speed_kmh()
 		var robot: RCRobot = $Drive.robot
+		if not robot:
+			$UI/Info.text = text + "    Destroyed: back in a moment"
+			return
 		if robot.hovers:
 			text += "    Hover height %.1f m" % robot.target_height
 		elif not robot.wheels and not robot.legs.legs and not robot.thrusters:

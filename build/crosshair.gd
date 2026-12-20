@@ -40,7 +40,7 @@ func _process(delta: float) -> void:
 	if visible:
 		queue_redraw()
 		var look: ShaderMaterial = _scope.material
-		_scope.visible = drive.active and drive.scoped() > 0.0
+		_scope.visible = drive.robot != null and drive.scoped() > 0.0
 		if _scope.visible:
 			look.set_shader_parameter("shown", drive.scoped())
 			look.set_shader_parameter("round_one", float(drive.weapons.has_rails()))
@@ -49,7 +49,7 @@ func _process(delta: float) -> void:
 			look.set_shader_parameter("sway", _sway)
 
 func _draw() -> void:
-	if not drive.active:
+	if not drive.robot:
 		return
 	var weapons := drive.robot.weapons
 	var tint := Color.WHITE.lerp(HIT, _hit)
@@ -100,7 +100,7 @@ func _rail_scope(c: Vector2) -> void:
 	var blue := Color(0.45, 0.85, 1.0, shown)
 	var amber := Color(1.0, 0.62, 0.22, shown)
 	var etched := Color(0.80, 0.94, 1.0, 0.75 * shown)
-	var foe := guns.target != null and not guns.target.friendly
+	var foe := guns.target != null and not drive.robot.same_side(guns.target)
 	var middle := Color(HIT, shown) if foe or _hit > 0.0 else etched
 
 	# Hairs that thicken outwards, with an open middle; the lower one has drop marks, each narrower than the last
@@ -153,7 +153,7 @@ func _rail_scope(c: Vector2) -> void:
 			draw_arc(c, 392 * s, bar[0], lerpf(bar[0], bar[1], lit), 12, amber if guns.reloading() else blue, 7 * s, true)
 	var note := c + Vector2(-344, 8) * s
 	if guns.reloading():
-		_say("%.0f" % ceilf(drive.rail_reload * (1.0 - guns.charge())), note, 24 * s, amber)
+		_say("%.0f" % ceilf(drive.tune.rail_reload * (1.0 - guns.charge())), note, 24 * s, amber)
 	elif guns.shots() == 0:
 		_say("R", note, 24 * s, amber)
 	else:
@@ -196,7 +196,7 @@ func _rail_sight(c: Vector2, tint: Color) -> void:
 		var from := c + Vector2(-across / 2.0, 66 * s)
 		_line(from, from + Vector2(across, 0), Color(1, 1, 1, 0.3), 4 * s)
 		draw_line(from, from + Vector2(across * guns.charge(), 0), blue, 4 * s)
-		_say("%.0f" % ceilf(drive.rail_reload * (1.0 - guns.charge())), c + Vector2(0, 92 * s), 17 * s, Color.WHITE)
+		_say("%.0f" % ceilf(drive.tune.rail_reload * (1.0 - guns.charge())), c + Vector2(0, 92 * s), 17 * s, Color.WHITE)
 		return
 	for i in full:
 		var box := Rect2(left + Vector2(i * wide + 3 * s, 0), Vector2(wide - 6 * s, 7 * s))

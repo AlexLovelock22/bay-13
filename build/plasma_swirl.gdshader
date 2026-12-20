@@ -4,8 +4,13 @@ render_mode unshaded, blend_add, cull_disabled, shadows_disabled, depth_draw_nev
 
 uniform sampler2D noise_map : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform float strength = 0.9;
+uniform float hostile = 0.0; // 1 on an enemy: red
 
 varying vec2 at;
+
+vec3 reddened(vec3 c) { // as RCStage.reddened()
+	return vec3(c.b, c.g * 0.30 + c.r * 0.35, c.r * 0.45);
+}
 
 void vertex() {
 	at = VERTEX.xz;
@@ -22,4 +27,5 @@ void fragment() {
 	float edge = smoothstep(0.27, 0.42, r) * smoothstep(1.0, 0.86, r);
 	float light = edge * (0.22 + streak * 1.1) * strength;
 	ALBEDO = mix(vec3(0.0, 0.22, 0.75), vec3(0.12, 0.65, 1.0), streak) * light + vec3(0.5, 0.8, 1.0) * pow(streak, 3.0) * light * 0.35;
+	ALBEDO = mix(ALBEDO, reddened(ALBEDO), hostile);
 }

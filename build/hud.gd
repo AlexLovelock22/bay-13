@@ -2,7 +2,7 @@ class_name RCBuildHud
 extends CanvasLayer
 ## What you see while building: crosshair, the part you're holding, CPU and messages.
 
-const HELP := "Left click: place    Right click: remove    Middle click: copy    Wheel / R: turn    M: mirror    . / ,: raise / lower    Q: inventory\nWASD + Space / Shift: move    Ctrl+Z / Ctrl+Y: undo / redo    Delete: clear    F2: test robot    T: test area"
+const HELP := "Left click: place    Right click: remove    Middle click: copy    Wheel / R: turn    M: mirror    . / ,: raise / lower    Q: inventory\nWASD + Space / Shift: move    Ctrl+Z / Ctrl+Y: undo / redo    Delete: clear    F2: test robot    T: test area    N: multiplayer"
 
 var builder: RCBuilder
 var loose := 0

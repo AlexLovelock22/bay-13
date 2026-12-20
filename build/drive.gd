@@ -1,95 +1,27 @@
 class_name RCDrive
 extends Node3D
 ## Takes the robot that was built to the test area (build/arena.gd) and drives it there: the player's controls, chase camera
-## and weapons. T goes and comes back. The numbers to tune are here; build/robot.gd and build/weapons.gd use them.
+## and sounds. T goes and comes back. build/arena.gd runs the match; all this gives it is the player's controls.
+## The numbers to tune are here, under Tune.
 
-@export_group("Wheels")
-@export var wheel_accel := 12.0 ## m/s² at full throttle.
-@export var wheel_max_speed := 22.0 ## m/s.
-@export var max_steer_angle := 30.0 ## Degrees, for the frontmost wheels; rear ones counter-steer at half this.
-@export var steer_speed := 3.0 ## Full locks per second.
-@export var steer_return_speed := 5.0
-@export var spot_turn_speed := 0.0 ## Degrees per second, steering while standing still. 0 = no turning on the spot; 45 is a slow tank turn.
-@export var skid_steer := 0.5 ## Extra left/right throttle split, so robots with one axle can still turn.
-@export var wheel_friction := 1.8 ## Traction limit, as a multiple of the wheel's load.
-@export var coast_brake := 2.0 ## Slowing down with no throttle, per second.
-@export var slow_brake := 30.0 ## The same at walking pace and below, so it comes to a proper stop.
-@export var suspension_travel := 0.4 ## How far a wheel drops below its mount into dips.
-@export var suspension_compression := 0.2 ## How far bumps push it up.
-@export var suspension_rest_drop := 0.04
-@export var suspension_sag := 0.35 ## Share of the travel used per robot-weight of extra load. Lower = stiffer.
-@export_group("Drift")
-@export var drift_start_speed := 11.0
-@export var drift_grip := 0.55 ## Sideways grip left at top speed with full steering (1 = no drift).
-@export var rear_drift_bias := 1.2
-@export_group("Hover")
-@export var start_hover_height := 1.2
-@export var min_hover_height := 0.5
-@export var max_hover_height := 4.0
-@export var hover_climb_rate := 3.5
-@export var hover_stiffness := 22.0
-@export var hover_damping := 7.5
-@export var hover_max_lift := 5.0
-@export var hover_accel := 24.0
-@export var hover_drag := 1.6
-@export var hover_yaw_rate := 2.8 ## Turning speed, rad/s (RC26: 1.8). Damping takes about a sixth off.
-@export var hover_upright := 10.0
-@export var hover_upright_damping := 4.0
-@export var hover_bank := 0.3
-@export var hover_max_bank := 18.0 ## Degrees.
-@export_group("Legs")
-@export var leg_walk_speed := 4.0 ## m/s: how fast it sets off.
-@export var leg_run_speed := 8.0 ## m/s: what it works up to.
-@export var leg_run_up := 1.5 ## Seconds that takes.
-@export var leg_accel := 14.0 ## m/s².
-@export var leg_grip := 18.0 ## How hard it resists being pushed sideways, m/s².
-@export var leg_stride := 1.7 ## Metres each step covers at a slow walk. It grows with speed, to about 2.4 at a run.
-@export var leg_step_height := 0.5 ## Metres a foot is lifted. A little more at a run.
-@export var leg_turn_rate := 1.7 ## rad/s.
-@export var leg_jump := 10.5 ## m/s upwards by the time its feet leave the ground: this jumps about 6 m.
-@export var leg_jump_cooldown := 1.0 ## Seconds back on the ground before it can jump again.
-@export var leg_push := 80.0 ## m/s²: how hard its legs push off to get there. Lower is a longer, slower push.
-@export var leg_stiffness := 60.0 ## How firmly it's held at its height. Lower is softer.
-@export var leg_damping := 0.6 ## 1 = no bounce.
-@export var leg_upright := 35.0 ## How firmly it's kept level with the ground.
-@export_group("Thrusters")
-@export var thruster_force := 9000.0 ## Newtons. One lifts about 900 kg.
-@export var thruster_max_speed := 32.0 ## m/s: they push less the nearer it gets to this.
-@export var thruster_upright := 7.0 ## How firmly they keep it level in the air.
-@export var thruster_turn_rate := 1.8 ## rad/s, in the air.
+@export var tune := RCTuning.new() ## How robots and weapons behave (build/tuning.gd).
 @export_group("Sound")
 @export_range(0.0, 4.0) var sound_volume := 1.0 ## Wheels, hoverblades, thrusters and legs together (1 = as in RC26).
-@export_group("Weapons")
-@export var laser_damage := 100.0 ## Per shot, to the one part it hits. A cube has 100 health.
-@export var laser_refire := 0.8 ## Seconds between shots of one SMG. Up to six take turns, so more fire faster.
-@export var laser_spread := 0.8 ## Degrees.
-@export var laser_swivel := 720.0 ## Swivel speed: how fast the gun can turn, degrees per second. This keeps up with the mouse.
-@export var plasma_damage := 150.0 ## At the middle of the blast, fading to nothing at its edge.
-@export var plasma_radius := 3.5
-@export var plasma_refire := 4.0 ## Seconds between volleys. The charging sound lasts 4.
-@export var plasma_speed := 80.0 ## m/s.
-@export var plasma_swivel := 150.0 ## Degrees per second: just over a second to turn right round.
-@export var rail_damage := 800.0 ## Per shot. Spent on the part it hits, then the ones just behind it. A cube has 100 health.
-@export var rail_depth := 3.0 ## Metres: the furthest in it can do damage.
-@export var rail_refire := 0.5 ## Seconds between one gun's shot and the next gun's.
-@export var rail_reload := 15.0 ## Seconds, however many shots are missing.
-@export var rail_swivel := 45.0 ## Degrees per second: two seconds for a quarter turn.
-@export var rail_shake := 4.0 ## How hard firing shakes the screen. An SMG is 0.25, a plasma volley up to 1.
-@export var rail_zoom := 6.0 ## Times closer while right click is held.
-@export var gun_zoom := 2.5 ## The same for SMGs and plasma cannons. Nano healers can't zoom.
-@export var nano_heal := 65.0 ## Health a second from each nano healer's beam. A cube has 100, and growing one back takes all of it.
-@export var nano_damage := 40.0 ## Health a second each beam takes off an enemy. Less than it heals.
-@export var nano_range := 45.0 ## Metres.
-@export var nano_swivel := 360.0 ## Degrees per second.
 @export_range(0.0, 4.0) var weapon_volume := 1.0 ## 1 = as in RC26.
 @export_group("Camera")
 @export var camera_distance := 1.0
 @export var camera_height := 0.6
 
 var active := false
-var robot: RCRobot
-var weapons := RCWeapons.new()
+var client: RCClient # if this is a match on a server
 var arena: RCArena
+var controls := RCControls.new()
+var robot: RCRobot: # the player's. Null for a moment after it's destroyed
+	get: return _mine.robot if _mine else null
+var weapons: RCWeapons: # and its guns
+	get: return _mine.robot.guns if _mine and _mine.robot else null
+var _fx: RCEffects
+var _mine: RCArena.Entry
 
 @onready var _builder: RCBuilder = $"../Builder"
 @onready var _camera: Camera3D = $"../Camera"
@@ -124,9 +56,6 @@ func _ready() -> void:
 	var sound := RCDriveAudio.new()
 	sound.drive = self
 	add_child(sound)
-	weapons.drive = self
-	add_child(weapons)
-	weapons.hit.connect(_crosshair.show_hit)
 	add_child(sights)
 	_crosshair.drive = self
 	_crosshair.hide()
@@ -138,7 +67,8 @@ func _ready() -> void:
 
 # --- Coming and going ---
 
-func start() -> void:
+## In the test area, or in a match on a server.
+func start(online: RCClient = null) -> void:
 	if active or not _builder.has_seat():
 		return
 	_builder.set_active(false)
@@ -148,15 +78,23 @@ func start() -> void:
 			node.hide()
 			_hidden.append(node)
 	if not arena:
-		arena = RCArena.new()
-		arena.drive = self
+		_fx = RCEffects.new()
+		_fx.shaken.connect(shake)
+		arena = RCArena.new(tune, _fx)
+		arena.spawned.connect(_on_spawned)
 		add_child(arena)
-	arena.open()
-	robot = RCRobot.new(_builder.design.connected(), self, arena.fx)
-	add_child(robot)
-	robot.teleport(spawn().translated(Vector3.UP * maxf(-robot.lowest(), 0.0)))
-	weapons.arena = arena
-	weapons.begin(robot)
+	client = online
+	arena.hurts = client == null
+	arena.open(client == null)
+	controls = RCControls.new()
+	if client:
+		_mine = arena.join(client.design, client.team, client.place, controls)
+		client.mine = _mine
+		client.arena = arena
+		sights.add_child(client.feed)
+	else:
+		_mine = arena.join(_builder.design.connected(), RCArena.YOURS, spawn(), controls)
+	_on_spawned(_mine)
 	_was_view = _camera.global_transform
 	_was_fov = _camera.fov
 	_camera.set_active(false)
@@ -164,7 +102,7 @@ func start() -> void:
 	_scoped = false
 	_scope = 0.0
 	_camera.fov = FOV
-	_camera._yaw = 180.0
+	_camera._yaw = 180.0 + rad_to_deg(_mine.place.basis.get_euler().y)
 	_camera._pitch = -10.0
 	_camera._turn(0, 0)
 	_shake = 0.0
@@ -180,11 +118,14 @@ func stop() -> void:
 	if not active:
 		return
 	active = false
+	if client:
+		client.leave()
+		client = null
 	_set_running(false)
 	_crosshair.hide()
-	weapons.end()
-	robot.free()
-	robot = null
+	arena.leave(_mine)
+	_mine = null
+	_fx.me = null
 	arena.close()
 	for node in _hidden:
 		node.show()
@@ -195,6 +136,12 @@ func stop() -> void:
 	_camera.global_transform = _was_view
 	_camera.set_active(true)
 	_builder.set_active(true)
+
+# The player's robot is new, or back after being destroyed.
+func _on_spawned(entry: RCArena.Entry) -> void:
+	if entry == _mine:
+		_fx.me = entry.robot
+		entry.robot.guns.hit.connect(_crosshair.show_hit)
 
 func _set_running(on: bool) -> void:
 	set_process(on)
@@ -212,14 +159,17 @@ func _input(event: InputEvent) -> void:
 			return
 		var code := key.physical_keycode if key.physical_keycode else key.keycode
 		if not active:
-			if code != KEY_T:
+			if code != KEY_T or _camera.held and $"../Lobby".is_open():
 				return
 			start()
 		else:
 			match code:
 				KEY_T: stop()
-				KEY_R when weapons.has_rails(): weapons.reload()
-				KEY_R, KEY_F: robot.flip_upright()
+				KEY_R when weapons and weapons.has_rails():
+					controls.reload = true
+					if client:
+						client.reloaded()
+				KEY_R, KEY_F: controls.flip = true
 				_: return
 	elif not active:
 		return
@@ -236,7 +186,7 @@ func _input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			_firing = true
 		if event.button_index == MOUSE_BUTTON_RIGHT:
-			_scoped = weapons.zoom() > 1.0
+			_scoped = weapons != null and weapons.zoom() > 1.0
 			_second = true
 		var notch: int = { MOUSE_BUTTON_WHEEL_UP: 1, MOUSE_BUTTON_WHEEL_DOWN: -1 }.get(event.button_index, 0)
 		if event.alt_pressed:
@@ -251,23 +201,37 @@ static func _axis(plus: Key, minus: Key) -> float:
 	return float(Input.is_physical_key_pressed(plus)) - float(Input.is_physical_key_pressed(minus))
 
 func _physics_process(delta: float) -> void:
-	if not arena.contains(robot.body.position):
-		robot.teleport(spawn()) # got out somehow
-	robot.step(delta, _axis(KEY_W, KEY_S), _axis(KEY_D, KEY_A), _axis(KEY_SPACE, KEY_SHIFT))
-	arena.step(delta, robot)
+	controls.throttle = _axis(KEY_W, KEY_S)
+	controls.steer = _axis(KEY_D, KEY_A)
+	controls.climb = _axis(KEY_SPACE, KEY_SHIFT)
+	if client and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: # nothing stops while a menu's open, so don't drive from behind it
+		controls.throttle = 0.0
+		controls.steer = 0.0
+		controls.climb = 0.0
+	if client:
+		client.step(delta, robot, controls)
+	arena.step(delta)
 
 func speed_kmh() -> float:
-	return robot.body.linear_velocity.length() * 3.6 if active else 0.0
+	return robot.body.linear_velocity.length() * 3.6 if robot else 0.0
 
 func _process(delta: float) -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_firing = false
 		_scoped = false
 		_second = false
-	robot.draw(delta)
+	_fx.volume = weapon_volume
 	arena.draw(delta)
-	_move_camera(delta)
-	weapons.update(delta, _camera.global_transform, _firing, _second)
+	if robot:
+		_move_camera(delta)
+	else: # the camera stays where it was
+		controls.reload = false
+		controls.flip = false
+		_camera._turn(0, 0)
+	controls.view = _camera.global_transform
+	controls.firing = _firing
+	controls.second = _second
+	arena.act(delta)
 	_shake_camera(delta)
 
 # --- Camera ---

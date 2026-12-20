@@ -6,11 +6,16 @@ render_mode unshaded, blend_add, cull_disabled, shadows_disabled, depth_draw_nev
 
 uniform sampler2D noise_map : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform float brightness = 1.0;
+uniform float hostile = 0.0; // 1 on an enemy: red
 
 varying flat float fire;
 varying flat float own;
 varying flat float burst;
 varying float reach;
+
+vec3 reddened(vec3 c) { // as RCStage.reddened()
+	return vec3(c.b, c.g * 0.30 + c.r * 0.35, c.r * 0.45);
+}
 
 void vertex() {
 	fire = INSTANCE_CUSTOM.x;
@@ -47,4 +52,5 @@ void fragment() {
 	vec3 skin = mix(vec3(0.01, 0.10, 0.75), vec3(0.08, 0.55, 1.25), clamp(heat * 1.5, 0.0, 1.0)); // deep blue where it's thin, cyan where it's thick
 	vec3 core = mix(vec3(0.10, 0.55, 1.2), vec3(1.0, 1.15, 1.25), clamp(heat * 1.2, 0.0, 1.0)) * knots;
 	ALBEDO = mix(skin, core, inner) * heat * mix(0.18, 1.35, fire) * (1.0 + 0.9 * burst) * brightness;
+	ALBEDO = mix(ALBEDO, reddened(ALBEDO), hostile);
 }

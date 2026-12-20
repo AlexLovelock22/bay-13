@@ -1,12 +1,17 @@
 shader_type spatial;
 // A shell of light round one block that nano beams are healing, for build/effects.gd.
-// COLOR: r is how far through its life it is, g a random number, b how bright, a is 1 for a block locking back on and 0 for a wave passing over.
+// COLOR: r is how far through its life it is, g a random number, b how bright, a is 1 for a block locking back on and 0 for a wave passing over,
+// and 2 more than that on an enemy, where it's red.
 render_mode unshaded, blend_add, cull_back, shadows_disabled, depth_draw_never;
 
 uniform sampler2D noise_map : hint_default_white, filter_linear_mipmap, repeat_enable;
 
 varying vec3 at;
 varying flat vec3 side;
+
+vec3 reddened(vec3 c) { // as RCStage.reddened()
+	return vec3(c.b, c.g * 0.30 + c.r * 0.35, c.r * 0.45);
+}
 
 void vertex() {
 	at = VERTEX * 2.0; // -1 to 1 across the block
@@ -26,6 +31,7 @@ void fragment() {
 	float shut = smoothstep(0.30, 0.36, age);
 	float gone = 1.0 - smoothstep(0.36, 1.0, age);
 	float locking = mix(smoothstep(0.0, 0.12, age) * (edge * 1.3 + vein * 0.5 + 0.08), gone * gone * (1.1 + edge * 1.2 + vein), shut);
-	float light = mix(passing, locking, COLOR.a) * COLOR.b;
+	float light = mix(passing, locking, COLOR.a - 2.0 * step(1.5, COLOR.a)) * COLOR.b;
 	ALBEDO = mix(vec3(0.06, 0.42, 1.0), vec3(0.55, 0.90, 1.0), clamp(light * 0.6, 0.0, 1.0)) * light * 2.2;
+	ALBEDO = mix(ALBEDO, reddened(ALBEDO), step(1.5, COLOR.a));
 }

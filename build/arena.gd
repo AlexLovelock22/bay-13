@@ -3,6 +3,8 @@ extends Node3D
 ## The test area: RC26's test ground (RCArena::BuildGarage), grown: rocks to climb all round, and
 ## ramps, crates and a few target robots in the middle.
 ## Made the first time it's needed, well away from the hangar; its robots and crates are fresh on every visit.
+## It also runs the match: who's in it, their teams, coming back after being destroyed, and what shots hit. It has no idea
+## who is in charge of each robot, or whether anyone is watching.
 ## Positions here are in RC26's cm from its spawn point: x forward, y right, z up.
 
 const Part = RCGrid.Part
@@ -18,21 +20,38 @@ const ROCKS: Array[Array] = [[15.0, 130.0, 10.0], [25.0, 85.0, 14.0], [35.0, 43.
 const ROCK_TOP := 11.0 # metres from the middle of its top to the edge
 const CLEARING := 50.0 # metres from the spawn point to the foot of each slope
 
-class Target:
+const FOES := 0 # teams
+const YOURS := 1
+
+## A place in the match. It has a robot, except for a moment after that's destroyed.
+class Entry:
 	var design: RCDesign
 	var place: Transform3D
+	var team := FOES
+	var controls: RCControls # whoever is in charge of it. Null: nobody, it just stands there
 	var robot: RCRobot
 	var wait := 0.0
-	var ally := false
+	var always_hurt := false # something to practise healing on
+	var named := "" # shown over it, in a match on a server
+	var follow: RCFollow # if it's driven on another computer: what we hear about it
 
-var drive: RCDrive
-var fx := RCEffects.new()
-var targets: Array[Target] = []
+signal spawned(entry: Entry)
+signal claimed(type: int, from: Vector3, dir: Vector3, struck: Dictionary) # your shot hit something, but the server decides what that does
+
+var tune: RCTuning
+var fx: RCStage
+var entries: Array[Entry] = []
+var hurts := true # whether what shots do is decided here. In a match on a server, the server does that
+var _practice: Array[Entry] = [] # the targets and allies of the test area
 var _crates: Array[RigidBody3D] = []
 var _ray := PhysicsRayQueryParameters3D.new()
 var _solid := StaticBody3D.new()
 var _crate_look: BoxMesh
 var sun := DirectionalLight3D.new()
+
+func _init(tuning: RCTuning, stage: RCStage) -> void:
+	tune = tuning
+	fx = stage
 
 func _ready() -> void:
 	position = PLACE
@@ -150,10 +169,10 @@ func _label(text: String) -> Label3D:
 # --- Visits ---
 
 func _target(where: Vector3, yaw: float, design: RCDesign) -> void:
-	var target := Target.new()
+	var target := Entry.new()
 	target.design = design
 	target.place = Transform3D(Basis(Vector3.UP, deg_to_rad(-yaw)), PLACE + to_metres(where) + Vector3(0, 0.05, 0))
-	targets.append(target)
+	_practice.append(target)
 
 # Painted blue and white.
 func _ally(where: Vector3, yaw: float, design: RCDesign) -> void:
@@ -161,17 +180,43 @@ func _ally(where: Vector3, yaw: float, design: RCDesign) -> void:
 		if block.color != 7:
 			block.color = 5 if block.color in [4, 6] else 0
 	_target(where, yaw, design)
-	targets.back().ally = true
+	_practice.back().team = YOURS
+	_practice.back().always_hurt = true
 
-func allies() -> Array[RCRobot]:
+## Puts another robot in the match. Whoever has the controls is in charge of it, until leave().
+func join(design: RCDesign, team: int, place: Transform3D, controls: RCControls, named := "") -> Entry:
+	var entry := Entry.new()
+	entry.named = named
+	entry.design = design
+	entry.team = team
+	entry.place = place
+	entry.controls = controls
+	entries.append(entry)
+	_spawn(entry)
+	return entry
+
+func leave(entry: Entry) -> void:
+	entries.erase(entry)
+	if entry.robot:
+		entry.robot.free()
+		entry.robot = null
+
+## Where a team's robots start in a match, in a line facing the other team's.
+static func start_of(team: int, slot: int) -> Transform3D:
+	var aside := (slot + 1) / 2 * 8.0 * (1 if slot % 2 else -1)
+	var line := Transform3D(Basis(), Vector3(aside, 0, -36))
+	return Transform3D(Basis(), PLACE) * Transform3D(Basis(Vector3.UP, 0.0 if team == YOURS else PI), Vector3.ZERO) * line
+
+## The others on a robot's team.
+func allies_of(robot: RCRobot) -> Array[RCRobot]:
 	var list: Array[RCRobot] = []
-	for target in targets:
-		if target.ally and target.robot and target.robot.alive:
-			list.append(target.robot)
+	for entry in entries:
+		if entry.robot and entry.robot != robot and entry.robot.alive and robot.same_side(entry.robot):
+			list.append(entry.robot)
 	return list
 
 ## Tears a chunk out of one side of an ally, and knocks the rest about.
-func _hurt(target: Target) -> void:
+func _hurt(target: Entry) -> void:
 	var seat := Vector3(target.robot.design.seat.cell)
 	var parts: Array = target.robot.health.keys().filter(func(b: RCGrid.Block) -> bool: return Vector3(b.cell).distance_to(seat) > 1.9)
 	if parts.is_empty():
@@ -185,11 +230,15 @@ func _hurt(target: Target) -> void:
 			hurt[parts[i]] = 9999.0
 		elif randf() < 0.35:
 			hurt[parts[i]] = RCGrid.HEALTH[parts[i].type] * randf_range(0.2, 0.8)
-	target.robot.damage(hurt, true)
+	target.robot.damage(hurt)
 
-func open() -> void:
+## With the targets, allies and crates, or with nobody and nothing loose in it.
+func open(practice := true) -> void:
 	show()
-	for target in targets:
+	if not practice:
+		return
+	entries.assign(_practice)
+	for target in entries:
 		_spawn(target)
 	for i in 6:
 		var crate := RigidBody3D.new()
@@ -207,58 +256,93 @@ func open() -> void:
 func close() -> void:
 	hide()
 	fx.clear()
-	for target in targets:
+	for target in entries:
 		if target.robot:
 			target.robot.free()
 			target.robot = null
+	entries.clear()
 	for crate in _crates:
 		crate.free()
 	_crates.clear()
 
-func _spawn(target: Target) -> void:
-	var design := RCDesign.new()
+func _spawn(target: Entry) -> void:
+	var design := RCDesign.new() # a copy: it loses parts as they're shot off
+	design.remove(design.seat.cell)
 	for block: RCGrid.Block in target.design.blocks.values():
-		if block.type == Part.PILOT:
-			continue
 		design.add(block)
-	target.robot = RCRobot.new(design, drive, fx)
-	target.robot.name = "Target"
+	target.robot = RCRobot.new(design, tune, fx)
+	target.robot.team = target.team
+	target.robot.hurts = hurts
 	add_child(target.robot)
 	target.robot.global_transform = Transform3D()
-	target.robot.teleport(target.place)
+	if target.controls:
+		target.robot.teleport(target.place.translated(Vector3.UP * maxf(-target.robot.lowest(), 0.0)))
+		target.robot.guns = RCWeapons.new(target.robot, self)
+		target.robot.add_child(target.robot.guns)
+	else:
+		target.robot.teleport(target.place)
 	target.robot.destroyed.connect(func() -> void:
 		target.robot.hide()
 		target.robot.body.process_mode = Node.PROCESS_MODE_DISABLED
 		target.robot.queue_free()
 		target.robot = null
 		target.wait = RESPAWN, CONNECT_ONE_SHOT)
-	target.robot.friendly = target.ally
 	target.wait = 0.0
-	if target.ally:
+	if target.always_hurt:
 		_hurt(target)
+	spawned.emit(target)
+
+func respawn(target: Entry) -> void:
+	_spawn(target)
+	fx.sparks(target.place.origin + Vector3.UP, Vector3.UP, Color(0.5, 0.8, 1.0), 30, 6.0, 70.0)
 
 ## Every physics step.
-func step(delta: float, player: RCRobot) -> void:
-	for target in targets:
+func step(delta: float) -> void:
+	for target in entries:
 		if not target.robot:
 			target.wait -= delta
-			if target.wait <= 0.0:
-				_spawn(target)
-				fx.sparks(target.place.origin + Vector3.UP, Vector3.UP, Color(0.5, 0.8, 1.0), 30, 6.0, 70.0)
+			if target.wait <= 0.0 and hurts:
+				respawn(target)
 			continue
 		var robot := target.robot
-		if target.ally:
+		if target.follow:
+			target.follow.step(target, delta)
+			continue
+		if target.controls:
+			_drive(target, delta)
+			continue
+		if target.always_hurt:
 			target.wait = target.wait + delta if robot.wholeness() >= 1.0 else 0.0
 			if target.wait > HURT_AGAIN:
 				_hurt(target)
-		var near := robot.body.position.distance_to(player.body.position) < robot.extent + player.extent + 4.0
+		var near := entries.any(func(other: Entry) -> bool:
+			return other.controls and other.robot and robot.body.position.distance_to(other.robot.body.position) < robot.extent + other.robot.extent + 4.0)
 		robot.idle_step(delta, 0.0, near)
 
-## Every frame.
+func _drive(entry: Entry, delta: float) -> void:
+	var robot := entry.robot
+	var controls := entry.controls
+	if not contains(robot.body.position):
+		robot.teleport(entry.place) # got out somehow
+	if controls.flip:
+		controls.flip = false
+		robot.flip_upright()
+	robot.step(delta, controls.throttle, controls.steer, controls.climb)
+
+## Every frame: moves the robots to where they are now.
 func draw(delta: float) -> void:
-	for target in targets:
+	for target in entries:
 		if target.robot:
 			target.robot.draw(delta)
+
+## Every frame after that: the guns, which aim where each robot's controls are looking.
+func act(delta: float) -> void:
+	for entry in entries:
+		if not entry.robot or not entry.robot.guns:
+			continue
+		if entry.follow and hurts and not entry.robot.guns.has_nano():
+			continue # on the server, players' guns are fired by their own computers, which claim what they hit. Beams aren't
+		entry.robot.guns.update(delta, entry.controls)
 
 func contains(point: Vector3) -> bool:
 	return GROUND.grow(5.0).merge(AABB(GROUND.position, GROUND.size + Vector3(0, 60, 0))).has_point(point - PLACE)
@@ -276,7 +360,7 @@ func trace(from: Vector3, dir: Vector3, reach: float, shooter: RCRobot) -> Dicti
 		if hit.collider is RigidBody3D:
 			best.crate = hit.collider
 		reach = best.distance
-	for target in targets:
+	for target in entries:
 		if target.robot and target.robot != shooter:
 			var struck := target.robot.raycast(from, dir, reach)
 			if struck:
@@ -290,15 +374,39 @@ func clear(from: Vector3, to: Vector3) -> bool:
 	_ray.to = to
 	return get_world_3d().direct_space_state.intersect_ray(_ray).is_empty()
 
+## What a shot does where it hits. From and dir are where it was and which way it was going. Returns how many parts it
+## destroyed, or -1 if it hurt nothing.
+func land(type: int, shooter: RCRobot, from: Vector3, dir: Vector3, struck: Dictionary) -> int:
+	if not hurts:
+		if shooter == fx.me:
+			claimed.emit(type, from, dir, struck)
+		return -1
+	if type == Part.PLASMA:
+		return blast(struck.position, shooter)
+	var shove := dir * (RCWeapons.RAIL_PUSH if type == Part.RAIL else RCWeapons.LASER_PUSH)
+	if struck.get("crate"):
+		struck.crate.apply_impulse(shove, struck.position - struck.crate.global_position)
+	var target: RCRobot = struck.get("robot")
+	if not target:
+		return -1
+	var destroyed: int
+	if type == Part.RAIL:
+		destroyed = target.pierce(struck.block, struck.position, dir, tune.rail_damage, tune.rail_depth, shooter)
+	else:
+		destroyed = target.damage({ struck.block: tune.laser_damage }, shooter)
+	if target.alive:
+		target.push(shove, struck.position - target.body.global_position)
+	return destroyed
+
 ## A plasma shell going off. Returns how many parts it destroyed, or -1 if it hurt nothing.
-func blast(where: Vector3, _shooter: RCRobot) -> int:
+func blast(where: Vector3, shooter: RCRobot) -> int:
 	var destroyed := -1
-	for target in targets:
+	for target in entries:
 		if target.robot:
-			destroyed = maxi(destroyed, target.robot.blast(where, drive.plasma_radius, drive.plasma_damage, 3.0, 0.4))
+			destroyed = maxi(destroyed, target.robot.blast(where, tune.plasma_radius, tune.plasma_damage, 3.0, 0.4, shooter))
 	for crate in _crates: # loose things are thrown; robots aren't
 		var away := crate.global_position - where
-		var push := 1.0 - away.length() / drive.plasma_radius
+		var push := 1.0 - away.length() / tune.plasma_radius
 		if push > 0.0:
 			crate.apply_central_impulse(away.normalized() * 9.0 * push * crate.mass)
 	return destroyed

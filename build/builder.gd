@@ -265,7 +265,7 @@ func show_inventory(on: bool) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _input(event: InputEvent) -> void:
-	if bare:
+	if bare or _camera.held and not _hud.inventory.visible: # another menu is open
 		return
 	if active and event is InputEventKey and event.pressed and not event.echo and not event.ctrl_pressed and not event.alt_pressed:
 		var key: Key = event.physical_keycode if event.physical_keycode else event.keycode
@@ -458,6 +458,9 @@ func _hold_seat() -> void:
 		_part_before = part
 	part = Part.PILOT
 	_gun.hold(part)
+
+func say(text: String) -> void:
+	_hud.say(text)
 
 ## Whether the robot can be driven. Says so if not.
 func has_seat() -> bool:

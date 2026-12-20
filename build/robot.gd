@@ -1,7 +1,8 @@
 class_name RCRobot
 extends Node3D
 ## One live robot: its body, RC26's wheel and hoverblade physics and animation (ported from RCRobot.cpp and RCVisuals.cpp),
-## its aiming weapons, and its parts' health. build/drive.gd drives the player's; build/arena.gd has the targets.
+## its aiming weapons, and its parts' health. It doesn't know who is driving it:
+## build/arena.gd passes their controls on.
 ##
 ## Forces are worked out as accelerations and shared by mass, so robots of any size handle alike.
 ## The robot's body uses the same axes and origin as the build pad: forward is +Z, right is -X.
@@ -67,12 +68,18 @@ class Weapon:
 	var loaded := true # rail guns: whether it has its shot
 
 signal destroyed
+signal shoved(impulse: Vector3, offset: Vector3) # a shot pushed it, but it's moved by another computer (led)
 
-var tune: RCDrive # has the handling numbers
-var fx: RCEffects
+var tune: RCTuning
+var fx: RCStage
+var team := 0
+var guns: RCWeapons # fires its weapons, if anyone is in charge of it
+var hurts := true # whether damage and healing are decided here (RCArena.hurts)
+var led := false # it's driven on another computer, and just put where that says (follow())
+var jumps := 0 # how many times it has been put somewhere else, rather than driven there
 var design: RCDesign
 var turbine := 0.0 # how far round nano healers' turbines are (build/nano.gd)
-var models: RCModels
+var models: RCModels # null if nobody is watching (RCStage.draws)
 var body := RigidBody3D.new()
 var wheels: Array[Wheel] = []
 var hovers: Array[Hover] = []
@@ -92,7 +99,9 @@ var thruster_lit := false # since this was last looked at, for the sound
 var thrust_effort := 0.0 # all its thrusters together, for the sound: 1 is one flat out
 var thrust_size := 1.0 # how big the ones firing are, on average: small ones sound higher
 var alive := true
-var friendly := false # an ally: your guns do nothing to it
+var parts: Array[Block] = [] # everything it was built with. The server and every game have them in the same order
+var changed := {} # Block -> true: those hurt or mended since take_changes()
+var hurt_by: RCRobot # the last one to damage it. Check it's still there
 var _every: Array[Array] = [] # the wheels, hoverblades, legs, thrusters and weapons it was built with, whatever's left of them
 var _lost: Array[Block] = [] # parts shot off, which can be grown back
 var _full_health := 0.0
@@ -115,15 +124,16 @@ var _looseness := 1.0 # how easily the robot banks (see _hover_forces)
 var _damaged := false
 var _calm := 0.0
 
-func _init(for_design: RCDesign, drive: RCDrive, effects: RCEffects) -> void:
+func _init(for_design: RCDesign, tuning: RCTuning, effects: RCStage) -> void:
 	design = for_design
-	tune = drive
+	tune = tuning
 	fx = effects
 	target_height = tune.start_hover_height
 	legs = RCLegs.new(self)
 	_ray.collision_mask = WORLD_LAYER
 	add_child(_drawn)
-	models = RCModels.new(_drawn, true)
+	if fx.draws:
+		models = RCModels.new(_drawn, true)
 
 	body.collision_layer = ROBOT_LAYER
 	body.collision_mask = WORLD_LAYER | ROBOT_LAYER
@@ -136,7 +146,8 @@ func _init(for_design: RCDesign, drive: RCDrive, effects: RCEffects) -> void:
 	body.physics_material_override.friction = 0.7
 	body.physics_material_override.bounce = 0.15
 	_bounds = AABB(RCGrid.cell_to_godot(Vector3(design.seat.cell)), Vector3.ZERO)
-	for block: Block in design.blocks.values():
+	parts.assign(design.blocks.values())
+	for block in parts:
 		health[block] = RCGrid.HEALTH[block.type]
 		var box := RCGrid.box_of(block)
 		box.position += Vector3(block.cell)
@@ -180,7 +191,8 @@ func _init(for_design: RCDesign, drive: RCDrive, effects: RCEffects) -> void:
 	for left: float in health.values():
 		_full_health += left
 	extent = _bounds.size.length() / 2.0
-	models.set_bounds(_bounds.grow(5.0 if thrusters else 1.5))
+	if models:
+		models.set_bounds(_bounds.grow(5.0 if thrusters else 1.5))
 	_build_body()
 	add_child(body)
 
@@ -261,7 +273,8 @@ func _build_body() -> void:
 	_clearance = 0.0
 	for hover in hovers:
 		_clearance += (hover.mount.y - _solid_low + 0.03) / hovers.size()
-	models.draw(design, true)
+	if models:
+		models.draw(design, true)
 
 static func _moved(box: AABB, by: Vector3i) -> AABB:
 	return AABB(box.position + Vector3(by), box.size)
@@ -380,6 +393,7 @@ func teleport(to: Transform3D) -> void:
 	body.transform = to
 	body.linear_velocity = Vector3.ZERO
 	body.angular_velocity = Vector3.ZERO
+	jumps += 1
 	_previous = to
 	_current = to
 	at = to
@@ -399,6 +413,24 @@ func step(delta: float, throttle: float, steer_wanted: float, climb: float) -> v
 	_current = body.transform
 	drive(delta, throttle, steer_wanted, climb)
 
+## Instead of a step, for a robot that's driven on another computer: puts it where it is there. Others still bump into it.
+## Its wheels, legs and so on are worked out here from how it moves; nothing they do can move it.
+func follow(delta: float, state: RCState, jumped: bool) -> void:
+	if not led:
+		led = true
+		body.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+		body.freeze = true
+	if jumped:
+		teleport(state.place)
+	else:
+		_previous = _current
+		_current = state.place
+		body.transform = state.place
+	body.angular_velocity = state.turning
+	body.linear_velocity = state.moving + state.turning.cross(state.place.basis * centre())
+	if fx.draws:
+		drive(delta, state.throttle, state.steer, state.climb)
+
 ## The same for a target. One that has settled costs nothing until something comes near or hits it.
 func idle_step(delta: float, throttle: float, near: bool) -> void:
 	var busy := near or throttle != 0.0
@@ -414,6 +446,8 @@ func idle_step(delta: float, throttle: float, near: bool) -> void:
 		body.freeze = true
 
 func wake() -> void:
+	if led:
+		return
 	body.freeze = false
 	_calm = 0.0
 
@@ -534,7 +568,7 @@ func _hover_forces(delta: float, throttle: float, state: PhysicsDirectBodyState3
 	for hover in hovers:
 		var mount := at * hover.mount
 		if not unseen and randf() < delta * (15.0 + 30.0 * hover_effort):
-			fx.hover_spark(mount - at.basis.y * 0.14, Vector3(0, -3.5, 0))
+			fx.hover_spark(mount - at.basis.y * 0.14, Vector3(0, -3.5, 0), fx.hostile(self))
 		_ray.from = mount
 		_ray.to = mount + Vector3.DOWN * reach
 		var hit := space.intersect_ray(_ray)
@@ -547,7 +581,7 @@ func _hover_forces(delta: float, throttle: float, state: PhysicsDirectBodyState3
 		body.apply_force(Vector3.UP * lift * share, mount - at.origin)
 		# Ground wash, stronger the closer the blade is.
 		if randf() < (1.0 - distance / reach) * delta * 12.0:
-			var out := RCEffects.scatter(1.0)
+			var out := RCStage.scatter(1.0)
 			fx.dust(hit.position, Vector3(out.x, 0, out.z).normalized() * 3.0)
 	hovering = in_range > 0
 	if not hovering:
@@ -592,7 +626,7 @@ func _thruster_forces(delta: float, throttle: float, climb: float, state: Physic
 		if wanted > 0.5 and thruster.fire < 0.1 and thruster.burst <= 0.0:
 			thruster.burst = 1.0
 			thruster_lit = true
-			fx.flash(frame * (thruster.mount - push * 1.5 * thruster.size), Color(0.25, 0.65, 1.0), 5.0 * thruster.power, 6.0 * thruster.size, 0.25)
+			fx.flash(frame * (thruster.mount - push * 1.5 * thruster.size), Color(1.0, 0.28, 0.12) if fx.hostile(self) else Color(0.25, 0.65, 1.0), 5.0 * thruster.power, 6.0 * thruster.size, 0.25)
 		thruster.fire = move_toward(thruster.fire, wanted, (5.0 if wanted > thruster.fire else 7.0) * delta)
 		var level := 1.0 - absf(push.y)
 		var swing := -steer * signf(lever.x * push.x + lever.z * push.z) * level * NOZZLE_SWING
@@ -606,14 +640,14 @@ func _thruster_forces(delta: float, throttle: float, climb: float, state: Physic
 		# Being high up or low down tips it only a little, or anything with one on its roof would go over on its nose.
 		body.apply_force(way * force, frame.basis * (middle + Vector3(lever.x, lever.y * 0.2, lever.z)))
 		if not unseen and randf() < thruster.fire * (1.0 + 2.0 * thruster.burst) * delta * 55.0 * thruster.size:
-			fx.exhaust_spark(frame * (thruster.mount - push * 1.3 * thruster.size), velocity - way * randf_range(9.0, 17.0))
+			fx.exhaust_spark(frame * (thruster.mount - push * 1.3 * thruster.size), velocity - way * randf_range(9.0, 17.0), fx.hostile(self))
 		# Dust where the exhaust meets the ground.
 		if not unseen and randf() < thruster.fire * delta * 30.0 * thruster.power:
 			_ray.from = frame * (thruster.mount - push * 1.2 * thruster.size)
 			_ray.to = _ray.from - way * 4.0
 			var hit := state.get_space_state().intersect_ray(_ray)
 			if hit:
-				fx.dust(hit.position, -way.slide(hit.normal) * 5.0 + RCEffects.scatter(2.0).slide(hit.normal), 0.14)
+				fx.dust(hit.position, -way.slide(hit.normal) * 5.0 + RCStage.scatter(2.0).slide(hit.normal), 0.14)
 	thrust_effort = all
 	if firing > 0.0:
 		thrust_size = all / firing
@@ -627,10 +661,19 @@ func _thruster_forces(delta: float, throttle: float, climb: float, state: Physic
 
 # --- Being shot ---
 
+func same_side(other: RCRobot) -> bool:
+	return other.team == team
+
 ## Takes the robot out of sight: from its guns' sights you'd see little else when looking down.
 func set_unseen(on: bool) -> void:
 	unseen = on
 	_drawn.visible = not on
+
+## Something to show over it wherever it goes.
+func add_label(label: Node3D) -> void:
+	var middle_ := _bounds.get_center()
+	label.position = Vector3(middle_.x, _bounds.end.y + 1.0, middle_.z)
+	_drawn.add_child(label)
 
 ## Where you look from through the guns' sights, from the seat: just clear of the top of the robot.
 func lookout() -> Vector3:
@@ -653,7 +696,7 @@ func raycast(from: Vector3, dir: Vector3, reach: float, solid := false) -> Dicti
 
 ## Splash damage: full in the middle, falling to nothing at the edge. Blocks shield what's behind them: each one in the way
 ## lets only some of it through, so it eats armour layer by layer. Returns as damage() does.
-func blast(where: Vector3, radius: float, amount: float, falloff: float, pass_through: float) -> int:
+func blast(where: Vector3, radius: float, amount: float, falloff: float, pass_through: float, by: RCRobot) -> int:
 	if not alive or not _bounds.grow(radius).has_point(at.affine_inverse() * where):
 		return -1
 	var from := RCGrid.godot_to_cell(at.affine_inverse() * where)
@@ -681,11 +724,11 @@ func blast(where: Vector3, radius: float, amount: float, falloff: float, pass_th
 			i += 1
 		if share > 1.0:
 			hurt[block] = share
-	return damage(hurt)
+	return damage(hurt, by)
 
 ## A shot that drills in where it hits: it spends its damage on the part it struck, then on those nearest behind it along
 ## its path, until it's used up or too far in. Returns as damage() does.
-func pierce(struck: Block, where: Vector3, dir: Vector3, amount: float, reach: float) -> int:
+func pierce(struck: Block, where: Vector3, dir: Vector3, amount: float, reach: float, by: RCRobot) -> int:
 	if not alive or not health.has(struck):
 		return -1
 	var from := RCGrid.godot_to_cell(at.affine_inverse() * where)
@@ -706,15 +749,18 @@ func pierce(struck: Block, where: Vector3, dir: Vector3, amount: float, reach: f
 			break
 		hurt[next[1]] = minf(amount, health[next[1]])
 		amount -= hurt[next[1]]
-	return damage(hurt)
+	return damage(hurt, by)
 
-## Hurts parts (Block -> how much). Returns how many that destroyed, or -1 if it hit nothing.
-func damage(hurt: Dictionary, even_friends := false) -> int:
-	if not alive or hurt.is_empty() or friendly and not even_friends:
+## Hurts parts (Block -> how much). By is whose shot it was: it can't hurt its own team. Returns how many that destroyed, or -1 if it hit nothing.
+func damage(hurt: Dictionary, by: RCRobot = null) -> int:
+	if not hurts or not alive or hurt.is_empty() or by and same_side(by):
 		return -1
+	if by:
+		hurt_by = by
 	var dead: Array[Block] = []
 	for block: Block in hurt:
 		health[block] -= hurt[block]
+		changed[block] = true
 		if health[block] <= 0.0:
 			dead.append(block)
 	wake()
@@ -733,12 +779,20 @@ func damage(hurt: Dictionary, even_friends := false) -> int:
 	_damaged = true
 	return dead.size()
 
+## A shot's push.
+func push(impulse: Vector3, offset: Vector3) -> void:
+	if led:
+		shoved.emit(impulse, offset)
+	else:
+		body.apply_impulse(impulse, offset)
+
 func _break(block: Block) -> void:
 	var where := at * RCGrid.cell_to_godot(Vector3(block.cell))
 	fx.debris(where, RCGrid.PALETTE[block.color], 8, 4.0)
 	fx.sparks(where, Vector3.UP, Color(1.0, 0.55, 0.15), 8, 6.0, 90.0)
 	design.remove(block.cell)
 	health.erase(block)
+	changed[block] = true
 	_lost.append(block)
 
 # --- Being healed ---
@@ -758,7 +812,7 @@ func wholeness() -> float:
 func heal(amount: float) -> Array[Vector3]:
 	var grown: Array[Vector3] = []
 	mended.clear()
-	if not alive or _health_share >= 1.0:
+	if not hurts or not alive or _health_share >= 1.0:
 		_nano = 0.0
 		return grown
 	_nano += amount
@@ -770,6 +824,8 @@ func heal(amount: float) -> Array[Vector3]:
 		if needs > 0.0 and needs <= _nano:
 			mended.append(RCGrid.cell_to_godot(Vector3(block.cell)))
 		health[block] += given
+		if given > 0.0:
+			changed[block] = true
 		_nano -= given
 	if _nano > 0.0:
 		_sort_lost()
@@ -784,17 +840,72 @@ func heal(amount: float) -> Array[Vector3]:
 			break
 		_nano -= cost
 		_lost.remove_at(next)
-		design.add(block)
-		health[block] = cost
-		_new_legs = _new_legs or block.type == Part.LEG
-		var where := at * RCGrid.cell_to_godot(Vector3(block.cell))
-		fx.sparks(where, Vector3.UP, RCNano.BLUE, 6, 4.0, 180.0)
-		grown.append(where)
+		grown.append(_grow(block, cost))
 	_count_health()
 	if grown:
 		_damaged = true # so it's put together again
 		wake()
 	return grown
+
+func _grow(block: Block, left: float) -> Vector3:
+	design.add(block)
+	health[block] = left
+	changed[block] = true
+	_new_legs = _new_legs or block.type == Part.LEG
+	var where := at * RCGrid.cell_to_godot(Vector3(block.cell))
+	fx.sparks(where, Vector3.UP, RCNano.RED if fx.hostile(self) else RCNano.BLUE, 6, 4.0, 180.0)
+	return where
+
+# --- Told by the server ---
+
+## What has happened to its parts since this was last asked, to send: each one's place in parts, and what health it has left.
+func take_changes() -> PackedInt32Array:
+	var list := PackedInt32Array()
+	for block: Block in changed:
+		list.append(parts.find(block) << 16 | clampi(ceili(health.get(block, 0.0)), 0, 65535))
+	changed.clear()
+	return list
+
+## The same for everything that isn't as it was built, for someone who has only just arrived.
+func all_changes() -> PackedInt32Array:
+	var list := PackedInt32Array()
+	for i in parts.size():
+		var left: float = health.get(parts[i], 0.0)
+		if left < RCGrid.HEALTH[parts[i].type]:
+			list.append(i << 16 | clampi(ceili(left), 0, 65535))
+	return list
+
+## Does what the server said. Returns where parts grew back; mended is as after heal().
+func hear_changes(list: PackedInt32Array) -> Array[Vector3]:
+	var grown: Array[Vector3] = []
+	mended.clear()
+	if not alive:
+		return grown
+	for change in list:
+		if change < 0 or change >> 16 >= parts.size():
+			continue
+		var block := parts[change >> 16]
+		var left := float(change & 65535)
+		if left <= 0.0:
+			if health.has(block):
+				_break(block)
+				_damaged = true
+		elif health.has(block):
+			if health[block] < left and left >= RCGrid.HEALTH[block.type]:
+				mended.append(RCGrid.cell_to_godot(Vector3(block.cell)))
+			health[block] = left
+		else:
+			_lost.erase(block)
+			grown.append(_grow(block, left))
+			_damaged = true
+	changed.clear()
+	_count_health()
+	return grown
+
+## It's gone, the server says.
+func hear_destroyed() -> void:
+	if alive:
+		_die()
 
 ## Where the parts within reach of somewhere on the robot are, leaving out those boxed in on every side.
 func parts_near(spot: Vector3, reach: float) -> Array[Vector3]:
@@ -895,7 +1006,7 @@ func gun(weapon: Weapon) -> Transform3D:
 	return weapon.root * turned * Transform3D(Basis(Vector3.RIGHT, -weapon.pitch), hinge)
 
 func _draw_weapons() -> void:
-	if not weapons:
+	if not weapons or not models:
 		return
 	var drawn := {} # model -> how many so far
 	for weapon in weapons:
@@ -916,13 +1027,17 @@ func _draw_weapons() -> void:
 
 ## Moves what's drawn to where the robot is now.
 func draw(delta: float) -> void:
+	if models and models.hostile != fx.hostile(self):
+		models.set_hostile(fx.hostile(self))
 	if _damaged:
 		_mend()
-	if not body.freeze:
+	if led or not body.freeze:
 		_draw(delta)
 
 func _draw(delta: float) -> void:
 	at = _previous.interpolate_with(_current, Engine.get_physics_interpolation_fraction())
+	if not models:
+		return
 	_drawn.transform = at
 	_drawn_steer = lerpf(_drawn_steer, steer, 1.0 - exp(-40.0 * delta))
 	_draw_wheels(delta)
@@ -1020,13 +1135,13 @@ func _draw_thrusters(delta: float) -> void:
 	models.nozzle_glow.emission_energy_multiplier = lerpf(0.5, 1.5, hottest) * RCModels.LIGHTS
 	if not _fire_light:
 		_fire_light = OmniLight3D.new()
-		_fire_light.light_color = Color(0.30, 0.62, 1.0)
 		_fire_light.omni_range = 7.0
 		_fire_light.light_specular = 0.4
 		_drawn.add_child(_fire_light)
 	_fire_light.visible = all > 0.02
 	if _fire_light.visible:
 		_fire_light.position = middle / all
+		_fire_light.light_color = Color(1.0, 0.34, 0.16) if models.hostile else Color(0.30, 0.62, 1.0)
 		_fire_light.light_energy = 2.6 * minf(sqrt(all), 2.0) * randf_range(0.88, 1.0)
 
 func _draw_hovers(delta: float) -> void:

@@ -1,9 +1,14 @@
 shader_type spatial;
 // The cloud of nanites over whatever is being healed, for build/effects.gd: swirling blue vapour, lightning in it, and rings running out.
-// COLOR: r is how strong it is, g a random number, b how far a single burst has got (0 for the cloud that stays).
+// COLOR: r is how strong it is, g a random number, b how far a single burst has got (0 for the cloud that stays),
+// a is 2 on an enemy, where it's red, or else 1.
 render_mode unshaded, blend_mix, cull_disabled, shadows_disabled, depth_draw_never;
 
 uniform sampler2D noise_map : hint_default_white, filter_linear_mipmap, repeat_enable;
+
+vec3 reddened(vec3 c) { // as RCStage.reddened()
+	return vec3(c.b, c.g * 0.30 + c.r * 0.35, c.r * 0.45);
+}
 
 void vertex() {
 	float size = length(MODEL_MATRIX[0].xyz);
@@ -41,5 +46,6 @@ void fragment() {
 	float light = mix(stay, once, lone) * COLOR.r * smoothstep(1.0, 0.85, far);
 	float hot = clamp(arc + mix(ring * 0.4, flare * 1.5 + front * 0.4, lone), 0.0, 1.0);
 	ALBEDO = mix(vec3(0.05, 0.42, 1.30), vec3(1.3, 2.4, 3.0), hot);
+	ALBEDO = mix(ALBEDO, reddened(ALBEDO), step(1.5, COLOR.a));
 	ALPHA = clamp(light, 0.0, 0.92);
 }

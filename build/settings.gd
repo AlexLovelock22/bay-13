@@ -121,7 +121,7 @@ func open() -> void:
 	_centre()
 	$"../Camera".held = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	get_tree().paused = has_node("../Drive") and $"../Drive".active
+	get_tree().paused = has_node("../Drive") and $"../Drive".active and not $"../Drive".client
 
 func close() -> void:
 	_root.hide()
@@ -138,6 +138,8 @@ func _input(event: InputEvent) -> void:
 			close()
 		elif has_node("../Builder") and $"../Builder"._hud.inventory.visible:
 			return # closes that instead
+		elif has_node("../Lobby") and $"../Lobby".is_open():
+			return
 		else:
 			open()
 	elif not is_open() or key.keycode == KEY_F11 or not key.pressed:
@@ -195,9 +197,11 @@ func _build() -> void:
 	bottom.add_theme_constant_override("separation", 8)
 	bottom.alignment = BoxContainer.ALIGNMENT_END
 	rows.add_child(bottom)
-	for button: Button in [_button(bottom, "Quit game", func() -> void: get_tree().quit()), _button(bottom, "Back to game  (Esc)", close)]:
+	var reports := "Shows a file of how the game has run here: your hardware, settings, frame rates and any errors. It isn't sent anywhere."
+	for button: Button in [_button(bottom, "Reports", func() -> void: $"../Report".show_file()), _button(bottom, "Quit game", func() -> void: get_tree().quit()), _button(bottom, "Back to game  (Esc)", close)]:
 		button.custom_minimum_size.x = 190
 		_paint(button, false)
+	bottom.get_child(0).mouse_entered.connect(func() -> void: _about.text = reports)
 	_panel.resized.connect(_centre)
 	get_viewport().size_changed.connect(_centre)
 
@@ -214,7 +218,7 @@ func _row(into: Container, named: String, about: String) -> HBoxContainer:
 	row.add_child(label)
 	return row
 
-func _button(into: Container, named: String, pressed: Callable) -> Button:
+static func _button(into: Container, named: String, pressed: Callable) -> Button:
 	var button := Button.new()
 	button.text = named
 	button.focus_mode = Control.FOCUS_NONE

@@ -49,13 +49,17 @@ const WEAPONS := {
 	Part.RAIL: { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0, 0.205, 1.585), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 },
 	Part.NANO: { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0, 0.185, 1.10), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 0.85 }, # brighter as it heals
 }
+const BLUE := Color(0.0, 0.50, 0.72) # the lights on every part
+const RED := Color(0.90, 0.055, 0.025) # and on enemies'
 const FLOOR := Vector3(0, -RCGrid.CELL / 2, 0) # of the cell a weapon is in, from its middle
 
 static var meshes := {} # model name -> Mesh
-static var nano_glow: StandardMaterial3D # nano healers' lights: build/nano.gd brightens them
+static var _nano_glow: StandardMaterial3D
 static var _hover_glow: StandardMaterial3D
 static var _hover_plasma: ShaderMaterial
 static var _nozzle_glow: StandardMaterial3D
+static var _red := {} # glowing material -> the same in an enemy's red
+static var _red_meshes := {} # model name -> Mesh, with those
 static var _dark: StandardMaterial3D
 static var _glow: StandardMaterial3D
 
@@ -63,6 +67,8 @@ var root: Node3D
 var hover_glow: StandardMaterial3D # brightens as the blades work harder
 var hover_plasma: ShaderMaterial # so does this
 var nozzle_glow: StandardMaterial3D # and thrusters' nozzles
+var nano_glow: StandardMaterial3D # nano healers' lights: build/nano.gd brightens them
+var hostile := false # its lights are red (set_hostile)
 var _multi := {} # model name -> MultiMesh, made when first needed
 var _bounds := AABB()
 
@@ -73,6 +79,7 @@ func _init(under: Node3D, own_glow := false) -> void:
 	hover_glow = _hover_glow.duplicate() if own_glow else _hover_glow
 	hover_plasma = _hover_plasma.duplicate() if own_glow else _hover_plasma
 	nozzle_glow = _nozzle_glow.duplicate() if own_glow else _nozzle_glow
+	nano_glow = _nano_glow.duplicate() if own_glow else _nano_glow
 
 static func lit(albedo: Color, metallic: float, roughness: float, painted := false) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -154,9 +161,9 @@ static func _load_meshes() -> void:
 	for type: int in WEAPONS:
 		for piece: String in PIECES[type] if type != Part.NANO else [PIECES[type][1]]: # its stand is the others'
 			glows[piece] = glowing(WEAPONS[type].glow, WEAPONS[type].glow_strength * LIGHTS)
-	nano_glow = glows["NanoTurret"]
-	glows["NanoBody"] = nano_glow
-	glows["NanoFan"] = nano_glow
+	_nano_glow = glows["NanoTurret"]
+	glows["NanoBody"] = _nano_glow
+	glows["NanoFan"] = _nano_glow
 	var models: Node = preload("res://parts/parts.glb").instantiate()
 	for node: MeshInstance3D in models.find_children("*", "MeshInstance3D", true, false):
 		var mesh := node.mesh
@@ -193,6 +200,48 @@ static func _flame_mesh() -> ArrayMesh:
 	st.set_material(look)
 	return st.commit()
 
+## Robots start with blue lights; an enemy's are red. Only for robots with a glow of their own.
+func set_hostile(on: bool) -> void:
+	hostile = on
+	for glow: StandardMaterial3D in [hover_glow, nozzle_glow, nano_glow]:
+		_color_glow(glow, RED if on else BLUE)
+	hover_plasma.set_shader_parameter("hostile", float(on))
+	for model: String in _multi:
+		if not _has_own(model):
+			_multi[model].mesh = _mesh(model)
+
+static func _color_glow(glow: StandardMaterial3D, color: Color) -> void:
+	glow.albedo_color = color.linear_to_srgb()
+	glow.emission = color.linear_to_srgb()
+
+# Whether the lights of a model are ones each robot has to itself.
+static func _has_own(model: String) -> bool:
+	return model in PIECES[Part.HOVER] or model in ["ThrusterNozzle", "MiniThrusterNozzle", "NanoBody", "NanoFan"]
+
+func _mesh(model: String) -> Mesh:
+	if not hostile or _has_own(model):
+		return meshes[model]
+	if not _red_meshes.has(model):
+		var mesh: Mesh = meshes[model].duplicate()
+		for i in mesh.get_surface_count():
+			mesh.surface_set_material(i, _reddened(mesh.surface_get_material(i)))
+		_red_meshes[model] = mesh
+	return _red_meshes[model]
+
+static func _reddened(material: Material) -> Material:
+	var glow := material as StandardMaterial3D
+	var blue: bool = glow.emission_enabled and glow.emission.b > glow.emission.r if glow else (material as ShaderMaterial).shader == preload("res://build/thruster_flame.gdshader")
+	if not blue:
+		return material
+	if not _red.has(material):
+		var copy := material.duplicate()
+		if glow:
+			_color_glow(copy, RED)
+		else:
+			copy.set_shader_parameter("hostile", 1.0)
+		_red[material] = copy
+	return _red[material]
+
 func multi(model: String) -> MultiMesh:
 	if not _multi.has(model):
 		var made := MultiMesh.new()
@@ -200,7 +249,7 @@ func multi(model: String) -> MultiMesh:
 		made.use_colors = true
 		made.use_custom_data = model in BLOCKS or model == "ThrusterFlame"
 		made.custom_aabb = _bounds
-		made.mesh = meshes[model]
+		made.mesh = _mesh(model)
 		if model in PIECES[Part.HOVER] and hover_glow != _hover_glow:
 			made.mesh = made.mesh.duplicate()
 			for i in made.mesh.get_surface_count():
@@ -212,6 +261,11 @@ func multi(model: String) -> MultiMesh:
 			for i in made.mesh.get_surface_count():
 				if made.mesh.surface_get_material(i) == _nozzle_glow:
 					made.mesh.surface_set_material(i, nozzle_glow)
+		elif model in ["NanoBody", "NanoFan"] and nano_glow != _nano_glow:
+			made.mesh = made.mesh.duplicate()
+			for i in made.mesh.get_surface_count():
+				if made.mesh.surface_get_material(i) == _nano_glow:
+					made.mesh.surface_set_material(i, nano_glow)
 		_multi[model] = made
 		add_multi(root, made)
 	return _multi[model]

@@ -4,7 +4,7 @@ extends RefCounted
 ## there while the body moves over them, until it's their turn to lift and step ahead. Neighbours take turns.
 ##
 ## Everything is worked out from the ground each foot finds under the robot (its own down, not the world's) and that
-## ground's slope. The numbers to tune are in build/drive.gd.
+## ground's slope. The numbers to tune are in build/tuning.gd.
 
 const UP_REACH := 0.9    # metres above its mount a leg looks for ground from
 const DOWN_REACH := 1.6  # and below where its sole stands
@@ -323,8 +323,7 @@ func step(delta: float, throttle: float, climb: float, state: PhysicsDirectBodyS
 			_ride = -minf(_falling * 0.08, _dip)
 			_landing = 0.35
 			_slam = minf(_falling / 10.0, 1.0)
-			if tune.robot == _robot:
-				tune.shake(0.9 * _slam, 0.3)
+			_robot.fx.shake(_robot, 0.9 * _slam, 0.3)
 			_falling = 0.0
 		var lift := clampf(stiffness * (_ride - RCGrid.LEG_SOLE - height) - damping * rising, -pull, most)
 		body.apply_force(_slope * lift * share, mount - at.origin)

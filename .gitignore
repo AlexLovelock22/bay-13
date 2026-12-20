@@ -6,5 +6,9 @@
 *.blend2
 __pycache__/
 
+# What tools/package.py makes, and this computer's own server settings
+builds/
+/server.cfg
+
 *.tmp
 *.log
