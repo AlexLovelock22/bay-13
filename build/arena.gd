@@ -14,10 +14,11 @@ const HURT_AGAIN := 6.0 # seconds after an ally is whole again
 const GROUND := AABB(Vector3(-115, -1, -95), Vector3(230, 1, 215)) # metres
 const MARKING := Color(0.9, 0.55, 0.08)
 const RAMP := Color(0.11, 0.15, 0.22)
-## Rocks to climb, in a ring round the spawn point with their slopes facing it: the slope in degrees, how far round to the
+## Piles of boulders to climb, in a ring round the spawn point with their slopes facing it: the slope in degrees, how far round to the
 ## left of straight ahead it is, and how high, in metres.
 const ROCKS: Array[Array] = [[15.0, 130.0, 10.0], [25.0, 85.0, 14.0], [35.0, 43.0, 18.0], [45.0, 5.0, 22.0], [60.0, -33.0, 26.0], [75.0, -70.0, 28.0], [90.0, -107.0, 28.0]]
-const ROCK_TOP := 11.0 # metres from the middle of its top to the edge
+const PILE_TOP := 7.0 # metres from the middle of its top to the edge
+const PILE_STEP := 6.4 # metres between one boulder and the next
 const CLEARING := 50.0 # metres from the spawn point to the foot of each slope
 
 const FOES := 0 # teams
@@ -43,6 +44,8 @@ var fx: RCStage
 var entries: Array[Entry] = []
 var hurts := true # whether what shots do is decided here. In a match on a server, the server does that
 var _practice: Array[Entry] = [] # the targets and allies of the test area
+var _boulders: Array[Mesh] = []
+var _boulder_points := {} # mesh -> the corners of what things bump into
 var _crates: Array[RigidBody3D] = []
 var _ray := PhysicsRayQueryParameters3D.new()
 var _solid := StaticBody3D.new()
@@ -93,12 +96,12 @@ func _ready() -> void:
 	_crate_look.size = Vector3.ONE * 0.8
 	_crate_look.material = RCModels.lit(Color(0.30, 0.13, 0.035), 0.0, 0.8)
 
-	var stone := ShaderMaterial.new()
-	stone.shader = preload("res://build/rock.gdshader")
-	stone.set_shader_parameter("stone", preload("res://rocks/rock_color.png"))
-	stone.set_shader_parameter("bumps", preload("res://rocks/rock_normal.png"))
+	for i in 6:
+		var mesh := _stone("boulder_%d" % i)
+		_boulders.append(mesh)
+		_boulder_points[mesh] = mesh.create_convex_shape().points
 	for rock in ROCKS:
-		_climbing_rock(rock[0], deg_to_rad(rock[1]), rock[2], stone)
+		_pile(rock[0], deg_to_rad(rock[1]), rock[2])
 
 	# Something to shoot at, behind you.
 	_target(Vector3(-3600, 1400, 0), 0, _heavy_tank())
@@ -138,24 +141,77 @@ func _place_box(at: Transform3D, size: Vector3, material: Material, solid := tru
 		shape.size = size
 		RCRobot.add_shape(_solid, shape, at)
 
-## A rock with one side at a set slope, and boulders about its foot: made beforehand by tools/make_rocks.gd.
-func _climbing_rock(slope: float, bearing: float, height: float, look: Material) -> void:
-	var mesh: ArrayMesh = load("res://rocks/rock_%d.res" % roundi(slope))
-	var spread := ROCK_TOP + height / tan(deg_to_rad(slope)) # from its middle to the foot of the slope
+## One of the stones tools/make_rocks.py made.
+static func _stone(named: String) -> Mesh:
+	var scene: Node = load("res://rocks/%s.glb" % named).instantiate()
+	var mesh: Mesh = scene.find_children("*", "MeshInstance3D", true, false)[0].mesh
+	scene.free()
+	var look := ShaderMaterial.new()
+	look.shader = preload("res://build/rock.gdshader")
+	look.set_shader_parameter("shape", load("res://rocks/%s_shape.png" % named))
+	look.set_shader_parameter("stone", preload("res://rocks/rock_color.png"))
+	look.set_shader_parameter("bumps", preload("res://rocks/rock_normal.png"))
+	mesh.surface_set_material(0, look)
+	return mesh
+
+## A heap of boulders, as steep as it's told on the side facing the spawn point and steep all round the rest. It's the same
+## every time, for everyone: nothing here may depend on chance or on the computer.
+func _pile(slope: float, bearing: float, height: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = roundi(slope)
+	var front := tan(deg_to_rad(minf(slope, 84.0)))
+	var foot := PILE_TOP + height / front # from its middle to where the slope starts
 	var at := Transform3D(Basis(Vector3.UP, bearing), Vector3.ZERO)
-	at.origin = at.basis.z * (CLEARING + spread)
+	at.origin = at.basis.z * (CLEARING + foot)
+	var rise := func(x: float, z: float) -> float: # how high it should be there
+		var out := Vector2(x, z).length()
+		var steep := lerpf(1.6, front, smoothstep(0.45, 0.9, -z / maxf(out, 0.01)))
+		return minf(height, (PILE_TOP + height / steep - out) * steep)
+	var reach := ceili(foot / PILE_STEP) + 1
+	for i in range(-reach, reach + 1):
+		for j in range(-reach, reach + 1):
+			var x := (i + 0.5 * (j & 1) + rng.randf_range(-0.2, 0.2)) * PILE_STEP
+			var z := (j + rng.randf_range(-0.2, 0.2)) * PILE_STEP
+			var top: float = rise.call(x, z)
+			if top < 0.5:
+				continue
+			var lowest := top # of the places next to it: it's open to the air down to there
+			for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+				lowest = minf(lowest, rise.call(x + way.x * PILE_STEP, z + way.y * PILE_STEP))
+			var lean := Vector2(rise.call(x + 1.0, z) - rise.call(x - 1.0, z), rise.call(x, z + 1.0) - rise.call(x, z - 1.0)) / 2.0
+			var tip := minf(atan(lean.length()), 0.45) # its flat top lies along the slope, more or less
+			top += rng.randf_range(-1.0, 1.0) * clampf(front * 2.0, 0.5, 1.6)
+			while true:
+				var size := PILE_STEP * rng.randf_range(0.50, 0.72)
+				_boulder(rng, at, Vector3(x, top - size * 0.75, z), size, Vector3(lean.y, 0, -lean.x).normalized() * tip)
+				top -= size * 1.25
+				if top < maxf(lowest, 0.8):
+					break
+				x += rng.randf_range(-0.8, 0.8)
+				z += rng.randf_range(-0.8, 0.8)
+	for i in 10: # some have rolled off
+		var angle := rng.randf_range(-0.6, PI + 0.6)
+		var size := rng.randf_range(0.5, 1.7)
+		var away := PILE_TOP + height / 1.6 + rng.randf_range(2.0, 8.0)
+		_boulder(rng, at, Vector3(cos(angle) * away, size * 0.4, sin(angle) * away), size, Vector3.ZERO)
+	var sign := _label("%d\u00b0" % roundi(slope))
+	add_child(sign)
+	sign.transform = at * Transform3D(sign.basis, Vector3(0, 6.0, -foot - 3.0))
+
+func _boulder(rng: RandomNumberGenerator, pile: Transform3D, where: Vector3, size: float, tip: Vector3) -> void:
+	var turned := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.25, 0.25)) * Basis(Vector3.BACK, rng.randf_range(-0.25, 0.25))
+	if tip:
+		turned = Basis(tip.normalized(), tip.length()) * turned
+	var mesh: Mesh = _boulders[rng.randi() % _boulders.size()]
+	var at := pile * Transform3D(turned, where)
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
-	node.material_override = look
-	node.transform = at
+	node.transform = at.scaled_local(Vector3.ONE * size)
 	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	add_child(node)
-	var shape := mesh.create_trimesh_shape()
-	shape.backface_collision = true
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = Transform3D(Basis().scaled(Vector3.ONE * size), Vector3.ZERO) * _boulder_points[mesh]
 	RCRobot.add_shape(_solid, shape, at)
-	var sign := _label("%d\u00b0" % roundi(slope))
-	node.add_child(sign)
-	sign.position = Vector3(0, 6.0, -spread - 1.0)
 
 func _label(text: String) -> Label3D:
 	var label := Label3D.new()
