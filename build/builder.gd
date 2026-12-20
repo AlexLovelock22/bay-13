@@ -33,6 +33,7 @@ var _mirror_ghost: Node3D
 var _hover_box: MeshInstance3D
 var _mirror_line: MeshInstance3D
 var _hud: RCBuildHud
+var _gun := RCBuildGun.new()
 
 var _target: Block       # what a click would place, or null
 var _target_anchor: Vector3i
@@ -60,6 +61,7 @@ func _ready() -> void:
 		part = chosen
 		show_inventory(false)
 		_changed_selection())
+	_camera.add_child.call_deferred(_gun)
 	_load_robot()
 	_rebuild()
 	set_active(true)
@@ -72,11 +74,12 @@ func _ready() -> void:
 	# WindowKey is slow on a robot that fills the screen.
 	for light: String in ["../PadBaked", "../WindowKey"]:
 		if has_node(light):
-			get_node(light).light_cull_mask &= ~ROBOT_LAYER
+			get_node(light).light_cull_mask &= ~(ROBOT_LAYER | RCBuildGun.LAYER)
 	# Only the robot needs to cast live shadows (the room's are baked), so moving it doesn't redraw the room's.
 	if has_node("../RobotLight"):
 		$"../RobotLight".shadow_caster_mask = ROBOT_LAYER
 	RCAimLimits.warm_up()
+	_gun.hold(part)
 
 ## Shows the design as it is now.
 func _rebuild() -> void:
@@ -222,6 +225,7 @@ func set_active(on: bool) -> void:
 	_glide()
 	_mirror_line.visible = on and mirror
 	_hud.visible = on and not bare
+	_gun.visible = _hud.visible
 	robot.visible = on
 	_loose_boxes.visible = on
 	if not on:
@@ -233,6 +237,7 @@ func set_bare(on: bool) -> void:
 	show_inventory(false)
 	bare = on
 	_hud.visible = active and not on
+	_gun.visible = _hud.visible
 	_camera.set_cull_mask_value(13, not on) # HELPER_LAYER
 
 func _notification(what: int) -> void:
@@ -304,10 +309,12 @@ func _key(event: InputEventKey) -> bool:
 
 func _changed_selection() -> void:
 	_dirty = true
+	_gun.hold(part)
 	_hud.refresh()
 
 func _turn_part(by: int) -> void:
 	turns = posmod(turns + by, 4)
+	_gun.turn(by)
 	_dirty = true
 
 func _process(delta: float) -> void:
@@ -352,6 +359,7 @@ func _aim() -> void:
 	_show_ghost(_ghost, _target, _bad if _target_reason else _ok)
 	_show_ghost(_mirror_ghost, reflected, _mirrored)
 	_hud.reason.text = _target_reason
+	_hud.crosshair.blocked = _target_reason != ""
 
 ## The other half of what a click would place, or null if there's none or it doesn't fit.
 func _mirror_target() -> Block:
@@ -377,7 +385,11 @@ func _place() -> void:
 	design.add(_target)
 	if other:
 		design.add(other)
+	_gun.fire(_place_of(_target), false)
 	_edited()
+
+func _place_of(block: Block) -> Vector3:
+	return global_transform * RCGrid.cell_to_godot(Vector3(block.cell))
 
 func _remove() -> void:
 	if not _hit or aim_distance > REACH:
@@ -387,6 +399,7 @@ func _remove() -> void:
 		_hud.say("The pilot seat can't be removed")
 		return
 	_remember()
+	_gun.fire(_place_of(block), true)
 	design.remove(block.cell)
 	if mirror:
 		var other: Block = design.blocks.get(RCGrid.mirror_cell(block.cell))

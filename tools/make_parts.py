@@ -59,6 +59,7 @@ PARTS = {
     # origin where it goes (the gun's on its hinge). tools/make_*.py made them, tools/bake_part.py their textures.
     "PlasmaBase": [("plasma.blend", None)], "PlasmaTurret": [("plasma.blend", None)], "PlasmaMount": [("plasma.blend", None)],
     "SmgTurret": [("smg.blend", None)], "RailTurret": [("rail.blend", None)],  # these stand on the plasma's base and mount
+    "BuildGun": [("buildgun.blend", None)], "BuildClaw": [("buildgun.blend", None)],  # not a part: what you hold while building
 }
 bpy.ops.wm.read_factory_settings(use_empty=True)
 for name, pieces in PARTS.items():
@@ -85,7 +86,7 @@ for name, pieces in PARTS.items():
                 base = bpy.data.materials.get(slot.material.name.split(".")[0])
                 o.data.materials[i] = base or slot.material
             if own:                                                            # all but what glows is in its textures
-                skin = {"plasma.blend": "SKIN", "smg.blend": "SMGSKIN", "rail.blend": "RAILSKIN", "wheel.blend": "WHEELSKIN", "hover.blend": "HOVERSKIN"}[path]
+                skin = {"plasma.blend": "SKIN", "smg.blend": "SMGSKIN", "rail.blend": "RAILSKIN", "wheel.blend": "WHEELSKIN", "hover.blend": "HOVERSKIN", "buildgun.blend": "GUNSKIN"}[path]
                 bpy.data.materials.get(skin) or bpy.data.materials.new(skin)
                 glows = [s.material.name if s.material.name in ("GLOW", "AMBER", "PLASMA") else skin for s in o.material_slots]
                 names = sorted(set(glows))

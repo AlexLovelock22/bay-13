@@ -11,8 +11,8 @@ var _message := _label(20, Color(1, 0.8, 0.4))
 var _status := _label(18)
 var _help := _label(14, Color(1, 1, 1, 0.6))
 var inventory := RCInventory.new()
+var crosshair := RCBuildCrosshair.new()
 var _holding := _label(18)
-var _picture := TextureRect.new()
 var _fade: Tween
 
 static func _label(size: int, color := Color.WHITE) -> Label:
@@ -30,13 +30,7 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 
-	for size: Vector2 in [Vector2(18, 2), Vector2(2, 18)]:
-		var bar := ColorRect.new()
-		bar.color = Color(1, 1, 1, 0.8)
-		root.add_child(bar)
-		bar.set_anchors_preset(Control.PRESET_CENTER)
-		bar.position = -size / 2
-		bar.size = size
+	root.add_child(crosshair)
 
 	var middle := VBoxContainer.new()
 	root.add_child(middle)
@@ -59,13 +53,9 @@ func _ready() -> void:
 	_help.text = HELP
 	bottom.add_child(_help)
 
-	# Bottom right: the part in hand.
+	# Bottom right, under the build gun: the part in hand.
 	var hand := VBoxContainer.new()
 	root.add_child(hand)
-	_picture.custom_minimum_size = Vector2(150, 150)
-	_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	hand.add_child(_picture)
 	hand.add_child(_holding)
 	hand.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 24)
 	hand.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -75,7 +65,6 @@ func _ready() -> void:
 func refresh() -> void:
 	if not is_node_ready():
 		return
-	_picture.texture = inventory.icon(builder.part)
 	_holding.text = "%s\n%d CPU    Q: inventory" % [RCGrid.NAMES[builder.part], RCGrid.CPU[builder.part]]
 	_status.text = "CPU %d / %d     Parts %d     Mirror %s" % [builder.design.cpu, RCGrid.MAX_CPU, builder.design.blocks.size(), "on" if builder.mirror else "off"]
 	if loose:

@@ -106,13 +106,17 @@ static func _load_meshes() -> void:
 		RAILSKIN = _skin(preload("res://parts/rail_color.png"), preload("res://parts/rail_orm.png"), preload("res://parts/rail_normal.png")),
 		WHEELSKIN = _skin(preload("res://parts/wheel_color.png"), preload("res://parts/wheel_orm.png"), preload("res://parts/wheel_normal.png")),
 		HOVERSKIN = _skin(preload("res://parts/hover_color.png"), preload("res://parts/hover_orm.png"), preload("res://parts/hover_normal.png")),
+		GUNSKIN = _skin(preload("res://parts/buildgun_color.png"), preload("res://parts/buildgun_orm.png"), preload("res://parts/buildgun_normal.png")),
 		PLASMA = _hover_plasma,
 		AMBER = glowing(Color(1.0, 0.30, 0.03), 1.2 * LIGHTS),
 	}
 	by_slot.STRUT = by_slot.HULL
 	by_slot.CHASSIS = by_slot.HULL
 	by_slot.PISTON = by_slot.METAL
+	by_slot.GUNSKIN.shader = preload("res://build/held_skin.gdshader")
 	var glows := {}
+	for piece: String in ["BuildGun", "BuildClaw"]:
+		glows[piece] = glowing(Color(0.0, 0.50, 0.72), LIGHTS)
 	for piece: String in DRIVE_WHEEL + PIECES[Part.WHEEL]:
 		glows[piece] = glowing(Color(0.0, 0.50, 0.72), 1.1 * LIGHTS) # as the weapons'
 	for piece: String in PIECES[Part.HOVER]:
