@@ -149,6 +149,15 @@ The big one's small sister, not a shrunk copy. `tools/make_minithruster.py` and 
 - It shares the big one's flame, scaled down in `THRUSTERS` in `build/models.gd`.
 - About 8,500 triangles, 3K texture, 2 mm per pixel.
 
+### The aerorods (PC-08)
+
+`tools/make_rod.py` and `tools/rod_markings.py` make them, then `bake_part.py -- rod` and `make_parts.py`.
+
+- Straight ones 2, 3 and 4 blocks long, and an elbow: a quarter circle through 3 x 3 blocks. Exact lengths, end plates included.
+- The end plates are only a quarter of a block deep, so even the short one is mostly rod. Every rod shares the same one.
+- Robots can carry dozens, so the light strip is thin and much dimmer than a gun's.
+- About 1,700 triangles, the elbow 2,500. One 2K texture for all four, 2.2 mm per pixel.
+
 ## Known weak spots
 
 - Black markings are hard to read on dark or strong paint colours.

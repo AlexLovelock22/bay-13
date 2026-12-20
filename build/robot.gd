@@ -211,6 +211,11 @@ func _build_body() -> void:
 		volume += box.get_volume()
 		balance += box.get_center() * box.get_volume()
 		_solid_low = minf(_solid_low, box.position.y)
+	for block: Block in design.blocks.values():
+		if RCGrid.is_rod(block.type):
+			var weight := _add_rod(block)
+			volume += weight
+			balance += in_metres(_moved(RCGrid.box_of(block), block.cell)).get_center() * weight
 	# A thruster counts towards the balance by its weight, not the room it takes up.
 	for thruster in thrusters:
 		for box: AABB in thruster.info.solid:
@@ -245,6 +250,29 @@ func _build_body() -> void:
 		_clearance += (hover.mount.y - _solid_low + 0.03) / hovers.size()
 	models.draw(design, true)
 
+static func _moved(box: AABB, by: Vector3i) -> AABB:
+	return AABB(box.position + Vector3(by), box.size)
+
+## A rod's beam bumps into things, in three straight pieces for the elbow. Returns what it counts towards the balance.
+func _add_rod(block: Block) -> float:
+	var place := RCGrid.model_transform(block)
+	var beam := BoxShape3D.new()
+	if block.type == Part.ROD_ELBOW:
+		var radius := RCGrid.ELBOW_RADIUS * RCGrid.CELL
+		beam.size = Vector3(0.3, 2.0 * radius * sin(PI / 12), 0.3)
+		for i in 3:
+			var angle := (i + 0.5) * PI / 6
+			var middle_ := Vector3(0, RCGrid.ELBOW_MIDDLE.y, RCGrid.ELBOW_MIDDLE.x) * RCGrid.CELL + Vector3(0, sin(angle), -cos(angle)) * radius * 0.98
+			add_shape(body, beam, place * Transform3D(Basis(Vector3.RIGHT, angle), middle_))
+	else:
+		var reach: float = RCGrid.RODS[block.type] * RCGrid.CELL
+		beam.size = Vector3(0.3, reach - 0.02, 0.3)
+		add_shape(body, beam, place.translated_local(Vector3(0, (reach - RCGrid.CELL) / 2.0, 0)))
+	var ends := RCGrid.rod_ends(block)
+	for end: Array in ends:
+		_solid_low = minf(_solid_low, RCGrid.cell_to_godot(Vector3(end[0])).y - 0.15)
+	return pow(RCGrid.CELL, 3) * RCGrid.MASS[block.type] / RCGrid.MASS[Part.CUBE]
+
 ## How the wheels steer and how easily the robot leans: needs its centre of mass, so the body has to be in the world.
 func _arrange() -> void:
 	legs.arrange()
@@ -269,7 +297,7 @@ func _arrange() -> void:
 ## clear, or it would drag on the ground and fight the suspension.
 static func solid_cells(block: RCGrid.Block) -> Array[Vector3i]:
 	var cells: Array[Vector3i] = []
-	if RCGrid.is_weapon(block.type) or block.type == Part.LEG or RCGrid.is_thruster(block.type):
+	if RCGrid.is_weapon(block.type) or block.type == Part.LEG or RCGrid.is_thruster(block.type) or RCGrid.is_rod(block.type):
 		return cells
 	for c in RCGrid.footprint(block):
 		var from := c - block.cell
@@ -610,6 +638,10 @@ func blast(where: Vector3, radius: float, amount: float, falloff: float, pass_th
 	var hurt := {}
 	for block: Block in health:
 		var cell := Vector3(block.cell)
+		if RCGrid.is_rod(block.type): # whichever bit of it is nearest
+			for c in RCGrid.footprint(block):
+				if Vector3(c).distance_to(from) < cell.distance_to(from) and RCGrid.build_mask(block, c) != 0:
+					cell = Vector3(c)
 		var away := cell.distance_to(from)
 		var left := 1.0 - maxf(away - 0.5, 0.0) / reach
 		if left <= 0.0:

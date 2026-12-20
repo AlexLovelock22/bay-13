@@ -5,15 +5,21 @@ extends Control
 const Part = RCGrid.Part
 const SECTIONS := {
 	"BLOCKS": [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.PILOT],
+	"AERORODS": [Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW],
 	"MOVEMENT": [Part.WHEEL, Part.HOVER, Part.LEG, Part.THRUSTER, Part.MINI_THRUSTER],
 	"WEAPONS": [Part.LASER, Part.PLASMA, Part.RAIL],
 }
+const ROD := "Very light, and only its two ends take other parts. Look anywhere along it to build on from its free end. Easy to break, and whatever it alone was holding falls off."
 const ABOUT := {
 	Part.PILOT: "Where you sit. Every robot needs one, and everything has to connect to it. Goes on top of a block, or on the front of one.",
 	Part.CUBE: "The basic building block. Everything else fixes to its faces.",
 	Part.WEDGE: "A sloped block. Nothing fixes to the slope.",
 	Part.CORNER: "A corner piece that finishes where two slopes meet.",
 	Part.INNER_CORNER: "A cube with one corner cut off, for inside corners.",
+	Part.ROD_2: "Two blocks long. " + ROD,
+	Part.ROD_3: "Three blocks long. " + ROD,
+	Part.ROD_4: "Four blocks long. " + ROD,
+	Part.ROD_ELBOW: "Curves through a full 90 degrees, three blocks each way. Turn it with the scroll wheel before you place it. " + ROD,
 	Part.WHEEL: "Fixes to the left or right side of a block. Front wheels steer, back ones help.",
 	Part.HOVER: "Fixes to the side of a block and holds the robot off the ground. Space and Shift change the height.",
 	Part.LEG: "Fixes to the side of a block and stands two cells below it. Walks over rough ground, faster the longer it keeps going. Space jumps, Shift crouches.",
@@ -89,7 +95,7 @@ func icon(part: int) -> Texture2D:
 		var from := Vector3(-0.75, 0.6, 1.0).normalized()
 		if part == Part.WHEEL:
 			from = Vector3(-1.0, 0.4, 0.7).normalized()
-		elif part == Part.LEG:
+		elif part == Part.LEG or RCGrid.is_rod(part):
 			from = Vector3(-1.0, 0.35, 0.45).normalized()
 		camera.look_at_from_position(bounds.get_center() + from * bounds.size.length() * (2.3 if RCGrid.is_structural(part) else 1.65), bounds.get_center())
 		studio.add_child(camera)
@@ -179,7 +185,7 @@ func _tile(part: int) -> Button:
 # In the middle, and the same share of the screen at any resolution.
 func _centre() -> void:
 	var view := get_viewport_rect().size
-	_panel.scale = Vector2.ONE * minf(view.y / 1080.0, view.x / (_panel.size.x + 40.0))
+	_panel.scale = Vector2.ONE * minf(view.y / maxf(1080.0, _panel.size.y + 40.0), view.x / (_panel.size.x + 40.0))
 	_panel.position = (view - _panel.size * _panel.scale) / 2.0
 
 func open(held: int, design: RCDesign) -> void:

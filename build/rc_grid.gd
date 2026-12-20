@@ -1,7 +1,7 @@
 class_name RCGrid
 ## RC26's part and build rules, ported from Source/RC26/RCTypes.cpp. Cells use RC26's axes: x forward, y right, z up.
 
-enum Part { PILOT, CUBE, WHEEL, HOVER, LASER, PLASMA, WEDGE, CORNER, INNER_CORNER, RAIL, LEG, THRUSTER, MINI_THRUSTER } # saved robots store these numbers: add new ones at the end
+enum Part { PILOT, CUBE, WHEEL, HOVER, LASER, PLASMA, WEDGE, CORNER, INNER_CORNER, RAIL, LEG, THRUSTER, MINI_THRUSTER, ROD_2, ROD_3, ROD_4, ROD_ELBOW } # saved robots store these numbers: add new ones at the end
 
 const CELL := 0.5
 const MAX_CPU := 1511
@@ -16,12 +16,12 @@ const MIN_CELL := Vector3i(-12, -12, 0)
 const MAX_CELL := Vector3i(12, 12, 24)
 const DIRS: Array[Vector3i] = [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]
 const UPS: Array[Vector3i] = [Vector3i(0, 0, 1), Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, -1)]
-const NAMES := { Part.PILOT: "Pilot Seat", Part.CUBE: "Cube", Part.WHEEL: "Wheel", Part.HOVER: "Hoverblade", Part.WEDGE: "Wedge", Part.CORNER: "Corner", Part.INNER_CORNER: "Inner Corner", Part.LASER: "SMG", Part.PLASMA: "Plasma Cannon", Part.RAIL: "Rail Gun", Part.LEG: "Walker Leg", Part.THRUSTER: "Thruster", Part.MINI_THRUSTER: "Mini Thruster" }
-const CPU := { Part.PILOT: 0, Part.CUBE: 1, Part.WHEEL: 15, Part.HOVER: 20, Part.WEDGE: 1, Part.CORNER: 1, Part.INNER_CORNER: 1, Part.LASER: 30, Part.PLASMA: 45, Part.RAIL: 60, Part.LEG: 25, Part.THRUSTER: 40, Part.MINI_THRUSTER: 15 }
-const MASS := { Part.PILOT: 40.0, Part.CUBE: 10.0, Part.WHEEL: 20.0, Part.HOVER: 15.0, Part.WEDGE: 6.0, Part.CORNER: 3.0, Part.INNER_CORNER: 9.0, Part.LASER: 15.0, Part.PLASMA: 30.0, Part.RAIL: 35.0, Part.LEG: 40.0, Part.THRUSTER: 60.0, Part.MINI_THRUSTER: 22.0 } # kg
+const NAMES := { Part.PILOT: "Pilot Seat", Part.CUBE: "Cube", Part.WHEEL: "Wheel", Part.HOVER: "Hoverblade", Part.WEDGE: "Wedge", Part.CORNER: "Corner", Part.INNER_CORNER: "Inner Corner", Part.LASER: "SMG", Part.PLASMA: "Plasma Cannon", Part.RAIL: "Rail Gun", Part.LEG: "Walker Leg", Part.THRUSTER: "Thruster", Part.MINI_THRUSTER: "Mini Thruster", Part.ROD_2: "Aerorod 2", Part.ROD_3: "Aerorod 3", Part.ROD_4: "Aerorod 4", Part.ROD_ELBOW: "Aerorod Elbow" }
+const CPU := { Part.PILOT: 0, Part.CUBE: 1, Part.WHEEL: 15, Part.HOVER: 20, Part.WEDGE: 1, Part.CORNER: 1, Part.INNER_CORNER: 1, Part.LASER: 30, Part.PLASMA: 45, Part.RAIL: 60, Part.LEG: 25, Part.THRUSTER: 40, Part.MINI_THRUSTER: 15, Part.ROD_2: 1, Part.ROD_3: 2, Part.ROD_4: 3, Part.ROD_ELBOW: 3 }
+const MASS := { Part.PILOT: 40.0, Part.CUBE: 10.0, Part.WHEEL: 20.0, Part.HOVER: 15.0, Part.WEDGE: 6.0, Part.CORNER: 3.0, Part.INNER_CORNER: 9.0, Part.LASER: 15.0, Part.PLASMA: 30.0, Part.RAIL: 35.0, Part.LEG: 40.0, Part.THRUSTER: 60.0, Part.MINI_THRUSTER: 22.0, Part.ROD_2: 5.0, Part.ROD_3: 6.0, Part.ROD_4: 7.0, Part.ROD_ELBOW: 8.0 } # kg
 const LEG_CARRY := 750.0 # kg each leg can hold up. A robot too heavy for its legs drags its belly.
-const HEALTH := { Part.PILOT: 400.0, Part.CUBE: 100.0, Part.WHEEL: 120.0, Part.HOVER: 80.0, Part.WEDGE: 70.0, Part.CORNER: 40.0, Part.INNER_CORNER: 90.0, Part.LASER: 80.0, Part.PLASMA: 140.0, Part.RAIL: 110.0, Part.LEG: 240.0, Part.THRUSTER: 260.0, Part.MINI_THRUSTER: 110.0 }
-const BUILD_ORDER: Array[int] = [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.WHEEL, Part.HOVER, Part.LEG, Part.THRUSTER, Part.MINI_THRUSTER, Part.LASER, Part.PLASMA, Part.RAIL]
+const HEALTH := { Part.PILOT: 400.0, Part.CUBE: 100.0, Part.WHEEL: 120.0, Part.HOVER: 80.0, Part.WEDGE: 70.0, Part.CORNER: 40.0, Part.INNER_CORNER: 90.0, Part.LASER: 80.0, Part.PLASMA: 140.0, Part.RAIL: 110.0, Part.LEG: 240.0, Part.THRUSTER: 260.0, Part.MINI_THRUSTER: 110.0, Part.ROD_2: 60.0, Part.ROD_3: 60.0, Part.ROD_4: 60.0, Part.ROD_ELBOW: 60.0 }
+const BUILD_ORDER: Array[int] = [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW, Part.WHEEL, Part.HOVER, Part.LEG, Part.THRUSTER, Part.MINI_THRUSTER, Part.LASER, Part.PLASMA, Part.RAIL]
 ## Paint colours, linear.
 const PALETTE: Array[Color] = [Color(0.75, 0.75, 0.78), Color(0.80, 0.08, 0.06), Color(0.95, 0.38, 0.04), Color(0.95, 0.75, 0.05),
 	Color(0.15, 0.65, 0.15), Color(0.08, 0.30, 0.85), Color(0.45, 0.15, 0.70), Color(0.04, 0.04, 0.05)]
@@ -42,6 +42,11 @@ const LEG_SOLE := -1.1214
 ## A thruster's cells: forward, across, and up from the block it's on. Its own cell is the middle of its underside, where its
 ## foot is, one cell square. The big one only fills 2.6 across and up; the mini one 1.8, so two fit side by side in four cells.
 const THRUSTERS := { Part.THRUSTER: Vector3i(5, 3, 3), Part.MINI_THRUSTER: Vector3i(4, 3, 2) }
+## Aerorods: how many cells each reaches away from what it's on, counting its own. The elbow curves through as many again,
+## towards its forward. Only their two ends take other parts (rod_ends).
+const RODS := { Part.ROD_2: 2, Part.ROD_3: 3, Part.ROD_4: 4, Part.ROD_ELBOW: 3 }
+const ELBOW_MIDDLE := Vector2(2.5, -0.5) # what its curve goes round: forward and up, in cells
+const ELBOW_RADIUS := 2.5
 const WHEEL_LAYERS := 4 # cells out from the block: suspension 0..1.5, tyre 1.5..3.75, 3 cells across
 
 ## RC26 axes -> Godot axes.
@@ -68,10 +73,30 @@ static func godot_to_cell(p: Vector3) -> Vector3:
 	return Vector3(p.z, -p.x, p.y - CELL * 0.5) / CELL
 
 static func is_structural(type: int) -> bool:
-	return type != Part.WHEEL and type != Part.HOVER and type != Part.LEG and not is_thruster(type) and not is_weapon(type)
+	return type != Part.WHEEL and type != Part.HOVER and type != Part.LEG and not is_thruster(type) and not is_rod(type) and not is_weapon(type)
 
 static func is_side_mounted(type: int) -> bool:
 	return type == Part.WHEEL or type == Part.HOVER or type == Part.LEG
+
+static func is_rod(type: int) -> bool:
+	return RODS.has(type)
+
+## A rod's two ends: [cell, which way it faces out of it] each, the one it was placed by first.
+static func rod_ends(block: Block) -> Array:
+	var up := rotation_up(block.rot)
+	var far: int = RODS[block.type] - 1
+	if block.type != Part.ROD_ELBOW:
+		return [[block.cell, -up], [block.cell + up * far, up]]
+	var forward := Vector3i((rotation_basis(block.rot) * Vector3(1, 0, 0)).round())
+	return [[block.cell, -up], [block.cell + (up + forward) * far, forward]]
+
+## Whether another part can be fixed to a part's face on that side of one of its cells.
+static func takes(block: Block, cell: Vector3i, dir: Vector3i) -> bool:
+	if block.type == Part.PILOT:
+		return seat_takes(block.cell, cell, dir)
+	if is_rod(block.type):
+		return rod_ends(block).any(func(end: Array) -> bool: return end[0] == cell and end[1] == dir)
+	return block.cell == cell and is_face_full(block, dir)
 
 static func is_thruster(type: int) -> bool:
 	return THRUSTERS.has(type)
@@ -177,6 +202,14 @@ static func footprint(block: Block) -> Array[Vector3i]:
 			for x in SEAT.x:
 				for z in SEAT.z:
 					cells.append(block.cell + Vector3i(x, 0, z))
+		Part.ROD_2, Part.ROD_3, Part.ROD_4:
+			for along: int in RODS[block.type]:
+				cells.append(block.cell + out * along)
+		Part.ROD_ELBOW:
+			var forward := Vector3i((rotation_basis(block.rot) * Vector3(1, 0, 0)).round())
+			for x: int in RODS[block.type]:
+				for z: int in RODS[block.type]:
+					cells.append(block.cell + forward * x + out * z)
 		_:
 			cells.append(block.cell)
 			if is_weapon(block.type):
@@ -213,6 +246,8 @@ static func build_mask(block: Block, cell: Vector3i) -> int:
 					inside = absf(q.x) < 1.5 and absf(q.y) < 1.5 and across - along < 1.999 and across + along < 2.249
 				elif block.type == Part.THRUSTER:
 					inside = _in_thruster(inverse * (Vector3(offset) + p))
+				elif is_rod(block.type):
+					inside = _in_rod(block.type, inverse * (Vector3(offset) + p))
 				elif block.type == Part.MINI_THRUSTER:
 					inside = _in_mini_thruster(inverse * (Vector3(offset) + p))
 				else:
@@ -233,6 +268,18 @@ static func _in_thruster(p: Vector3) -> bool:
 	if p.x < -1.7: # the nozzle, with room to swing
 		return absf(p.y) < 1.2 and absf(p.z - 1.0) < 1.2 and absf(p.y) + absf(p.z - 1.0) < 1.7
 	return absf(p.y) < 1.3 and p.z < 2.1 and 0.755 * absf(p.y) + 0.656 * p.z < 1.95 and 0.349 * p.x + 0.937 * p.z < 2.32
+
+## Whether a rod fills a point, in cells from its own: a plate at each end, and a beam half a cell across.
+static func _in_rod(type: int, p: Vector3) -> bool:
+	if absf(p.y) > 0.5:
+		return false
+	if p.z < -0.25:
+		return absf(p.x) < 0.5
+	if type != Part.ROD_ELBOW:
+		return p.z > RODS[type] - 0.75 or maxf(absf(p.x), absf(p.y)) < 0.25
+	if p.x > 2.25:
+		return absf(p.z - 2.0) < 0.5
+	return absf(p.y) < 0.25 and absf(ELBOW_MIDDLE.distance_to(Vector2(p.x, p.z)) - ELBOW_RADIUS) < 0.25
 
 static func _in_mini_thruster(p: Vector3) -> bool:
 	if p.z < 0.0:
@@ -339,6 +386,11 @@ static func box_of(block: Block) -> AABB:
 			var room: Vector3i = THRUSTERS[block.type]
 			middle = rotation_basis(block.rot) * Vector3(-0.5 if room.x % 2 == 0 else 0.0, 0, (room.z - 1) / 2.0)
 			size = (rotation_basis(block.rot) * Vector3(room)).abs().round()
+		Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW:
+			var far: int = RODS[block.type] - 1
+			var reach := Vector3(far if block.type == Part.ROD_ELBOW else 0, 0, far)
+			middle = rotation_basis(block.rot) * reach / 2.0
+			size = (rotation_basis(block.rot) * (reach + Vector3.ONE)).abs().round()
 	return AABB(middle - size / 2, size)
 
 # --- Mirroring left <-> right across the middle ---
@@ -357,7 +409,7 @@ static func mirror_block(block: Block) -> Block:
 		Part.WEDGE: marks = [Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(1, 1, -1), Vector3(-1, 1, -1), Vector3(-1, -1, 1), Vector3(-1, 1, 1)]
 		Part.CORNER: marks = [Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(-1, 1, -1), Vector3(-1, -1, 1)]
 		Part.INNER_CORNER: marks = [Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(-1, 1, -1), Vector3(1, 1, -1), Vector3(-1, -1, 1), Vector3(1, -1, 1), Vector3(-1, 1, 1)]
-		Part.LASER, Part.PLASMA, Part.RAIL, Part.THRUSTER, Part.MINI_THRUSTER: marks = [Vector3(0, 0, 1), Vector3(2, 0, 0)] # unlike lengths, so up and forward can't swap
+		Part.LASER, Part.PLASMA, Part.RAIL, Part.THRUSTER, Part.MINI_THRUSTER, Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW: marks = [Vector3(0, 0, 1), Vector3(2, 0, 0)] # unlike lengths, so up and forward can't swap
 		_: return m
 	var target := {}
 	for mark in marks:
@@ -426,6 +478,18 @@ static func hulls(type: int, rot: int) -> Array:
 			main.append(Plane(Vector3(0.349, 0, 0.937), 2.26))
 			for planes: Array in [_box(Vector3(0, 0, -0.25), Vector3(0.48, 0.48, 0.25)), main, _box(Vector3(-2.09, 0, 1.008), Vector3(0.4, 0.91, 0.91))]:
 				list.append(planes.map(func(plane: Plane) -> Plane: return Plane(b * plane.normal, plane.d)))
+		Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW: # a plate at each end, and the beam between them
+			var far: float = RODS[type] - 1
+			var solids := [_box(Vector3(0, 0, -0.375), Vector3(0.5, 0.5, 0.125))]
+			if type == Part.ROD_ELBOW:
+				solids.append(_box(Vector3(far + 0.375, 0, far), Vector3(0.125, 0.5, 0.5)))
+				for i in ELBOW_STEPS:
+					solids.append(elbow_step(i, 0.2))
+			else:
+				solids.append(_box(Vector3(0, 0, far + 0.375), Vector3(0.5, 0.5, 0.125)))
+				solids.append(_box(Vector3(0, 0, far / 2.0), Vector3(0.19, 0.17, far / 2.0 + 0.3)))
+			for planes: Array in solids:
+				list.append(planes.map(func(plane: Plane) -> Plane: return Plane(b * plane.normal, plane.d)))
 		Part.MINI_THRUSTER: # the same, and its strakes (tools/make_minithruster.py)
 			var main := _box(Vector3(0.07, 0, 0.6), Vector3(1.43, 0.65, 0.7))
 			var strakes := _box(Vector3(-0.65, 0, 0.38), Vector3(0.57, 0.9, 0.06))
@@ -448,6 +512,19 @@ static func hulls(type: int, rot: int) -> Array:
 			list.append(planes)
 	_hulls[key] = list
 	return list
+
+const ELBOW_STEPS := 5
+## One of the straight pieces that stand in for the elbow's curve, as planes.
+static func elbow_step(i: int, half: float) -> Array[Plane]:
+	var angle := (i + 0.5) * PI / 2 / ELBOW_STEPS
+	var inwards := Vector3(cos(angle), 0, -sin(angle))
+	var along := Vector3(sin(angle), 0, cos(angle))
+	var middle := Vector3(ELBOW_MIDDLE.x, 0, ELBOW_MIDDLE.y) - inwards * ELBOW_RADIUS * 0.99
+	var planes: Array[Plane] = []
+	for side: Array in [[inwards, half], [along, ELBOW_RADIUS * sin(PI / 4 / ELBOW_STEPS) + 0.03], [Vector3(0, 1, 0), 0.17]]:
+		for k: float in [1.0, -1.0]:
+			planes.append(Plane(side[0] * k, (side[0] * k).dot(middle) + side[1]))
+	return planes
 
 static func _box(middle: Vector3, half: Vector3) -> Array[Plane]:
 	var planes: Array[Plane] = []

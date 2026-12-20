@@ -362,6 +362,15 @@ func _aim() -> void:
 			var box := RCGrid.box_of(_hit.block)
 			var spot: Vector3 = from + dir.normalized() * _hit.distance - _hit.normal * 0.5
 			_target_anchor = Vector3i(spot.round()).clamp(_target_anchor, _target_anchor + Vector3i(box.size) - Vector3i.ONE)
+		elif RCGrid.is_rod(_hit.block.type): # looking anywhere along it means whichever end is free, or else the nearest
+			var spot: Vector3 = from + dir.normalized() * _hit.distance
+			var nearest := INF
+			for end: Array in RCGrid.rod_ends(_hit.block):
+				var away := spot.distance_to(Vector3(end[0])) + (100.0 if design.covered.has(end[0] + end[1]) else 0.0)
+				if away < nearest:
+					nearest = away
+					_target_anchor = end[0]
+					out = end[1]
 		_target = Block.new(_target_anchor + out, part, 0, _rotation_for(part, out))
 		if part == Part.PILOT:
 			_target = Block.new(RCDesign.seat_cell(_target_anchor, out), part, RCGrid.PILOT_COLOR)

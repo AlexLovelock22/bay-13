@@ -10,6 +10,7 @@ const PIECES := {
 	Part.PILOT: ["PilotSeat"], Part.CUBE: ["Cube"], Part.WEDGE: ["Wedge"], Part.CORNER: ["Corner"], Part.INNER_CORNER: ["InnerCorner"],
 	Part.WHEEL: ["WheelTyre", "WheelSuspension"], Part.HOVER: ["HoverFrame", "HoverRotor"],
 	Part.LEG: ["Leg"], Part.THRUSTER: ["Thruster"], Part.MINI_THRUSTER: ["MiniThruster"],
+	Part.ROD_2: ["Rod2"], Part.ROD_3: ["Rod3"], Part.ROD_4: ["Rod4"], Part.ROD_ELBOW: ["RodElbow"],
 	Part.LASER: ["PlasmaBase", "SmgTurret", "PlasmaMount"], Part.PLASMA: ["PlasmaBase", "PlasmaTurret", "PlasmaMount"],
 	Part.RAIL: ["PlasmaBase", "RailTurret", "PlasmaMount"],
 }
@@ -120,6 +121,7 @@ static func _load_meshes() -> void:
 		LEGSKIN = _skin(preload("res://parts/leg_color.png"), preload("res://parts/leg_orm.png"), preload("res://parts/leg_normal.png")),
 		THRUSTERSKIN = _skin(preload("res://parts/thruster_color.png"), preload("res://parts/thruster_orm.png"), preload("res://parts/thruster_normal.png")),
 		MINITHRUSTERSKIN = _skin(preload("res://parts/minithruster_color.png"), preload("res://parts/minithruster_orm.png"), preload("res://parts/minithruster_normal.png")),
+		RODSKIN = _skin(preload("res://parts/rod_color.png"), preload("res://parts/rod_orm.png"), preload("res://parts/rod_normal.png")),
 		PLASMA = _hover_plasma,
 		AMBER = glowing(Color(1.0, 0.30, 0.03), 1.2 * LIGHTS),
 	}
@@ -138,6 +140,9 @@ static func _load_meshes() -> void:
 	glows["MiniThrusterNozzle"] = _nozzle_glow
 	glows["MiniThruster"] = glowing(Color(0.0, 0.50, 0.72), 1.8) # dimmer: its intake is two whole lit slots
 	glows["MiniThrusterBody"] = glows["MiniThruster"]
+	var faint := glowing(Color(0.0, 0.50, 0.72), 0.9) # a robot can have dozens
+	for piece: String in ["Rod2", "Rod3", "Rod4", "RodElbow"]:
+		glows[piece] = faint
 	for piece: String in PIECES[Part.HOVER]:
 		glows[piece] = _hover_glow
 	for type: int in WEAPONS:

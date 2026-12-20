@@ -67,6 +67,10 @@ func raise(by: int) -> bool:
 	lift -= by
 	return false
 
+## Whether whatever's in a cell can have a part fixed to its face on that side.
+func takes(cell: Vector3i, dir: Vector3i) -> bool:
+	return covered.get(cell, []).any(func(o: Block) -> bool: return RCGrid.takes(o, cell, dir))
+
 func _is_seat(cell: Vector3i) -> bool:
 	return seat != null and seat in covered.get(cell, [])
 
@@ -83,7 +87,7 @@ func _seat_why_not(block: Block, attach_to: Vector3i) -> String:
 		return ""
 	for dir: Vector3i in [Vector3i(0, 0, 1), Vector3i(1, 0, 0)]:
 		if block.cell == seat_cell(attach_to, dir):
-			return "" if blocks.has(attach_to) and RCGrid.is_face_full(blocks[attach_to], dir) else "Parts only attach to flat faces, not slopes"
+			return "" if takes(attach_to, dir) else "Parts only attach to flat faces, not slopes"
 	return "The pilot seat goes on top of a block, or on the front of one"
 
 ## The kind of weapon this robot uses, or -1: it can only have one kind.
@@ -94,7 +98,6 @@ func weapon_type() -> int:
 func why_not(block: Block, attach_to: Vector3i) -> String:
 	blocked_by = []
 	var dir := block.cell - attach_to
-	var anchor: Block = blocks.get(attach_to)
 	if block.type == Part.PILOT:
 		var why := _seat_why_not(block, attach_to)
 		if why:
@@ -104,7 +107,9 @@ func why_not(block: Block, attach_to: Vector3i) -> String:
 	elif _is_seat(attach_to):
 		if not RCGrid.seat_takes(seat.cell, attach_to, dir):
 			return "The pilot seat only takes parts underneath, or at the middle of its back"
-	elif not anchor or not RCGrid.is_face_full(anchor, dir):
+	elif not takes(attach_to, dir):
+		if covered.get(attach_to, []).any(func(o: Block) -> bool: return RCGrid.is_rod(o.type)):
+			return "Aerorods only take parts at their two ends"
 		return "Parts only attach to flat faces, not slopes"
 	if block.type == Part.WHEEL and dir.y == 0:
 		return "Wheels only fit on the left or right side of a block"
@@ -130,6 +135,10 @@ func why_not(block: Block, attach_to: Vector3i) -> String:
 		no_room = "Not enough room for a thruster there: it needs 5 cells by 3 by 3 (turn it: scroll wheel / R)"
 	elif block.type == Part.MINI_THRUSTER:
 		no_room = "Not enough room for a mini thruster there: it needs 4 cells by 2 by 2 (turn it: scroll wheel / R)"
+	elif block.type == Part.ROD_ELBOW:
+		no_room = "Not enough room for the elbow there: it curves through 3 cells by 3 (turn it: scroll wheel / R)"
+	elif RCGrid.is_rod(block.type):
+		no_room = "Not enough room there: that rod is %d cells long" % RCGrid.RODS[block.type]
 	elif RCGrid.is_weapon(block.type):
 		no_room = "Not enough room for a weapon there (it stands two cells tall)"
 	for c in RCGrid.footprint(block):
@@ -204,37 +213,51 @@ func is_buried(block: Block) -> bool:
 			return false
 	return true
 
-## Parts not connected to the pilot seat through flat faces. None while there's no seat.
+## Parts not connected to the pilot seat through flat faces, or along rods. None while there's no seat.
 func disconnected() -> Array[Block]:
 	var loose: Array[Block] = []
 	if not seat:
 		return loose
-	var reached := { seat.cell: true }
-	var todo: Array[Vector3i] = []
-	for c in RCGrid.footprint(seat):
-		for dir in RCGrid.DIRS:
-			var other: Block = blocks.get(c + dir)
-			if other and RCGrid.seat_takes(seat.cell, c, dir) and not reached.has(c + dir):
-				reached[c + dir] = true
-				if RCGrid.is_structural(other.type):
-					todo.append(c + dir)
+	var reached := { seat: true }
+	var todo: Array[Block] = [seat]
 	while not todo.is_empty():
-		var c: Vector3i = todo.pop_back()
-		var block: Block = blocks[c]
-		for dir in RCGrid.DIRS:
-			var next := c + dir
-			if reached.has(next) or not blocks.has(next):
-				continue
-			var other: Block = blocks[next]
-			if not RCGrid.is_face_full(block, dir) and not RCGrid.is_face_full(other, -dir):
-				continue
-			reached[next] = true
-			if RCGrid.is_structural(other.type):
-				todo.append(next)
+		var block: Block = todo.pop_back()
+		for joint: Array in _joints(block):
+			var dir: Vector3i = joint[1]
+			var next: Vector3i = joint[0] + dir
+			for other: Block in covered.get(next, []):
+				if reached.has(other) or not _joined(block, other, next, dir):
+					continue
+				reached[other] = true
+				if RCGrid.is_structural(other.type) or RCGrid.is_rod(other.type):
+					todo.append(other)
 	for block: Block in blocks.values():
-		if not reached.has(block.cell):
+		if not reached.has(block):
 			loose.append(block)
 	return loose
+
+## Where a part might hold on to others: [cell, which way] each.
+static func _joints(block: Block) -> Array:
+	if RCGrid.is_rod(block.type):
+		return RCGrid.rod_ends(block)
+	var list := []
+	for c in RCGrid.footprint(block):
+		for dir in RCGrid.DIRS:
+			if block.type != Part.PILOT or RCGrid.seat_takes(block.cell, c, dir):
+				list.append([c, dir])
+	return list
+
+## Whether one part holds on to another, in the cell next to one of its joints.
+static func _joined(block: Block, other: Block, next: Vector3i, dir: Vector3i) -> bool:
+	if RCGrid.is_rod(other.type): # by one of its ends, never by its side
+		return RCGrid.takes(other, next, -dir) and (block.type == Part.PILOT or RCGrid.takes(block, next - dir, dir))
+	if other.cell != next:
+		return false
+	if block.type == Part.PILOT:
+		return true
+	if RCGrid.is_rod(block.type):
+		return not RCGrid.is_structural(other.type) or RCGrid.is_face_full(other, -dir)
+	return RCGrid.is_face_full(block, dir) or RCGrid.is_face_full(other, -dir)
 
 ## The first part along a ray (in cells): { block, normal, distance }, or {}. Solid: only blocks count, not what's fixed to them.
 func raycast(from: Vector3, dir: Vector3, reach: float, solid := false) -> Dictionary:
@@ -269,7 +292,7 @@ func raycast(from: Vector3, dir: Vector3, reach: float, solid := false) -> Dicti
 			if tested.has(block):
 				continue
 			tested[block] = true
-			if solid and not RCGrid.is_structural(block.type):
+			if solid and not RCGrid.is_structural(block.type) and not RCGrid.is_rod(block.type):
 				continue
 			var hit := RCGrid.ray_part(block.type, block.rot, from - Vector3(block.cell), dir)
 			if hit and (best.is_empty() or hit[0] < best.distance):
