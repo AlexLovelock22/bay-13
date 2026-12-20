@@ -71,6 +71,7 @@ signal destroyed
 var tune: RCDrive # has the handling numbers
 var fx: RCEffects
 var design: RCDesign
+var turbine := 0.0 # how far round nano healers' turbines are (build/nano.gd)
 var models: RCModels
 var body := RigidBody3D.new()
 var wheels: Array[Wheel] = []
@@ -90,6 +91,14 @@ var thruster_lit := false # since this was last looked at, for the sound
 var thrust_effort := 0.0 # all its thrusters together, for the sound: 1 is one flat out
 var thrust_size := 1.0 # how big the ones firing are, on average: small ones sound higher
 var alive := true
+var friendly := false # an ally: your guns do nothing to it
+var _every: Array[Array] = [] # the wheels, hoverblades, legs, thrusters and weapons it was built with, whatever's left of them
+var _lost: Array[Block] = [] # parts shot off, which can be grown back
+var _full_health := 0.0
+var _health_share := 1.0
+var _nano := 0.0 # healing it has had but not used yet
+var _new_legs := false
+var mended: Array[Vector3] = [] # on the robot: the damaged parts that the last heal() made good
 
 var _drawn := Node3D.new()
 var _fire_light: OmniLight3D # all its flames together
@@ -159,13 +168,16 @@ func _init(for_design: RCDesign, drive: RCDrive, effects: RCEffects) -> void:
 				thruster.push = thruster.root.basis.z
 				thruster.mount = thruster.root * Vector3(0, thruster.info.nozzle.y, 0)
 				thrusters.append(thruster)
-			Part.LASER, Part.PLASMA, Part.RAIL:
+			Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO:
 				var weapon := Weapon.new()
 				weapon.block = block
 				weapon.root = RCGrid.model_transform(block)
 				weapon.info = RCModels.WEAPONS[block.type]
 				weapon.limits = RCAimLimits.of(design, block)
 				weapons.append(weapon)
+	_every = [wheels.duplicate(), hovers.duplicate(), legs.legs.duplicate(), thrusters.duplicate(), weapons.duplicate()]
+	for left: float in health.values():
+		_full_health += left
 	extent = _bounds.size.length() / 2.0
 	models.set_bounds(_bounds.grow(5.0 if thrusters else 1.5))
 	_build_body()
@@ -686,8 +698,8 @@ func pierce(struck: Block, where: Vector3, dir: Vector3, amount: float, reach: f
 	return damage(hurt)
 
 ## Hurts parts (Block -> how much). Returns how many that destroyed, or -1 if it hit nothing.
-func damage(hurt: Dictionary) -> int:
-	if not alive or hurt.is_empty():
+func damage(hurt: Dictionary, even_friends := false) -> int:
+	if not alive or hurt.is_empty() or friendly and not even_friends:
 		return -1
 	var dead: Array[Block] = []
 	for block: Block in hurt:
@@ -695,6 +707,7 @@ func damage(hurt: Dictionary) -> int:
 		if health[block] <= 0.0:
 			dead.append(block)
 	wake()
+	_count_health()
 	if dead.is_empty():
 		return 0
 	if dead.any(func(b: Block) -> bool: return b.type == Part.PILOT):
@@ -705,6 +718,7 @@ func damage(hurt: Dictionary) -> int:
 	# Anything no longer connected to the pilot falls apart.
 	for block in design.disconnected():
 		_break(block)
+	_count_health()
 	_damaged = true
 	return dead.size()
 
@@ -714,6 +728,89 @@ func _break(block: Block) -> void:
 	fx.sparks(where, Vector3.UP, Color(1.0, 0.55, 0.15), 8, 6.0, 90.0)
 	design.remove(block.cell)
 	health.erase(block)
+	_lost.append(block)
+
+# --- Being healed ---
+
+func _count_health() -> void:
+	var left := 0.0
+	for block: Block in health:
+		left += health[block]
+	_health_share = 1.0 if _lost.is_empty() and left >= _full_health - 0.5 else clampf(left / _full_health, 0.0, 0.999)
+
+## How much of the robot there is, 0 to 1, counting the parts it has lost.
+func wholeness() -> float:
+	return _health_share
+
+## Mends what's damaged, then grows lost parts back one at a time, working outwards from the pilot seat. Each takes as much
+## healing as it has health. Returns where parts grew back.
+func heal(amount: float) -> Array[Vector3]:
+	var grown: Array[Vector3] = []
+	mended.clear()
+	if not alive or _health_share >= 1.0:
+		_nano = 0.0
+		return grown
+	_nano += amount
+	for block: Block in health:
+		if _nano <= 0.0:
+			break
+		var needs: float = RCGrid.HEALTH[block.type] - health[block]
+		var given := minf(needs, _nano)
+		if needs > 0.0 and needs <= _nano:
+			mended.append(RCGrid.cell_to_godot(Vector3(block.cell)))
+		health[block] += given
+		_nano -= given
+	if _nano > 0.0:
+		_sort_lost()
+	while _nano > 0.0 and _lost:
+		var next := _lost.find_custom(design.would_hold)
+		if next < 0:
+			_nano = 0.0
+			break
+		var block := _lost[next]
+		var cost: float = RCGrid.HEALTH[block.type]
+		if _nano < cost:
+			break
+		_nano -= cost
+		_lost.remove_at(next)
+		design.add(block)
+		health[block] = cost
+		_new_legs = _new_legs or block.type == Part.LEG
+		var where := at * RCGrid.cell_to_godot(Vector3(block.cell))
+		fx.sparks(where, Vector3.UP, RCNano.BLUE, 6, 4.0, 180.0)
+		grown.append(where)
+	_count_health()
+	if grown:
+		_damaged = true # so it's put together again
+		wake()
+	return grown
+
+## Where the parts within reach of somewhere on the robot are, leaving out those boxed in on every side.
+func parts_near(spot: Vector3, reach: float) -> Array[Vector3]:
+	var near: Array[Vector3] = []
+	var middle_cell := RCGrid.godot_to_cell(spot)
+	for block: Block in health:
+		if Vector3(block.cell).distance_to(middle_cell) <= reach / RCGrid.CELL:
+			for way: Vector3i in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
+				if not design.blocks.has(block.cell + way):
+					near.append(RCGrid.cell_to_godot(Vector3(block.cell)))
+					break
+	return near
+
+## The part that heal() is mending, on the robot: a damaged one, or where the next will grow back. Any part if it's whole.
+func sore_spot() -> Vector3:
+	for block: Block in health:
+		if health[block] < RCGrid.HEALTH[block.type]:
+			return RCGrid.cell_to_godot(Vector3(block.cell))
+	if _lost:
+		_sort_lost()
+		return RCGrid.cell_to_godot(Vector3(_lost[maxi(_lost.find_custom(design.would_hold), 0)].cell))
+	return RCGrid.cell_to_godot(Vector3(health.keys().pick_random().cell))
+
+# In the order they grow back: outward from the seat.
+func _sort_lost() -> void:
+	var seat := Vector3(design.seat.cell)
+	_lost.sort_custom(func(a: Block, b: Block) -> bool: return Vector3(a.cell).distance_squared_to(seat) < Vector3(b.cell).distance_squared_to(seat))
 
 func _die() -> void:
 	alive = false
@@ -722,23 +819,43 @@ func _die() -> void:
 		fx.debris(at * RCGrid.cell_to_godot(Vector3(block.cell)), RCGrid.PALETTE[block.color], 3, 8.0)
 	destroyed.emit()
 
+## Those of some wheels, legs and so on whose parts are still there, in the order the robot is drawn in.
+func _still_on(parts: Array) -> Array:
+	var by_block := {}
+	for part: Variant in parts:
+		by_block[part.block] = part
+	var list := []
+	for block: Block in design.blocks.values():
+		if by_block.has(block):
+			list.append(by_block[block])
+	return list
+
 func _mend() -> void:
 	_damaged = false
-	var left := func(part: Variant) -> bool: return health.has(part.block)
-	wheels.assign(wheels.filter(left))
-	hovers.assign(hovers.filter(left))
-	legs.legs.assign(legs.legs.filter(left))
-	thrusters.assign(thrusters.filter(left))
-	weapons.assign(weapons.filter(left))
+	wheels.assign(_still_on(_every[0]))
+	hovers.assign(_still_on(_every[1]))
+	legs.legs.assign(_still_on(_every[2]))
+	thrusters.assign(_still_on(_every[3]))
+	weapons.assign(_still_on(_every[4]))
 	for weapon in weapons: # what was in a gun's way may be gone
 		weapon.limits = RCAimLimits.of(design, weapon.block)
 	_build_body()
 	_arrange()
+	if _new_legs:
+		_new_legs = false
+		legs.reset(body.transform)
 
 # --- Weapons ---
 
 const ARC_SPARE := 0.017 # radians
 const SWIVEL_EASE := 30.0 # how sharply a gun settles on its target
+
+## Whether a weapon could be turned to a point.
+func can_aim(weapon: Weapon, target: Vector3) -> bool:
+	var local := (at.basis * weapon.root.basis).inverse() * (target - (at * gun(weapon)).origin)
+	var wanted := atan2(local.y, Vector2(local.x, local.z).length())
+	var limit := RCAimLimits.at(weapon.limits, atan2(local.x, local.z))
+	return wanted >= limit.x - ARC_SPARE and wanted <= limit.y + ARC_SPARE
 
 ## Turns a weapon towards a point, as far as its arc and as fast as its swivel speed let it. It turns on the robot, so the
 ## robot turning under it costs it time too.
@@ -751,7 +868,7 @@ func aim(weapon: Weapon, target: Vector3, delta: float) -> void:
 	var limit := RCAimLimits.at(weapon.limits, bearing)
 	weapon.in_arc = wanted >= limit.x - ARC_SPARE and wanted <= limit.y + ARC_SPARE
 	var ease_by := 1.0 - exp(-SWIVEL_EASE * delta)
-	var most := deg_to_rad({ Part.LASER: tune.laser_swivel, Part.PLASMA: tune.plasma_swivel, Part.RAIL: tune.rail_swivel }[weapon.block.type]) * delta
+	var most := deg_to_rad({ Part.LASER: tune.laser_swivel, Part.PLASMA: tune.plasma_swivel, Part.RAIL: tune.rail_swivel, Part.NANO: tune.nano_swivel }[weapon.block.type]) * delta
 	weapon.yaw = wrapf(weapon.yaw + clampf(angle_difference(weapon.yaw, bearing) * ease_by, -most, most), -PI, PI)
 	weapon.pitch += clampf((clampf(wanted, limit.x, limit.y) - weapon.pitch) * ease_by, -most, most)
 	limit = RCAimLimits.at(weapon.limits, weapon.yaw) # on its way round it lifts over what it passes
@@ -769,14 +886,20 @@ func gun(weapon: Weapon) -> Transform3D:
 func _draw_weapons() -> void:
 	if not weapons:
 		return
-	var pieces: Array = RCModels.PIECES[weapons[0].block.type]
-	var guns := models.multi(pieces[1])
-	var bases := models.multi(pieces[0])
-	for i in weapons.size():
-		var weapon := weapons[i]
-		guns.set_instance_transform(i, gun(weapon))
+	var drawn := {} # model -> how many so far
+	for weapon in weapons:
+		var pieces: Array = RCModels.PIECES[weapon.block.type]
+		var healing := weapon.block.type == Part.NANO
+		var model: String = "NanoBody" if healing else pieces[1]
+		var i: int = drawn.get(model, 0)
+		drawn[model] = i + 1
+		models.multi(model).set_instance_transform(i, gun(weapon))
+		if healing:
+			models.multi("NanoFan").set_instance_transform(i, gun(weapon) * Transform3D(Basis(Vector3.BACK, turbine), RCModels.FAN))
+		var base: int = drawn.get(pieces[0], 0)
+		drawn[pieces[0]] = base + 1
 		if weapon.info.base_turns:
-			bases.set_instance_transform(i, weapon.root * Transform3D(Basis(Vector3.UP, weapon.yaw), RCModels.FLOOR))
+			models.multi(pieces[0]).set_instance_transform(base, weapon.root * Transform3D(Basis(Vector3.UP, weapon.yaw), RCModels.FLOOR))
 
 # --- Drawing (every frame; the physics runs 120 times a second) ---
 

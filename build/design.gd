@@ -90,6 +90,10 @@ func _seat_why_not(block: Block, attach_to: Vector3i) -> String:
 			return "" if takes(attach_to, dir) else "Parts only attach to flat faces, not slopes"
 	return "The pilot seat goes on top of a block, or on the front of one"
 
+## For comparing models: true lets a robot carry every kind of weapon at once. They all fire as whichever was placed
+## first. Normally false: one kind only.
+const MIX_WEAPONS := false
+
 ## The kind of weapon this robot uses, or -1: it can only have one kind.
 func weapon_type() -> int:
 	return weapons.values()[0].type if weapons else -1
@@ -118,7 +122,7 @@ func why_not(block: Block, attach_to: Vector3i) -> String:
 	if block.type == Part.LEG and dir.z != 0:
 		return "Legs only fit on the sides of a block, not the top or bottom"
 	var armed := weapon_type()
-	if RCGrid.is_weapon(block.type) and armed >= 0 and armed != block.type:
+	if not MIX_WEAPONS and RCGrid.is_weapon(block.type) and armed >= 0 and armed != block.type:
 		return "Robots can only use one kind of weapon (this one has %ss)" % RCGrid.NAMES[armed]
 	var total: int = cpu + RCGrid.CPU[block.type]
 	if total > RCGrid.MAX_CPU:
@@ -241,11 +245,29 @@ static func _joints(block: Block) -> Array:
 	if RCGrid.is_rod(block.type):
 		return RCGrid.rod_ends(block)
 	var list := []
-	for c in RCGrid.footprint(block):
+	var cells: Array[Vector3i] = [block.cell]
+	if block.type == Part.PILOT:
+		cells = RCGrid.footprint(block)
+	for c in cells:
 		for dir in RCGrid.DIRS:
 			if block.type != Part.PILOT or RCGrid.seat_takes(block.cell, c, dir):
 				list.append([c, dir])
 	return list
+
+## Whether a part that isn't on the robot would hold on to something that is.
+func would_hold(block: Block) -> bool:
+	for joint: Array in _joints(block):
+		var dir: Vector3i = joint[1]
+		var there: Vector3i = joint[0] + dir
+		for other: Block in covered.get(there, []):
+			if other.type == Part.PILOT or RCGrid.is_rod(other.type):
+				if not RCGrid.takes(other, there, -dir):
+					continue
+			elif not RCGrid.is_structural(other.type):
+				continue
+			if _joined(other, block, joint[0], -dir):
+				return true
+	return false
 
 ## Whether one part holds on to another, in the cell next to one of its joints.
 static func _joined(block: Block, other: Block, next: Vector3i, dir: Vector3i) -> bool:
@@ -338,7 +360,7 @@ func from_data(data: Array) -> void:
 		var block := Block.new(Vector3i(int(d[0]), int(d[1]), int(d[2]) - lift), int(d[3]), posmod(int(d[4]), RCGrid.PALETTE.size()), posmod(int(d[5]), 24))
 		if not block.type in RCGrid.BUILD_ORDER or cpu + RCGrid.CPU[block.type] > RCGrid.MAX_CPU or blocks.size() >= RCGrid.MAX_BLOCKS:
 			continue
-		if RCGrid.is_weapon(block.type) and weapons and weapon_type() != block.type:
+		if not MIX_WEAPONS and RCGrid.is_weapon(block.type) and weapons and weapon_type() != block.type:
 			continue
 		var fits := in_bounds(block.cell) and not blocks.has(block.cell) and RCGrid.footprint(block).all(func(c: Vector3i) -> bool:
 			return covered.get(c, []).all(func(o: Block) -> bool: return RCGrid.build_mask(o, c) & RCGrid.build_mask(block, c) == 0))

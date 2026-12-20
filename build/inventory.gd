@@ -7,7 +7,7 @@ const SECTIONS := {
 	"BLOCKS": [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.PILOT],
 	"AERORODS": [Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW],
 	"MOVEMENT": [Part.WHEEL, Part.HOVER, Part.LEG, Part.THRUSTER, Part.MINI_THRUSTER],
-	"WEAPONS": [Part.LASER, Part.PLASMA, Part.RAIL],
+	"WEAPONS": [Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO],
 }
 const ROD := "Very light, and only its two ends take other parts. Look anywhere along it to build on from its free end. Easy to break, and whatever it alone was holding falls off."
 const ABOUT := {
@@ -28,6 +28,7 @@ const ABOUT := {
 	Part.LASER: "Hits at once, one part per shot, and swivels as fast as you can aim. Up to six take turns, so more of them fire faster.",
 	Part.PLASMA: "Lobs shells that explode. Up to six fire together, then take 4 seconds to reload. Medium swivel speed.",
 	Part.RAIL: "A sniper's gun: one click, one shot, punching deep into a small spot. Each holds one shot, up to six in all. R reloads the lot in 15 seconds. Swivels slowly; hold right click to zoom.",
+	Part.NANO: "Heals other robots, and grows back the parts they've lost. Up to six beams at once. Left click puts them all on one ally; right click shares them between every hurt ally in range. It can't hurt anyone.",
 }
 const ACCENT := Color(0.45, 0.82, 1.0)
 const QUIET := Color(0.68, 0.74, 0.82)
@@ -190,7 +191,7 @@ func _centre() -> void:
 
 func open(held: int, design: RCDesign) -> void:
 	_held = held
-	_armed = design.weapon_type()
+	_armed = -1 if RCDesign.MIX_WEAPONS else design.weapon_type()
 	_seated = design.seat != null
 	for part: int in _tiles:
 		var tile: Button = _tiles[part]

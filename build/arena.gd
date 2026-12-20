@@ -8,6 +8,7 @@ extends Node3D
 const Part = RCGrid.Part
 const PLACE := Vector3(1000, 0, 0)
 const RESPAWN := 4.0 # seconds
+const HURT_AGAIN := 6.0 # seconds after an ally is whole again
 const GROUND := AABB(Vector3(-115, -1, -95), Vector3(230, 1, 215)) # metres
 const MARKING := Color(0.9, 0.55, 0.08)
 const RAMP := Color(0.11, 0.15, 0.22)
@@ -22,6 +23,7 @@ class Target:
 	var place: Transform3D
 	var robot: RCRobot
 	var wait := 0.0
+	var ally := false
 
 var drive: RCDrive
 var fx := RCEffects.new()
@@ -83,6 +85,10 @@ func _ready() -> void:
 	_target(Vector3(-3600, 1400, 0), 0, _heavy_tank())
 	_target(Vector3(-3800, 0, 0), 0, _fortress())
 	_target(Vector3(-3400, -1400, 0), 0, _hover_drone())
+	# Allies to heal, in front of you. They're always getting hurt.
+	_ally(Vector3(1400, -1500, 0), 120, _heavy_tank())
+	_ally(Vector3(200, -2200, 0), 60, _hover_drone())
+	_ally(Vector3(2500, 1300, 0), 200, _heavy_tank())
 
 ## As the settings say.
 func set_shadows() -> void:
@@ -149,6 +155,38 @@ func _target(where: Vector3, yaw: float, design: RCDesign) -> void:
 	target.place = Transform3D(Basis(Vector3.UP, deg_to_rad(-yaw)), PLACE + to_metres(where) + Vector3(0, 0.05, 0))
 	targets.append(target)
 
+# Painted blue and white.
+func _ally(where: Vector3, yaw: float, design: RCDesign) -> void:
+	for block: RCGrid.Block in design.blocks.values():
+		if block.color != 7:
+			block.color = 5 if block.color in [4, 6] else 0
+	_target(where, yaw, design)
+	targets.back().ally = true
+
+func allies() -> Array[RCRobot]:
+	var list: Array[RCRobot] = []
+	for target in targets:
+		if target.ally and target.robot and target.robot.alive:
+			list.append(target.robot)
+	return list
+
+## Tears a chunk out of one side of an ally, and knocks the rest about.
+func _hurt(target: Target) -> void:
+	var seat := Vector3(target.robot.design.seat.cell)
+	var parts: Array = target.robot.health.keys().filter(func(b: RCGrid.Block) -> bool: return Vector3(b.cell).distance_to(seat) > 1.9)
+	if parts.is_empty():
+		return
+	var side := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(0, 0.6)).normalized()
+	parts.sort_custom(func(a: RCGrid.Block, b: RCGrid.Block) -> bool: return Vector3(a.cell).dot(side) > Vector3(b.cell).dot(side))
+	var hurt := {}
+	var gone := ceili(parts.size() * randf_range(0.2, 0.5))
+	for i in parts.size():
+		if i < gone:
+			hurt[parts[i]] = 9999.0
+		elif randf() < 0.35:
+			hurt[parts[i]] = RCGrid.HEALTH[parts[i].type] * randf_range(0.2, 0.8)
+	target.robot.damage(hurt, true)
+
 func open() -> void:
 	show()
 	for target in targets:
@@ -194,6 +232,10 @@ func _spawn(target: Target) -> void:
 		target.robot.queue_free()
 		target.robot = null
 		target.wait = RESPAWN, CONNECT_ONE_SHOT)
+	target.robot.friendly = target.ally
+	target.wait = 0.0
+	if target.ally:
+		_hurt(target)
 
 ## Every physics step.
 func step(delta: float, player: RCRobot) -> void:
@@ -205,6 +247,10 @@ func step(delta: float, player: RCRobot) -> void:
 				fx.sparks(target.place.origin + Vector3.UP, Vector3.UP, Color(0.5, 0.8, 1.0), 30, 6.0, 70.0)
 			continue
 		var robot := target.robot
+		if target.ally:
+			target.wait = target.wait + delta if robot.wholeness() >= 1.0 else 0.0
+			if target.wait > HURT_AGAIN:
+				_hurt(target)
 		var near := robot.body.position.distance_to(player.body.position) < robot.extent + player.extent + 4.0
 		robot.idle_step(delta, 0.0, near)
 
@@ -237,6 +283,12 @@ func trace(from: Vector3, dir: Vector3, reach: float, shooter: RCRobot) -> Dicti
 				best = struck
 				reach = struck.distance
 	return best
+
+## Whether nothing but robots is in the way from one point to another.
+func clear(from: Vector3, to: Vector3) -> bool:
+	_ray.from = from
+	_ray.to = to
+	return get_world_3d().direct_space_state.intersect_ray(_ray).is_empty()
 
 ## A plasma shell going off. Returns how many parts it destroyed, or -1 if it hurt nothing.
 func blast(where: Vector3, _shooter: RCRobot) -> int:

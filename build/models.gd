@@ -12,7 +12,7 @@ const PIECES := {
 	Part.LEG: ["Leg"], Part.THRUSTER: ["Thruster"], Part.MINI_THRUSTER: ["MiniThruster"],
 	Part.ROD_2: ["Rod2"], Part.ROD_3: ["Rod3"], Part.ROD_4: ["Rod4"], Part.ROD_ELBOW: ["RodElbow"],
 	Part.LASER: ["PlasmaBase", "SmgTurret", "PlasmaMount"], Part.PLASMA: ["PlasmaBase", "PlasmaTurret", "PlasmaMount"],
-	Part.RAIL: ["PlasmaBase", "RailTurret", "PlasmaMount"],
+	Part.RAIL: ["PlasmaBase", "RailTurret", "PlasmaMount"], Part.NANO: ["PlasmaBase", "NanoTurret", "PlasmaMount"],
 }
 ## Driving moves the suspension's pieces, so it needs them separate.
 const DRIVE_WHEEL := ["WheelTyre", "WheelPlate", "WheelKnuckle", "WheelArmUpper", "WheelArmLower", "WheelShockBody", "WheelShockRod", "WheelSpring", "WheelShaft"]
@@ -29,6 +29,9 @@ const THRUSTERS := {
 	Part.MINI_THRUSTER: { nozzle = Vector3(0, 0.33, -0.66), flame = Vector3(0.48, 0.48, 0.60), power = 0.36, model = "MiniThrusterNozzle",
 		solid = [AABB(Vector3(-0.32, -0.04, -0.98), Vector3(0.64, 0.68, 1.68)), AABB(Vector3(-0.24, -0.24, -0.24), Vector3(0.48, 0.20, 0.48))] },
 }
+## The nano healer's turbine spins, so it's a piece of its own. FAN is its middle, from the hinge (tools/make_nano.py).
+const DRIVE_NANO := ["PlasmaBase", "NanoBody", "NanoFan", "PlasmaMount"]
+const FAN := Vector3(0, 0.185, -0.385)
 const PETALS := 8
 const PETAL := Vector3(0, 0.4333, -0.115) # the top petal's hinge, from there
 const LIGHTS := 3.0 # how brightly the lights on guns, wheels and hoverblades shine: 1 is flat, 3 has a soft halo
@@ -44,10 +47,12 @@ const WEAPONS := {
 	Part.PLASMA: { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0, 0.205, 1.0), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 },
 	Part.LASER: { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0.128, 0.185, 1.323), twin = true, base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 },
 	Part.RAIL: { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0, 0.205, 1.585), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 },
+	Part.NANO: { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0, 0.185, 1.10), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 0.85 }, # brighter as it heals
 }
 const FLOOR := Vector3(0, -RCGrid.CELL / 2, 0) # of the cell a weapon is in, from its middle
 
 static var meshes := {} # model name -> Mesh
+static var nano_glow: StandardMaterial3D # nano healers' lights: build/nano.gd brightens them
 static var _hover_glow: StandardMaterial3D
 static var _hover_plasma: ShaderMaterial
 static var _nozzle_glow: StandardMaterial3D
@@ -122,6 +127,7 @@ static func _load_meshes() -> void:
 		THRUSTERSKIN = _skin(preload("res://parts/thruster_color.png"), preload("res://parts/thruster_orm.png"), preload("res://parts/thruster_normal.png")),
 		MINITHRUSTERSKIN = _skin(preload("res://parts/minithruster_color.png"), preload("res://parts/minithruster_orm.png"), preload("res://parts/minithruster_normal.png")),
 		RODSKIN = _skin(preload("res://parts/rod_color.png"), preload("res://parts/rod_orm.png"), preload("res://parts/rod_normal.png")),
+		NANOSKIN = _skin(preload("res://parts/nano_color.png"), preload("res://parts/nano_orm.png"), preload("res://parts/nano_normal.png")),
 		PLASMA = _hover_plasma,
 		AMBER = glowing(Color(1.0, 0.30, 0.03), 1.2 * LIGHTS),
 	}
@@ -146,8 +152,11 @@ static func _load_meshes() -> void:
 	for piece: String in PIECES[Part.HOVER]:
 		glows[piece] = _hover_glow
 	for type: int in WEAPONS:
-		for piece: String in PIECES[type]:
+		for piece: String in PIECES[type] if type != Part.NANO else [PIECES[type][1]]: # its stand is the others'
 			glows[piece] = glowing(WEAPONS[type].glow, WEAPONS[type].glow_strength * LIGHTS)
+	nano_glow = glows["NanoTurret"]
+	glows["NanoBody"] = nano_glow
+	glows["NanoFan"] = nano_glow
 	var models: Node = preload("res://parts/parts.glb").instantiate()
 	for node: MeshInstance3D in models.find_children("*", "MeshInstance3D", true, false):
 		var mesh := node.mesh
@@ -236,7 +245,9 @@ static func fill(made: MultiMesh, transforms: Array[Transform3D], colors: Array[
 static func rest(type: int, model: String) -> Vector3:
 	if not WEAPONS.has(type):
 		return HOVER_PIVOT if model == "HoverRotor" else Vector3.ZERO
-	return FLOOR + WEAPONS[type].hinge if model == PIECES[type][1] else FLOOR
+	if model == "NanoFan":
+		return FLOOR + WEAPONS[type].hinge + FAN
+	return FLOOR + WEAPONS[type].hinge if model in [PIECES[type][1], "NanoBody"] else FLOOR
 
 static func _pieces(type: int, driving: bool) -> Array:
 	if driving and type == Part.WHEEL:
@@ -245,6 +256,8 @@ static func _pieces(type: int, driving: bool) -> Array:
 		return DRIVE_THRUSTER
 	if driving and type == Part.MINI_THRUSTER:
 		return DRIVE_MINI_THRUSTER
+	if driving and type == Part.NANO:
+		return DRIVE_NANO
 	return DRIVE_LEG if driving and type == Part.LEG else PIECES[type]
 
 ## Shows a robot. Each part is drawn in the order it's in the design, so whatever moves them can find them.

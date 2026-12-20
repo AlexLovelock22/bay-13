@@ -27,6 +27,7 @@ class Shell:
 
 var drive: RCDrive
 var arena: RCArena
+var nano := RCNano.new() # the nano healers' beams
 var aim_point := Vector3.ZERO
 var _robot: RCRobot
 var _laser_wait := 0.0
@@ -46,6 +47,8 @@ var _playing := {} # sound -> its players, oldest first
 var _reload_sound := false
 
 func _ready() -> void:
+	nano.drive = drive
+	add_child(nano)
 	_shell_mesh.radius = 0.15
 	_shell_mesh.height = 0.3
 	_shell_mesh.radial_segments = 16
@@ -63,8 +66,12 @@ func begin(robot: RCRobot) -> void:
 	_rail_clicked = false
 	_was_firing = false
 	_load_rails()
+	nano.arena = arena
+	if has_nano():
+		nano.begin(robot)
 
 func end() -> void:
+	nano.end()
 	next_gun = null
 	if arena:
 		arena.fx.crackle([], RAIL, 0.0)
@@ -73,7 +80,8 @@ func end() -> void:
 		_remove(shell)
 	_shells.clear()
 	for player in get_children():
-		player.queue_free()
+		if player != nano:
+			player.queue_free()
 	_playing.clear()
 	_robot = null
 
@@ -84,6 +92,9 @@ func _load_rails() -> void:
 
 func has_rails() -> bool:
 	return _robot != null and not _robot.weapons.is_empty() and _robot.weapons[0].block.type == RCGrid.Part.RAIL
+
+func has_nano() -> bool:
+	return _robot != null and not _robot.weapons.is_empty() and _robot.weapons[0].block.type == RCGrid.Part.NANO
 
 ## Rail shots left, and how many a full load is.
 func shots() -> int:
@@ -145,7 +156,7 @@ func can_reach() -> bool:
 	return _robot.weapons.any(func(w: RCRobot.Weapon) -> bool: return w.in_arc)
 
 ## Every frame, once the robot and camera have moved. Aims where the middle of the view points.
-func update(delta: float, view: Transform3D, firing: bool) -> void:
+func update(delta: float, view: Transform3D, firing: bool, second := false) -> void:
 	_fly(delta)
 	_laser_wait = maxf(_laser_wait - delta, -delta if firing else 0.0)
 	_plasma_wait = maxf(_plasma_wait - delta, 0.0)
@@ -161,6 +172,7 @@ func update(delta: float, view: Transform3D, firing: bool) -> void:
 			_load_rails()
 			_play_on_robot("plasma_reloaded")
 	if not _robot.weapons:
+		nano.end()
 		next_gun = null
 		arena.fx.crackle([], RAIL, 0.0)
 		arena.fx.hide_sight()
@@ -168,6 +180,10 @@ func update(delta: float, view: Transform3D, firing: bool) -> void:
 	var looking := -view.basis.z
 	var seen := arena.trace(view.origin, looking, REACH, _robot)
 	aim_point = seen.position if seen else view.origin + looking * REACH
+	if has_nano():
+		nano.update(delta, view, aim_point, firing, second)
+		_robot._draw_weapons()
+		return
 	for weapon in _robot.weapons:
 		_robot.aim(weapon, aim_point, delta)
 	_robot._draw_weapons()

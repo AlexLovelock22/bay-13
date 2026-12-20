@@ -1,7 +1,7 @@
 class_name RCGrid
 ## RC26's part and build rules, ported from Source/RC26/RCTypes.cpp. Cells use RC26's axes: x forward, y right, z up.
 
-enum Part { PILOT, CUBE, WHEEL, HOVER, LASER, PLASMA, WEDGE, CORNER, INNER_CORNER, RAIL, LEG, THRUSTER, MINI_THRUSTER, ROD_2, ROD_3, ROD_4, ROD_ELBOW } # saved robots store these numbers: add new ones at the end
+enum Part { PILOT, CUBE, WHEEL, HOVER, LASER, PLASMA, WEDGE, CORNER, INNER_CORNER, RAIL, LEG, THRUSTER, MINI_THRUSTER, ROD_2, ROD_3, ROD_4, ROD_ELBOW, NANO } # saved robots store these numbers: add new ones at the end
 
 const CELL := 0.5
 const MAX_CPU := 1511
@@ -16,12 +16,12 @@ const MIN_CELL := Vector3i(-12, -12, 0)
 const MAX_CELL := Vector3i(12, 12, 24)
 const DIRS: Array[Vector3i] = [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]
 const UPS: Array[Vector3i] = [Vector3i(0, 0, 1), Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, -1)]
-const NAMES := { Part.PILOT: "Pilot Seat", Part.CUBE: "Cube", Part.WHEEL: "Wheel", Part.HOVER: "Hoverblade", Part.WEDGE: "Wedge", Part.CORNER: "Corner", Part.INNER_CORNER: "Inner Corner", Part.LASER: "SMG", Part.PLASMA: "Plasma Cannon", Part.RAIL: "Rail Gun", Part.LEG: "Walker Leg", Part.THRUSTER: "Thruster", Part.MINI_THRUSTER: "Mini Thruster", Part.ROD_2: "Aerorod 2", Part.ROD_3: "Aerorod 3", Part.ROD_4: "Aerorod 4", Part.ROD_ELBOW: "Aerorod Elbow" }
-const CPU := { Part.PILOT: 0, Part.CUBE: 1, Part.WHEEL: 15, Part.HOVER: 20, Part.WEDGE: 1, Part.CORNER: 1, Part.INNER_CORNER: 1, Part.LASER: 30, Part.PLASMA: 45, Part.RAIL: 60, Part.LEG: 25, Part.THRUSTER: 40, Part.MINI_THRUSTER: 15, Part.ROD_2: 1, Part.ROD_3: 2, Part.ROD_4: 3, Part.ROD_ELBOW: 3 }
-const MASS := { Part.PILOT: 40.0, Part.CUBE: 10.0, Part.WHEEL: 20.0, Part.HOVER: 15.0, Part.WEDGE: 6.0, Part.CORNER: 3.0, Part.INNER_CORNER: 9.0, Part.LASER: 15.0, Part.PLASMA: 30.0, Part.RAIL: 35.0, Part.LEG: 40.0, Part.THRUSTER: 60.0, Part.MINI_THRUSTER: 22.0, Part.ROD_2: 5.0, Part.ROD_3: 6.0, Part.ROD_4: 7.0, Part.ROD_ELBOW: 8.0 } # kg
+const NAMES := { Part.PILOT: "Pilot Seat", Part.CUBE: "Cube", Part.WHEEL: "Wheel", Part.HOVER: "Hoverblade", Part.WEDGE: "Wedge", Part.CORNER: "Corner", Part.INNER_CORNER: "Inner Corner", Part.LASER: "SMG", Part.PLASMA: "Plasma Cannon", Part.RAIL: "Rail Gun", Part.LEG: "Walker Leg", Part.THRUSTER: "Thruster", Part.MINI_THRUSTER: "Mini Thruster", Part.ROD_2: "Aerorod 2", Part.ROD_3: "Aerorod 3", Part.ROD_4: "Aerorod 4", Part.ROD_ELBOW: "Aerorod Elbow", Part.NANO: "Nano Healer" }
+const CPU := { Part.PILOT: 0, Part.CUBE: 1, Part.WHEEL: 15, Part.HOVER: 20, Part.WEDGE: 1, Part.CORNER: 1, Part.INNER_CORNER: 1, Part.LASER: 30, Part.PLASMA: 45, Part.RAIL: 60, Part.LEG: 25, Part.THRUSTER: 40, Part.MINI_THRUSTER: 15, Part.ROD_2: 1, Part.ROD_3: 2, Part.ROD_4: 3, Part.ROD_ELBOW: 3, Part.NANO: 40 }
+const MASS := { Part.PILOT: 40.0, Part.CUBE: 10.0, Part.WHEEL: 20.0, Part.HOVER: 15.0, Part.WEDGE: 6.0, Part.CORNER: 3.0, Part.INNER_CORNER: 9.0, Part.LASER: 15.0, Part.PLASMA: 30.0, Part.RAIL: 35.0, Part.LEG: 40.0, Part.THRUSTER: 60.0, Part.MINI_THRUSTER: 22.0, Part.ROD_2: 5.0, Part.ROD_3: 6.0, Part.ROD_4: 7.0, Part.ROD_ELBOW: 8.0, Part.NANO: 20.0 } # kg
 const LEG_CARRY := 750.0 # kg each leg can hold up. A robot too heavy for its legs drags its belly.
-const HEALTH := { Part.PILOT: 400.0, Part.CUBE: 100.0, Part.WHEEL: 120.0, Part.HOVER: 80.0, Part.WEDGE: 70.0, Part.CORNER: 40.0, Part.INNER_CORNER: 90.0, Part.LASER: 80.0, Part.PLASMA: 140.0, Part.RAIL: 110.0, Part.LEG: 240.0, Part.THRUSTER: 260.0, Part.MINI_THRUSTER: 110.0, Part.ROD_2: 60.0, Part.ROD_3: 60.0, Part.ROD_4: 60.0, Part.ROD_ELBOW: 60.0 }
-const BUILD_ORDER: Array[int] = [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW, Part.WHEEL, Part.HOVER, Part.LEG, Part.THRUSTER, Part.MINI_THRUSTER, Part.LASER, Part.PLASMA, Part.RAIL]
+const HEALTH := { Part.PILOT: 400.0, Part.CUBE: 100.0, Part.WHEEL: 120.0, Part.HOVER: 80.0, Part.WEDGE: 70.0, Part.CORNER: 40.0, Part.INNER_CORNER: 90.0, Part.LASER: 80.0, Part.PLASMA: 140.0, Part.RAIL: 110.0, Part.LEG: 240.0, Part.THRUSTER: 260.0, Part.MINI_THRUSTER: 110.0, Part.ROD_2: 60.0, Part.ROD_3: 60.0, Part.ROD_4: 60.0, Part.ROD_ELBOW: 60.0, Part.NANO: 90.0 }
+const BUILD_ORDER: Array[int] = [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW, Part.WHEEL, Part.HOVER, Part.LEG, Part.THRUSTER, Part.MINI_THRUSTER, Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO]
 ## Paint colours, linear.
 const PALETTE: Array[Color] = [Color(0.75, 0.75, 0.78), Color(0.80, 0.08, 0.06), Color(0.95, 0.38, 0.04), Color(0.95, 0.75, 0.05),
 	Color(0.15, 0.65, 0.15), Color(0.08, 0.30, 0.85), Color(0.45, 0.15, 0.70), Color(0.04, 0.04, 0.05)]
@@ -29,9 +29,9 @@ const PALETTE: Array[Color] = [Color(0.75, 0.75, 0.78), Color(0.80, 0.08, 0.06),
 ## from the face), and sweeps a ball this big round the middle of its second cell, where nothing else may be built.
 const WEAPON_MIN_PITCH := -28.0
 const WEAPON_MAX_PITCH := 90.0
-const WEAPON_REACH := { Part.LASER: 2.5, Part.PLASMA: 1.9, Part.RAIL: 3.0 } # cells
+const WEAPON_REACH := { Part.LASER: 2.5, Part.PLASMA: 1.9, Part.RAIL: 3.0, Part.NANO: 2.5 } # cells
 ## Parts no higher than a weapon's base may go in that ball from this many cells out. The gun lifts over them (RCAimLimits).
-const WEAPON_NEST := { Part.LASER: 2, Part.PLASMA: 2, Part.RAIL: 3 }
+const WEAPON_NEST := { Part.LASER: 2, Part.PLASMA: 2, Part.RAIL: 3, Part.NANO: 2 }
 ## A walker leg's joints as it stands: how far out from the middle of its cell and how far up, in metres (tools/leg_rig.py).
 const LEG_HIP := Vector2(0.683, 0.0)
 const LEG_KNEE := Vector2(1.8512, 0.8488)
@@ -102,7 +102,7 @@ static func is_thruster(type: int) -> bool:
 	return THRUSTERS.has(type)
 
 static func is_weapon(type: int) -> bool:
-	return type == Part.LASER or type == Part.PLASMA or type == Part.RAIL
+	return type == Part.LASER or type == Part.PLASMA or type == Part.RAIL or type == Part.NANO
 
 # --- Rotations: 24 = which way the part's up points (6) x a quarter-turn around it (4) ---
 
@@ -376,7 +376,7 @@ static func box_of(block: Block) -> AABB:
 		Part.LEG:
 			middle = Vector3(rotation_up(block.rot)) * 3.0 + Vector3(0, 0, 0.5)
 			size = Vector3(3, 3, 6) + Vector3(rotation_up(block.rot)).abs() * 4.0
-		Part.LASER, Part.PLASMA, Part.RAIL:
+		Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO:
 			middle = Vector3(rotation_up(block.rot)) / 2.0
 			size = Vector3.ONE + Vector3(rotation_up(block.rot)).abs()
 		Part.PILOT:
@@ -409,7 +409,7 @@ static func mirror_block(block: Block) -> Block:
 		Part.WEDGE: marks = [Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(1, 1, -1), Vector3(-1, 1, -1), Vector3(-1, -1, 1), Vector3(-1, 1, 1)]
 		Part.CORNER: marks = [Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(-1, 1, -1), Vector3(-1, -1, 1)]
 		Part.INNER_CORNER: marks = [Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(-1, 1, -1), Vector3(1, 1, -1), Vector3(-1, -1, 1), Vector3(1, -1, 1), Vector3(-1, 1, 1)]
-		Part.LASER, Part.PLASMA, Part.RAIL, Part.THRUSTER, Part.MINI_THRUSTER, Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW: marks = [Vector3(0, 0, 1), Vector3(2, 0, 0)] # unlike lengths, so up and forward can't swap
+		Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO, Part.THRUSTER, Part.MINI_THRUSTER, Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW: marks = [Vector3(0, 0, 1), Vector3(2, 0, 0)] # unlike lengths, so up and forward can't swap
 		_: return m
 	var target := {}
 	for mark in marks:
@@ -500,7 +500,7 @@ static func hulls(type: int, rot: int) -> Array:
 			main.append(Plane(Vector3(0.95, 0, -0.313), 1.13))
 			for planes: Array in [_box(Vector3(0, 0, -0.28), Vector3(0.48, 0.48, 0.22)), main, strakes, _box(Vector3(-1.66, 0, 0.66), Vector3(0.32, 0.56, 0.56))]:
 				list.append(planes.map(func(plane: Plane) -> Plane: return Plane(b * plane.normal, plane.d)))
-		Part.LASER, Part.PLASMA, Part.RAIL:
+		Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO:
 			var up := Vector3(rotation_up(rot))
 			list.append(_box(up / 2.0, Vector3(0.5, 0.5, 0.5) + up.abs() / 2.0))
 		_:

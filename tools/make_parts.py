@@ -76,7 +76,9 @@ PARTS = {
     # The weapons are this project's own models: art/*.blend, already the right way round, with each object's
     # origin where it goes (the gun's on its hinge). tools/make_*.py made them, tools/bake_part.py their textures.
     "PlasmaBase": [("plasma.blend", None)], "PlasmaTurret": [("plasma.blend", None)], "PlasmaMount": [("plasma.blend", None)],
-    "SmgTurret": [("smg.blend", None)], "RailTurret": [("rail.blend", None)],  # these stand on the plasma's base and mount
+    "SmgTurret": [("smg.blend", None)], "RailTurret": [("rail.blend", None)], "NanoBody": [("nano.blend", None)],  # these stand on the plasma's base and mount
+    "NanoTurret": [("nano.blend:NanoBody", None), ("nano.blend:NanoFan", Matrix.Translation((0, .385, .185)))],  # the nano healer in one, for building
+    "NanoFan": [("nano.blend", None)],                                         # and its turbine, which spins (tools/make_nano.py)
     "BuildGun": [("buildgun.blend", None)], "BuildClaw": [("buildgun.blend", None)],  # not a part: what you hold while building
 }
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -104,7 +106,7 @@ for name, pieces in PARTS.items():
                 base = bpy.data.materials.get(slot.material.name.split(".")[0])
                 o.data.materials[i] = base or slot.material
             if own:                                                            # all but what glows is in its textures
-                skin = {"plasma.blend": "SKIN", "smg.blend": "SMGSKIN", "rail.blend": "RAILSKIN", "wheel.blend": "WHEELSKIN", "hover.blend": "HOVERSKIN", "buildgun.blend": "GUNSKIN", "seat.blend": "SEATSKIN", "leg.blend": "LEGSKIN", "thruster.blend": "THRUSTERSKIN", "minithruster.blend": "MINITHRUSTERSKIN", "rod.blend": "RODSKIN"}[path]
+                skin = {"plasma.blend": "SKIN", "smg.blend": "SMGSKIN", "rail.blend": "RAILSKIN", "wheel.blend": "WHEELSKIN", "hover.blend": "HOVERSKIN", "buildgun.blend": "GUNSKIN", "seat.blend": "SEATSKIN", "leg.blend": "LEGSKIN", "thruster.blend": "THRUSTERSKIN", "minithruster.blend": "MINITHRUSTERSKIN", "rod.blend": "RODSKIN", "nano.blend": "NANOSKIN"}[path]
                 bpy.data.materials.get(skin) or bpy.data.materials.new(skin)
                 glows = [s.material.name if s.material.name in ("GLOW", "AMBER", "PLASMA") else skin for s in o.material_slots]
                 names = sorted(set(glows))

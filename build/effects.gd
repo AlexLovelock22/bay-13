@@ -15,14 +15,20 @@ var _motes := _system(1024, 0.0, 0.0, false, false, Vector3.ONE, true)
 var _chips := _system(3072, 9.8, 0.3, true, false, Vector3.ONE, false)
 var _hover_sparks := _system(1024, 0.0, 0.0, false, false, Vector3.ONE, true)
 var _dust := _system(1024, -0.6, 3.0, false, false, Vector3.ONE, false)
+var _steam := _vapour_system()
 var _bolts := _layer(_streak_mesh(), true)
 var _balls := _layer(_ball_mesh(), false)
 var _beams := _layer(_beam_mesh(), true)
 var _static := _layer(QuadMesh.new(), false, preload("res://build/static.gdshader"))
+var _shells := _layer(BoxMesh.new(), false, preload("res://build/nano_shell.gdshader"), 320)
+var _fields := _layer(QuadMesh.new(), false, preload("res://build/nano_field.gdshader"))
 var _sight := _layer(_beam_mesh(), false, preload("res://build/laser_line.gdshader"))
 var _live_beams: Array[Dictionary] = []
 var _live_bolts: Array[Dictionary] = []
 var _live_balls: Array[Dictionary] = []
+var _live_shells: Array[Dictionary] = []
+var _live_bursts: Array[Dictionary] = []
+var _clouds := {} # robot -> the cloud over the part of it being healed
 var _lights: Array[OmniLight3D] = []
 var _flashes: Array[Dictionary] = []
 var _next_light := 0
@@ -40,6 +46,16 @@ func make_light() -> OmniLight3D:
 	light.hide()
 	add_child(light)
 	return light
+
+func _vapour_system() -> GPUParticles3D:
+	var system := _system(512, -0.5, 1.6, false, false, Vector3.ONE, false)
+	var look := ShaderMaterial.new()
+	look.shader = preload("res://build/vapour.gdshader")
+	look.set_shader_parameter("noise_map", preload("res://hangar/cloud_noise.png"))
+	var puff := QuadMesh.new()
+	puff.material = look
+	system.draw_pass_1 = puff
+	return system
 
 func _system(amount: int, gravity: float, drag: float, bounce: bool, along_path: bool, size: Vector3, glows: bool) -> GPUParticles3D:
 	var process := ShaderMaterial.new()
@@ -71,12 +87,12 @@ func _system(amount: int, gravity: float, drag: float, bounce: bool, along_path:
 	add_child(p)
 	return p
 
-func _layer(mesh: Mesh, long_way: bool, shader: Shader = preload("res://build/streak.gdshader")) -> MultiMesh:
+func _layer(mesh: Mesh, long_way: bool, shader: Shader = preload("res://build/streak.gdshader"), most := 64) -> MultiMesh:
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.use_colors = true
 	multi.mesh = mesh
-	multi.instance_count = 64
+	multi.instance_count = most
 	multi.visible_instance_count = 0
 	multi.custom_aabb = AABB(Vector3.ONE * -2000, Vector3.ONE * 4000)
 	var node := MultiMeshInstance3D.new()
@@ -87,6 +103,7 @@ func _layer(mesh: Mesh, long_way: bool, shader: Shader = preload("res://build/st
 	var material := ShaderMaterial.new()
 	material.shader = shader
 	material.set_shader_parameter("long_way", long_way)
+	material.set_shader_parameter("noise_map", preload("res://hangar/cloud_noise.png"))
 	node.material_override = material
 	add_child(node)
 	return multi
@@ -167,6 +184,37 @@ func debris(where: Vector3, color: Color, count: int, speed: float) -> void:
 
 func dust(where: Vector3, moving: Vector3, size := 0.11) -> void:
 	_send(_dust, where + scatter(0.08), moving + scatter(0.4) + Vector3(0, 0.4, 0), Color(0.2, 0.19, 0.18), randf_range(0.5, 0.9), 2.0, size, 0.25)
+
+## A puff out of a nano healer's exhaust.
+func vapour(where: Vector3, moving: Vector3) -> void:
+	_send(_steam, where, moving + scatter(0.12), Color(0.45, 0.85, 1.1), randf_range(0.6, 1.1), 0.0, randf_range(0.08, 0.12), randf_range(3.0, 4.2))
+
+## Where nano beams land: a soft pale burst of light, and vapour rolling off. Power is up to 1, for six beams.
+func mend(where: Vector3, out: Vector3, power: float) -> void:
+	if randf() < 0.5:
+		flash(where + out * 0.35, Color(0.35, 0.75, 1.0), 1.8 * (0.4 + 0.6 * power), 4.5, 0.22)
+	for i in 2 + int(randf() < power):
+		_send(_steam, where + scatter(0.35), out * randf_range(0.4, 1.4) + scatter(1.1), Color(0.60, 1.10, 1.45), randf_range(0.5, 1.0), 0.0, randf_range(0.16, 0.28), randf_range(3.0, 4.5))
+
+## A part healed back on: a ring of light and a big poof, all round it.
+func mended(where: Vector3) -> void:
+	if _live_bursts.size() < 24:
+		_live_bursts.append({ age = 0.0, at = where, own = randf() })
+	sparks(where, Vector3.UP, Color(0.35, 0.75, 1.0), 10, 8.0, 180.0)
+	for i in 12:
+		_send(_steam, where + scatter(0.30), scatter(2.4), Color(0.70, 1.20, 1.45), randf_range(0.5, 1.1), 0.0, randf_range(0.18, 0.30), randf_range(3.0, 4.4))
+
+## The cloud over the part of a robot being healed. Call it every frame; it dies away by itself. Power is up to 1.
+func cloud(robot: RCRobot, where: Vector3, power: float) -> void:
+	if not _clouds.has(robot):
+		_clouds[robot] = { power = 0.0, own = randf() }
+	_clouds[robot].at = where
+	_clouds[robot].wanted = power
+
+## Light round one block of a robot: a cage that closes on it if it's locking back on, or else a glow passing over it.
+func shell(robot: RCRobot, block_at: Vector3, bright: float, locking: bool, wait := 0.0) -> void:
+	if _live_shells.size() < _shells.instance_count:
+		_live_shells.append({ age = -wait, life = 0.75 if locking else 0.42, robot = robot, at = block_at, bright = bright, locking = locking, own = randf() })
 
 ## A foot coming down: dust thrown out along the floor, chips and sparks off its claws. Power is 0.5 for a walking
 ## step, 1 at a run, and up to 3 for landing a jump.
@@ -290,7 +338,10 @@ func clear() -> void:
 	_static.visible_instance_count = 0
 	hide_sight()
 	_live_balls.clear()
-	for system: GPUParticles3D in [_sparks, _motes, _chips, _hover_sparks, _dust]:
+	_live_shells.clear()
+	_live_bursts.clear()
+	_clouds.clear()
+	for system: GPUParticles3D in [_sparks, _motes, _chips, _hover_sparks, _dust, _steam]:
 		system.restart()
 		system.emitting = false
 
@@ -335,6 +386,8 @@ func _process(delta: float) -> void:
 		_balls.set_instance_transform(i, b.at.scaled_local(size))
 		_balls.set_instance_color(i, b.color * (1.0 - t * t))
 
+	_draw_healing(delta)
+
 	for i in LIGHTS:
 		var f := _flashes[i]
 		if f.age < f.life:
@@ -342,3 +395,43 @@ func _process(delta: float) -> void:
 			var left: float = maxf(1.0 - f.age / f.life, 0.0)
 			_lights[i].light_energy = f.energy * left * left
 			_lights[i].visible = left > 0.0
+
+func _draw_healing(delta: float) -> void:
+	var shown := 0
+	for i in range(_live_shells.size() - 1, -1, -1):
+		var s := _live_shells[i]
+		s.age += delta
+		if s.age >= s.life or not is_instance_valid(s.robot) or not s.robot.alive:
+			_live_shells.remove_at(i)
+		elif s.age > 0.0:
+			var t: float = s.age / s.life
+			var size := 1.05
+			if s.locking: # it speeds up as it closes
+				size = lerpf(2.3, 1.06, pow(minf(t / 0.33, 1.0), 2.0))
+			var at: Transform3D = s.robot.at
+			_shells.set_instance_transform(shown, at * Transform3D(Basis().scaled(Vector3.ONE * RCGrid.CELL * size), s.at))
+			_shells.set_instance_color(shown, Color(t, s.own, s.bright, 1.0 if s.locking else 0.0))
+			shown += 1
+	_shells.visible_instance_count = shown
+
+	shown = 0
+	for robot: Variant in _clouds.keys():
+		var c: Dictionary = _clouds[robot]
+		c.power = move_toward(c.power, c.wanted, delta * 4.0)
+		c.wanted = 0.0
+		if c.power <= 0.0:
+			_clouds.erase(robot)
+		elif shown < _fields.instance_count:
+			_fields.set_instance_transform(shown, Transform3D(Basis().scaled(Vector3.ONE * (2.2 + 1.6 * c.power)), c.at))
+			_fields.set_instance_color(shown, Color(0.35 + 0.65 * c.power if c.power > 0.2 else c.power * 2.4, c.own, 0.0))
+			shown += 1
+	for i in range(_live_bursts.size() - 1, -1, -1):
+		var b := _live_bursts[i]
+		b.age += delta / 0.45
+		if b.age >= 1.0:
+			_live_bursts.remove_at(i)
+		elif shown < _fields.instance_count:
+			_fields.set_instance_transform(shown, Transform3D(Basis().scaled(Vector3.ONE * 3.2), b.at))
+			_fields.set_instance_color(shown, Color(1.0, b.own, maxf(b.age, 0.001)))
+			shown += 1
+	_fields.visible_instance_count = shown

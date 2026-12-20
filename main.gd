@@ -43,5 +43,5 @@ func _process(_delta: float) -> void:
 		elif not robot.wheels and not robot.legs.legs and not robot.thrusters:
 			text += "    This robot has no wheels, hoverblades, legs or thrusters: press T and build some on"
 		text += "\nWASD: drive    %s%sF: flip upright    Wheel: camera distance    T: back to building" % [
-			"Space / Shift: higher / lower    " if robot.hovers or robot.thrusters.any(func(t: RCRobot.Thruster) -> bool: return absf(t.push.y) > 0.5) else "", "Left click: fire    Right click: zoom    R: reload    " if $Drive.weapons.has_rails() else "Left click: fire    " if robot.weapons else ""]
+			"Space / Shift: higher / lower    " if robot.hovers or robot.thrusters.any(func(t: RCRobot.Thruster) -> bool: return absf(t.push.y) > 0.5) else "", "Left click: fire    Right click: zoom    R: reload    " if $Drive.weapons.has_rails() else "Left click: heal one ally    Right click: heal all in range    " if $Drive.weapons.has_nano() else "Left click: fire    " if robot.weapons else ""]
 	$UI/Info.text = text

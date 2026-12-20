@@ -76,6 +76,9 @@ extends Node3D
 @export var rail_swivel := 45.0 ## Degrees per second: two seconds for a quarter turn.
 @export var rail_shake := 4.0 ## How hard firing shakes the screen. An SMG is 0.25, a plasma volley up to 1.
 @export var rail_zoom := 4.0 ## Times closer while right click is held.
+@export var nano_heal := 65.0 ## Health a second from each nano healer's beam. A cube has 100, and growing one back takes all of it.
+@export var nano_range := 45.0 ## Metres.
+@export var nano_swivel := 360.0 ## Degrees per second.
 @export_range(0.0, 4.0) var weapon_volume := 1.0 ## 1 = as in RC26.
 @export_group("Camera")
 @export var camera_distance := 1.0
@@ -92,6 +95,7 @@ var _crosshair := RCCrosshair.new()
 var sights := CanvasLayer.new()
 var _probe := PhysicsShapeQueryParameters3D.new()
 var _firing := false
+var _second := false # right click held
 var _zoom := 1.0
 var _zoom_wanted := 1.0
 var _height := 0.6
@@ -163,6 +167,7 @@ func start() -> void:
 	_shake = 0.0
 	_pivot = _seat()
 	_firing = false
+	_second = false
 	active = true
 	_crosshair.show()
 	_set_running(true)
@@ -221,6 +226,7 @@ func _input(event: InputEvent) -> void:
 			return
 		if event.button_index == MOUSE_BUTTON_RIGHT and not event.pressed:
 			_scoped = false
+			_second = false
 			return
 		if not event.pressed or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: # the click that brings the mouse back doesn't shoot
 			return
@@ -228,6 +234,7 @@ func _input(event: InputEvent) -> void:
 			_firing = true
 		if event.button_index == MOUSE_BUTTON_RIGHT:
 			_scoped = weapons.has_rails()
+			_second = true
 		var notch: int = { MOUSE_BUTTON_WHEEL_UP: 1, MOUSE_BUTTON_WHEEL_DOWN: -1 }.get(event.button_index, 0)
 		if event.alt_pressed:
 			_height_wanted = clampf(_height_wanted + notch * 0.1, 0.0, 2.0)
@@ -253,10 +260,11 @@ func _process(delta: float) -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_firing = false
 		_scoped = false
+		_second = false
 	robot.draw(delta)
 	arena.draw(delta)
 	_move_camera(delta)
-	weapons.update(delta, _camera.global_transform, _firing)
+	weapons.update(delta, _camera.global_transform, _firing, _second)
 	_shake_camera(delta)
 
 # --- Camera ---

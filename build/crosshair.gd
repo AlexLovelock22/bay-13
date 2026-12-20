@@ -35,10 +35,12 @@ func _draw() -> void:
 		_plasma_sight(c, tint)
 	elif drive.weapons.has_rails():
 		_rail_sight(c, tint)
+	elif drive.weapons.has_nano():
+		_nano_sight(c)
 	else:
 		for dir: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
 			_line(c + dir * 5, c + dir * 14, tint, 1.5)
-	if weapons and not drive.weapons.can_reach(): # no weapon can turn that far
+	if weapons and not drive.weapons.has_nano() and not drive.weapons.can_reach(): # no weapon can turn that far
 		draw_arc(c, 20, 0, TAU, 32, Color(1.0, 0.6, 0.2, 0.8), 1.5, true)
 	if _hit > 0.0:
 		var out := 20.0 if _broke else 14.0
@@ -85,6 +87,38 @@ func _rail_sight(c: Vector2, tint: Color) -> void:
 		draw_rect(box, blue if i < guns.shots() else Color(1, 1, 1, 0.22))
 	if guns.shots() == 0:
 		_say("R: reload", c + Vector2(0, 94 * s), 17 * s, Color(1.0, 0.6, 0.2))
+
+# A dot in four brackets, and how whole each ally in range is, with a pip for every beam on it.
+func _nano_sight(c: Vector2) -> void:
+	var s := size.y / 1080.0
+	var green := Color(0.35, 1.0, 0.55)
+	var nano := drive.weapons.nano
+	var camera := get_viewport().get_camera_3d()
+	var busy := false
+	for ally in nano.in_range():
+		var beams := nano.beams_on(ally)
+		busy = busy or beams > 0
+		var top := ally.middle() + Vector3.UP * (ally.extent * 0.7 + 0.6)
+		if camera.is_position_behind(top):
+			continue
+		var at := camera.unproject_position(top)
+		var wide := 70.0 * s
+		var share := ally.wholeness()
+		var color := Color(1.0, 0.45, 0.2).lerp(green, share)
+		var box := Rect2(at - Vector2(wide / 2.0, 0), Vector2(wide, 6 * s))
+		draw_rect(box.grow(1.5 * s), Color(0, 0, 0, 0.5))
+		draw_rect(Rect2(box.position, Vector2(wide * share, box.size.y)), color)
+		_say("%d%%" % floori(share * 100.0), at - Vector2(0, 6 * s), 15 * s, color)
+		for i in beams:
+			draw_circle(at + Vector2((i - (beams - 1) / 2.0) * 9 * s, 14 * s), 3 * s, green)
+	var tint := green if busy else Color.WHITE
+	for x: float in [-1.0, 1.0]:
+		for y: float in [-1.0, 1.0]:
+			var corner := c + Vector2(x, y) * 15 * s
+			_line(corner, corner - Vector2(x * 7 * s, 0), tint, 1.5 * s)
+			_line(corner, corner - Vector2(0, y * 7 * s), tint, 1.5 * s)
+	draw_circle(c, 1.5 * s + 1.0, Color(0, 0, 0, 0.35))
+	draw_circle(c, 1.5 * s, tint)
 
 func _say(text: String, at: Vector2, tall: float, color: Color) -> void:
 	var font := get_theme_default_font()
