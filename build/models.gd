@@ -7,7 +7,7 @@ const Block = RCGrid.Block
 
 ## The models that make up each part (names in parts.glb). A weapon's are its base, its gun, and whatever never moves. Both stand on the same stand.
 const PIECES := {
-	Part.PILOT: ["Cube"], Part.CUBE: ["Cube"], Part.WEDGE: ["Wedge"], Part.CORNER: ["Corner"], Part.INNER_CORNER: ["InnerCorner"],
+	Part.PILOT: ["PilotSeat"], Part.CUBE: ["Cube"], Part.WEDGE: ["Wedge"], Part.CORNER: ["Corner"], Part.INNER_CORNER: ["InnerCorner"],
 	Part.WHEEL: ["WheelTyre", "WheelSuspension"], Part.HOVER: ["HoverFrame", "HoverRotor"],
 	Part.LASER: ["PlasmaBase", "SmgTurret", "PlasmaMount"], Part.PLASMA: ["PlasmaBase", "PlasmaTurret", "PlasmaMount"],
 	Part.RAIL: ["PlasmaBase", "RailTurret", "PlasmaMount"],
@@ -48,17 +48,6 @@ func _init(under: Node3D, own_glow := false) -> void:
 	root = under
 	hover_glow = _hover_glow.duplicate() if own_glow else _hover_glow
 	hover_plasma = _hover_plasma.duplicate() if own_glow else _hover_plasma
-	# The pilot seat's visor and light: it faces the front of the robot (+Z).
-	var seat := RCGrid.cell_to_godot(Vector3(RCGrid.PILOT_CELL))
-	for piece: Array in [[Vector3(0, 0.255, 0.15), Vector3(0.18, 0.02, 0.09), _dark], [Vector3(0, 0.06, 0.255), Vector3(0.30, 0.05, 0.015), _glow]]:
-		var box := BoxMesh.new()
-		box.size = piece[1]
-		box.material = piece[2]
-		var node := MeshInstance3D.new()
-		node.mesh = box
-		node.position = seat + piece[0]
-		node.layers = RCBuilder.ROBOT_LAYER
-		root.add_child(node)
 
 static func lit(albedo: Color, metallic: float, roughness: float, painted := false) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -107,6 +96,7 @@ static func _load_meshes() -> void:
 		WHEELSKIN = _skin(preload("res://parts/wheel_color.png"), preload("res://parts/wheel_orm.png"), preload("res://parts/wheel_normal.png")),
 		HOVERSKIN = _skin(preload("res://parts/hover_color.png"), preload("res://parts/hover_orm.png"), preload("res://parts/hover_normal.png")),
 		GUNSKIN = _skin(preload("res://parts/buildgun_color.png"), preload("res://parts/buildgun_orm.png"), preload("res://parts/buildgun_normal.png")),
+		SEATSKIN = _skin(preload("res://parts/seat_color.png"), preload("res://parts/seat_orm.png"), preload("res://parts/seat_normal.png")),
 		PLASMA = _hover_plasma,
 		AMBER = glowing(Color(1.0, 0.30, 0.03), 1.2 * LIGHTS),
 	}
@@ -119,6 +109,7 @@ static func _load_meshes() -> void:
 		glows[piece] = glowing(Color(0.0, 0.50, 0.72), LIGHTS)
 	for piece: String in DRIVE_WHEEL + PIECES[Part.WHEEL]:
 		glows[piece] = glowing(Color(0.0, 0.50, 0.72), 1.1 * LIGHTS) # as the weapons'
+	glows["PilotSeat"] = glows["WheelTyre"]
 	for piece: String in PIECES[Part.HOVER]:
 		glows[piece] = _hover_glow
 	for type: int in WEAPONS:

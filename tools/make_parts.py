@@ -54,6 +54,7 @@ PARTS = {
     # So is the hoverblade: a quarter of its ring, one lobe, its bracket, and a third of the rotor.
     "HoverFrame": [("hover.blend:HoverRing", about_disc(i)) for i in range(4)] + [("hover.blend:HoverLobe", about_disc(i)) for i in (0, 1, 3)] + [("hover.blend:HoverMount", None)],
     "HoverRotor": [("hover.blend:HoverRotor", Matrix.Rotation(i * math.tau / 3, 4, "Z")) for i in range(3)],
+    "PilotSeat": [("seat.blend", None)],                                       # and the pilot seat
     # Weapons: a base that stands on its cell's floor, and a gun that tilts on its hinge (RCModels.WEAPONS has where it goes).
     # The weapons are this project's own models: art/*.blend, already the right way round, with each object's
     # origin where it goes (the gun's on its hinge). tools/make_*.py made them, tools/bake_part.py their textures.
@@ -86,7 +87,7 @@ for name, pieces in PARTS.items():
                 base = bpy.data.materials.get(slot.material.name.split(".")[0])
                 o.data.materials[i] = base or slot.material
             if own:                                                            # all but what glows is in its textures
-                skin = {"plasma.blend": "SKIN", "smg.blend": "SMGSKIN", "rail.blend": "RAILSKIN", "wheel.blend": "WHEELSKIN", "hover.blend": "HOVERSKIN", "buildgun.blend": "GUNSKIN"}[path]
+                skin = {"plasma.blend": "SKIN", "smg.blend": "SMGSKIN", "rail.blend": "RAILSKIN", "wheel.blend": "WHEELSKIN", "hover.blend": "HOVERSKIN", "buildgun.blend": "GUNSKIN", "seat.blend": "SEATSKIN"}[path]
                 bpy.data.materials.get(skin) or bpy.data.materials.new(skin)
                 glows = [s.material.name if s.material.name in ("GLOW", "AMBER", "PLASMA") else skin for s in o.material_slots]
                 names = sorted(set(glows))

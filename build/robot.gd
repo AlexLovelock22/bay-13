@@ -103,7 +103,7 @@ func _init(for_design: RCDesign, drive: RCDrive, effects: RCEffects) -> void:
 	body.physics_material_override = PhysicsMaterial.new()
 	body.physics_material_override.friction = 0.7
 	body.physics_material_override.bounce = 0.15
-	_bounds = AABB(RCGrid.cell_to_godot(Vector3(RCGrid.PILOT_CELL)), Vector3.ZERO)
+	_bounds = AABB(RCGrid.cell_to_godot(Vector3(design.seat.cell)), Vector3.ZERO)
 	for block: Block in design.blocks.values():
 		health[block] = RCGrid.HEALTH[block.type]
 		var box := RCGrid.box_of(block)

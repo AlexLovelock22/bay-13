@@ -1,7 +1,7 @@
 """Paints a weapon: unwraps art/<name>.blend and bakes worn paint, grime, edge wear, panel lines and markings
 -> parts/<name>_color.png (alpha: how much the robot's paint colour shows), <name>_orm.png, <name>_normal.png.
 
-    blender -b art/smg.blend --python tools/bake_part.py -- smg          (or plasma, rail, wheel, hover, buildgun)
+    blender -b art/smg.blend --python tools/bake_part.py -- smg          (or plasma, rail, wheel, hover, buildgun, seat)
 
 The look of each material is in paint(), the same for every weapon. The markings come from tools/<name>_markings.py.
 Saves the .blend with its new UVs.
@@ -12,15 +12,15 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT, ART = os.path.join(ROOT, "parts"), os.path.join(ROOT, "art")
 NAME = sys.argv[sys.argv.index("--") + 1]
-SIZE = {"plasma": 4096, "smg": 2048, "rail": 3072, "wheel": 3072, "hover": 2048, "buildgun": 2048}[NAME]
+SIZE = {"plasma": 4096, "smg": 2048, "rail": 3072, "wheel": 3072, "hover": 2048, "buildgun": 2048, "seat": 3072}[NAME]
 objs = [o for o in bpy.data.objects if o.type == "MESH" and not o.name.startswith("OTHER")]   # those are only there to shade the rest
 # Where the markings go on SHELL: rolled round the plasma's drum (axis height, from, to), or laid on the others from
 # the sides and above (axis height, from, to, height of each band).
 DRUM = (0.205, -0.14, 0.36)
 CLEAN = NAME in ("wheel", "hover")
-WORN = 0.0 if CLEAN or NAME == "buildgun" else 1.0                                    # how much paint is chipped off
+WORN = 0.0 if CLEAN or NAME in ("buildgun", "seat") else 1.0                                    # how much paint is chipped off
 WHEEL = 1.50                                                              # seen along its axle: the width of its markings
-FLAT = {"smg": (0.185, -0.50, 1.10, 0.50), "rail": (0.205, -0.55, 1.64, 0.60), "buildgun": (0.0, -0.45, 0.45, 0.50)}
+FLAT = {"smg": (0.185, -0.50, 1.10, 0.50), "rail": (0.205, -0.55, 1.64, 0.60), "buildgun": (0.0, -0.45, 0.45, 0.50), "seat": (0.5, -0.25, 0.75, 1.50)}
 
 
 def image(name, size=SIZE):
@@ -133,7 +133,8 @@ def paint(m, marks, dents):
         rough, metal = .6, math_("MULTIPLY", chip, .6)
     else:
         base, worn_, rough_, metal_ = {"FRAME": ((.085, .089, .096), (.36, .36, .36), .46, .55), "STEEL": ((.24, .235, .225), (.50, .49, .47), .36, .85),
-                                       "TRIM": ((.022, .023, .026), (.10, .10, .10), .55, .3), "RUBBER": ((.022, .022, .022), (.05, .05, .05), .75, 0.0)}[name]
+                                       "TRIM": ((.022, .023, .026), (.10, .10, .10), .55, .3), "RUBBER": ((.022, .022, .022), (.05, .05, .05), .75, 0.0),
+                                       "LEATHER": ((.062, .044, .033), (.14, .105, .08), .50, 0.0)}[name]
         if CLEAN and name == "RUBBER":
             base, worn_, rough_ = (.056, .056, .058), (.095, .095, .097), .78
         elif CLEAN and name == "STEEL":                        # lighter, so the spring shows up in its shade

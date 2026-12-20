@@ -112,7 +112,7 @@ func _ready() -> void:
 # --- Coming and going ---
 
 func start() -> void:
-	if active:
+	if active or not _builder.has_seat():
 		return
 	_builder.set_active(false)
 	$"../Pad".set_active(false)
@@ -244,7 +244,7 @@ func _process(delta: float) -> void:
 const FOV := 58.7 # RC26's 90 degrees across, at 16:9
 
 func _seat() -> Vector3:
-	return robot.at * RCGrid.cell_to_godot(Vector3(RCGrid.PILOT_CELL))
+	return robot.at * RCGrid.cell_to_godot(Vector3(robot.design.seat.cell))
 
 ## RC26's chase camera: further back and higher for bigger robots, and it looks over the robot rather than at it.
 func _move_camera(delta: float) -> void:

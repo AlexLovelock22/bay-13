@@ -20,7 +20,11 @@ const CLAWS_OPEN := 13.0 # degrees each claw swings outwards
 const PLACED := Color(0.30, 0.80, 1.0)
 const TAKEN := Color(1.0, 0.45, 0.12)
 
+const SOUNDS := { place = 3, remove = 2, turn = 0, pick = 0, deny = 0 } # how many versions of each: audio/build_*.wav
+const VOLUME := 0.55
+
 var _gun := Node3D.new()
+var _players := {}
 var _claws: Array[Node3D] = []
 var _hologram := Node3D.new()
 var _shown: Array[MeshInstance3D] = []
@@ -65,6 +69,17 @@ func _ready() -> void:
 		_claws.append(claw)
 	_make_hologram()
 	_make_display()
+	for sound: String in SOUNDS:
+		var versions := AudioStreamRandomizer.new()
+		versions.random_pitch = 1.04
+		for i in maxi(SOUNDS[sound], 1):
+			versions.add_stream(i, load("res://audio/build_%s%s.wav" % [sound, "_%d" % (i + 1) if SOUNDS[sound] else ""]))
+		var player := AudioStreamPlayer.new()
+		player.stream = versions
+		player.volume_linear = VOLUME
+		player.max_polyphony = 4
+		add_child(player)
+		_players[sound] = player
 	var line := CylinderMesh.new()
 	line.top_radius = 0.5
 	line.bottom_radius = 0.5
@@ -176,6 +191,7 @@ func hold(part: int) -> void:
 		_part = part
 		if is_node_ready():
 			_show_part()
+			play("pick")
 
 func _show_part() -> void:
 	var part := _part
@@ -201,10 +217,16 @@ func _show_part() -> void:
 
 func turn(by: int) -> void:
 	_quarters += by
+	play("turn")
+
+func play(sound: String) -> void:
+	if is_node_ready():
+		_players[sound].play()
 
 ## Puts a part down or takes one off, over there.
 func fire(at: Vector3, taking: bool) -> void:
 	_flash = 1.0
+	play("remove" if taking else "place")
 	_kick_speed = SPRING * exp(1.0) * (1.0 - clampf(_kick, 0.0, 0.8)) # gentler while it's still settling
 	_beam_to = at
 	_beam_look.albedo_color = (TAKEN if taking else PLACED)

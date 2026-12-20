@@ -8,8 +8,9 @@ var blocks := {}  # own cell -> Block, in the order they were placed
 var covered := {} # cell -> Array of the Blocks touching it
 var weapons := {}  # own cell -> Block, just the weapons
 var blocked_by: Array[Block] = [] # the parts in the way, if that was why_not's last reason
+var seat: Block # the pilot seat, or null while it's off
 var cpu := 0
-var lift := 0 # cells it's raised in the build area. Cells are counted from the pilot seat's usual place, so those below go negative.
+var lift := 0 # cells it's raised in the build area. Cells are counted from where the pilot seat starts, so those below go negative.
 
 func _init() -> void:
 	reset()
@@ -18,12 +19,15 @@ func reset() -> void:
 	blocks.clear()
 	covered.clear()
 	weapons.clear()
+	seat = null
 	cpu = 0
 	lift = 0
 	add(Block.new(RCGrid.PILOT_CELL, Part.PILOT, RCGrid.PILOT_COLOR))
 
 func add(block: Block) -> void:
 	blocks[block.cell] = block
+	if block.type == Part.PILOT:
+		seat = block
 	if RCGrid.is_weapon(block.type):
 		weapons[block.cell] = block
 	cpu += RCGrid.CPU[block.type]
@@ -37,6 +41,8 @@ func remove(cell: Vector3i) -> void:
 		return
 	blocks.erase(cell)
 	weapons.erase(cell)
+	if block == seat:
+		seat = null
 	cpu -= RCGrid.CPU[block.type]
 	for c in RCGrid.footprint(block):
 		if covered.has(c):
@@ -61,6 +67,25 @@ func raise(by: int) -> bool:
 	lift -= by
 	return false
 
+func _is_seat(cell: Vector3i) -> bool:
+	return seat != null and seat in covered.get(cell, [])
+
+## Where the pilot seat goes when it's put on a block's top (standing on it) or front (hanging by its back).
+static func seat_cell(attach_to: Vector3i, dir: Vector3i) -> Vector3i:
+	return attach_to + dir - (RCGrid.SEAT_BACK if dir == Vector3i(1, 0, 0) else Vector3i.ZERO)
+
+## Why the pilot seat can't be fixed to that block, or "".
+func _seat_why_not(block: Block, attach_to: Vector3i) -> String:
+	if seat:
+		blocked_by = [seat]
+		return "This robot already has a pilot seat"
+	if blocks.is_empty():
+		return ""
+	for dir: Vector3i in [Vector3i(0, 0, 1), Vector3i(1, 0, 0)]:
+		if block.cell == seat_cell(attach_to, dir):
+			return "" if blocks.has(attach_to) and RCGrid.is_face_full(blocks[attach_to], dir) else "Parts only attach to flat faces, not slopes"
+	return "The pilot seat goes on top of a block, or on the front of one"
+
 ## The kind of weapon this robot uses, or -1: it can only have one kind.
 func weapon_type() -> int:
 	return weapons.values()[0].type if weapons else -1
@@ -70,7 +95,16 @@ func why_not(block: Block, attach_to: Vector3i) -> String:
 	blocked_by = []
 	var dir := block.cell - attach_to
 	var anchor: Block = blocks.get(attach_to)
-	if not anchor or not RCGrid.is_face_full(anchor, dir):
+	if block.type == Part.PILOT:
+		var why := _seat_why_not(block, attach_to)
+		if why:
+			return why
+	elif blocks.is_empty():
+		return "Put the pilot seat down first (Q)"
+	elif _is_seat(attach_to):
+		if not RCGrid.seat_takes(seat.cell, attach_to, dir):
+			return "The pilot seat only takes parts underneath, or at the middle of its back"
+	elif not anchor or not RCGrid.is_face_full(anchor, dir):
 		return "Parts only attach to flat faces, not slopes"
 	if block.type == Part.WHEEL and dir.y == 0:
 		return "Wheels only fit on the left or right side of a block"
@@ -88,6 +122,8 @@ func why_not(block: Block, attach_to: Vector3i) -> String:
 	var no_room := ""
 	if RCGrid.is_side_mounted(block.type):
 		no_room = "Not enough room for a %s there" % RCGrid.NAMES[block.type].to_lower()
+	elif block.type == Part.PILOT:
+		no_room = "Not enough room for the pilot seat there (it's two cells long and three tall)"
 	elif RCGrid.is_weapon(block.type):
 		no_room = "Not enough room for a weapon there (it stands two cells tall)"
 	for c in RCGrid.footprint(block):
@@ -157,10 +193,20 @@ func is_buried(block: Block) -> bool:
 			return false
 	return true
 
-## Parts not connected to the pilot seat through flat faces.
+## Parts not connected to the pilot seat through flat faces. None while there's no seat.
 func disconnected() -> Array[Block]:
-	var reached := { RCGrid.PILOT_CELL: true }
-	var todo: Array[Vector3i] = [RCGrid.PILOT_CELL]
+	var loose: Array[Block] = []
+	if not seat:
+		return loose
+	var reached := { seat.cell: true }
+	var todo: Array[Vector3i] = []
+	for c in RCGrid.footprint(seat):
+		for dir in RCGrid.DIRS:
+			var other: Block = blocks.get(c + dir)
+			if other and RCGrid.seat_takes(seat.cell, c, dir) and not reached.has(c + dir):
+				reached[c + dir] = true
+				if RCGrid.is_structural(other.type):
+					todo.append(c + dir)
 	while not todo.is_empty():
 		var c: Vector3i = todo.pop_back()
 		var block: Block = blocks[c]
@@ -174,7 +220,6 @@ func disconnected() -> Array[Block]:
 			reached[next] = true
 			if RCGrid.is_structural(other.type):
 				todo.append(next)
-	var loose: Array[Block] = []
 	for block: Block in blocks.values():
 		if not reached.has(block.cell):
 			loose.append(block)
@@ -232,23 +277,31 @@ func connected() -> RCDesign:
 		copy.remove(block.cell)
 	return copy
 
-## Saved with the cells it's in, so how high the pilot seat is says how far it's raised.
+## How far it's raised, then each part with the cell it's in.
 func to_data() -> Array:
-	return blocks.values().map(func(b: Block) -> Array: return [b.cell.x, b.cell.y, b.cell.z + lift, b.type, b.color, b.rot])
+	return [[lift]] + blocks.values().map(func(b: Block) -> Array: return [b.cell.x, b.cell.y, b.cell.z + lift, b.type, b.color, b.rot])
 
 ## Loads saved data, dropping anything that overlaps or isn't a part we have.
 func from_data(data: Array) -> void:
 	reset()
-	for d: Variant in data:
-		if d is Array and d.size() == 6 and int(d[3]) == Part.PILOT:
-			lift = clampi(int(d[2]), RCGrid.MIN_CELL.z, RCGrid.MAX_CELL.z) - RCGrid.PILOT_CELL.z
+	var raised: Array = data.filter(func(d: Variant) -> bool: return d is Array and d.size() == 1)
+	var seats: Array = data.filter(func(d: Variant) -> bool: return d is Array and d.size() == 6 and int(d[3]) == Part.PILOT)
+	if raised:
+		var most := RCGrid.MAX_CELL.z - RCGrid.MIN_CELL.z
+		lift = clampi(int(raised[0][0]), -most, most)
+	elif seats: # saved when the seat couldn't be moved, so its height says how far the robot is raised
+		lift = clampi(int(seats[0][2]), RCGrid.MIN_CELL.z, RCGrid.MAX_CELL.z) - RCGrid.PILOT_CELL.z
+	if seats:
+		var placed := Block.new(Vector3i(int(seats[0][0]), int(seats[0][1]), int(seats[0][2]) - lift), Part.PILOT, RCGrid.PILOT_COLOR) # it was saved yellow before it had a model
+		if RCGrid.footprint(placed).all(in_bounds):
+			remove(RCGrid.PILOT_CELL)
+			add(placed)
+	elif raised:
+		remove(RCGrid.PILOT_CELL)
 	for d: Variant in data:
 		if not (d is Array and d.size() == 6):
 			continue
 		var block := Block.new(Vector3i(int(d[0]), int(d[1]), int(d[2]) - lift), int(d[3]), posmod(int(d[4]), RCGrid.PALETTE.size()), posmod(int(d[5]), 24))
-		if block.type == Part.PILOT:
-			blocks[RCGrid.PILOT_CELL].color = block.color
-			continue
 		if not block.type in RCGrid.BUILD_ORDER or cpu + RCGrid.CPU[block.type] > RCGrid.MAX_CPU or blocks.size() >= RCGrid.MAX_BLOCKS:
 			continue
 		if RCGrid.is_weapon(block.type) and weapons and weapon_type() != block.type:

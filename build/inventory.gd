@@ -4,11 +4,12 @@ extends Control
 
 const Part = RCGrid.Part
 const SECTIONS := {
-	"BLOCKS": [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER],
+	"BLOCKS": [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.PILOT],
 	"MOVEMENT": [Part.WHEEL, Part.HOVER],
 	"WEAPONS": [Part.LASER, Part.PLASMA, Part.RAIL],
 }
 const ABOUT := {
+	Part.PILOT: "Where you sit. Every robot needs one, and everything has to connect to it. Goes on top of a block, or on the front of one.",
 	Part.CUBE: "The basic building block. Everything else fixes to its faces.",
 	Part.WEDGE: "A sloped block. Nothing fixes to the slope.",
 	Part.CORNER: "A corner piece that finishes where two slopes meet.",
@@ -35,6 +36,7 @@ var _about := _text(16, QUIET)
 var _numbers := _text(16, ACCENT)
 var _held := Part.CUBE
 var _armed := -1
+var _seated := false
 
 static func _text(size_: int, color: Color) -> Label:
 	var label := Label.new()
@@ -178,6 +180,7 @@ func _centre() -> void:
 func open(held: int, design: RCDesign) -> void:
 	_held = held
 	_armed = design.weapon_type()
+	_seated = design.seat != null
 	for part: int in _tiles:
 		var tile: Button = _tiles[part]
 		tile.disabled = _locked(part)
@@ -194,13 +197,15 @@ func open(held: int, design: RCDesign) -> void:
 	show()
 	_centre()
 
-# Robots carry one kind of weapon.
+# Robots carry one kind of weapon, and one pilot seat.
 func _locked(part: int) -> bool:
-	return RCGrid.is_weapon(part) and _armed >= 0 and _armed != part
+	return part == Part.PILOT and _seated or RCGrid.is_weapon(part) and _armed >= 0 and _armed != part
 
 func _describe(part: int) -> void:
 	_name.text = RCGrid.NAMES[part]
 	_about.text = ABOUT[part]
-	if _locked(part):
+	if part == Part.PILOT and _seated:
+		_about.text = "This robot has its pilot seat. Right click the seat to take it off, then put it somewhere else."
+	elif _locked(part):
 		_about.text = "Robots carry one kind of weapon. Remove this robot's %ss to use these." % RCGrid.NAMES[_armed]
 	_numbers.text = "%d CPU      %d health      %d kg" % [RCGrid.CPU[part], RCGrid.HEALTH[part], RCGrid.MASS[part]]

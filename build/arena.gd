@@ -242,8 +242,8 @@ func blast(where: Vector3, _shooter: RCRobot) -> int:
 
 # Adds a part unless something's there already. Wheels and hoverblades stick out from the block beside them.
 static func _add(d: RCDesign, x: int, y: int, z: int, type: int, color: int) -> void:
-	var cell := Vector3i(x, y, z)
-	if d.blocks.has(cell):
+	var cell := Vector3i(x, y, z - 1) # the pilot seat stands on the bottom deck
+	if d.blocks.has(cell) or d.covered.get(cell, []).has(d.blocks[RCGrid.PILOT_CELL]):
 		return
 	var rot := 0
 	if RCGrid.is_side_mounted(type):
@@ -265,7 +265,7 @@ static func _plain(color: int) -> Callable:
 static func _wall_bot() -> RCDesign:
 	var d := RCDesign.new()
 	_fill(d, Vector3i(-2, -2, 1), Vector3i(2, 2, 1), Part.CUBE, _plain(0))
-	_fill(d, Vector3i(0, -2, 2), Vector3i(0, 2, 4), Part.CUBE, func(_x: int, y: int, z: int) -> int: return 1 if (y + z) % 2 == 0 else 0)
+	_fill(d, Vector3i(-1, -2, 2), Vector3i(-1, 2, 4), Part.CUBE, func(_x: int, y: int, z: int) -> int: return 1 if (y + z) % 2 == 0 else 0)
 	for x in [-2, 2]:
 		for y in [-3, 3]:
 			_add(d, x, y, 1, Part.WHEEL, 7)
@@ -275,9 +275,9 @@ static func _wall_bot() -> RCDesign:
 static func _tower() -> RCDesign:
 	var d := RCDesign.new()
 	_fill(d, Vector3i(-1, -1, 1), Vector3i(1, 1, 1), Part.CUBE, _plain(0))
-	_fill(d, Vector3i(0, 0, 2), Vector3i(0, 0, 7), Part.CUBE, _plain(5))
+	_fill(d, Vector3i(-1, 0, 2), Vector3i(-1, 0, 7), Part.CUBE, _plain(5))
 	for arm: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-		_add(d, arm.x, arm.y, 5, Part.CUBE, 2)
+		_add(d, arm.x - 1, arm.y, 6, Part.CUBE, 2)
 	return d
 
 ## A floating plate on four hoverblades.
@@ -286,7 +286,6 @@ static func _hover_drone() -> RCDesign:
 	_fill(d, Vector3i(-1, -1, 1), Vector3i(1, 1, 1), Part.CUBE, _plain(6))
 	for side: Vector2i in [Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2)]:
 		_add(d, side.x, side.y, 1, Part.HOVER, 7)
-	_add(d, 0, 0, 2, Part.LASER, 7)
 	return d
 
 ## A big wheeled tank: two decks, a turret, a sloped nose and six wheels.
@@ -320,7 +319,7 @@ static func _heavy_hover() -> RCDesign:
 ## A range post: a dark foot, a pale column and a red top.
 static func _range_post() -> RCDesign:
 	var d := RCDesign.new()
-	_fill(d, Vector3i(-1, -1, 0), Vector3i(1, 1, 0), Part.CUBE, _plain(7))
-	_fill(d, Vector3i(0, 0, 2), Vector3i(0, 0, 5), Part.CUBE, _plain(0))
-	_add(d, 0, 0, 6, Part.CUBE, 1)
+	_fill(d, Vector3i(-1, -1, 1), Vector3i(1, 1, 1), Part.CUBE, _plain(7))
+	_fill(d, Vector3i(-1, 0, 2), Vector3i(-1, 0, 5), Part.CUBE, _plain(0))
+	_add(d, -1, 0, 6, Part.CUBE, 1)
 	return d

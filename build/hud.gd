@@ -67,9 +67,11 @@ func refresh() -> void:
 		return
 	_holding.text = "%s\n%d CPU    Q: inventory" % [RCGrid.NAMES[builder.part], RCGrid.CPU[builder.part]]
 	_status.text = "CPU %d / %d     Parts %d     Mirror %s" % [builder.design.cpu, RCGrid.MAX_CPU, builder.design.blocks.size(), "on" if builder.mirror else "off"]
-	if loose:
+	if not builder.design.seat:
+		_status.text += "     No pilot seat"
+	elif loose:
 		_status.text += "     %d not connected to the pilot seat" % loose
-	_status.add_theme_color_override("font_color", Color(1, 0.45, 0.35) if loose else Color.WHITE)
+	_status.add_theme_color_override("font_color", Color(1, 0.45, 0.35) if loose or not builder.design.seat else Color.WHITE)
 
 func say(text: String) -> void:
 	_message.text = text

@@ -11,7 +11,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 # HULL and SHELL take the robot's colour.
 LOOK = {"HULL": (.62, .60, .55), "SHELL": (.62, .60, .55), "FRAME": (.09, .095, .10), "STEEL": (.20, .20, .20), "TRIM": (.02, .021, .023),
-        "RUBBER": (.025, .025, .025), "HAZARD": (.6, .35, .03), "GLOW": (0, .55, .75), "AMBER": (1, .4, .05), "PLASMA": (0, .25, .5)}
+        "RUBBER": (.025, .025, .025), "LEATHER": (.065, .047, .036), "HAZARD": (.6, .35, .03), "GLOW": (0, .55, .75), "AMBER": (1, .4, .05), "PLASMA": (0, .25, .5)}
 mats = {}
 for name, color in LOOK.items():
     m = mats[name] = bpy.data.materials.new(name)

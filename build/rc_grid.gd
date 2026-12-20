@@ -6,8 +6,12 @@ enum Part { PILOT, CUBE, WHEEL, HOVER, LASER, PLASMA, WEDGE, CORNER, INNER_CORNE
 const CELL := 0.5
 const MAX_CPU := 1511
 const MAX_BLOCKS := 1600
-const PILOT_CELL := Vector3i(0, 0, 1)
-const PILOT_COLOR := 3
+const PILOT_CELL := Vector3i(0, 0, 1) # where the seat starts, and what left and right are mirrored across
+const PILOT_COLOR := 0
+## The pilot seat: cells forward, across and up, from its own cell at the bottom of its back. Parts only fix to it
+## underneath, and at the middle of its back.
+const SEAT := Vector3i(2, 1, 3)
+const SEAT_BACK := Vector3i(0, 0, 1)
 const MIN_CELL := Vector3i(-12, -12, 0)
 const MAX_CELL := Vector3i(12, 12, 24)
 const DIRS: Array[Vector3i] = [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]
@@ -92,6 +96,8 @@ static func normal_to_dir(n: Vector3) -> Vector3i:
 
 ## Whether a block has a flat face (square or triangle) that way. Nothing attaches to slopes.
 static func is_face_full(block: Block, dir: Vector3i) -> bool:
+	if block.type == Part.PILOT: # ask seat_takes()
+		return false
 	if not is_structural(block.type):
 		return false
 	if block.type != Part.WEDGE and block.type != Part.CORNER:
@@ -104,6 +110,11 @@ static func is_face_full(block: Block, dir: Vector3i) -> bool:
 				full.append(d)
 		_faces[key] = full
 	return dir in _faces[key]
+
+## Whether something can be fixed to one of the pilot seat's cells on that side.
+static func seat_takes(seat: Vector3i, cell: Vector3i, dir: Vector3i) -> bool:
+	var at := cell - seat
+	return (dir == Vector3i(0, 0, -1) and at.z == 0) or (dir == Vector3i(-1, 0, 0) and at == SEAT_BACK)
 
 ## Whether a block's face on that side is a whole square, so nothing behind it can be seen. Stricter than is_face_full: parts
 ## can be fixed to the triangular sides of wedges and corners, but those only cover half a face.
@@ -133,6 +144,10 @@ static func footprint(block: Block) -> Array[Vector3i]:
 				for x in [-1, 0, 1]:
 					for z in [-1, 0, 1]:
 						cells.append(block.cell + Vector3i(x, wheel_side(block) * layer, z))
+		Part.PILOT:
+			for x in SEAT.x:
+				for z in SEAT.z:
+					cells.append(block.cell + Vector3i(x, 0, z))
 		_:
 			cells.append(block.cell)
 			if is_weapon(block.type):
@@ -264,9 +279,12 @@ static func box_of(block: Block) -> AABB:
 		Part.LASER, Part.PLASMA, Part.RAIL:
 			middle = Vector3(rotation_up(block.rot)) / 2.0
 			size = Vector3.ONE + Vector3(rotation_up(block.rot)).abs()
+		Part.PILOT:
+			size = Vector3(SEAT)
+			middle = (size - Vector3.ONE) / 2.0
 	return AABB(middle - size / 2, size)
 
-# --- Mirroring left <-> right across the pilot seat ---
+# --- Mirroring left <-> right across the middle ---
 
 static func mirror_cell(c: Vector3i) -> Vector3i:
 	return Vector3i(c.x, 2 * PILOT_CELL.y - c.y, c.z)
@@ -304,6 +322,8 @@ static func hulls(type: int, rot: int) -> Array:
 	var list := []
 	var b := rotation_basis(rot)
 	match type:
+		Part.PILOT:
+			list.append(_box((Vector3(SEAT) - Vector3.ONE) / 2.0, Vector3(SEAT) / 2.0))
 		Part.WHEEL:
 			var side := -1.0 if rotation_up(rot).y < 0 else 1.0
 			list.append(_box(Vector3(0, side * 0.25, 0), Vector3(0.5, 0.75, 0.5)))      # suspension

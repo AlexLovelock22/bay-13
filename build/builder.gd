@@ -11,6 +11,7 @@ const TEST_ROBOT := "res://robots/smg_hover.json"
 const REACH := 20.0 # metres
 const RED_IN := 0.15  # seconds for a part that's in the way to turn red
 const RED_OUT := 0.25 # and to turn back
+const START_LIFT := 2 # an empty robot starts with room underneath
 const GLIDE := 14.0   # how briskly it moves to a new height: most of the way in 2 / this seconds
 const ROBOT_LAYER := 1 << 1
 const HELPER_LAYER := 1 << 12 # ghosts and outlines: not in the pad's reflection
@@ -22,6 +23,7 @@ var models: RCModels
 var design := RCDesign.new()
 var part: int = Part.CUBE
 var turns := 0
+var _part_before: int = Part.CUBE # what was in hand before the pilot seat
 var mirror := true
 var aim_distance := INF # how far ahead the robot is, for the pad's grid glow
 
@@ -58,6 +60,8 @@ func _ready() -> void:
 	_hud.builder = self
 	add_child(_hud)
 	_hud.inventory.picked.connect(func(chosen: int) -> void:
+		if chosen == Part.PILOT:
+			_hold_seat()
 		part = chosen
 		show_inventory(false)
 		_changed_selection())
@@ -83,6 +87,9 @@ func _ready() -> void:
 
 ## Shows the design as it is now.
 func _rebuild() -> void:
+	if part == Part.PILOT and design.seat: # it's on: back to what was in hand
+		part = _part_before
+		_gun.hold(part)
 	models.draw(design, false)
 	var boxes: Array[Transform3D] = []
 	for block in design.disconnected():
@@ -351,11 +358,21 @@ func _aim() -> void:
 		_hover_box.transform = _box_transform(_hit.block, 1.01)
 		var out := RCGrid.normal_to_dir(_hit.normal)
 		_target_anchor = _hit.block.cell
+		if _hit.block.type == Part.PILOT: # it has several cells: the one you're looking at
+			var box := RCGrid.box_of(_hit.block)
+			var spot: Vector3 = from + dir.normalized() * _hit.distance - _hit.normal * 0.5
+			_target_anchor = Vector3i(spot.round()).clamp(_target_anchor, _target_anchor + Vector3i(box.size) - Vector3i.ONE)
 		_target = Block.new(_target_anchor + out, part, 0, _rotation_for(part, out))
+		if part == Part.PILOT:
+			_target = Block.new(RCDesign.seat_cell(_target_anchor, out), part, RCGrid.PILOT_COLOR)
 		_target_reason = design.why_not(_target, _target_anchor)
 		_target_blocked_by = design.blocked_by
 		if not _target_reason:
 			reflected = _mirror_target()
+	elif active and design.blocks.is_empty(): # nothing to aim at: the seat goes where it starts
+		_target = Block.new(RCGrid.PILOT_CELL, part, RCGrid.PILOT_COLOR)
+		_target_reason = design.why_not(_target, RCGrid.PILOT_CELL)
+		_target_blocked_by = []
 	_show_ghost(_ghost, _target, _bad if _target_reason else _ok)
 	_show_ghost(_mirror_ghost, reflected, _mirrored)
 	_hud.reason.text = _target_reason
@@ -363,7 +380,7 @@ func _aim() -> void:
 
 ## The other half of what a click would place, or null if there's none or it doesn't fit.
 func _mirror_target() -> Block:
-	if not mirror:
+	if not mirror or _target.type == Part.PILOT:
 		return null
 	var other := RCGrid.mirror_block(_target)
 	if other.cell == _target.cell:
@@ -379,14 +396,32 @@ func _place() -> void:
 	if not _target:
 		return
 	if _target_reason: # already shown under the crosshair
+		_gun.play("deny")
 		return
 	var other := _mirror_target()
 	_remember()
 	design.add(_target)
 	if other:
 		design.add(other)
+		_shimmer(other, false)
+	_shimmer(_target, false)
 	_gun.fire(_place_of(_target), false)
 	_edited()
+
+## A new part starts as light and cools into the real thing. One taken off leaves its light behind for a moment.
+func _shimmer(block: Block, taking: bool) -> void:
+	var light := _make_ghost()
+	var color := Color(0.75, 0.22, 0.04) if taking else Color(0.12, 0.75, 1.0)
+	var look := _light(color, true)
+	_show_ghost(light, block, look)
+	light.get_child(3).hide()
+	var place := RCGrid.model_transform(block)
+	var small := place.scaled_local(Vector3.ONE * (0.80 if taking else 1.015))
+	light.transform = place.scaled_local(Vector3.ONE * (1.0 if taking else 1.10))
+	var fade := light.create_tween().set_parallel().set_trans(Tween.TRANS_QUAD)
+	fade.tween_property(light, "transform", small, 0.22 if taking else 0.12).set_ease(Tween.EASE_IN if taking else Tween.EASE_OUT)
+	fade.tween_property(look, "albedo_color", Color.BLACK, 0.24 if taking else 0.42).set_ease(Tween.EASE_IN if taking else Tween.EASE_OUT)
+	fade.chain().tween_callback(light.queue_free)
 
 func _place_of(block: Block) -> Vector3:
 	return global_transform * RCGrid.cell_to_godot(Vector3(block.cell))
@@ -395,17 +430,32 @@ func _remove() -> void:
 	if not _hit or aim_distance > REACH:
 		return
 	var block: Block = _hit.block
-	if block.type == Part.PILOT:
-		_hud.say("The pilot seat can't be removed")
-		return
 	_remember()
 	_gun.fire(_place_of(block), true)
+	_shimmer(block, true)
 	design.remove(block.cell)
-	if mirror:
+	if block.type == Part.PILOT: # take it in hand, to put it somewhere else
+		_hold_seat()
+		_hud.say("Now put the pilot seat somewhere else")
+	elif mirror:
 		var other: Block = design.blocks.get(RCGrid.mirror_cell(block.cell))
 		if other and other.type == block.type:
 			design.remove(other.cell)
+			_shimmer(other, true)
 	_edited()
+
+func _hold_seat() -> void:
+	if part != Part.PILOT:
+		_part_before = part
+	part = Part.PILOT
+	_gun.hold(part)
+
+## Whether the robot can be driven. Says so if not.
+func has_seat() -> bool:
+	if not design.seat:
+		_hud.say("Put the pilot seat on first")
+		_gun.play("deny")
+	return design.seat != null
 
 func _pick() -> void:
 	if _hit and aim_distance <= REACH:
@@ -423,9 +473,10 @@ func _raise(by: int) -> void:
 		_hud.say("Can't go any higher" if by > 0 else "Can't go any lower")
 
 func _clear() -> void:
-	if design.blocks.size() > 1:
+	if design.blocks.size() > 1 or not design.seat:
 		_remember()
 		design.reset()
+		design.lift = START_LIFT
 		_edited()
 		_hud.say("Cleared (Ctrl+Z brings it back)")
 
@@ -472,14 +523,26 @@ func _save_robot() -> void:
 		push_warning("Couldn't save the robot: %s" % error_string(FileAccess.get_open_error()))
 
 func _load_robot() -> void:
+	_read_robot()
+	if not design.seat:
+		_hold_seat()
+
+func _read_robot() -> void:
 	var from := _file
 	if from == TEST_SAVE and not FileAccess.file_exists(from):
 		from = TEST_ROBOT
 	if not FileAccess.file_exists(from):
+		design.lift = START_LIFT
 		return
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(from))
 	if data is Dictionary and data.get("parts") is Array:
 		design.from_data(data.parts)
+		var lost: int = data.parts.filter(func(d: Variant) -> bool: return not (d is Array and d.size() == 1)).size() - design.blocks.size()
+		if lost > 0: # the rules changed since it was saved: keep it as it was too
+			var kept := "%s_before_%s.json" % [_file.get_basename(), Time.get_datetime_string_from_system().replace(":", "-")]
+			DirAccess.copy_absolute(from, kept)
+			_save_in = 1.0
+			_hud.say.call_deferred("%d parts no longer fit and were left out. Your old robot is kept as %s" % [lost, kept.get_file()])
 	else:
 		DirAccess.copy_absolute(from, _file + ".bad")
 		push_warning("The saved robot couldn't be read; kept a copy as %s.bad" % _file)

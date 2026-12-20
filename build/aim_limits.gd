@@ -28,7 +28,7 @@ static func warm_up() -> void:
 ## Whether a block fits round a weapon by its shape, where a whole cube might not: above the base it has to miss
 ## everywhere the gun can ever be. Beside the base the gun lifts over it, so it only has to leave enough aim.
 static func fits(weapon: RCGrid.Block, block: RCGrid.Block) -> bool:
-	if not RCGrid.is_structural(block.type):
+	if not RCGrid.is_structural(block.type) or block.type == RCGrid.Part.PILOT:
 		return false
 	var offset := block.cell - weapon.cell
 	var key := [weapon.type, weapon.rot, offset, block.type, block.rot]
