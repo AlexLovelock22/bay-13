@@ -10,6 +10,9 @@ instance uniform vec3 start = vec3(0.0);
 instance uniform vec3 finish = vec3(0.0, 0.0, 1.0);
 instance uniform float power = 0.0;
 instance uniform float own = 0.0;
+instance uniform float thick = 1.0; // less when it has nothing to do
+instance uniform float harm = 0.0; // 1 when it's on an enemy: red
+instance uniform float tail = 0.0; // 1 if it ends in mid-air, so it peters out
 
 const float PULSE_GAP = 3.2; // metres
 const float PULSE_SPEED = 36.0; // metres a second
@@ -29,11 +32,11 @@ void vertex() {
 }
 
 void fragment() {
-	float x = UV.x * 2.0 - 1.0;
+	float x = (UV.x * 2.0 - 1.0) / max(thick, 0.05);
 	float out_ = abs(x);
 	float edge = clamp(1.0 - out_, 0.0, 1.0);
 	float tip = smoothstep(0.0, 0.5, metres); // narrow as it leaves the gun
-	float land = smoothstep(0.55, 0.0, whole - metres); // and it splashes over the patient
+	float land = smoothstep(0.55, 0.0, whole - metres) * (1.0 - tail); // and it splashes over the patient
 	float jump = floor(TIME * 22.0) * 0.371 + own * 7.0;
 
 	// Pulses: a sharp front with a long tail, so you can see which way it flows
@@ -78,7 +81,8 @@ void fragment() {
 		+ vec3(0.05, 0.55, 1.30) * veins * (0.45 + 0.75 * pulse)
 		+ vec3(0.45, 1.00, 1.60) * thread * 1.25
 		+ vec3(0.10, 0.55, 1.50) * arcs * 0.9;
+	color = mix(color, vec3(color.b * 1.05, color.g * 0.30, color.b * 0.16 + color.r * 0.4), harm);
 	float cover = clamp(tube * (0.50 + 0.2 * pulse) + glow * 0.18 + thread * 0.4 + arcs * 0.35, 0.0, 0.92);
 	ALBEDO = color / max(cover, 0.02);
-	ALPHA = cover * clamp(power, 0.0, 1.0);
+	ALPHA = cover * clamp(power, 0.0, 1.0) * mix(1.0, smoothstep(0.0, 0.45, 1.0 - metres / max(whole, 0.01)), tail);
 }

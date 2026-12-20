@@ -25,10 +25,10 @@ const ABOUT := {
 	Part.LEG: "Fixes to the side of a block and stands two cells below it. Walks over rough ground, faster the longer it keeps going. Space jumps, Shift crouches.",
 	Part.THRUSTER: "Pushes the way it points, so turn it before you place it (scroll wheel). Forward ones fire on W, backward ones on S, upward ones on Space. One off to a side turns the robot, and helps it steer. Heavy robots need more of them.",
 	Part.MINI_THRUSTER: "The small version: about a third of the push, for a third of the room. Works just like the big one, and is handy for turning, for lifting a light robot, or for filling a gap.",
-	Part.LASER: "Hits at once, one part per shot, and swivels as fast as you can aim. Up to six take turns, so more of them fire faster.",
-	Part.PLASMA: "Lobs shells that explode. Up to six fire together, then take 4 seconds to reload. Medium swivel speed.",
+	Part.LASER: "Hits at once, one part per shot, and swivels as fast as you can aim. Up to six take turns, so more of them fire faster. Hold right click to zoom.",
+	Part.PLASMA: "Lobs shells that explode. Up to six fire together, then take 4 seconds to reload. Medium swivel speed. Hold right click to zoom.",
 	Part.RAIL: "A sniper's gun: one click, one shot, punching deep into a small spot. Each holds one shot, up to six in all. R reloads the lot in 15 seconds. Swivels slowly; hold right click to zoom.",
-	Part.NANO: "Heals other robots, and grows back the parts they've lost. Up to six beams at once. Left click puts them all on one ally; right click shares them between every hurt ally in range. It can't hurt anyone.",
+	Part.NANO: "Heals other robots, and grows back the parts they've lost. Up to six beams at once. Left click puts them all on one ally; right click shares them between every hurt ally in range. Left click also burns enemies, more slowly than it heals.",
 }
 const ACCENT := Color(0.45, 0.82, 1.0)
 const QUIET := Color(0.68, 0.74, 0.82)

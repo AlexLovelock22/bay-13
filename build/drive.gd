@@ -75,8 +75,10 @@ extends Node3D
 @export var rail_reload := 15.0 ## Seconds, however many shots are missing.
 @export var rail_swivel := 45.0 ## Degrees per second: two seconds for a quarter turn.
 @export var rail_shake := 4.0 ## How hard firing shakes the screen. An SMG is 0.25, a plasma volley up to 1.
-@export var rail_zoom := 4.0 ## Times closer while right click is held.
+@export var rail_zoom := 6.0 ## Times closer while right click is held.
+@export var gun_zoom := 2.5 ## The same for SMGs and plasma cannons. Nano healers can't zoom.
 @export var nano_heal := 65.0 ## Health a second from each nano healer's beam. A cube has 100, and growing one back takes all of it.
+@export var nano_damage := 40.0 ## Health a second each beam takes off an enemy. Less than it heals.
 @export var nano_range := 45.0 ## Metres.
 @export var nano_swivel := 360.0 ## Degrees per second.
 @export_range(0.0, 4.0) var weapon_volume := 1.0 ## 1 = as in RC26.
@@ -109,6 +111,7 @@ var _was_fov := 75.0
 var _was_sensitivity := 0.15
 var _scoped := false
 var _scope := 0.0 # eases from 0 to 1
+var _scope_power := 1.0 # the zoom of the guns it was last for
 var _hidden: Array[Node3D] = [] # the hangar, while in the test area
 
 func _ready() -> void:
@@ -233,7 +236,7 @@ func _input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			_firing = true
 		if event.button_index == MOUSE_BUTTON_RIGHT:
-			_scoped = weapons.has_rails()
+			_scoped = weapons.zoom() > 1.0
 			_second = true
 		var notch: int = { MOUSE_BUTTON_WHEEL_UP: 1, MOUSE_BUTTON_WHEEL_DOWN: -1 }.get(event.button_index, 0)
 		if event.alt_pressed:
@@ -276,14 +279,18 @@ func _seat() -> Vector3:
 
 ## RC26's chase camera: further back and higher for bigger robots, and it looks over the robot rather than at it.
 func _move_camera(delta: float) -> void:
-	_scope = move_toward(_scope, float(_scoped and weapons.has_rails()), delta / 0.15)
-	var closer := lerpf(1.0, rail_zoom, smoothstep(0.0, 1.0, _scope))
+	var power := weapons.zoom()
+	if power > 1.0:
+		_scope_power = power
+	_scope = move_toward(_scope, float(_scoped and power > 1.0), delta / 0.18)
+	var closer := zoom()
+	robot.set_unseen(scoped() > 0.5)
 	_camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(FOV) / 2.0) / closer))
 	_camera.sensitivity = _was_sensitivity / closer # so aiming feels the same zoomed in
 	_camera._turn(0, 0) # without the last frame's shake
 	_zoom = lerpf(_zoom, _zoom_wanted, minf(delta * 10.0, 1.0))
 	_height = lerpf(_height, _height_wanted * camera_height / 0.6, minf(delta * 10.0, 1.0))
-	_pivot = _pivot.lerp(_seat(), 1.0 - exp(-8.0 * delta))
+	_pivot = _pivot.lerp(_seat(), 1.0 - exp(-lerpf(8.0, 20.0, _scope) * delta))
 	var from := _pivot + Vector3.UP * (1.5 + robot.extent * 0.4)
 	var back := _camera.global_basis.z * (6.0 + robot.extent * 1.6) * camera_distance * _zoom
 	var lift := _camera.global_basis.y * (0.8 + robot.extent * 0.35) * _height * camera_distance * _zoom
@@ -291,7 +298,16 @@ func _move_camera(delta: float) -> void:
 	_probe.transform = Transform3D(Basis(), from)
 	_probe.motion = back + lift
 	var clear := get_world_3d().direct_space_state.cast_motion(_probe)
-	_camera.global_position = from + (back + lift) * (clear[0] if clear else 1.0)
+	var behind := from + (back + lift) * (clear[0] if clear else 1.0)
+	_camera.global_position = behind.lerp(_pivot + robot.at.basis * robot.lookout(), scoped())
+
+## How far into the sights you are, 0 to 1.
+func scoped() -> float:
+	return smoothstep(0.0, 1.0, _scope)
+
+## How many times closer things look now.
+func zoom() -> float:
+	return pow(_scope_power, scoped())
 
 const SHAKE_TIME := 0.25
 var _shake_time := SHAKE_TIME

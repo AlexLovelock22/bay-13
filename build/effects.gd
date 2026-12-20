@@ -241,8 +241,8 @@ func exhaust_spark(where: Vector3, moving: Vector3) -> void:
 	var color := Color(1.6, 0.65, 0.15) if randf() < 0.3 else Color(0.35, 1.1, 1.7)
 	_send(_hover_sparks, where + scatter(0.16), moving + scatter(2.2), color, randf_range(0.15, 0.40), 0.0, randf_range(0.04, 0.075), 0.1)
 
-func trail(where: Vector3, color: Color) -> void:
-	_send(_motes, where + scatter(0.06), scatter(0.6), color * GLOW * 0.35, 0.3, 1.0, 0.12, 0.1)
+func trail(where: Vector3, color: Color, size := 0.12) -> void:
+	_send(_motes, where + scatter(size * 0.5), scatter(size * 5.0), color * GLOW * 0.35, 0.3, 1.0, size, 0.1)
 
 func flash(where: Vector3, color: Color, energy: float, radius: float, life: float) -> void:
 	var light := _lights[_next_light] # the oldest is cut short

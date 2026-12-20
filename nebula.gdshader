@@ -53,6 +53,7 @@ void sky() {
 	vec3 col = space_color + neb * neb * mix(nebula_a, nebula_b, hue) * nebula + band * nebula_a * 0.12 * nebula;
 
 	if (!AT_CUBEMAP_PASS) { // stars would only add sparkle noise to the sky's light
+		float closer = min(length(dFdy(EYEDIR)) / 0.0006, 1.0); // zoomed in they stay points, or you'd see the cells they're drawn in
 		for (int l = 0; l < 3; l++) {
 			float sc = l == 0 ? 40.0 : l == 1 ? 120.0 : 300.0;
 			float keep = clamp(1.0 - (l == 0 ? 0.15 : l == 1 ? 0.08 : 0.04) * star_density, 0.0, 1.0);
@@ -62,7 +63,7 @@ void sky() {
 				dot(c, vec3(73.156, 52.235, 9.151)))) * 43758.5453);
 			float on = clamp((fract(r.x * 7.13 + r.y * 3.71 + r.z * 1.37) - keep) / max(1.0 - keep, 0.001), 0.0, 1.0);
 			float ang = length(d - normalize(c + 0.15 + 0.7 * r));
-			float size = 0.0009 * star_size * (1.0 + 1.2 * on * on);
+			float size = 0.0009 * star_size * (1.0 + 1.2 * on * on) * closer;
 			col += exp(-ang * ang / (size * size)) * on * on * peak * (1.0 + band * 0.7 * float(l))
 				* mix(vec3(1.0, 0.82, 0.65), vec3(0.72, 0.82, 1.0), r.z) * stars;
 		}

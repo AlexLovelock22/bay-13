@@ -82,6 +82,7 @@ var weapons: Array[Weapon] = []
 var health := {} # Block -> what's left
 var at := Transform3D() # where it's drawn
 var extent := 1.0
+var unseen := false # see set_unseen()
 var target_height := 1.2
 var steer := 0.0
 var wheels_on_ground := 0
@@ -532,7 +533,7 @@ func _hover_forces(delta: float, throttle: float, state: PhysicsDirectBodyState3
 	# Each blade holds its own height above the ground, which also levels the robot.
 	for hover in hovers:
 		var mount := at * hover.mount
-		if randf() < delta * (15.0 + 30.0 * hover_effort):
+		if not unseen and randf() < delta * (15.0 + 30.0 * hover_effort):
 			fx.hover_spark(mount - at.basis.y * 0.14, Vector3(0, -3.5, 0))
 		_ray.from = mount
 		_ray.to = mount + Vector3.DOWN * reach
@@ -604,10 +605,10 @@ func _thruster_forces(delta: float, throttle: float, climb: float, state: Physic
 		var force := tune.thruster_force * thruster.power * thruster.fire * clampf(1.0 - velocity.dot(way) / tune.thruster_max_speed, 0.0, 1.0)
 		# Being high up or low down tips it only a little, or anything with one on its roof would go over on its nose.
 		body.apply_force(way * force, frame.basis * (middle + Vector3(lever.x, lever.y * 0.2, lever.z)))
-		if randf() < thruster.fire * (1.0 + 2.0 * thruster.burst) * delta * 55.0 * thruster.size:
+		if not unseen and randf() < thruster.fire * (1.0 + 2.0 * thruster.burst) * delta * 55.0 * thruster.size:
 			fx.exhaust_spark(frame * (thruster.mount - push * 1.3 * thruster.size), velocity - way * randf_range(9.0, 17.0))
 		# Dust where the exhaust meets the ground.
-		if randf() < thruster.fire * delta * 30.0 * thruster.power:
+		if not unseen and randf() < thruster.fire * delta * 30.0 * thruster.power:
 			_ray.from = frame * (thruster.mount - push * 1.2 * thruster.size)
 			_ray.to = _ray.from - way * 4.0
 			var hit := state.get_space_state().intersect_ray(_ray)
@@ -625,6 +626,16 @@ func _thruster_forces(delta: float, throttle: float, climb: float, state: Physic
 	body.apply_torque(state.inverse_inertia_tensor.inverse() * twist * clampf(0.4 + all, 0.0, 1.0))
 
 # --- Being shot ---
+
+## Takes the robot out of sight: from its guns' sights you'd see little else when looking down.
+func set_unseen(on: bool) -> void:
+	unseen = on
+	_drawn.visible = not on
+
+## Where you look from through the guns' sights, from the seat: just clear of the top of the robot.
+func lookout() -> Vector3:
+	var middle_ := _bounds.get_center()
+	return Vector3(middle_.x, _bounds.end.y + 0.7, middle_.z) - RCGrid.cell_to_godot(Vector3(design.seat.cell))
 
 ## Where a ray first meets the robot: { position, normal, distance, robot, block }, or {}. By the parts' real shapes.
 ## Solid: only its blocks count, not its wheels, hoverblades and weapons.

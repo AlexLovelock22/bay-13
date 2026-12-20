@@ -10,10 +10,21 @@ var _hit := 0.0       # fades from 1
 var _broke := false
 var _ready_flash := 0.0
 var _was_charged := true
+var _scope := ColorRect.new()
+var _sway := Vector2.ZERO
+var _was_turned := Vector2.ZERO
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
+	var look := ShaderMaterial.new()
+	look.shader = preload("res://build/scope.gdshader")
+	_scope.material = look
+	_scope.show_behind_parent = true
+	_scope.mouse_filter = MOUSE_FILTER_IGNORE
+	_scope.hide()
+	add_child(_scope)
+	_scope.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 
 func show_hit(destroyed: bool) -> void:
 	_hit = 1.0
@@ -22,8 +33,20 @@ func show_hit(destroyed: bool) -> void:
 func _process(delta: float) -> void:
 	_hit = maxf(_hit - delta / 0.25, 0.0)
 	_ready_flash = maxf(_ready_flash - delta / 0.3, 0.0)
+	var turned := Vector2(drive._camera._yaw, drive._camera._pitch)
+	var swing := Vector2(angle_difference(deg_to_rad(_was_turned.x), deg_to_rad(turned.x)), deg_to_rad(turned.y - _was_turned.y)) / maxf(delta, 0.001)
+	_was_turned = turned
+	_sway = _sway.lerp((swing * 0.35).limit_length(0.12), 1.0 - exp(-9.0 * delta))
 	if visible:
 		queue_redraw()
+		var look: ShaderMaterial = _scope.material
+		_scope.visible = drive.active and drive.scoped() > 0.0
+		if _scope.visible:
+			look.set_shader_parameter("shown", drive.scoped())
+			look.set_shader_parameter("round_one", float(drive.weapons.has_rails()))
+			look.set_shader_parameter("screen", size)
+			look.set_shader_parameter("bearing", -drive._camera._yaw)
+			look.set_shader_parameter("sway", _sway)
 
 func _draw() -> void:
 	if not drive.active:
@@ -34,7 +57,10 @@ func _draw() -> void:
 	if weapons and weapons[0].block.type == RCGrid.Part.PLASMA:
 		_plasma_sight(c, tint)
 	elif drive.weapons.has_rails():
-		_rail_sight(c, tint)
+		if drive.scoped() > 0.5:
+			_rail_scope(c)
+		else:
+			_rail_sight(c, tint)
 	elif drive.weapons.has_nano():
 		_nano_sight(c)
 	else:
@@ -42,10 +68,101 @@ func _draw() -> void:
 			_line(c + dir * 5, c + dir * 14, tint, 1.5)
 	if weapons and not drive.weapons.has_nano() and not drive.weapons.can_reach(): # no weapon can turn that far
 		draw_arc(c, 20, 0, TAU, 32, Color(1.0, 0.6, 0.2, 0.8), 1.5, true)
+	if drive.scoped() > 0.0 and not drive.weapons.has_rails():
+		_scope_marks(c)
 	if _hit > 0.0:
 		var out := 20.0 if _broke else 14.0
 		for dir: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
 			draw_line(c + dir * 7, c + dir * out, Color(HIT, _hit), 3.0 if _broke else 2.0, true)
+
+# Through an SMG's or plasma cannon's sights: four brackets, how far off what you're aiming at is, and the zoom.
+func _scope_marks(c: Vector2) -> void:
+	var s := size.y / 1080.0
+	var shown := drive.scoped()
+	var blue := Color(0.45, 0.85, 1.0, shown)
+	for x: float in [-1.0, 1.0]:
+		for y: float in [-1.0, 1.0]:
+			var corner := c + Vector2(x * 250, y * 170) * s * lerpf(1.35, 1.0, shown)
+			_line(corner, corner - Vector2(x * 34 * s, 0), blue, 2.0 * s)
+			_line(corner, corner - Vector2(0, y * 34 * s), blue, 2.0 * s)
+	_say(_range(), c + Vector2(190, 150) * s, 18 * s, blue)
+	_say("%.1fx" % drive.zoom(), c + Vector2(-190, 150) * s, 18 * s, blue)
+
+func _range() -> String:
+	var away := drive.robot.middle().distance_to(drive.weapons.aim_point)
+	return "%.0f m" % away if away < RCWeapons.REACH * 0.95 else "---"
+
+# What's etched and lit up on a rail gun's scope. build/scope.gdshader draws the glass, its compass and the ring.
+func _rail_scope(c: Vector2) -> void:
+	var s := size.y / 1080.0
+	var shown := smoothstep(0.5, 1.0, drive.scoped())
+	var guns := drive.weapons
+	var blue := Color(0.45, 0.85, 1.0, shown)
+	var amber := Color(1.0, 0.62, 0.22, shown)
+	var etched := Color(0.80, 0.94, 1.0, 0.75 * shown)
+	var foe := guns.target != null and not guns.target.friendly
+	var middle := Color(HIT, shown) if foe or _hit > 0.0 else etched
+
+	# Hairs that thicken outwards, with an open middle; the lower one has drop marks, each narrower than the last
+	for dir: Vector2 in [Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+		var side := dir.orthogonal()
+		_line(c + dir * 34 * s, c + dir * 206 * s, etched, 1.0 * s)
+		draw_colored_polygon(PackedVector2Array([c + dir * 206 * s, c + (dir * 220 + side * 2.5) * s, c + (dir * 280 + side * 2.5) * s, c + (dir * 280 - side * 2.5) * s, c + (dir * 220 - side * 2.5) * s]), etched)
+		for i in range(1, 5):
+			var at := c + dir * (34 + 36 * i) * s
+			var half := (24.0 - 4.5 * i if dir == Vector2.DOWN else 5.0 if i % 2 else 8.0) * s
+			_line(at - side * half, at + side * half, etched, 1.0 * s)
+	# A chevron whose point is the aim point
+	for x: float in [-1.0, 1.0]:
+		_line(c + Vector2(x * 1.0, 1.0) * s, c + Vector2(x * 13, 15) * s, middle, 2.0 * s)
+
+	# Four corners that close on the middle as the gun swings on to it, and a diamond where it points until then
+	var next := guns.next_gun
+	if next:
+		var gun := drive.robot.at * drive.robot.gun(next)
+		var off := gun.basis.z.angle_to(guns.aim_point - gun.origin)
+		var ready := off <= RCWeapons.FORGIVE
+		var gap := (30.0 + 55.0 * clampf(rad_to_deg(off) / 40.0, 0.0, 1.0)) * s
+		var tint := blue if ready else amber
+		for x: float in [-1.0, 1.0]:
+			for y: float in [-1.0, 1.0]:
+				var corner := c + Vector2(x, y) * gap
+				_line(corner, corner - Vector2(x * 10 * s, 0), tint, 2.0 * s)
+				_line(corner, corner - Vector2(0, y * 10 * s), tint, 2.0 * s)
+		if not ready:
+			var at := gun.origin + gun.basis.z.normalized() * gun.origin.distance_to(guns.aim_point)
+			var camera := get_viewport().get_camera_3d()
+			var seen := camera.unproject_position(at) - c
+			if camera.is_position_behind(at):
+				seen = -seen
+			seen = seen.limit_length(370 * s) + c # at the edge of the glass if it's beyond it
+			for i in 4:
+				_line(seen + Vector2.from_angle(i * PI / 2.0) * 9 * s, seen + Vector2.from_angle((i + 1) * PI / 2.0) * 9 * s, amber, 2.0 * s)
+
+	# The shots left, up the left of the glass. They fill from the bottom while it reloads.
+	var full := guns.full_load()
+	for i in full:
+		var from := PI - deg_to_rad(-2.0 - (i - full / 2.0) * 9.0)
+		var bar := [from - deg_to_rad(7.6), from]
+		var lit := float(i < guns.shots())
+		if guns.reloading():
+			lit = clampf(guns.charge() * full - i, 0.0, 1.0)
+		draw_arc(c, 392 * s, bar[0], bar[1], 12, Color(0, 0, 0, 0.45 * shown), 11 * s, true)
+		draw_arc(c, 392 * s, bar[0], bar[1], 12, Color(1, 1, 1, 0.16 * shown), 7 * s, true)
+		if lit > 0.0:
+			draw_arc(c, 392 * s, bar[0], lerpf(bar[0], bar[1], lit), 12, amber if guns.reloading() else blue, 7 * s, true)
+	var note := c + Vector2(-344, 8) * s
+	if guns.reloading():
+		_say("%.0f" % ceilf(drive.rail_reload * (1.0 - guns.charge())), note, 24 * s, amber)
+	elif guns.shots() == 0:
+		_say("R", note, 24 * s, amber)
+	else:
+		_say(str(guns.shots()), note, 24 * s, blue)
+
+	_say("RANGE", c + Vector2(344, -16) * s, 11 * s, Color(blue, 0.6 * shown))
+	_say(_range(), c + Vector2(344, 8) * s, 24 * s, middle if foe else blue)
+	_say("%03.0f" % fposmod(roundf(-drive._camera._yaw), 360.0), c + Vector2(0, -366) * s, 17 * s, blue)
+	_say("%.1fx" % drive.zoom(), c + Vector2(0, 386) * s, 15 * s, Color(blue, 0.75 * shown))
 
 func _line(from: Vector2, to: Vector2, color: Color, width: float) -> void:
 	draw_line(from + Vector2(1, 1), to + Vector2(1, 1), Color(0, 0, 0, 0.35), width + 1.0, true)
@@ -111,7 +228,7 @@ func _nano_sight(c: Vector2) -> void:
 		_say("%d%%" % floori(share * 100.0), at - Vector2(0, 6 * s), 15 * s, color)
 		for i in beams:
 			draw_circle(at + Vector2((i - (beams - 1) / 2.0) * 9 * s, 14 * s), 3 * s, green)
-	var tint := green if busy else Color.WHITE
+	var tint := HIT if nano.attacking else green if busy else Color.WHITE
 	for x: float in [-1.0, 1.0]:
 		for y: float in [-1.0, 1.0]:
 			var corner := c + Vector2(x, y) * 15 * s

@@ -21,6 +21,8 @@ class Shell:
 	var position: Vector3
 	var velocity: Vector3
 	var age := 0.0
+	var aside := Vector3.ZERO # how far off its real path it's drawn, at first
+	var settle := 1.0 # seconds until it's on it
 	var look: MeshInstance3D
 	var light: OmniLight3D
 	var sound: AudioStreamPlayer3D
@@ -29,6 +31,8 @@ var drive: RCDrive
 var arena: RCArena
 var nano := RCNano.new() # the nano healers' beams
 var aim_point := Vector3.ZERO
+var target: RCRobot # what's under the crosshair
+var _view := Transform3D()
 var _robot: RCRobot
 var _laser_wait := 0.0
 var _plasma_wait := 0.0
@@ -96,6 +100,12 @@ func has_rails() -> bool:
 func has_nano() -> bool:
 	return _robot != null and not _robot.weapons.is_empty() and _robot.weapons[0].block.type == RCGrid.Part.NANO
 
+## How many times closer right click brings things. 1 for guns that can't zoom.
+func zoom() -> float:
+	if _robot == null or _robot.weapons.is_empty() or has_nano():
+		return 1.0
+	return drive.rail_zoom if has_rails() else drive.gun_zoom
+
 ## Rail shots left, and how many a full load is.
 func shots() -> int:
 	return _robot.weapons.filter(func(w: RCRobot.Weapon) -> bool: return w.loaded).size()
@@ -137,9 +147,9 @@ func _next_rail() -> RCRobot.Weapon:
 func _show_rails(delta: float) -> void:
 	next_gun = null if reloading() else _next_rail()
 	var muzzles := _robot.weapons.map(func(w: RCRobot.Weapon) -> Variant:
-		return (_robot.at * _robot.gun(w)).translated_local(w.info.muzzle + Vector3(0, 0, 0.03)) if w.loaded and not reloading() else null)
+		return (_robot.at * _robot.gun(w)).translated_local(w.info.muzzle + Vector3(0, 0, 0.03)) if w.loaded and not reloading() and not _robot.unseen else null)
 	arena.fx.crackle(muzzles, RAIL, delta)
-	if not next_gun:
+	if not next_gun or _robot.unseen: # the scope does the job
 		arena.fx.hide_sight()
 		return
 	var muzzle := _muzzle(next_gun)
@@ -179,9 +189,11 @@ func update(delta: float, view: Transform3D, firing: bool, second := false) -> v
 		return
 	var looking := -view.basis.z
 	var seen := arena.trace(view.origin, looking, REACH, _robot)
+	_view = view
+	target = seen.get("robot")
 	aim_point = seen.position if seen else view.origin + looking * REACH
 	if has_nano():
-		nano.update(delta, view, aim_point, firing, second)
+		nano.update(delta, seen, view, aim_point, firing, second)
 		_robot._draw_weapons()
 		return
 	for weapon in _robot.weapons:
@@ -219,6 +231,18 @@ func _muzzle(weapon: RCRobot.Weapon) -> Dictionary:
 		blocked = _robot.raycast(from, dir, _robot.extent * 4.0 + RCGrid.CELL, true)
 	return { from = from, dir = dir, blocked = blocked }
 
+## Where a shot is drawn as coming from. Through the sights you are in among the guns with the robot out of sight, so it comes
+## in from the bottom corner of the view on that gun's side. It only looks that way: shots still leave the real muzzle.
+func _seen_from(weapon: RCRobot.Weapon, muzzle: Vector3) -> Vector3:
+	if not _robot.unseen:
+		return muzzle
+	const AHEAD := 5.0
+	var camera := get_viewport().get_camera_3d()
+	var half := tan(deg_to_rad(camera.fov) / 2.0) * AHEAD
+	var side := 1.0 if (muzzle - _robot.middle()).dot(_view.basis.x) >= 0.0 else -1.0
+	var lower := 1.0 + 0.12 * (_robot.weapons.find(weapon) % 3) # so a volley isn't all on top of itself
+	return _view * Vector3(side * half * 1.5 * lower, -half * 1.5 * lower, -AHEAD)
+
 func _fire_laser() -> void:
 	if _laser_wait > 0.0:
 		return
@@ -235,7 +259,7 @@ func _fire_laser() -> void:
 	if muzzle.blocked and (not struck or muzzle.blocked.distance <= struck.distance):
 		struck = { position = muzzle.blocked.position, normal = muzzle.blocked.normal }
 	var to: Vector3 = struck.position if struck else muzzle.from + dir * REACH
-	arena.fx.bolt(muzzle.from, to, struck)
+	arena.fx.bolt(_seen_from(gun, muzzle.from), to, struck)
 	if gun.info.get("twin", false):
 		_second_bolts.append({ gun = gun, to = to, wait = TWIN_GAP })
 	drive.shake(0.25)
@@ -260,7 +284,7 @@ func _fire_second_barrels(delta: float) -> void:
 			continue
 		_second_bolts.remove_at(i)
 		if bolt.gun in _robot.weapons: # not shot off in the meantime
-			arena.fx.bolt(_robot.at * _robot.gun(bolt.gun) * (bolt.gun.info.muzzle * Vector3(-1, 1, 1)), bolt.to, {})
+			arena.fx.bolt(_seen_from(bolt.gun, _robot.at * _robot.gun(bolt.gun) * (bolt.gun.info.muzzle * Vector3(-1, 1, 1))), bolt.to, {})
 
 # One click, one shot.
 func _fire_rail() -> void:
@@ -275,7 +299,7 @@ func _fire_rail() -> void:
 	_rail_wait = drive.rail_refire
 	var muzzle := _muzzle(gun)
 	var struck := arena.trace(muzzle.from, muzzle.dir, REACH, _robot)
-	arena.fx.rail(muzzle.from, struck.position if struck else muzzle.from + muzzle.dir * REACH, struck, RAIL)
+	arena.fx.rail(_seen_from(gun, muzzle.from), struck.position if struck else muzzle.from + muzzle.dir * REACH, struck, RAIL)
 	_robot.body.apply_impulse(-muzzle.dir * _robot.body.mass * 0.6, muzzle.from - _robot.body.global_position)
 	drive.shake(drive.rail_shake, 0.45)
 	_play("rail_fire", 3, muzzle.from, 1.0, 10.0, 120.0, 0.02)
@@ -305,23 +329,26 @@ func _fire_cannons() -> void:
 		var shell := Shell.new()
 		shell.position = muzzle.from
 		shell.velocity = muzzle.dir * drive.plasma_speed
+		var drawn_from := _seen_from(weapon, muzzle.from)
+		shell.aside = drawn_from - shell.position
+		shell.settle = maxf(muzzle.from.distance_to(aim_point) / drive.plasma_speed, 0.05) # when it gets there, so it looks dead straight
 		shell.look = MeshInstance3D.new()
 		shell.look.mesh = _shell_mesh
 		shell.look.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		shell.look.layers = RCBuilder.ROBOT_LAYER
 		add_child(shell.look)
-		shell.look.global_position = shell.position
+		shell.look.global_position = drawn_from
 		shell.light = arena.fx.make_light()
 		shell.light.light_color = PLASMA.linear_to_srgb()
 		shell.light.light_energy = 2.0
 		shell.light.omni_range = 7.0
-		shell.light.global_position = shell.position
+		shell.light.global_position = drawn_from
 		shell.light.show()
 		if fired == 0: # one whoosh for the whole volley
 			shell.sound = _play("plasma_trail", 0, shell.position, 1.8, 15.0, 80.0)
 		_shells.append(shell)
-		arena.fx.sparks(muzzle.from, muzzle.dir, PLASMA, 10, 6.0, 30.0)
-		arena.fx.flash(muzzle.from, PLASMA, 3.0, 5.0, 0.12)
+		arena.fx.sparks(drawn_from, muzzle.dir, PLASMA, 10, 6.0, 30.0)
+		arena.fx.flash(drawn_from, PLASMA, 3.0, 5.0, 0.12)
 		_robot.body.apply_impulse(-muzzle.dir * _robot.body.mass * 0.25, muzzle.from - _robot.body.global_position)
 		fired += 1
 	if fired:
@@ -346,11 +373,14 @@ func _fly(delta: float) -> void:
 				_explode(struck.position)
 			_remove(shell)
 			continue
-		arena.fx.trail(shell.position.lerp(shell.position + dir * step, randf()), PLASMA)
-		arena.fx.trail(shell.position.lerp(shell.position + dir * step, randf()), PLASMA)
+		var before: Vector3 = shell.look.global_position
+		var drawn := shell.position + dir * step + shell.aside * maxf(1.0 - shell.age / shell.settle, 0.0)
+		var mote := 0.035 if shell.aside else 0.12 # close by, through the sights, big ones are just squares
+		arena.fx.trail(before.lerp(drawn, randf()), PLASMA, mote)
+		arena.fx.trail(before.lerp(drawn, randf()), PLASMA, mote)
 		shell.position += dir * step
-		shell.look.global_position = shell.position
-		shell.light.global_position = shell.position
+		shell.look.global_position = drawn
+		shell.light.global_position = drawn
 		if is_instance_valid(shell.sound): # drops in pitch as it flies away
 			var distance := shell.position.distance_to(_ear())
 			var away := clampf((distance - 3.0) / 37.0, 0.0, 1.0)

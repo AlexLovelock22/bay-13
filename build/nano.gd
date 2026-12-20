@@ -1,7 +1,8 @@
 class_name RCNano
 extends Node3D
 ## The nano healers' beams: up to six at once. Left click puts them all on one ally; right click shares them out between
-## every hurt ally in range, more of them going to whoever needs it most. The numbers to tune are on the Drive node.
+## every hurt ally in range, more of them going to whoever needs it most. With no one to heal they just shine thinly where
+## you look, except that left click hurts an enemy they land on. The numbers to tune are on the Drive node.
 
 const MAX_BEAMS := 6 # more guns are spares, for when some can't reach
 const TICK := 0.2 # seconds between doses: a part that grows back means working the whole robot out again
@@ -14,6 +15,8 @@ const BODY: Array[AABB] = [AABB(Vector3(-0.21, -0.01, -0.46), Vector3(0.42, 0.40
 const STACK := Vector3(0.174, 0.469, -0.397) # the end of an exhaust
 const WAVE := 0.80 # seconds between waves of light over the blocks being healed
 const WAVE_REACH := 1.7 # metres
+const RED := Color(1.0, 0.10, 0.07)
+const IDLE := 0.45 # how strong and thick a beam with nothing to do is
 const BLUE := Color(0.10, 0.50, 1.0)
 
 ## What all the beams on one ally are aimed at: the part being mended.
@@ -31,6 +34,13 @@ class Beam:
 	var to := Vector3.ZERO # in the world: eases after its ally's Aim
 	var on := false
 	var power := 0.0
+	var loose := false # no patient: it shines where you look
+	var foe: RCRobot # the enemy it's hurting
+	var foe_part: RCGrid.Block
+	var normal := Vector3.UP # of what it lands on
+	var tail := false # it ends in mid-air
+	var thick := 0.0
+	var harm := 0.0
 	var look: MeshInstance3D
 
 var drive: RCDrive
@@ -42,6 +52,11 @@ var _think := 0.0
 var _tick := 0.0
 var _aims := {} # robot -> Aim
 var _doses := {} # robot -> health on its way to it
+var _harm := {} # enemy -> { part -> damage on its way to it }
+var attacking := false
+var _fighting := 0.0 # seconds left of not grabbing an ally because the crosshair slipped off an enemy
+var _sting := 0.0 # until the next sparks off an enemy
+var _mode := Vector2i.ZERO # which buttons were down
 var _hum := AudioStreamPlayer.new()
 var _loud := 0.0
 
@@ -86,6 +101,8 @@ func end() -> void:
 		beam.look.queue_free()
 	_beams.clear()
 	_doses.clear()
+	_harm.clear()
+	attacking = false
 	_aims.clear()
 	_focus = null
 	_robot = null
@@ -107,8 +124,8 @@ func in_range() -> Array[RCRobot]:
 func beams_on(ally: RCRobot) -> int:
 	return _beams.filter(func(b: Beam) -> bool: return b.on and b.patient == ally).size()
 
-## Every frame. Aims every gun too: at its patient, or else where you're looking.
-func update(delta: float, view: Transform3D, aim_point: Vector3, focusing: bool, sharing: bool) -> void:
+## Every frame, with what's under the crosshair. Aims every gun too: at its patient, or else where you're looking.
+func update(delta: float, seen: Dictionary, view: Transform3D, aim_point: Vector3, focusing: bool, sharing: bool) -> void:
 	_think -= delta
 	for beam in _beams: # shot off, or gone
 		if beam.gun and not beam.gun in _robot.weapons:
@@ -117,13 +134,25 @@ func update(delta: float, view: Transform3D, aim_point: Vector3, focusing: bool,
 			beam.patient = null
 	if not is_instance_valid(_focus) or not _focus.alive:
 		_focus = null
+	var mode := Vector2i(int(focusing), int(sharing))
+	if mode != _mode:
+		_mode = mode
+		_think = 0.0
+	var ahead: RCRobot = seen.get("robot")
+	_fighting -= delta
 	if focusing:
 		var before := _focus
-		_focus = _looked_at(view)
+		if ahead and not ahead.friendly and ahead.middle().distance_to(_robot.middle()) <= drive.nano_range + ahead.extent:
+			_fighting = 0.5
+		if _fighting > 0.0 and not (ahead and ahead.friendly):
+			_focus = null
+		else:
+			_focus = _looked_at(view, ahead)
 		if _focus != before:
 			_think = 0.0
 	else:
 		_focus = null
+		_fighting = 0.0
 	if not focusing and not sharing:
 		for beam in _beams:
 			beam.patient = null
@@ -138,8 +167,15 @@ func update(delta: float, view: Transform3D, aim_point: Vector3, focusing: bool,
 		_hand_out(patients)
 
 	_pick_spots(delta)
+	var loose := (focusing or sharing) and not _beams.any(func(b: Beam) -> bool: return b.patient != null)
+	for beam in _beams:
+		beam.loose = loose
+		beam.foe = null
+	if loose:
+		_share_guns()
 	var busy := {}
-	var on := 0
+	var on := 0.0 # how many are hard at work; idle ones count for less
+	attacking = false
 	for beam in _beams:
 		if beam.patient and beam.gun:
 			busy[beam.gun] = beam
@@ -150,19 +186,31 @@ func update(delta: float, view: Transform3D, aim_point: Vector3, focusing: bool,
 		_robot.aim(weapon, beam.to if beam else aim_point, delta)
 	for beam in _beams:
 		var was := beam.on
-		beam.on = beam.patient != null and beam.gun != null and _lined_up(beam)
-		if beam.on:
-			on += 1
+		if loose:
+			beam.on = beam.gun != null and _shine(beam, focusing)
+			if beam.on:
+				on += 1.0 if beam.foe else 0.12
+			if beam.foe:
+				attacking = true
+				var hurt: Dictionary = _harm.get_or_add(beam.foe, {})
+				hurt[beam.foe_part] = hurt.get(beam.foe_part, 0.0) + drive.nano_damage * delta
+		else:
+			beam.tail = beam.tail and not beam.patient
+			beam.on = beam.patient != null and beam.gun != null and _lined_up(beam)
+		if beam.on and beam.patient:
+			on += 1.0
 			if beam.patient.wholeness() < 1.0:
 				_doses[beam.patient] = _doses.get(beam.patient, 0.0) + drive.nano_heal * delta
 			if not was:
 				drive.weapons._play("nano_start", 0, _robot.middle(), 0.35, 4.0, 40.0, 0.06, 3)
 		_show(beam, delta)
 	_burst(delta)
+	_burn(delta)
 	_tick -= delta
 	if _tick <= 0.0:
 		_tick = TICK
 		_give()
+		_hurt()
 	_sing(on, delta)
 	_robot.turbine = fposmod(_robot.turbine + (1.5 + 24.0 * _loud) * delta, TAU)
 	RCModels.nano_glow.emission_energy_multiplier = _rest_glow() * (1.0 + 0.8 * _loud)
@@ -172,11 +220,9 @@ static func _rest_glow() -> float:
 
 ## The ally left click is for: the one under the crosshair, or else the nearest to it. It stays with the one it has until
 ## you look straight at another.
-func _looked_at(view: Transform3D) -> RCRobot:
+func _looked_at(view: Transform3D, struck: RCRobot) -> RCRobot:
 	var near := in_range()
 	var looking := -view.basis.z
-	var hit := arena.trace(view.origin, looking, RCWeapons.REACH, _robot)
-	var struck: RCRobot = hit.get("robot")
 	if struck and struck in near:
 		return struck
 	if _focus and _focus in near:
@@ -254,6 +300,39 @@ func _gun_in_way(weapon: RCRobot.Weapon, from: Vector3, to: Vector3, room: float
 					return true
 	return false
 
+## Gives each beam a gun of its own that can reach where you're looking, keeping the ones they have.
+func _share_guns() -> void:
+	var free := _robot.weapons.filter(func(w: RCRobot.Weapon) -> bool: return w.in_arc)
+	for beam in _beams:
+		if beam.gun in free:
+			free.erase(beam.gun)
+		else:
+			beam.gun = null
+	for beam in _beams:
+		if not beam.gun and free:
+			beam.gun = free.pop_front()
+			beam.power = 0.0
+			beam.on = false
+
+## Runs a beam with no patient out to whatever is in front of it. Returns whether it can shine at all.
+func _shine(beam: Beam, hurting: bool) -> bool:
+	var muzzle: Dictionary = drive.weapons._muzzle(beam.gun)
+	if muzzle.blocked:
+		return false
+	var from: Vector3 = muzzle.from
+	var dir: Vector3 = muzzle.dir
+	var struck := arena.trace(from, dir, drive.nano_range, _robot)
+	beam.to = struck.position if struck else from + dir * drive.nano_range
+	beam.tail = struck.is_empty()
+	if _gun_in_way(beam.gun, from, beam.to, 0.0 if beam.on else ROOM * 0.5):
+		return false
+	var other: RCRobot = struck.get("robot")
+	if hurting and other and other.alive and not other.friendly:
+		beam.foe = other
+		beam.foe_part = struck.block
+		beam.normal = struck.normal
+	return true
+
 ## Moves a beam's end to the part its ally is having mended. Every beam on that ally goes to the same one.
 func _steer(beam: Beam, delta: float) -> void:
 	beam.to = beam.to.lerp(beam.patient.at * _aims[beam.patient].spot, 1.0 - exp(-9.0 * delta))
@@ -306,6 +385,31 @@ func _burst(delta: float) -> void:
 		arena.fx.mend(where, -dir, power)
 		arena.fx.sparks(where, -dir, BLUE, 4, 6.5, 75.0)
 
+## Sparks and molten bits off an enemy where the beams burn it.
+func _burn(delta: float) -> void:
+	_sting -= delta
+	if not attacking or _sting > 0.0:
+		return
+	var landing := _beams.filter(func(b: Beam) -> bool: return b.foe != null)
+	_sting = randf_range(0.05, 0.11) / (0.6 + 0.6 * landing.size() / float(MAX_BEAMS))
+	var beam: Beam = landing.pick_random()
+	arena.fx.sparks(beam.to, beam.normal, Color(1.0, 0.45, 0.15), 5, 7.0, 70.0)
+	arena.fx.sparks(beam.to, beam.normal, RED, 3, 5.0, 80.0)
+	arena.fx.dust(beam.to, beam.normal * 0.8, 0.09)
+	if randf() < 0.5:
+		arena.fx.flash(beam.to + beam.normal * 0.3, RED, 1.8, 3.5, 0.12)
+
+func _hurt() -> void:
+	for foe: Variant in _harm:
+		if not is_instance_valid(foe) or not foe.alive:
+			continue
+		var hurt := {}
+		for part: RCGrid.Block in _harm[foe]:
+			if foe.health.has(part): # not gone already
+				hurt[part] = _harm[foe][part]
+		drive.weapons._report(foe.damage(hurt))
+	_harm.clear()
+
 func _lined_up(beam: Beam) -> bool:
 	var gun := _robot.at * _robot.gun(beam.gun)
 	if gun.basis.z.angle_to(beam.to - gun.origin) >= (JOIN * 2.0 if beam.on else JOIN):
@@ -315,7 +419,9 @@ func _lined_up(beam: Beam) -> bool:
 func _show(beam: Beam, delta: float) -> void:
 	var wanted := 0.0
 	if beam.on:
-		wanted = 1.0 if beam.patient.wholeness() < 1.0 else 0.35 # nothing to mend: it idles
+		wanted = 1.0 if beam.foe or beam.patient and beam.patient.wholeness() < 1.0 else IDLE # nothing to do
+		beam.thick = lerpf(beam.thick, 1.0 if wanted == 1.0 else 0.40, 1.0 - exp(-14.0 * delta))
+		beam.harm = move_toward(beam.harm, float(beam.foe != null), delta * 8.0)
 	beam.power = move_toward(beam.power, wanted, delta * (6.0 if beam.on else 14.0))
 	beam.look.visible = beam.power > 0.0 and beam.gun != null
 	if not beam.look.visible:
@@ -324,6 +430,9 @@ func _show(beam: Beam, delta: float) -> void:
 	var from: Vector3 = gun * beam.gun.info.muzzle
 	beam.look.set_instance_shader_parameter("start", from)
 	beam.look.set_instance_shader_parameter("finish", beam.to)
+	beam.look.set_instance_shader_parameter("thick", beam.thick)
+	beam.look.set_instance_shader_parameter("harm", beam.harm)
+	beam.look.set_instance_shader_parameter("tail", float(beam.tail))
 	beam.look.set_instance_shader_parameter("power", beam.power * randf_range(0.82, 1.0))
 	beam.look.custom_aabb = AABB(from, Vector3.ZERO).expand(beam.to).grow(0.5)
 	if wanted == 1.0 and randf() < delta * 22.0: # the exhausts puff
@@ -348,11 +457,11 @@ func _give() -> void:
 			drive.weapons._play("nano_grow", 3, grown[0], 0.75, 14.0, 70.0, 0.07, 4)
 	_doses.clear()
 
-func _sing(on: int, delta: float) -> void:
+func _sing(on: float, delta: float) -> void:
 	_loud = lerpf(_loud, sqrt(on / float(MAX_BEAMS)), 1.0 - exp(-10.0 * delta))
-	if on > 0 and not _hum.playing:
+	if on > 0.0 and not _hum.playing:
 		_hum.play()
-	elif on == 0 and _loud < 0.005 and _hum.playing:
+	elif on == 0.0 and _loud < 0.005 and _hum.playing:
 		_hum.stop()
 	_hum.volume_linear = 0.11 * _loud * drive.weapon_volume
 	_hum.pitch_scale = 0.94 + 0.12 * _loud
