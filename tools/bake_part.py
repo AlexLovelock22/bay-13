@@ -1,7 +1,7 @@
 """Paints a weapon: unwraps art/<name>.blend and bakes worn paint, grime, edge wear, panel lines and markings
 -> parts/<name>_color.png (alpha: how much the robot's paint colour shows), <name>_orm.png, <name>_normal.png.
 
-    blender -b art/smg.blend --python tools/bake_part.py -- smg          (or plasma, rail, wheel, hover, buildgun, seat, leg)
+    blender -b art/smg.blend --python tools/bake_part.py -- smg          (or plasma, rail, wheel, hover, buildgun, seat, leg, thruster)
 
 The look of each material is in paint(), the same for every weapon. The markings come from tools/<name>_markings.py.
 Saves the .blend with its new UVs.
@@ -12,15 +12,15 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT, ART = os.path.join(ROOT, "parts"), os.path.join(ROOT, "art")
 NAME = sys.argv[sys.argv.index("--") + 1]
-SIZE = {"plasma": 4096, "smg": 2048, "rail": 3072, "wheel": 3072, "hover": 2048, "buildgun": 2048, "seat": 3072, "leg": 4096}[NAME]
+SIZE = {"plasma": 4096, "smg": 2048, "rail": 3072, "wheel": 3072, "hover": 2048, "buildgun": 2048, "seat": 3072, "leg": 4096, "thruster": 4096}[NAME]
 objs = [o for o in bpy.data.objects if o.type == "MESH" and not o.name.startswith("OTHER")]   # those are only there to shade the rest
 # Where the markings go on SHELL: rolled round the plasma's drum (axis height, from, to), or laid on the others from
 # the sides and above (axis height, from, to, height of each band).
 DRUM = (0.205, -0.14, 0.36)
 CLEAN = NAME in ("wheel", "hover")
-WORN = 0.0 if CLEAN or NAME in ("buildgun", "seat", "leg") else 1.0                                    # how much paint is chipped off
+WORN = 0.0 if CLEAN or NAME in ("buildgun", "seat", "leg", "thruster") else 1.0                                    # how much paint is chipped off
 WHEEL = 1.50                                                              # seen along its axle: the width of its markings
-FLAT = {"smg": (0.185, -0.50, 1.10, 0.50), "rail": (0.205, -0.55, 1.64, 0.60), "buildgun": (0.0, -0.45, 0.45, 0.50), "seat": (0.5, -0.25, 0.75, 1.50), "leg": (-0.665, -0.38, 1.52, 2.47)}
+FLAT = {"smg": (0.185, -0.50, 1.10, 0.50), "rail": (0.205, -0.55, 1.64, 0.60), "buildgun": (0.0, -0.45, 0.45, 0.50), "seat": (0.5, -0.25, 0.75, 1.50), "leg": (-0.665, -0.38, 1.52, 2.47), "thruster": (0.40, -1.25, 1.25, 1.30)}
 
 
 def image(name, size=SIZE):

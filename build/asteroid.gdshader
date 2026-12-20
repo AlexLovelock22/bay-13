@@ -44,7 +44,7 @@ void fragment() {
 	vec3 world = normalize(mat3(MODEL_MATRIX) * turn(local, spin));
 	float sun = max(dot(world, normalize(to_sun)), 0.0);
 	vec3 seen_from = (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz;
-	float rim = pow(1.0 - max(dot(world, seen_from), 0.0), 3.0);
+	float rim = pow(1.0 - clamp(dot(world, seen_from), 0.0, 1.0), 3.0);
 	vec3 lit = color * (sunlight * sun + glow * 3.0 * COLOR.r) + glow * rim * 0.7;
 	ALBEDO = mix(lit, haze, clamp(-VERTEX.z / 900.0, 0.0, 0.5));
 }

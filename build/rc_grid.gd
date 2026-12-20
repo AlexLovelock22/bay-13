@@ -1,7 +1,7 @@
 class_name RCGrid
 ## RC26's part and build rules, ported from Source/RC26/RCTypes.cpp. Cells use RC26's axes: x forward, y right, z up.
 
-enum Part { PILOT, CUBE, WHEEL, HOVER, LASER, PLASMA, WEDGE, CORNER, INNER_CORNER, RAIL, LEG } # saved robots store these numbers: add new ones at the end
+enum Part { PILOT, CUBE, WHEEL, HOVER, LASER, PLASMA, WEDGE, CORNER, INNER_CORNER, RAIL, LEG, THRUSTER } # saved robots store these numbers: add new ones at the end
 
 const CELL := 0.5
 const MAX_CPU := 1511
@@ -16,12 +16,12 @@ const MIN_CELL := Vector3i(-12, -12, 0)
 const MAX_CELL := Vector3i(12, 12, 24)
 const DIRS: Array[Vector3i] = [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]
 const UPS: Array[Vector3i] = [Vector3i(0, 0, 1), Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, -1)]
-const NAMES := { Part.PILOT: "Pilot Seat", Part.CUBE: "Cube", Part.WHEEL: "Wheel", Part.HOVER: "Hoverblade", Part.WEDGE: "Wedge", Part.CORNER: "Corner", Part.INNER_CORNER: "Inner Corner", Part.LASER: "SMG", Part.PLASMA: "Plasma Cannon", Part.RAIL: "Rail Gun", Part.LEG: "Walker Leg" }
-const CPU := { Part.PILOT: 0, Part.CUBE: 1, Part.WHEEL: 15, Part.HOVER: 20, Part.WEDGE: 1, Part.CORNER: 1, Part.INNER_CORNER: 1, Part.LASER: 30, Part.PLASMA: 45, Part.RAIL: 60, Part.LEG: 25 }
-const MASS := { Part.PILOT: 40.0, Part.CUBE: 10.0, Part.WHEEL: 20.0, Part.HOVER: 15.0, Part.WEDGE: 6.0, Part.CORNER: 3.0, Part.INNER_CORNER: 9.0, Part.LASER: 15.0, Part.PLASMA: 30.0, Part.RAIL: 35.0, Part.LEG: 40.0 } # kg
+const NAMES := { Part.PILOT: "Pilot Seat", Part.CUBE: "Cube", Part.WHEEL: "Wheel", Part.HOVER: "Hoverblade", Part.WEDGE: "Wedge", Part.CORNER: "Corner", Part.INNER_CORNER: "Inner Corner", Part.LASER: "SMG", Part.PLASMA: "Plasma Cannon", Part.RAIL: "Rail Gun", Part.LEG: "Walker Leg", Part.THRUSTER: "Thruster" }
+const CPU := { Part.PILOT: 0, Part.CUBE: 1, Part.WHEEL: 15, Part.HOVER: 20, Part.WEDGE: 1, Part.CORNER: 1, Part.INNER_CORNER: 1, Part.LASER: 30, Part.PLASMA: 45, Part.RAIL: 60, Part.LEG: 25, Part.THRUSTER: 40 }
+const MASS := { Part.PILOT: 40.0, Part.CUBE: 10.0, Part.WHEEL: 20.0, Part.HOVER: 15.0, Part.WEDGE: 6.0, Part.CORNER: 3.0, Part.INNER_CORNER: 9.0, Part.LASER: 15.0, Part.PLASMA: 30.0, Part.RAIL: 35.0, Part.LEG: 40.0, Part.THRUSTER: 60.0 } # kg
 const LEG_CARRY := 750.0 # kg each leg can hold up. A robot too heavy for its legs drags its belly.
-const HEALTH := { Part.PILOT: 400.0, Part.CUBE: 100.0, Part.WHEEL: 120.0, Part.HOVER: 80.0, Part.WEDGE: 70.0, Part.CORNER: 40.0, Part.INNER_CORNER: 90.0, Part.LASER: 80.0, Part.PLASMA: 140.0, Part.RAIL: 110.0, Part.LEG: 240.0 }
-const BUILD_ORDER: Array[int] = [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.WHEEL, Part.HOVER, Part.LEG, Part.LASER, Part.PLASMA, Part.RAIL]
+const HEALTH := { Part.PILOT: 400.0, Part.CUBE: 100.0, Part.WHEEL: 120.0, Part.HOVER: 80.0, Part.WEDGE: 70.0, Part.CORNER: 40.0, Part.INNER_CORNER: 90.0, Part.LASER: 80.0, Part.PLASMA: 140.0, Part.RAIL: 110.0, Part.LEG: 240.0, Part.THRUSTER: 260.0 }
+const BUILD_ORDER: Array[int] = [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.WHEEL, Part.HOVER, Part.LEG, Part.THRUSTER, Part.LASER, Part.PLASMA, Part.RAIL]
 ## Paint colours, linear.
 const PALETTE: Array[Color] = [Color(0.75, 0.75, 0.78), Color(0.80, 0.08, 0.06), Color(0.95, 0.38, 0.04), Color(0.95, 0.75, 0.05),
 	Color(0.15, 0.65, 0.15), Color(0.08, 0.30, 0.85), Color(0.45, 0.15, 0.70), Color(0.04, 0.04, 0.05)]
@@ -39,6 +39,8 @@ const LEG_ANKLE := Vector2(2.3608, -0.5514)
 ## The cells it needs, for each one out from its mount: from how low to how high.
 const LEG_ROOM := { 1: Vector2i(-1, 1), 2: Vector2i(-1, 2), 3: Vector2i(-2, 3), 4: Vector2i(-2, 3), 5: Vector2i(-2, 1), 6: Vector2i(-2, 1) }
 const LEG_SOLE := -1.1214
+## A thruster's cells: forward, across, and up from the block it's on. It only fills 2.6 across and up, on a foot one cell square. Its own cell is the middle of its underside.
+const THRUSTER := Vector3i(5, 3, 3)
 const WHEEL_LAYERS := 4 # cells out from the block: suspension 0..1.5, tyre 1.5..3.75, 3 cells across
 
 ## RC26 axes -> Godot axes.
@@ -65,7 +67,7 @@ static func godot_to_cell(p: Vector3) -> Vector3:
 	return Vector3(p.z, -p.x, p.y - CELL * 0.5) / CELL
 
 static func is_structural(type: int) -> bool:
-	return type != Part.WHEEL and type != Part.HOVER and type != Part.LEG and not is_weapon(type)
+	return type != Part.WHEEL and type != Part.HOVER and type != Part.LEG and type != Part.THRUSTER and not is_weapon(type)
 
 static func is_side_mounted(type: int) -> bool:
 	return type == Part.WHEEL or type == Part.HOVER or type == Part.LEG
@@ -160,6 +162,12 @@ static func footprint(block: Block) -> Array[Vector3i]:
 				for x in [-1, 0, 1]:
 					for z in [-1, 0, 1]:
 						cells.append(block.cell + Vector3i(x, wheel_side(block) * layer, z))
+		Part.THRUSTER:
+			var turned := rotation_basis(block.rot)
+			for x in THRUSTER.x:
+				for y in THRUSTER.y:
+					for z in THRUSTER.z:
+						cells.append(block.cell + Vector3i((turned * Vector3(x - THRUSTER.x / 2, y - THRUSTER.y / 2, z)).round()))
 		Part.PILOT:
 			for x in SEAT.x:
 				for z in SEAT.z:
@@ -198,6 +206,8 @@ static func build_mask(block: Block, cell: Vector3i) -> int:
 					var along := q.x * out.x + q.y * out.y
 					var across := absf(q.x * out.y - q.y * out.x)
 					inside = absf(q.x) < 1.5 and absf(q.y) < 1.5 and across - along < 1.999 and across + along < 2.249
+				elif block.type == Part.THRUSTER:
+					inside = _in_thruster(inverse * (Vector3(offset) + p))
 				else:
 					var l := inverse * p
 					match block.type:
@@ -208,6 +218,14 @@ static func build_mask(block: Block, cell: Vector3i) -> int:
 					mask |= 1 << (x + 4 * y + 16 * z)
 	_masks[key] = mask
 	return mask
+
+## Whether a thruster fills a point, in cells from its own: x the way it pushes, z away from the block it's on.
+static func _in_thruster(p: Vector3) -> bool:
+	if p.z < 0.0:
+		return absf(p.x) < 0.5 and absf(p.y) < 0.5 # its foot
+	if p.x < -1.7: # the nozzle, with room to swing
+		return absf(p.y) < 1.2 and absf(p.z - 1.0) < 1.2 and absf(p.y) + absf(p.z - 1.0) < 1.7
+	return absf(p.y) < 1.3 and p.z < 2.1 and 0.755 * absf(p.y) + 0.656 * p.z < 1.95 and 0.349 * p.x + 0.937 * p.z < 2.32
 
 ## Whether a wheel ever reaches a point, in cells: x along the robot from the axle, y out from the block it's on, z up.
 ## Counts the tyre steered as far as it goes, and the suspension arms swinging up and down.
@@ -301,6 +319,9 @@ static func box_of(block: Block) -> AABB:
 		Part.PILOT:
 			size = Vector3(SEAT)
 			middle = (size - Vector3.ONE) / 2.0
+		Part.THRUSTER:
+			middle = Vector3(rotation_up(block.rot)) * (THRUSTER.z - 1) / 2.0
+			size = (rotation_basis(block.rot) * Vector3(THRUSTER)).abs().round()
 	return AABB(middle - size / 2, size)
 
 # --- Mirroring left <-> right across the middle ---
@@ -319,7 +340,7 @@ static func mirror_block(block: Block) -> Block:
 		Part.WEDGE: marks = [Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(1, 1, -1), Vector3(-1, 1, -1), Vector3(-1, -1, 1), Vector3(-1, 1, 1)]
 		Part.CORNER: marks = [Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(-1, 1, -1), Vector3(-1, -1, 1)]
 		Part.INNER_CORNER: marks = [Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(-1, 1, -1), Vector3(1, 1, -1), Vector3(-1, -1, 1), Vector3(1, -1, 1), Vector3(-1, 1, 1)]
-		Part.LASER, Part.PLASMA, Part.RAIL: marks = [Vector3(0, 0, 1), Vector3(1, 0, 0)]
+		Part.LASER, Part.PLASMA, Part.RAIL, Part.THRUSTER: marks = [Vector3(0, 0, 1), Vector3(2, 0, 0)] # unlike lengths, so up and forward can't swap
 		_: return m
 	var target := {}
 	for mark in marks:
@@ -381,6 +402,13 @@ static func hulls(type: int, rot: int) -> Array:
 			list.append(_bar(out, Vector2(0.45, 0.5), Vector2(1.76, 1.34), 0.3, 0.12)) # the strut
 			list.append(_bar(out, LEG_KNEE + (LEG_KNEE - LEG_ANKLE) * 0.36, LEG_ANKLE, 0.27, 0.25))
 			list.append(_bar(out, LEG_ANKLE, Vector2(LEG_ANKLE.x, LEG_SOLE), 0.5, 0.5))
+		Part.THRUSTER: # its foot, body and nozzle, facing forward and then turned (tools/make_thruster.py)
+			var main := _box(Vector3(0.35, 0, 1.005), Vector3(2.05, 1.19, 1.065))
+			for side: float in [-1.0, 1.0]:
+				main.append(Plane(Vector3(0, 0.755 * side, 0.656), 1.894))
+			main.append(Plane(Vector3(0.349, 0, 0.937), 2.26))
+			for planes: Array in [_box(Vector3(0, 0, -0.25), Vector3(0.48, 0.48, 0.25)), main, _box(Vector3(-2.09, 0, 1.008), Vector3(0.4, 0.91, 0.91))]:
+				list.append(planes.map(func(plane: Plane) -> Plane: return Plane(b * plane.normal, plane.d)))
 		Part.LASER, Part.PLASMA, Part.RAIL:
 			var up := Vector3(rotation_up(rot))
 			list.append(_box(up / 2.0, Vector3(0.5, 0.5, 0.5) + up.abs() / 2.0))

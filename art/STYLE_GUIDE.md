@@ -127,6 +127,18 @@ make it, then `bake_part.py -- hover` and `make_parts.py`.
 - The plasma between the blades is `build/plasma_swirl.gdshader`. It and the lights brighten as the blades work harder.
 - About 28,000 triangles, 2K texture, 1.5 mm per pixel.
 
+### The thruster (PC-08 wedge thruster)
+
+Finished like the wheel and hoverblade. `tools/make_thruster.py` and `tools/thruster_markings.py` make it, then
+`bake_part.py -- thruster` and `make_parts.py`. `tools/make_thruster_sounds.py` makes its roar.
+
+- 5 blocks long, 2.6 wide and tall, on a one-block foot that looks right on any side of a robot. It keeps 5 x 3 x 3 cells to itself.
+- The exhaust is the bright end. The intake only has a faint light deep behind its vanes, so you can tell which way it pushes.
+- Three pieces: the body, the nozzle that swings, and one petal drawn eight times. The pivots are in `make_thruster.py`,
+  `make_parts.py` and `NOZZLE` and `PETAL` in `build/models.gd`.
+- The flame is `build/thruster_flame.gdshader`, on a mesh made in `build/models.gd`.
+- About 13,200 triangles with its petals, 4K texture, 2 mm per pixel.
+
 ## Known weak spots
 
 - Black markings are hard to read on dark or strong paint colours.

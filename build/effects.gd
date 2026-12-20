@@ -188,6 +188,11 @@ func stomp(where: Vector3, normal: Vector3, power: float) -> void:
 func hover_spark(where: Vector3, moving: Vector3) -> void:
 	_send(_hover_sparks, where + scatter(0.1), moving + scatter(0.6), Color(0.2, 1.1, 1.5), randf_range(0.15, 0.25), 0.0, randf_range(0.035, 0.05), 0.1)
 
+## Flecks thrown out with a thruster's flame: mostly blue, the odd one amber.
+func exhaust_spark(where: Vector3, moving: Vector3) -> void:
+	var color := Color(1.6, 0.65, 0.15) if randf() < 0.3 else Color(0.35, 1.1, 1.7)
+	_send(_hover_sparks, where + scatter(0.16), moving + scatter(2.2), color, randf_range(0.15, 0.40), 0.0, randf_range(0.04, 0.075), 0.1)
+
 func trail(where: Vector3, color: Color) -> void:
 	_send(_motes, where + scatter(0.06), scatter(0.6), color * GLOW * 0.35, 0.3, 1.0, 0.12, 0.1)
 

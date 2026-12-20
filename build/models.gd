@@ -9,7 +9,7 @@ const Block = RCGrid.Block
 const PIECES := {
 	Part.PILOT: ["PilotSeat"], Part.CUBE: ["Cube"], Part.WEDGE: ["Wedge"], Part.CORNER: ["Corner"], Part.INNER_CORNER: ["InnerCorner"],
 	Part.WHEEL: ["WheelTyre", "WheelSuspension"], Part.HOVER: ["HoverFrame", "HoverRotor"],
-	Part.LEG: ["Leg"],
+	Part.LEG: ["Leg"], Part.THRUSTER: ["Thruster"],
 	Part.LASER: ["PlasmaBase", "SmgTurret", "PlasmaMount"], Part.PLASMA: ["PlasmaBase", "PlasmaTurret", "PlasmaMount"],
 	Part.RAIL: ["PlasmaBase", "RailTurret", "PlasmaMount"],
 }
@@ -17,6 +17,11 @@ const PIECES := {
 const DRIVE_WHEEL := ["WheelTyre", "WheelPlate", "WheelKnuckle", "WheelArmUpper", "WheelArmLower", "WheelShockBody", "WheelShockRod", "WheelSpring", "WheelShaft"]
 ## The walker leg's, each with its origin on the joint it turns on (tools/leg_rig.py). build/legs.gd moves them.
 const DRIVE_LEG := ["LegMount", "LegShoulder", "LegThigh", "LegShin", "LegAnkle", "LegFoot", "LegStrutBody", "LegStrutRod"]
+## The thruster's: the nozzle swings, its eight petals open and close, and the flame is made here (build/thruster_flame.gdshader).
+const DRIVE_THRUSTER := ["ThrusterBody", "ThrusterNozzle", "ThrusterPetal", "ThrusterFlame"]
+const PETALS := 8
+const NOZZLE := Vector3(0, 0.504, -0.86) # what it swings about (tools/make_thruster.py)
+const PETAL := Vector3(0, 0.4333, -0.115) # the top petal's hinge, from there
 const LIGHTS := 3.0 # how brightly the lights on guns, wheels and hoverblades shine: 1 is flat, 3 has a soft halo
 const HOVER_GLOW := 1.1 * LIGHTS
 ## The middle of a hoverblade's disc, from the middle of its space: the bracket takes the room behind it (tools/make_hover.py).
@@ -36,12 +41,14 @@ const FLOOR := Vector3(0, -RCGrid.CELL / 2, 0) # of the cell a weapon is in, fro
 static var meshes := {} # model name -> Mesh
 static var _hover_glow: StandardMaterial3D
 static var _hover_plasma: ShaderMaterial
+static var _nozzle_glow: StandardMaterial3D
 static var _dark: StandardMaterial3D
 static var _glow: StandardMaterial3D
 
 var root: Node3D
 var hover_glow: StandardMaterial3D # brightens as the blades work harder
 var hover_plasma: ShaderMaterial # so does this
+var nozzle_glow: StandardMaterial3D # and thrusters' nozzles
 var _multi := {} # model name -> MultiMesh, made when first needed
 var _bounds := AABB()
 
@@ -51,6 +58,7 @@ func _init(under: Node3D, own_glow := false) -> void:
 	root = under
 	hover_glow = _hover_glow.duplicate() if own_glow else _hover_glow
 	hover_plasma = _hover_plasma.duplicate() if own_glow else _hover_plasma
+	nozzle_glow = _nozzle_glow.duplicate() if own_glow else _nozzle_glow
 
 static func lit(albedo: Color, metallic: float, roughness: float, painted := false) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -82,6 +90,7 @@ static func _load_meshes() -> void:
 	_dark = lit(Color(0.04, 0.04, 0.05), 0.1, 0.6)
 	_glow = glowing(Color(0.15, 0.75, 1.0), 2.5)
 	_hover_glow = glowing(Color(0.0, 0.50, 0.72), HOVER_GLOW)
+	_nozzle_glow = glowing(Color(0.0, 0.50, 0.72), 1.1 * LIGHTS)
 	_hover_plasma = ShaderMaterial.new()
 	_hover_plasma.shader = preload("res://build/plasma_swirl.gdshader")
 	_hover_plasma.set_shader_parameter("noise_map", preload("res://parts/paint_noise.png"))
@@ -101,6 +110,7 @@ static func _load_meshes() -> void:
 		GUNSKIN = _skin(preload("res://parts/buildgun_color.png"), preload("res://parts/buildgun_orm.png"), preload("res://parts/buildgun_normal.png")),
 		SEATSKIN = _skin(preload("res://parts/seat_color.png"), preload("res://parts/seat_orm.png"), preload("res://parts/seat_normal.png")),
 		LEGSKIN = _skin(preload("res://parts/leg_color.png"), preload("res://parts/leg_orm.png"), preload("res://parts/leg_normal.png")),
+		THRUSTERSKIN = _skin(preload("res://parts/thruster_color.png"), preload("res://parts/thruster_orm.png"), preload("res://parts/thruster_normal.png")),
 		PLASMA = _hover_plasma,
 		AMBER = glowing(Color(1.0, 0.30, 0.03), 1.2 * LIGHTS),
 	}
@@ -113,8 +123,9 @@ static func _load_meshes() -> void:
 		glows[piece] = glowing(Color(0.0, 0.50, 0.72), LIGHTS)
 	for piece: String in DRIVE_WHEEL + PIECES[Part.WHEEL]:
 		glows[piece] = glowing(Color(0.0, 0.50, 0.72), 1.1 * LIGHTS) # as the weapons'
-	for piece: String in ["PilotSeat", "Leg"] + DRIVE_LEG:
+	for piece: String in ["PilotSeat", "Leg", "Thruster", "ThrusterBody"] + DRIVE_LEG:
 		glows[piece] = glows["WheelTyre"]
+	glows["ThrusterNozzle"] = _nozzle_glow
 	for piece: String in PIECES[Part.HOVER]:
 		glows[piece] = _hover_glow
 	for type: int in WEAPONS:
@@ -132,13 +143,36 @@ static func _load_meshes() -> void:
 			mesh.surface_set_material(i, material)
 		meshes[String(node.name)] = mesh
 	models.free()
+	meshes["ThrusterFlame"] = _flame_mesh()
+
+## Three open tubes, one inside the other, that the shader shapes into a flame.
+static func _flame_mesh() -> ArrayMesh:
+	const SIDES := 24
+	const RINGS := 20
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for core: float in [0.0, 0.5, 1.0]:
+		for ring in RINGS:
+			for side in SIDES:
+				for corner: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+					var angle := (side + corner.x) * TAU / SIDES
+					var along := float(ring + corner.y) / RINGS
+					st.set_normal(Vector3(cos(angle), sin(angle), 0))
+					st.set_uv(Vector2(float(side + corner.x) / SIDES, along))
+					st.set_uv2(Vector2(core, 0))
+					st.add_vertex(Vector3(cos(angle), sin(angle), -along))
+	var look := ShaderMaterial.new()
+	look.shader = preload("res://build/thruster_flame.gdshader")
+	look.set_shader_parameter("noise_map", preload("res://hangar/cloud_noise.png"))
+	st.set_material(look)
+	return st.commit()
 
 func multi(model: String) -> MultiMesh:
 	if not _multi.has(model):
 		var made := MultiMesh.new()
 		made.transform_format = MultiMesh.TRANSFORM_3D
 		made.use_colors = true
-		made.use_custom_data = model in BLOCKS
+		made.use_custom_data = model in BLOCKS or model == "ThrusterFlame"
 		made.custom_aabb = _bounds
 		made.mesh = meshes[model]
 		if model in PIECES[Part.HOVER] and hover_glow != _hover_glow:
@@ -147,6 +181,11 @@ func multi(model: String) -> MultiMesh:
 				match made.mesh.surface_get_material(i):
 					_hover_glow: made.mesh.surface_set_material(i, hover_glow)
 					_hover_plasma: made.mesh.surface_set_material(i, hover_plasma)
+		elif model == "ThrusterNozzle" and nozzle_glow != _nozzle_glow:
+			made.mesh = made.mesh.duplicate()
+			for i in made.mesh.get_surface_count():
+				if made.mesh.surface_get_material(i) == _nozzle_glow:
+					made.mesh.surface_set_material(i, nozzle_glow)
 		_multi[model] = made
 		add_multi(root, made)
 	return _multi[model]
@@ -185,6 +224,8 @@ static func rest(type: int, model: String) -> Vector3:
 static func _pieces(type: int, driving: bool) -> Array:
 	if driving and type == Part.WHEEL:
 		return DRIVE_WHEEL
+	if driving and type == Part.THRUSTER:
+		return DRIVE_THRUSTER
 	return DRIVE_LEG if driving and type == Part.LEG else PIECES[type]
 
 ## Shows a robot. Each part is drawn in the order it's in the design, so whatever moves them can find them.
@@ -202,8 +243,11 @@ func draw(design: RCDesign, driving: bool) -> void:
 				transforms[model] = [] as Array[Transform3D]
 				colors[model] = [] as Array[Color]
 				places[model] = [] as Array[Color]
-			transforms[model].append(at.translated_local(rest(block.type, model)))
-			colors[model].append(color)
+			for copy in PETALS if model == "ThrusterPetal" else 1:
+				transforms[model].append(at.translated_local(rest(block.type, model)))
+				colors[model].append(color)
+			if model == "ThrusterFlame":
+				places[model].append(Color(0, 0, 0, 0))
 			if model in BLOCKS:
 				places[model].append(Color(block.cell.x, block.cell.y, block.cell.z))
 	for model: String in transforms:

@@ -17,7 +17,7 @@ void fragment() {
 	if (beam) {
 		ALPHA = 0.16 * UV.y * UV.y;
 	} else {
-		float rim = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 2.0);
+		float rim = pow(1.0 - min(abs(dot(normalize(NORMAL), normalize(VIEW))), 1.0), 2.0);
 		float lines = 0.75 + 0.25 * sin(FRAGCOORD.y * 1.6);
 		float sweep = smoothstep(0.9, 1.0, sin(up * 60.0 - TIME * 2.5));
 		ALPHA = (0.20 + 0.70 * rim + 0.15 * sweep) * lines * (FRONT_FACING ? 1.0 : 0.6);

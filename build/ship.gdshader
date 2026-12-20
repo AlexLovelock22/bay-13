@@ -28,7 +28,7 @@ void fragment() {
 		vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 		vec3 seen_from = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 		vec3 sun_way = normalize(to_sun);
-		float edge = pow(1.0 - max(dot(n, seen_from), 0.0), 3.0);
+		float edge = pow(1.0 - clamp(dot(n, seen_from), 0.0, 1.0), 3.0);
 		float sun = max(dot(n, sun_way), 0.0);
 		vec3 lit;
 		if (COLOR.a < 0.9) {

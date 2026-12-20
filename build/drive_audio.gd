@@ -17,6 +17,8 @@ var _wheel_speed := 0.0
 var _rolling := 0.0
 var _skidding := 0.0
 var _fade := 0.0
+var _thrust := 0.0
+var _light := AudioStreamPlayer3D.new() # the thump as thrusters light
 var _steps: Array[AudioStreamPlayer3D] = []
 var _next_step := 0
 var _jump := AudioStreamPlayer3D.new()
@@ -24,7 +26,7 @@ var _step_wait := 0.0
 
 func _ready() -> void:
 	process_priority = 60 # after the robot has moved
-	for loop: String in ["hover_idle", "hover_power", "hover_momentum", "wheel_roll", "wheel_skid"]:
+	for loop: String in ["hover_idle", "hover_power", "hover_momentum", "wheel_roll", "wheel_skid", "thruster"]:
 		var player := AudioStreamPlayer3D.new()
 		player.stream = load("res://audio/%s.wav" % loop)
 		# RC26 plays these at full volume within 15 m, and the camera never gets further away than that.
@@ -44,11 +46,14 @@ func _process(delta: float) -> void:
 			_mix_hovers(delta)
 		if drive.robot.wheels:
 			_mix_wheels(delta)
+		if drive.robot.thrusters:
+			_mix_thrusters(delta)
 		_play_steps(delta)
 	elif _fade > 0.0:
 		_fade = maxf(_fade - delta / FADE_OUT, 0.0)
 		_hover_speed = 0.0
 		_wheel_speed = 0.0
+		_thrust = 0.0
 		_rolling = 0.0
 		_skidding = 0.0
 	else:
@@ -116,6 +121,20 @@ func _mix_wheels(delta: float) -> void:
 	_skidding = lerpf(_skidding, turning, blend)
 	_play("wheel_roll", 0.25 * _rolling, 0.8 + 0.4 * speed)
 	_play("wheel_skid", 0.2 * _skidding, 0.9 + 0.2 * speed)
+
+func _mix_thrusters(delta: float) -> void:
+	_thrust = lerpf(_thrust, drive.robot.thrust_effort, 1.0 - exp(-9.0 * delta))
+	var hard := clampf(_thrust, 0.0, 1.0)
+	if drive.robot.thruster_lit:
+		drive.robot.thruster_lit = false
+		if not _light.is_inside_tree():
+			_light.stream = load("res://audio/thruster_light.wav")
+			_light.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+			add_child(_light)
+		_light.volume_linear = 0.16 * drive.sound_volume
+		_light.pitch_scale = randf_range(0.94, 1.06)
+		_light.play()
+	_play("thruster", 0.11 * minf(sqrt(_thrust), 1.8) if _thrust > 0.01 else 0.0, 0.75 + 0.35 * hard)
 
 ## Speeding up is heard as it happens; slowing down, however sudden, is smooth.
 func _follow(heard: float, speed: float, delta: float) -> float:

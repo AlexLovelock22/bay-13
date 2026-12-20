@@ -52,8 +52,13 @@ extends Node3D
 @export var leg_stiffness := 60.0 ## How firmly it's held at its height. Lower is softer.
 @export var leg_damping := 0.6 ## 1 = no bounce.
 @export var leg_upright := 35.0 ## How firmly it's kept level with the ground.
+@export_group("Thrusters")
+@export var thruster_force := 9000.0 ## Newtons. One lifts about 900 kg.
+@export var thruster_max_speed := 32.0 ## m/s: they push less the nearer it gets to this.
+@export var thruster_upright := 7.0 ## How firmly they keep it level in the air.
+@export var thruster_turn_rate := 1.8 ## rad/s, in the air.
 @export_group("Sound")
-@export_range(0.0, 4.0) var sound_volume := 1.0 ## Wheels, hoverblades and legs together (1 = as in RC26).
+@export_range(0.0, 4.0) var sound_volume := 1.0 ## Wheels, hoverblades, thrusters and legs together (1 = as in RC26).
 @export_group("Weapons")
 @export var laser_damage := 100.0 ## Per shot, to the one part it hits. A cube has 100 health.
 @export var laser_refire := 0.8 ## Seconds between shots of one SMG. Up to six take turns, so more fire faster.
