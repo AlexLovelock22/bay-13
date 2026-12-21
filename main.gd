@@ -59,6 +59,9 @@ func _process(delta: float) -> void:
 			text += "    " + $Drive.client.status() + "    Tab: scores"
 		text += "\n%d km/h" % $Drive.speed_kmh()
 		var robot: RCRobot = $Drive.robot
+		if $Drive.sky:
+			$UI/Info.text = text + "\nLooking from the sky    WASD: fly    Space / Shift: up / down    Wheel: fly faster / slower (%d m/s)    V: back to your robot" % roundi($Drive.sky_speed)
+			return
 		if not robot:
 			$UI/Info.text = text + "    Destroyed: back in a moment"
 			return
@@ -66,6 +69,6 @@ func _process(delta: float) -> void:
 			text += "    Hover height %.1f m" % robot.target_height
 		elif not robot.wheels and not robot.legs.legs and not robot.thrusters:
 			text += "    This robot has no wheels, hoverblades, legs or thrusters: press T and build some on"
-		text += "\nWASD: drive    %s%sF: flip upright\nWheel: camera distance    T: back to building" % [
-			"Space / Shift: higher / lower    " if robot.hovers or robot.thrusters.any(func(t: RCRobot.Thruster) -> bool: return absf(t.push.y) > 0.5) else "", "Left click: fire    Right click: zoom    R: reload    " if $Drive.weapons.has_rails() else "Left click: heal one ally or hurt an enemy    Right click: heal all in range    " if $Drive.weapons.has_nano() else "Left click: fire    Right click: zoom    " if robot.weapons else ""]
+		text += "\nWASD: drive    %s%sF: flip upright\nWheel: camera distance    %sT: back to building" % [
+			"Space / Shift: higher / lower    " if robot.hovers or robot.thrusters.any(func(t: RCRobot.Thruster) -> bool: return absf(t.push.y) > 0.5) else "", "Left click: fire    Right click: zoom    R: reload    " if $Drive.weapons.has_rails() else "Left click: heal one ally or hurt an enemy    Right click: heal all in range    " if $Drive.weapons.has_nano() else "Left click: fire    Right click: zoom    " if robot.weapons else "", "" if $Drive.client else "V: look from the sky    "]
 	$UI/Info.text = text

@@ -21,6 +21,15 @@ var robot: RCRobot: # the player's. Null for a moment after it's destroyed
 var weapons: RCWeapons: # and its guns
 	get: return _mine.robot.guns if _mine and _mine.robot else null
 var _fx: RCEffects
+var sky := false # looking round from the sky, with the robot left where it is. Only on your own
+var sky_speed := 100.0 # m/s: the wheel changes it, and it's kept for next time
+var _was_flying := Vector3.ZERO # the camera's speed, acceleration and braking, for building
+var _arenas := {} # the test area and the river map, each made the first time it's needed
+const HAZE := Color(0.70, 0.75, 0.78) # over the river map, at the horizon
+var _was_ambient := 0.0
+var _was_ambient_color := Color.WHITE
+var _daylight: Sky # over the river map, in place of space
+var _was_sky: Sky
 var _mine: RCArena.Entry
 
 @onready var _builder: RCBuilder = $"../Builder"
@@ -67,8 +76,8 @@ func _ready() -> void:
 
 # --- Coming and going ---
 
-## In the test area, or in a match on a server.
-func start(online: RCClient = null) -> void:
+## In the test area, or in a match on a server, which is on the river map. On your own there, with river.
+func start(online: RCClient = null, river := false) -> void:
 	if active or not _builder.has_seat():
 		return
 	_builder.set_active(false)
@@ -77,12 +86,17 @@ func start(online: RCClient = null) -> void:
 		if node is Node3D and node.visible and not node in [self, _builder, _camera, $"../Lightmap"]:
 			node.hide()
 			_hidden.append(node)
-	if not arena:
-		_fx = RCEffects.new()
-		_fx.shaken.connect(shake)
-		arena = RCArena.new(tune, _fx)
-		arena.spawned.connect(_on_spawned)
-		add_child(arena)
+	var map := "river" if online or river else "test"
+	if not _arenas.has(map):
+		var fx := RCEffects.new()
+		fx.shaken.connect(shake)
+		var made := RCArena.new(tune, fx, map)
+		made.spawned.connect(_on_spawned)
+		add_child(made)
+		_arenas[map] = made
+	arena = _arenas[map]
+	_fx = arena.fx
+	_set_sky(map == "river")
 	client = online
 	arena.hurts = client == null
 	arena.open(client == null)
@@ -94,7 +108,7 @@ func start(online: RCClient = null) -> void:
 		sights.add_child(client.feed)
 		sights.add_child(client.hud)
 	else:
-		_mine = arena.join(_builder.design.connected(), RCArena.YOURS, spawn(), controls)
+		_mine = arena.join(_builder.design.connected(), RCArena.YOURS, spawn() if map == "test" else RCArena.start_of(RCArena.YOURS, 0), controls)
 	_on_spawned(_mine)
 	_was_view = _camera.global_transform
 	_was_fov = _camera.fov
@@ -119,6 +133,8 @@ func stop() -> void:
 	if not active:
 		return
 	active = false
+	if sky:
+		_toggle_sky()
 	if client:
 		client.leave()
 		client = null
@@ -128,6 +144,7 @@ func stop() -> void:
 	_mine = null
 	_fx.me = null
 	arena.close()
+	_set_sky(false)
 	for node in _hidden:
 		node.show()
 	_hidden.clear()
@@ -149,6 +166,54 @@ func _on_spawned(entry: RCArena.Entry) -> void:
 			_pivot = _seat()
 		entry.robot.guns.hit.connect(_crosshair.show_hit)
 
+# Up into the sky, high over the middle, to fly round and look at the map from above. And back down to the robot.
+func _toggle_sky() -> void:
+	sky = not sky
+	if sky:
+		_camera.global_transform = Transform3D(Basis(), arena.position + Vector3(0, 540, 580)).looking_at(arena.position + Vector3(0, 25, 50))
+		_camera.fov = 70.0
+		_camera.sensitivity = _was_sensitivity
+		_was_flying = Vector3(_camera.speed, _camera.acceleration, _camera.braking)
+		_camera.speed = sky_speed
+		_camera.acceleration = 1e9 # it goes and stops at once
+		_camera.braking = 1e9
+		_camera.set_active(true)
+	else:
+		_camera.set_active(false)
+		_camera.speed = _was_flying.x
+		_camera.acceleration = _was_flying.y
+		_camera.braking = _was_flying.z
+		_camera.fov = FOV
+		if robot:
+			_camera._yaw = rad_to_deg(robot.body.global_basis.get_euler().y) + 180.0
+			_camera._pitch = -10.0
+			_camera._turn(0, 0)
+
+# A pale, hazy day for the river map, and space everywhere else.
+func _set_sky(day: bool) -> void:
+	var environment: Environment = $"../Environment".environment
+	if not _was_sky:
+		_was_sky = environment.sky
+		_was_ambient = environment.ambient_light_energy
+		_was_ambient_color = environment.ambient_light_color
+		_daylight = Sky.new()
+		var look := ProceduralSkyMaterial.new()
+		look.sky_top_color = Color(0.42, 0.53, 0.65)
+		look.sky_horizon_color = HAZE
+		look.ground_horizon_color = HAZE
+		look.ground_bottom_color = Color(0.55, 0.6, 0.65)
+		_daylight.sky_material = look
+		_daylight.radiance_size = Sky.RADIANCE_SIZE_32
+	environment.sky = _daylight if day else _was_sky
+	environment.ambient_light_energy = 0.55 if day else _was_ambient
+	environment.ambient_light_color = Color(0.80, 0.86, 0.92) if day else _was_ambient_color
+	environment.fog_enabled = day
+	environment.fog_light_color = HAZE
+	environment.fog_light_energy = 1.0
+	environment.fog_density = 0.00013
+	environment.fog_sun_scatter = 0.0
+	environment.fog_sky_affect = 0.0
+
 func _set_running(on: bool) -> void:
 	set_process(on)
 	set_physics_process(on)
@@ -167,7 +232,7 @@ func _input(event: InputEvent) -> void:
 		if not active:
 			if code != KEY_T or _camera.held and ($"../Lobby".is_open() or $"../Garage".is_open()):
 				return
-			start()
+			start(null, key.shift_pressed)
 		else:
 			match code:
 				KEY_T: stop()
@@ -176,6 +241,7 @@ func _input(event: InputEvent) -> void:
 					if client:
 						client.reloaded()
 				KEY_R, KEY_F: controls.flip = true
+				KEY_V when not client: _toggle_sky()
 				_: return
 	elif not active:
 		return
@@ -195,7 +261,10 @@ func _input(event: InputEvent) -> void:
 			_scoped = weapons != null and weapons.zoom() > 1.0
 			_second = true
 		var notch: int = { MOUSE_BUTTON_WHEEL_UP: 1, MOUSE_BUTTON_WHEEL_DOWN: -1 }.get(event.button_index, 0)
-		if event.alt_pressed:
+		if sky:
+			sky_speed = clampf(sky_speed * pow(1.2, notch), 3.0, 1000.0)
+			_camera.speed = sky_speed
+		elif event.alt_pressed:
 			_height_wanted = clampf(_height_wanted + notch * 0.1, 0.0, 2.0)
 		else:
 			_zoom_wanted = clampf(_zoom_wanted - notch * 0.1, 0.6, 2.0)
@@ -210,7 +279,7 @@ func _physics_process(delta: float) -> void:
 	controls.throttle = _axis(KEY_W, KEY_S)
 	controls.steer = _axis(KEY_D, KEY_A)
 	controls.climb = _axis(KEY_SPACE, KEY_SHIFT)
-	if client and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: # nothing stops while a menu's open, so don't drive from behind it
+	if sky or client and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: # nothing stops while a menu's open, so don't drive from behind it
 		controls.throttle = 0.0
 		controls.steer = 0.0
 		controls.climb = 0.0
@@ -228,6 +297,11 @@ func _process(delta: float) -> void:
 		_second = false
 	_fx.volume = weapon_volume
 	arena.draw(delta)
+	if sky:
+		controls.view = _camera.global_transform
+		controls.firing = false
+		controls.second = false
+		return
 	if robot:
 		_move_camera(delta)
 	else: # the camera stays where it was

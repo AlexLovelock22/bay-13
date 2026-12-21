@@ -12,8 +12,8 @@ config_version=5
 
 config/name="RC26 Hangar"
 run/main_scene="res://start.tscn"
-run/flush_stdout_on_print=true
 config/features=PackedStringArray("4.7", "Forward Plus")
+run/flush_stdout_on_print=true
 
 [display]
 
@@ -25,6 +25,10 @@ window/vsync/vsync_mode=0
 [dotnet]
 
 project/assembly_name="RC26 Hangar"
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/bay13_tools/plugin.cfg", "res://addons/terrain_3d/plugin.cfg")
 
 [physics]
 

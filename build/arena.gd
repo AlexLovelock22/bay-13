@@ -10,6 +10,7 @@ extends Node3D
 const Part = RCGrid.Part
 const PLACE := Vector3(1000, 0, 0)
 const RESPAWN := 4.0 # seconds
+const WALL_HEIGHT := 2000.0 # metres: the invisible walls round the edge
 const HURT_AGAIN := 6.0 # seconds after an ally is whole again
 const GROUND := AABB(Vector3(-115, -1, -95), Vector3(230, 1, 215)) # metres
 const MARKING := Color(0.9, 0.55, 0.08)
@@ -40,6 +41,7 @@ signal spawned(entry: Entry)
 signal claimed(type: int, from: Vector3, dir: Vector3, struck: Dictionary) # your shot hit something, but the server decides what that does
 
 var tune: RCTuning
+var map := "test" # or "river", where matches are played
 var fx: RCStage
 var entries: Array[Entry] = []
 var hurts := true # whether what shots do is decided here. In a match on a server, the server does that
@@ -50,14 +52,16 @@ var _crates: Array[RigidBody3D] = []
 var _ray := PhysicsRayQueryParameters3D.new()
 var _solid := StaticBody3D.new()
 var _crate_look: BoxMesh
+const SUN := Vector3(-48, 150, 0) # which way it points, in degrees. The canyon's shade is worked out for this (tools/build_canyon.gd)
 var sun := DirectionalLight3D.new()
 
-func _init(tuning: RCTuning, stage: RCStage) -> void:
+func _init(tuning: RCTuning, stage: RCStage, on := "test") -> void:
 	tune = tuning
 	fx = stage
+	map = on
 
 func _ready() -> void:
-	position = PLACE
+	position = RCRiver.PLACE if map == "river" else PLACE
 	_ray.collision_mask = RCRobot.WORLD_LAYER
 	add_child(fx)
 	_solid.collision_layer = RCRobot.WORLD_LAYER
@@ -66,13 +70,27 @@ func _ready() -> void:
 	_solid.physics_material_override.friction = 0.7
 	add_child(_solid)
 
-	sun.rotation_degrees = Vector3(-48, 150, 0)
+	sun.rotation_degrees = SUN
 	sun.light_color = Color(1.0, 0.95, 0.87)
 	sun.light_energy = 1.5
+	if map == "river": # through thin cloud
+		sun.light_energy = 1.2
+		sun.shadow_blur = 1.8
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
 	set_shadows()
 
+	for i in 6:
+		var mesh := _stone("boulder_%d" % i)
+		_boulders.append(mesh)
+		_boulder_points[mesh] = mesh.create_convex_shape().points
+	if map == "river":
+		RCRiver.build(self, _solid, fx.draws)
+	else:
+		_build_test()
+
+## RC26's test ground, grown.
+func _build_test() -> void:
 	var floor_look := ShaderMaterial.new()
 	floor_look.shader = preload("res://build/arena_floor.gdshader")
 	_place_box(Transform3D(Basis(), GROUND.get_center()), GROUND.size, floor_look)
@@ -84,7 +102,7 @@ func _ready() -> void:
 			wall.position[axis] = GROUND.end[axis] if end else GROUND.position[axis] - 1.0
 			wall.size[axis] = 1.0
 			_place_box(Transform3D(Basis(), wall.get_center()), wall.size, RCModels.lit(Color(0.07, 0.08, 0.10), 0.0, 0.8))
-			wall.size.y = 40.0
+			wall.size.y = WALL_HEIGHT
 			RCRobot.add_box(_solid, wall)
 
 	# A jump ahead, bumps behind, a side slope, and crates to push.
@@ -96,10 +114,6 @@ func _ready() -> void:
 	_crate_look.size = Vector3.ONE * 0.8
 	_crate_look.material = RCModels.lit(Color(0.30, 0.13, 0.035), 0.0, 0.8)
 
-	for i in 6:
-		var mesh := _stone("boulder_%d" % i)
-		_boulders.append(mesh)
-		_boulder_points[mesh] = mesh.create_convex_shape().points
 	for rock in ROCKS:
 		_pile(rock[0], deg_to_rad(rock[1]), rock[2])
 
@@ -126,6 +140,29 @@ static func to_metres(rc26: Vector3) -> Vector3:
 func box(middle: Vector3, size: Vector3, color: Color, pitch := 0.0, roll := 0.0) -> void:
 	var turned := Basis(Vector3.RIGHT, deg_to_rad(-pitch)) * Basis(Vector3.BACK, deg_to_rad(roll))
 	_place_box(Transform3D(turned, to_metres(middle)), to_metres(size).abs(), RCModels.lit(color, 0.0, 0.8), size.z > 2.0)
+
+## A solid block, in metres, turned by so many radians, and its right end tipped up by slope: for the river map. Its look,
+## if anyone is watching.
+func block(middle: Vector3, size: Vector3, material: Material, solid := true, turn := 0.0, slope := 0.0) -> MeshInstance3D:
+	var at := Transform3D(Basis(Vector3.UP, turn) * Basis(Vector3.BACK, slope), middle)
+	if solid:
+		var shape := BoxShape3D.new()
+		shape.size = size
+		RCRobot.add_shape(_solid, shape, at)
+	if not fx.draws:
+		return null
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh.material = material
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.transform = at
+	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	add_child(node)
+	return node
+
+func add_boulder(rng: RandomNumberGenerator, where: Vector3, size: float) -> void:
+	_boulder(rng, Transform3D(), where, size, Vector3.ZERO)
 
 func _place_box(at: Transform3D, size: Vector3, material: Material, solid := true) -> void:
 	var mesh := BoxMesh.new()
@@ -260,9 +297,7 @@ func leave(entry: Entry) -> void:
 
 ## Where a team's robots start in a match, in a line facing the other team's.
 static func start_of(team: int, slot: int) -> Transform3D:
-	var aside := (slot + 1) / 2 * 8.0 * (1 if slot % 2 else -1)
-	var line := Transform3D(Basis(), Vector3(aside, 0, -36))
-	return Transform3D(Basis(), PLACE) * Transform3D(Basis(Vector3.UP, 0.0 if team == YOURS else PI), Vector3.ZERO) * line
+	return RCRiver.start_of(team, slot)
 
 ## The others on a robot's team.
 func allies_of(robot: RCRobot) -> Array[RCRobot]:
@@ -292,6 +327,7 @@ func _hurt(target: Entry) -> void:
 ## With the targets, allies and crates, or with nobody and nothing loose in it.
 func open(practice := true) -> void:
 	show()
+	set_shadows()
 	if not practice:
 		return
 	entries.assign(_practice)
@@ -362,6 +398,9 @@ func step(delta: float) -> void:
 				respawn(target)
 			continue
 		var robot := target.robot
+		if hurts and map == "river" and robot.alive and RCRiver.drowned(robot.body.position - position):
+			robot.hear_destroyed() # in the river
+			continue
 		if target.follow:
 			target.follow.step(target, delta)
 			continue
@@ -379,8 +418,8 @@ func step(delta: float) -> void:
 func _drive(entry: Entry, delta: float) -> void:
 	var robot := entry.robot
 	var controls := entry.controls
-	if not contains(robot.body.position):
-		robot.teleport(entry.place) # got out somehow
+	if robot.body.position.y - position.y < -150.0:
+		robot.teleport(entry.place) # fell through the world somehow
 	if controls.flip:
 		controls.flip = false
 		robot.flip_upright()
@@ -401,8 +440,11 @@ func act(delta: float) -> void:
 			continue # on the server, players' guns are fired by their own computers, which claim what they hit. Beams aren't
 		entry.robot.guns.update(delta, entry.controls)
 
+## Whether a robot could be there: the server puts anyone it hears is somewhere else back. The walls round the edge go up
+## as high as anyone can fly, so it's only ever someone cheating, or a robot that fell through the world.
 func contains(point: Vector3) -> bool:
-	return GROUND.grow(5.0).merge(AABB(GROUND.position, GROUND.size + Vector3(0, 60, 0))).has_point(point - PLACE)
+	var ground := RCRiver.BOUNDS if map == "river" else GROUND
+	return AABB(ground.position - Vector3(10, 150, 10), ground.size + Vector3(20, 150 + WALL_HEIGHT, 20)).has_point(point - position)
 
 # --- Shooting ---
 

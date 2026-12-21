@@ -2,6 +2,7 @@
 faces (as the whole boulder sees it, Godot's axes) and, in alpha, how open it is.
 
     blender -b --python tools/make_rocks.py -- 0 3        (or nothing, for all of them)
+    blender -b --python tools/make_rocks.py -- cliffs 0 3 (the tall rocks for building maps, -> rocks/cliff_*.glb)
 
 Each is a block cut by planes, then broken into facets and cracks in great detail. What the game draws is a much plainer version
 with that detail baked on. They're about 2 metres across: RCArena._pile makes them bigger and stacks them."""
@@ -68,19 +69,21 @@ def block(planes, reach):
     return bm
 
 
-def boulder_planes(rng, middle, size):
-    """An angular lump: a nearly flat top, sheer sides, and corners knocked off."""
+def boulder_planes(rng, middle, size, taper=(-.22, .42), lean=.12, chips=(.35, 1.1), box=False):
+    """An angular lump: a nearly flat top, sheer sides, and corners knocked off. Taper is how far the sides lean in, lean
+    how far the top tips, chips how steeply up the corners knocked off face: low, and the top stays level. A box has
+    four square sides, so it shows a flat face instead of a point."""
     middle, size = Vector(middle), Vector(size)
-    planes = [(middle + Vector((0, 0, size.z)), Vector((rng.normal(0, .12), rng.normal(0, .12), 1)))]
+    planes = [(middle + Vector((0, 0, size.z)), Vector((rng.normal(0, lean), rng.normal(0, lean), 1)))]
     planes.append((middle - Vector((0, 0, size.z)), Vector((0, 0, -1))))
-    sides = rng.integers(5, 8)
-    start = rng.uniform(0, math.tau)
+    sides = 4 if box else rng.integers(5, 8)
+    start = 0 if box else rng.uniform(0, math.tau)
     for i in range(sides):
-        a = start + (i + rng.uniform(-.28, .28)) * math.tau / sides
-        out = Vector((math.cos(a), math.sin(a), rng.uniform(-.22, .42)))
-        planes.append((middle + Vector((math.cos(a) * size.x, math.sin(a) * size.y, 0)) * rng.uniform(.78, 1), out))
+        a = start + (i + rng.uniform(-.28, .28) * (.12 if box else 1)) * math.tau / sides
+        out = Vector((math.cos(a), math.sin(a), rng.uniform(*taper)))
+        planes.append((middle + Vector((math.cos(a) * size.x, math.sin(a) * size.y, 0)) * rng.uniform(.94 if box else .78, 1), out))
     for i in range(9):
-        a, up = rng.uniform(0, math.tau), rng.uniform(.35, 1.1)
+        a, up = rng.uniform(0, math.tau), rng.uniform(*chips)
         out = Vector((math.cos(a), math.sin(a), up)).normalized()
         far = sum((abs(out[k]) * size[k]) ** 1.6 for k in range(3)) ** (1 / 1.6)
         planes.append((middle + out * far * rng.uniform(.80, .97), out))
@@ -131,7 +134,7 @@ def carve(ob, seed, sizes, calm):
     me.update()
 
 
-def finish(fine, name, triangles, pixels, reach, shade):
+def finish(fine, name, triangles, pixels, reach, shade, grow=1.0):
     """The plainer version, with the fine one's shape baked on."""
     plain = fine.copy()
     plain.data = fine.data.copy()
@@ -177,6 +180,8 @@ def finish(fine, name, triangles, pixels, reach, shade):
     image.save()
     plain.data.materials.clear()
     use(plain)
+    if grow != 1.0: # baked small, so the cracks are the same size as a boulder's, then grown
+        plain.data.transform(Matrix.Scale(grow, 4))
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, name + ".glb"), export_format="GLB", use_selection=True, export_materials="NONE")
     print("ROCK %s: %d fine -> %d triangles" % (name, len(fine.data.polygons) * 2, len(plain.data.polygons)), flush=True)
 
@@ -189,7 +194,34 @@ def boulder(i):
     finish(fine, "boulder_%d" % i, TRIANGLES, 512 if QUICK else 1024, .2, .8)
 
 
-wanted = [int(a) for a in sys.argv[sys.argv.index("--") + 1:] if a.isdigit()] if "--" in sys.argv else []
-for i in wanted or range(len(SIZES)):
+# The tall rocks maps are built from: placed, turned, scaled and overlapped into cliffs. Half of each (across, deep, tall)
+# while it's made, how far its sides lean in, and how far its top tips. They're made boulder-sized and grown by CLIFF_GROW.
+CLIFFS = [((1.5, .55, 2.2), (-.05, .25), .12),   # 0: a slab, wide and thin
+          ((.6, .6, 2.6), (.15, .45), .10),      # 1: a spire
+          ((1.3, 1.1, 1.5), (-.1, .35), .10),    # 2: a chunky block
+          ((2.2, .9, .8), (-.15, .3), .06),      # 3: a long low ledge
+          ((1.0, .9, 2.4), (0, .3), .10),        # 4: a tower
+          ((2.0, .7, 1.9), (-.05, .3), .15),     # 5: a wide face
+          ((.9, .7, 2.2), (.05, .4), .45),       # 6: a fang, its top tipped over
+          ((2.0, 1.0, 3.6), (-.03, .06), .02, (-.35, .02), True),  # 7: a wall, wide and tall with a level top, for cliff faces
+          ((1.6, 1.4, 3.0), (-.03, .08), .02, (-.35, .02), True)]  # 8: a mesa, chunky with a level top
+CLIFF_GROW = 4.0
+
+
+def cliff(i):
+    size, taper, lean = CLIFFS[i][:3]
+    chips = CLIFFS[i][3] if len(CLIFFS[i]) > 3 else (.35, 1.1)
+    box = len(CLIFFS[i]) > 4 and CLIFFS[i][4]
+    rng = np.random.default_rng(900 + i)
+    fine = object_of(block(boulder_planes(rng, (0, 0, size[2]), size, taper, lean, chips, box), 6), "fine") # its foot at 0
+    modify(fine, "REMESH", mode="VOXEL", voxel_size=.024 if QUICK else .015)
+    carve(fine, 90 + i, [(1.0, .20, .012), (.36, .055, .004), (.12, .013, 0)], lambda p, out: 1 - .5 * np.clip((out[:, 2] - .85) / .1, 0, 1))
+    finish(fine, "cliff_%d" % i, 1600, 512 if QUICK else 1024, .2, .8, CLIFF_GROW)
+
+
+args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+wanted = [int(a) for a in args if a.isdigit()]
+making = cliff if "cliffs" in args else boulder
+for i in wanted or range(len(CLIFFS if "cliffs" in args else SIZES)):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    boulder(i)
+    making(i)

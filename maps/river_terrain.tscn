@@ -1,0 +1,137 @@
+[gd_scene format=3 uid="uid://b8cg55l51b7a"]
+
+[ext_resource type="Terrain3DMaterial" uid="uid://baeekiwrq4lsa" path="res://maps/river_terrain_material.tres" id="1_lg2y8"]
+[ext_resource type="Terrain3DAssets" uid="uid://d1k4i3vxhqpyu" path="res://maps/river_terrain_assets.tres" id="2_3nkmk"]
+[ext_resource type="PackedScene" path="res://rocks/cliffs/cliff_2_block.tscn" id="rock_2"]
+[ext_resource type="PackedScene" path="res://rocks/cliffs/cliff_7_wall.tscn" id="rock_7"]
+[ext_resource type="PackedScene" path="res://rocks/cliffs/cliff_8_mesa.tscn" id="rock_8"]
+
+[node name="RiverTerrain" type="Terrain3D" unique_id=859036951]
+data_directory = "res://maps/river_terrain"
+material = ExtResource("1_lg2y8")
+assets = ExtResource("2_3nkmk")
+vertex_spacing = 2.0
+displacement_sharpness = 0.5
+show_grey = true
+top_level = true
+metadata/_edit_lock_ = true
+
+[node name="MapMiddle" type="Marker3D" parent="." unique_id=1270696035]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2560)
+gizmo_extents = 40.0
+
+[node name="Rocks" type="Node3D" parent="." unique_id=493744786]
+
+[node name="Wall1" parent="Rocks" unique_id=1255620366 instance=ExtResource("rock_7")]
+transform = Transform3D(-1.233, 0, -0.0971, 0, 1.4622, 0, 0.0571, 0, -2.0961, -1.22, 16.04, 2620.8)
+
+[node name="Wall2" parent="Rocks" unique_id=2144311228 instance=ExtResource("rock_7")]
+transform = Transform3D(1.233, 0, -0.0971, 0, 1.4622, 0, 0.0571, 0, 2.0961, 1.22, 16.04, 2620.8)
+
+[node name="Mesa3" parent="Rocks" unique_id=1589994069 instance=ExtResource("rock_8")]
+transform = Transform3D(-1.4688, 0, 0.2972, 0, 1.4676, 0, -0.1748, 0, -2.497, -13.45, 15.99, 2618.55)
+
+[node name="Mesa4" parent="Rocks" unique_id=280753590 instance=ExtResource("rock_8")]
+transform = Transform3D(1.4688, 0, 0.2972, 0, 1.4676, 0, -0.1748, 0, 2.497, 13.45, 15.99, 2618.55)
+
+[node name="Wall5" parent="Rocks" unique_id=1193750235 instance=ExtResource("rock_7")]
+transform = Transform3D(-1.0299, 0, 0.9481, 0, 1.4666, 0, -0.5577, 0, -1.7508, -26.39, 16.86, 2614.45)
+
+[node name="Wall6" parent="Rocks" unique_id=1048435012 instance=ExtResource("rock_7")]
+transform = Transform3D(1.0299, 0, 0.9481, 0, 1.4666, 0, -0.5577, 0, 1.7508, 26.39, 16.86, 2614.45)
+
+[node name="Wall7" parent="Rocks" unique_id=1366206889 instance=ExtResource("rock_7")]
+transform = Transform3D(-0.9309, 0, 1.445, 0, 1.5394, 0, -0.85, 0, -1.5825, -34.5, 15, 2605.69)
+
+[node name="Wall8" parent="Rocks" unique_id=331681898 instance=ExtResource("rock_7")]
+transform = Transform3D(0.9309, 0, 1.445, 0, 1.5394, 0, -0.85, 0, 1.5825, 34.5, 15, 2605.69)
+
+[node name="Block9" parent="Rocks" unique_id=1985791014 instance=ExtResource("rock_2")]
+transform = Transform3D(-1.0349, 0, 1.8722, 0, 2.8615, 0, -1.1013, 0, -1.7593, -43.24, 16.34, 2597.46)
+
+[node name="Block10" parent="Rocks" unique_id=495087607 instance=ExtResource("rock_2")]
+transform = Transform3D(1.0349, 0, 1.8722, 0, 2.8615, 0, -1.1013, 0, 1.7593, 43.24, 16.34, 2597.46)
+
+[node name="Wall11" parent="Rocks" unique_id=581336417 instance=ExtResource("rock_7")]
+transform = Transform3D(-0.7497, 0, 1.6257, 0, 1.4752, 0, -0.9563, 0, -1.2745, -51.76, 16.69, 2588.76)
+
+[node name="Wall12" parent="Rocks" unique_id=1776759556 instance=ExtResource("rock_7")]
+transform = Transform3D(0.7497, 0, 1.6257, 0, 1.4752, 0, -0.9563, 0, 1.2745, 51.76, 16.69, 2588.76)
+
+[node name="Mesa13" parent="Rocks" unique_id=1838800660 instance=ExtResource("rock_8")]
+transform = Transform3D(-0.5343, 0, 1.862, 0, 1.4784, 0, -1.0953, 0, -0.9083, -56.97, 15.9, 2577.9)
+
+[node name="Mesa14" parent="Rocks" unique_id=397683215 instance=ExtResource("rock_8")]
+transform = Transform3D(0.5343, 0, 1.862, 0, 1.4784, 0, -1.0953, 0, 0.9083, 56.97, 15.9, 2577.9)
+
+[node name="Mesa15" parent="Rocks" unique_id=1872863234 instance=ExtResource("rock_8")]
+transform = Transform3D(1.2174, 0.0021, -0.0936, 0.0003, 1.4775, 0.0753, 0.0551, -0.0537, 2.0683, 56.8, 15.9, 2567.41)
+
+[node name="Wall15" parent="Rocks" unique_id=1578274922 instance=ExtResource("rock_7")]
+transform = Transform3D(0.5367, 0, 2.1226, 0, 1.4954, 0, -1.2486, 0, 0.9124, -58.65, 15.27, 2543.61)
+
+[node name="Wall16" parent="Rocks" unique_id=711404297 instance=ExtResource("rock_7")]
+transform = Transform3D(-0.5367, 0, 2.1226, 0, 1.4954, 0, -1.2486, 0, -0.9124, 54.72, 15.27, 2543.27)
+
+[node name="Wall19" parent="Rocks" unique_id=909523245 instance=ExtResource("rock_7")]
+transform = Transform3D(0.5869, 0.0176, -2.0837, 0.0515, 1.4936, 0.072, 1.2247, -0.0713, 0.9954, 56.01, 15.27, 2555.31)
+
+[node name="Wall17" parent="Rocks" unique_id=235162344 instance=ExtResource("rock_7")]
+transform = Transform3D(0.8628, 0, 2.0324, 0, 1.532, 0, -1.1955, 0, 1.4668, -54.4, 15.21, 2528.6)
+
+[node name="Wall18" parent="Rocks" unique_id=1074611157 instance=ExtResource("rock_7")]
+transform = Transform3D(-0.8628, 0, 2.0324, 0, 1.532, 0, -1.1955, 0, -1.4668, 54.4, 15.21, 2528.6)
+
+[node name="Mesa19" parent="Rocks" unique_id=2141508656 instance=ExtResource("rock_8")]
+transform = Transform3D(0.9907, 0, 1.8404, 0, 1.4518, 0, -1.0826, 0, 1.6842, -44.09, 16.76, 2517.3)
+
+[node name="Mesa21" parent="Rocks" unique_id=1812561239 instance=ExtResource("rock_8")]
+transform = Transform3D(0.9907, 0, 1.8404, 0, 1.4518, 0, -1.0826, 0, 1.6842, -57.5, 14.94, 2557.25)
+
+[node name="Mesa20" parent="Rocks" unique_id=385654825 instance=ExtResource("rock_8")]
+transform = Transform3D(-0.9907, 0, 1.8404, 0, 1.4518, 0, -1.0826, 0, -1.6842, 44.09, 16.76, 2517.3)
+
+[node name="Wall21" parent="Rocks" unique_id=118812400 instance=ExtResource("rock_7")]
+transform = Transform3D(1.3283, 0, 1.157, 0, 1.5087, 0, -0.6806, 0, 2.2581, -34.16, 15.22, 2507.61)
+
+[node name="Wall22" parent="Rocks" unique_id=436682485 instance=ExtResource("rock_7")]
+transform = Transform3D(-1.3283, 0, 1.157, 0, 1.5087, 0, -0.6806, 0, -2.2581, 34.16, 15.22, 2507.61)
+
+[node name="Wall23" parent="Rocks" unique_id=502119429 instance=ExtResource("rock_7")]
+transform = Transform3D(1.2491, 0, 0.6846, 0, 1.516, 0, -0.4027, 0, 2.1235, -19.16, 15.01, 2503.86)
+
+[node name="Wall24" parent="Rocks" unique_id=1166867709 instance=ExtResource("rock_7")]
+transform = Transform3D(-1.2491, 0, 0.6846, 0, 1.516, 0, -0.4027, 0, -2.1235, 19.16, 15.01, 2503.86)
+
+[node name="Block25" parent="Rocks" unique_id=2031412490 instance=ExtResource("rock_2")]
+transform = Transform3D(1.1799, 0, -0.0643, 0, 2.9678, 0, 0.0378, 0, 2.0058, -6.73, 15.01, 2499.06)
+
+[node name="Block26" parent="Rocks" unique_id=1099676424 instance=ExtResource("rock_2")]
+transform = Transform3D(-1.1799, 0, -0.0643, 0, 2.9678, 0, 0.0378, 0, -2.0058, 6.73, 15.01, 2499.06)
+
+[node name="Gate1" parent="Rocks" unique_id=969171391 instance=ExtResource("rock_7")]
+transform = Transform3D(0.204, 0, -2.2945, 0, 1.4704, 0, 1.3497, 0, 0.3468, 59.33, 16, 2551.03)
+
+[node name="Gate2" parent="Rocks" unique_id=341584944 instance=ExtResource("rock_7")]
+transform = Transform3D(-0.1943, 0, -2.1852, 0, 1.4744, 0, 1.2854, 0, -0.3303, 59.33, 16.5, 2568.97)
+
+[node name="Gate3" parent="Rocks" unique_id=490268559 instance=ExtResource("rock_7")]
+transform = Transform3D(0, 0, -2.0995, 0, 1.4909, 0, 1.235, 0, 0, 61.5, 15.5, 2560)
+
+[node name="Gate4" parent="Rocks" unique_id=40492614 instance=ExtResource("rock_7")]
+transform = Transform3D(-0.204, 0, 2.2945, 0, 1.4704, 0, -1.3497, 0, -0.3468, -59.33, 16, 2568.97)
+
+[node name="Gate5" parent="Rocks" unique_id=1771291532 instance=ExtResource("rock_7")]
+transform = Transform3D(0.1943, 0, 2.1852, 0, 1.4744, 0, -1.2854, 0, 0.3303, -59.33, 16.5, 2551.03)
+
+[node name="Gate6" parent="Rocks" unique_id=646954971 instance=ExtResource("rock_7")]
+transform = Transform3D(0, 0, 2.0995, 0, 1.4909, 0, -1.235, 0, 0, -61.5, 15.5, 2560)
+
+[node name="Backing1" parent="Rocks" unique_id=1903959453 instance=ExtResource("rock_8")]
+transform = Transform3D(1.2378, 0, 0.2436, 0, 1.4681, 0, -0.174, 0, 1.733, -9.19, 16, 2494.64)
+
+[node name="Backing2" parent="Rocks" unique_id=1403413462 instance=ExtResource("rock_8")]
+transform = Transform3D(1.25, 0, 0, 0, 1.4681, 0, 0, 0, 1.75, 0, 16, 2493)
+
+[node name="Backing3" parent="Rocks" unique_id=1966651817 instance=ExtResource("rock_8")]
+transform = Transform3D(1.2378, 0, -0.2436, 0, 1.4681, 0, 0.174, 0, 1.733, 9.19, 16, 2494.64)

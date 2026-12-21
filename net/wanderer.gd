@@ -4,7 +4,7 @@ extends RefCounted
 ## It isn't a perfect shot: it aims a little off, and takes a moment to follow.
 
 const ROAM := 38.0 # metres from the middle
-const RANGE := 60.0
+const RANGE := 110.0
 const SLOPPY := 0.035 # how far off it aims, for how far away they are
 const GIVE_UP := 6.0 # seconds it goes on with no guns left before it blows itself up, to come back whole
 const REACTION := 5.0 # how quickly its aim follows: higher is quicker
@@ -23,22 +23,69 @@ var _off := Vector3.ZERO
 var _mark := Vector3.INF # where it's looking
 var _burst := 0.0 # seconds left of shooting, or below 0 of waiting
 var _rest := 1.0
+var _paths := {} # on the river map: the places it goes between, by name
+var _at := "" # the one it's making for
+var _from := ""
+var _lane := "" # the way across it's taking this time
+var _robot: RCRobot # the one it had last time it chose
 
 func _init(entry: RCArena.Entry, arena: RCArena) -> void:
 	_entry = entry
 	_arena = arena
+	if arena.map == "river":
+		_paths = RCRiver.paths()
 	_choose()
 
 # Somewhere it can get to in a straight line, if one of a few guesses is. After getting stuck, it's behind it.
 func _choose(behind := false) -> void:
 	var from := _entry.robot.middle() if _entry.robot else _entry.place.origin + Vector3.UP
+	if _paths:
+		_choose_path(from, behind)
+		return
 	for i in 12:
-		_goal = RCArena.PLACE + Vector3(0, 0, ROAM * sqrt(randf())).rotated(Vector3.UP, randf() * TAU)
+		_goal = _arena.position + Vector3(0, 0, ROAM * sqrt(randf())).rotated(Vector3.UP, randf() * TAU)
 		if behind and _entry.robot and (_goal - from).dot(_entry.robot.body.basis.z) > 0.0:
 			continue
 		var low := Vector3(0, 0.4 - from.y, 0)
 		if _goal.distance_to(from) > 10.0 and _arena.clear(from, _goal + Vector3.UP) and _arena.clear(from + low, _goal + Vector3.UP * 0.4):
 			return
+
+# The next place along, but not back where it came from unless there's nowhere else. After getting stuck or coming back, the
+# nearest it can see.
+func _choose_path(from: Vector3, lost: bool) -> void:
+	if _entry.robot != _robot: # new, or back after being destroyed
+		_robot = _entry.robot
+		var pick := randf()
+		_lane = "middle" if pick < 0.4 else "bottom" if pick < 0.75 else "top"
+		lost = true
+	if lost or not _at or not _entry.robot or _goal.distance_to(from) > 12.0:
+		var nearest := INF
+		var was := _at
+		for named: String in _paths:
+			var there: Vector3 = _arena.position + _paths[named][0] + Vector3.UP
+			var away := there.distance_to(from) + maxf(absf(there.y - from.y) - 6.0, 0.0) * 20.0 # one it can't get up to is a last resort
+			if away < nearest and named != was and _arena.clear(from, there):
+				nearest = away
+				_at = named
+		_from = ""
+	else:
+		var next: Array = _paths[_at][1].filter(func(named: String) -> bool: return named != _from)
+		if next.is_empty():
+			next = _paths[_at][1]
+		var on_lane := next.filter(func(named: String) -> bool: return RCRiver.LANES.get(named.trim_prefix("+"), "") == _lane)
+		var anywhere := next.filter(func(named: String) -> bool: return not RCRiver.LANES.has(named.trim_prefix("+"))) # the bases and the ground in front
+		if on_lane:
+			next = on_lane
+		elif anywhere:
+			next = anywhere
+		_from = _at
+		_at = next.pick_random()
+		if randf() < 0.7: # mostly onwards, towards the other team's yard
+			var theirs := RCRiver.start_of(1 - _entry.team, 0).origin.x - _arena.position.x
+			next.sort_custom(func(one: String, other: String) -> bool:
+				return absf(_paths[one][0].x - theirs) < absf(_paths[other][0].x - theirs))
+			_at = next[0]
+	_goal = _arena.position + _paths[_at][0]
 
 func step(delta: float) -> void:
 	if not _entry.robot:

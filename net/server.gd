@@ -97,7 +97,7 @@ func _ready() -> void:
 	_link.state_heard.connect(_on_state)
 	_link.claim_heard.connect(_on_claim)
 
-	arena = RCArena.new(RCTuning.new(), RCStage.new())
+	arena = RCArena.new(RCTuning.new(), RCStage.new(), "river")
 	add_child(arena)
 	arena.spawned.connect(_on_spawned)
 	arena.open(false)

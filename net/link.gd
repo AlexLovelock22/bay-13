@@ -4,7 +4,7 @@ extends Node
 ## top, named Link), and hear the other's messages as its signals.
 ## The server believes nothing it's told without checking it first (net/server.gd).
 
-const VERSION := 4 # goes up whenever what's said changes: a game and a server with different ones can't play together
+const VERSION := 5 # goes up whenever what's said changes: a game and a server with different ones can't play together
 const PORT := 8442 # UDP
 const RATE := 60.0 # times a second each robot's state is sent
 const NAME_LENGTH := 20
