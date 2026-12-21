@@ -14,6 +14,9 @@ const PLACE := Vector3(0, 0, 2560) # well away from the hangar and the test area
 const HEIGHTS := "res://maps/canyon.heights" # how high it is, a metre apart: a compressed list of 32-bit numbers
 const LAND := "res://maps/canyon.scn" # what it looks like
 const GROUND_SIZE := 1024 # points across. The first is GROUND_SIZE / 2 metres left of the middle
+const ROCKS := "res://maps/canyon.rocks" # its boulders: for each, ROCK_NUMBERS numbers: where, how it's turned (round, then tipped along x and z), its size and which boulder
+const ROCK_NUMBERS := 8
+const ROCK_AREA := 128.0 # they're drawn an area of this many metres at a time
 const GROUND_END := 510.0 # how far from the middle the mountains round it take over
 ## The bridges, fort, domes and crates of the generated block-out. Off: they don't fit the canyon.
 const PIECES := false
@@ -189,8 +192,8 @@ static func build(arena: RCArena, solid: StaticBody3D, looks: bool) -> void:
 	if PIECES:
 		_pieces(arena, solid, looks)
 
-	# The water, everywhere: the ground's above it but in the river.
-	if looks:
+	# The water, everywhere: the ground's above it but in the river. The canyon comes with its own.
+	if looks and not _canyon():
 		var water := StandardMaterial3D.new()
 		water.albedo_color = Color(0.06, 0.15, 0.16)
 		water.roughness = 0.08
@@ -288,8 +291,12 @@ static func _ground(arena: RCArena, solid: StaticBody3D, looks: bool) -> void:
 		canyon.map_data = _ground_heights
 		RCRobot.add_shape(solid, canyon, Transform3D(Basis(), Vector3(-0.5, 0, -0.5))) # its middle is between points
 		if looks:
-			arena.add_child(load(LAND).instantiate())
+			var land: Node3D = load(LAND).instantiate()
+			arena.add_child(land)
 			_far(arena, GROUND_END)
+			_rocks(arena, solid, land.get_child(0).mesh.surface_get_material(0))
+		else:
+			_rocks(arena, solid, null)
 		return
 	var shape := HeightMapShape3D.new()
 	shape.map_width = _count
@@ -338,6 +345,67 @@ static func _ground(arena: RCArena, solid: StaticBody3D, looks: bool) -> void:
 	arena.add_child(node)
 	_far(arena, EXTENT)
 
+## The boulders. Anything over about a metre is solid.
+static func _rocks(arena: RCArena, solid: StaticBody3D, ground_look: ShaderMaterial) -> void:
+	var numbers := FileAccess.get_file_as_bytes(ROCKS).to_float32_array()
+	var body := StaticBody3D.new()
+	body.collision_layer = solid.collision_layer
+	body.collision_mask = solid.collision_mask
+	body.physics_material_override = solid.physics_material_override
+	var shapes := {}
+	var batches := {}
+	for k in range(0, numbers.size(), ROCK_NUMBERS):
+		var size := numbers[k + 6]
+		var kind := int(numbers[k + 7])
+		var at := Transform3D(Basis.from_euler(Vector3(numbers[k + 4], 0, numbers[k + 5])) * Basis(Vector3.UP, numbers[k + 3]), Vector3(numbers[k], numbers[k + 1], numbers[k + 2]))
+		if size >= 0.5:
+			var which := Vector2(kind, size)
+			if not shapes.has(which):
+				var shape := ConvexPolygonShape3D.new()
+				shape.points = Transform3D(Basis().scaled(Vector3.ONE * size), Vector3.ZERO) * arena.boulder_points(kind)
+				shapes[which] = shape
+			RCRobot.add_shape(body, shapes[which], at)
+		if ground_look:
+			var grade := 0 if size < 0.5 else 1 if size < 1.5 else 2
+			if grade == 0:
+				kind %= 3 # stones needn't be so different
+			var batch := Vector4i(floori(at.origin.x / ROCK_AREA), floori(at.origin.z / ROCK_AREA), kind, grade)
+			if not batches.has(batch):
+				batches[batch] = []
+			batches[batch].append(at.scaled_local(Vector3.ONE * size))
+	arena.add_child(body)
+	if not ground_look:
+		return
+	var meshes: Array[Mesh] = []
+	for kind in 6:
+		meshes.append(arena.boulder(kind).duplicate())
+		var look := ShaderMaterial.new()
+		look.shader = load("res://maps/canyon_rock.gdshader")
+		look.set_shader_parameter("shape", load("res://rocks/boulder_%d_shape.png" % kind))
+		look.set_shader_parameter("stone", load("res://rocks/rock_color.png"))
+		look.set_shader_parameter("bumps", load("res://rocks/rock_normal.png"))
+		for same: String in ["noise", "baked", "middle", "size"]:
+			look.set_shader_parameter(same, ground_look.get_shader_parameter(same))
+		meshes[kind].surface_set_material(0, look)
+	for batch: Vector4i in batches:
+		var all: Array = batches[batch]
+		var middle := Vector3((batch.x + 0.5) * ROCK_AREA, 0, (batch.y + 0.5) * ROCK_AREA)
+		var many := MultiMesh.new()
+		many.transform_format = MultiMesh.TRANSFORM_3D
+		many.mesh = meshes[batch.z]
+		many.instance_count = all.size()
+		for i in all.size():
+			many.set_instance_transform(i, Transform3D(all[i].basis, all[i].origin - middle))
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = many
+		node.position = middle
+		node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		if batch.w < 2: # too small to see from far off
+			node.visibility_range_end = [150.0, 420.0][batch.w] + ROCK_AREA * 0.5
+		if batch.w == 0:
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		arena.add_child(node)
+
 # The mountains round the edge, out to the horizon, coarser than the ground inside, which goes inside either side.
 static func _far(arena: RCArena, inside: float) -> void:
 	var far := inside / 8.0 # metres between points: the edge of the ground is on one of them
@@ -357,13 +425,10 @@ static func _far(arena: RCArena, inside: float) -> void:
 			if absf(x) < inside - far and absf(z) < inside - far:
 				continue
 			for k: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]:
-				tool.set_color(Color(0.25, 0.26, 0.21))
 				tool.add_vertex(point.call(i + k.x, j + k.y))
 	tool.generate_normals()
-	var look := StandardMaterial3D.new()
-	look.vertex_color_use_as_albedo = true
-	look.vertex_color_is_srgb = true
-	look.roughness = 0.95
+	var look := ShaderMaterial.new()
+	look.shader = load("res://maps/far_hills.gdshader")
 	var node := MeshInstance3D.new()
 	node.mesh = tool.commit()
 	node.material_override = look

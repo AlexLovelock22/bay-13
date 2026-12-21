@@ -1,6 +1,6 @@
 extends SceneTree
 ## Builds the canyon the river map is played on, from a World Machine heightmap (raw 16 bit, SOURCE_SIZE across) and its rock
-## mask, white where it's rock: how high it is, in RCRiver.HEIGHTS, and what it looks like, in RCRiver.LAND, with the sun's
+## mask, white where it's rock: how high it is, in RCRiver.HEIGHTS, its boulders, in RCRiver.ROCKS, and what it looks like, in RCRiver.LAND, with the sun's
 ## light and shade already worked out.
 ##   godot --headless --path . -s tools/build_canyon.gd -- heights.r16 rockmask.png [metres tall] [water level, 0 to 100] [smoothness, 0 to 20]
 ## "Update map.bat" runs it, asking for the last three.
@@ -21,6 +21,9 @@ var _loose := PackedFloat32Array() # how freely each point is smoothed, 0 to 1
 var _rows: Array[PackedFloat32Array] = []
 var _shades := PackedFloat32Array()
 var _highest := 0.0
+
+const FINE := 2048 # points across the pictures of the whole ground
+const HIDER := 8 # metres between the points of what hides things behind the cliffs
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -74,6 +77,7 @@ func _initialize() -> void:
 	file.close()
 
 	var material := _look(mask)
+	_strew_rocks()
 	var land := Node3D.new()
 	land.name = "Canyon"
 	for j in SIZE / PIECE:
@@ -86,6 +90,15 @@ func _initialize() -> void:
 			piece.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 			land.add_child(piece)
 			piece.owner = land
+	var hider := OccluderInstance3D.new()
+	hider.name = "Hider"
+	hider.occluder = _hider()
+	hider.position = Vector3(-SIZE / 2.0, 0, -SIZE / 2.0)
+	land.add_child(hider) # after the ground: RCRiver looks for that first
+	hider.owner = land
+	var water := _water(material)
+	land.add_child(water)
+	water.owner = land
 	var scene := PackedScene.new()
 	scene.pack(land)
 	print("CANYON at the bases ", _heights[(SIZE / 2 - 5) * SIZE + SIZE / 2 - 280], " ", _heights[(SIZE / 2 - 5) * SIZE + SIZE / 2 + 280])
@@ -156,6 +169,26 @@ func _piece(left: int, top: int) -> ArrayMesh:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], orders)
 	return mesh
 
+## A coarse copy of the ground, never above it, for working out what's behind the cliffs and needn't be drawn.
+func _hider() -> ArrayOccluder3D:
+	var row := SIZE / HIDER + 1
+	var points := PackedVector3Array()
+	var order := PackedInt32Array()
+	for j in row:
+		for i in row:
+			var lowest := INF # of everything in the squares round it
+			for z in range(maxi(j - 1, 0) * HIDER, mini((j + 1) * HIDER, SIZE - 1) + 1):
+				for x in range(maxi(i - 1, 0) * HIDER, mini((i + 1) * HIDER, SIZE - 1) + 1):
+					lowest = minf(lowest, _heights[z * SIZE + x])
+			points.append(Vector3(i * HIDER, lowest - 0.5, j * HIDER))
+	for j in row - 1:
+		for i in row - 1:
+			var k := j * row + i
+			order.append_array([k, k + 1, k + row, k + 1, k + row + 1, k + row])
+	var hider := ArrayOccluder3D.new()
+	hider.set_arrays(points, order)
+	return hider
+
 func _height(i: int, j: int) -> float:
 	return _heights[mini(j, SIZE - 1) * SIZE + mini(i, SIZE - 1)]
 
@@ -173,7 +206,7 @@ func _look(mask: Image) -> ShaderMaterial:
 	var kinds := Image.create_empty(SIZE, SIZE, false, Image.FORMAT_RGBA8)
 	var noise := FastNoiseLite.new()
 	noise.frequency = 0.02
-	for j in SIZE:
+	for j in SIZE: # nothing uses its blue
 		for i in SIZE:
 			var patch := noise.get_noise_2d(i - SIZE / 2.0, j - SIZE / 2.0)
 			var sand := 1.0 - smoothstep(0.8, 2.2, _heights[j * SIZE + i] - RCRiver.WATER + patch * 1.5)
@@ -213,7 +246,11 @@ func _look(mask: Image) -> ShaderMaterial:
 	for ground: String in ["gravel", "rubble"]:
 		material.set_shader_parameter(ground + "_look", load("res://maps/textures/%s_look.webp" % ground))
 		material.set_shader_parameter(ground + "_bumps", load("res://maps/textures/%s_bumps.webp" % ground))
-	material.set_shader_parameter("cover", ImageTexture.create_from_image(_cover(soft, around)))
+	var cover := _cover(soft, around)
+	material.set_shader_parameter("cover", ImageTexture.create_from_image(cover))
+	var pictures := _paint(cover, kinds)
+	material.set_shader_parameter("patterns", ImageTexture.create_from_image(pictures[0]))
+	material.set_shader_parameter("whole", ImageTexture.create_from_image(pictures[1]))
 	material.set_shader_parameter("baked", ImageTexture.create_from_image(baked))
 	material.set_shader_parameter("kinds", ImageTexture.create_from_image(kinds))
 	material.set_shader_parameter("middle", Vector2(RCRiver.PLACE.x, RCRiver.PLACE.z))
@@ -243,8 +280,338 @@ func _cover(soft: PackedFloat32Array, around: PackedFloat32Array) -> Image:
 			var shore := 1.0 - smoothstep(1.0, 4.0, _heights[k] - RCRiver.WATER + patch * 3.0)
 			var dirt := maxf(smoothstep(0.0, 0.60, patch + smoothstep(0.2, 0.6, steep) * 0.35) * 0.85, maxf(foot * 0.85, shore * 0.8))
 			cover.set_pixel(i, j, Color(dirt, foot * (0.62 + patch * 0.6), tracks[k] / TRACK_REACH, smoothstep(-0.35, 0.25, patches.get_noise_2d(i * 0.8 + 3000.0, j * 0.8)) * 0.3 + 0.7))
+	_worn = cover.duplicate()
 	cover.generate_mipmaps()
 	return cover
+
+# --- The river ---
+
+const FLOW := 8 # metres between the points its flow is worked out over
+const FLOW_ROUNDS := 700
+
+## The river's surface, with what its shader goes by: how deep it is, where rocks stand in it, which way it runs, and how high
+## the land is that it mirrors.
+func _water(ground: ShaderMaterial) -> MeshInstance3D:
+	var near_rock := PackedFloat32Array()
+	near_rock.resize(SIZE * SIZE)
+	for r in range(0, _rocks.size(), RCRiver.ROCK_NUMBERS):
+		var big := _rocks[r + 6]
+		var at := Vector2(_rocks[r], _rocks[r + 2])
+		if big < 0.4 or _rocks[r + 1] + big * 0.9 < RCRiver.WATER or _rocks[r + 1] - big * 0.9 > RCRiver.WATER:
+			continue
+		var reach := big * 1.1 + 2.2
+		var middle := at + Vector2.ONE * SIZE / 2.0
+		for y in range(maxi(int(middle.y - reach), 0), mini(int(middle.y + reach) + 2, SIZE)):
+			for x in range(maxi(int(middle.x - reach), 0), mini(int(middle.x + reach) + 2, SIZE)):
+				var near := 1.0 - smoothstep(big * 0.9, reach, middle.distance_to(Vector2(x, y)))
+				near_rock[y * SIZE + x] = maxf(near_rock[y * SIZE + x], near)
+
+	var flow := _flow()
+	var across := SIZE / FLOW
+	var river := Image.create_empty(SIZE, SIZE, false, Image.FORMAT_RGBA8)
+	for j in SIZE:
+		for i in SIZE:
+			var x := clampf((i + 0.5) / FLOW - 0.5, 0.0, across - 1.001)
+			var y := clampf((j + 0.5) / FLOW - 0.5, 0.0, across - 1.001)
+			var k := int(y) * across + int(x)
+			var run := flow[k].lerp(flow[k + 1], x - int(x)).lerp(flow[k + across].lerp(flow[k + across + 1], x - int(x)), y - int(y))
+			river.set_pixel(i, j, Color((RCRiver.WATER - _heights[j * SIZE + i] + 1.0) / 4.0, near_rock[j * SIZE + i], run.x * 0.5 + 0.5, run.y * 0.5 + 0.5))
+	river.generate_mipmaps()
+
+	var tops := Image.create_empty(SIZE / 4, SIZE / 4, false, Image.FORMAT_RGF)
+	for j in SIZE / 4:
+		for i in SIZE / 4:
+			var top := 0.0
+			var lit := 0.0
+			for y in 4:
+				for x in 4:
+					var k := (j * 4 + y) * SIZE + i * 4 + x
+					top = maxf(top, _heights[k])
+					lit += smoothstep(-1.2, 1.2, _heights[k] + 0.4 - _shades[k]) / 16.0
+			tops.set_pixel(i, j, Color(top, lit, 0))
+	tops.convert(Image.FORMAT_RGH)
+	tops.generate_mipmaps()
+
+	var material := ShaderMaterial.new()
+	material.shader = load("res://maps/river_water.gdshader")
+	material.render_priority = -20 # before flames and shots, which would vanish behind it
+	material.set_shader_parameter("noise", load("res://maps/textures/ground_noise.png"))
+	material.set_shader_parameter("waves", load("res://maps/textures/waves.png"))
+	material.set_shader_parameter("river", ImageTexture.create_from_image(river))
+	material.set_shader_parameter("tops", ImageTexture.create_from_image(tops))
+	for same: String in ["baked", "middle", "size"]:
+		material.set_shader_parameter(same, ground.get_shader_parameter(same))
+	var mesh := PlaneMesh.new()
+	mesh.size = Vector2(SIZE, SIZE)
+	mesh.material = material
+	var node := MeshInstance3D.new()
+	node.name = "Water"
+	node.mesh = mesh
+	node.position = Vector3(0, RCRiver.WATER, 0)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	return node
+
+## Which way the river runs at each point, FLOW apart, and how fast, up to 1. It comes in at the north edge and leaves at the
+## south, finding its way like electricity through a wire: faster where it's narrow, and not at all in a pool off to the side.
+func _flow() -> PackedVector2Array:
+	var across := SIZE / FLOW
+	var wide := PackedFloat32Array() # how much of each square is water
+	for j in across:
+		for i in across:
+			var wet := 0
+			for y in FLOW:
+				for x in FLOW:
+					if _heights[(j * FLOW + y) * SIZE + i * FLOW + x] < RCRiver.WATER:
+						wet += 1
+			wide.append(float(wet) / (FLOW * FLOW))
+	var push := PackedFloat32Array() # how hard it's pushed, 1 at the north edge to 0 at the south
+	var wet_ones := PackedInt32Array()
+	for j in across:
+		for i in across:
+			push.append(1.0 - float(j) / (across - 1))
+			if wide[j * across + i] > 0.0 and i > 0 and i < across - 1 and j > 0 and j < across - 1:
+				wet_ones.append(j * across + i)
+	var ways: Array[int] = [-1, 1, -across, across]
+	for turn in FLOW_ROUNDS:
+		for k in wet_ones:
+			var sum := 0.0
+			var weights := 0.0
+			for way in ways:
+				var ease_ := minf(wide[k], wide[k + way])
+				sum += push[k + way] * ease_
+				weights += ease_
+			if weights > 0.0:
+				push[k] += (sum / weights - push[k]) * 1.85
+	var runs := PackedVector2Array()
+	runs.resize(across * across)
+	var speeds: Array[float] = []
+	for k in wet_ones:
+		var run := Vector2(minf(wide[k], wide[k - 1]) * (push[k - 1] - push[k]) + minf(wide[k], wide[k + 1]) * (push[k] - push[k + 1]),
+			minf(wide[k], wide[k - across]) * (push[k - across] - push[k]) + minf(wide[k], wide[k + across]) * (push[k] - push[k + across])) / (2.0 * wide[k])
+		runs[k] = run
+		if run.length() > 1e-6:
+			speeds.append(run.length())
+	speeds.sort()
+	var usual := speeds[speeds.size() / 2] if speeds else 1.0
+	for k in wet_ones:
+		runs[k] = runs[k].normalized() * minf(sqrt(runs[k].length() / usual) * 0.5, 1.0)
+	print("CANYON river: ", speeds.size(), " of ", wet_ones.size(), " wet squares run")
+	return runs
+
+# --- The whole ground, from above ---
+
+var _grain: PackedByteArray # the noise picture, with its smaller copies
+var _grain_at := PackedInt64Array() # where each of those starts
+var _cover_bytes: PackedByteArray
+var _kinds_bytes: PackedByteArray
+var _means := {} # the average colour of a picture of ground, as light
+var _painted: Array[PackedByteArray] = [] # a row of each picture
+
+## The two pictures the ground's shader uses in place of working it out: the widest of its noise, and what the ground, all
+## but its rock, looks like from far off. They follow maps/canyon.gdshader, so what changes there has to change here.
+func _paint(cover: Image, kinds: Image) -> Array[Image]:
+	var noise := _picture("ground_noise.png")
+	noise.generate_mipmaps()
+	_grain = noise.get_data()
+	for level in 6:
+		_grain_at.append(noise.get_mipmap_offset(level))
+	_cover_bytes = cover.get_data()
+	_kinds_bytes = kinds.get_data()
+	for ground: String in ["gravel", "rubble"]:
+		var look := _picture(ground + "_look.webp")
+		look.generate_mipmaps()
+		var last := look.get_mipmap_offset(look.get_mipmap_count())
+		var bytes := look.get_data()
+		_means[ground] = Color8(bytes[last], bytes[last + 1], bytes[last + 2], bytes[last + 3]).srgb_to_linear()
+	_painted.resize(FINE)
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(_paint_row, FINE, -1, true))
+	var patterns := PackedByteArray()
+	var whole := PackedByteArray()
+	for row in _painted:
+		patterns.append_array(row.slice(0, FINE * 4))
+		whole.append_array(row.slice(FINE * 4))
+	var pictures: Array[Image] = []
+	for bytes: PackedByteArray in [patterns, whole]:
+		var picture := Image.create_from_data(FINE, FINE, false, Image.FORMAT_RGBA8, bytes)
+		picture.generate_mipmaps()
+		pictures.append(picture)
+	return pictures
+
+func _picture(named: String) -> Image:
+	var picture := Image.load_from_file(ProjectSettings.globalize_path("res://maps/textures/" + named))
+	picture.convert(Image.FORMAT_RGBA8)
+	return picture
+
+## One number of the noise: from its copy that's 1024 >> level across.
+func _noise_at(level: int, u: float, v: float, channel: int) -> float:
+	var across := 1024 >> level
+	var x := u * across - 0.5
+	var y := v * across - 0.5
+	var i := floori(x)
+	var j := floori(y)
+	var row := _grain_at[level] + (j & (across - 1)) * across * 4 + channel
+	var under := _grain_at[level] + ((j + 1) & (across - 1)) * across * 4 + channel
+	var left := (i & (across - 1)) * 4
+	var right := ((i + 1) & (across - 1)) * 4
+	return lerpf(lerpf(_grain[row + left], _grain[row + right], x - i), lerpf(_grain[under + left], _grain[under + right], x - i), y - j) / 255.0
+
+## One of the map's own pictures, SIZE across, there.
+func _map_at(bytes: PackedByteArray, u: float, v: float) -> Color:
+	var x := clampf(u * SIZE - 0.5, 0.0, SIZE - 1.001)
+	var y := clampf(v * SIZE - 0.5, 0.0, SIZE - 1.001)
+	var k := (int(y) * SIZE + int(x)) * 4
+	var under := k + SIZE * 4
+	var s := x - int(x)
+	var top := Color8(bytes[k], bytes[k + 1], bytes[k + 2], bytes[k + 3]).lerp(Color8(bytes[k + 4], bytes[k + 5], bytes[k + 6], bytes[k + 7]), s)
+	var low := Color8(bytes[under], bytes[under + 1], bytes[under + 2], bytes[under + 3]).lerp(Color8(bytes[under + 4], bytes[under + 5], bytes[under + 6], bytes[under + 7]), s)
+	return top.lerp(low, y - int(y))
+
+func _paint_row(j: int) -> void:
+	var row := PackedByteArray()
+	row.resize(FINE * 8)
+	var gravel: Color = _means.gravel
+	var rubble: Color = _means.rubble
+	var v := (j + 0.5) / FINE
+	var z := v * SIZE - SIZE / 2.0 - 0.5 + RCRiver.PLACE.z
+	for i in FINE:
+		var u := (i + 0.5) / FINE
+		var x := u * SIZE - SIZE / 2.0 - 0.5 + RCRiver.PLACE.x
+		# Noise over about 100 m, 30 m and 6 m, each lying a different way, the last shuffled so it doesn't repeat.
+		var blob := _noise_at(1, x * 0.0037, z * 0.0037, 1)
+		var clump := _noise_at(2, (0.80 * x - 0.60 * z) * 0.0113, (0.60 * x + 0.80 * z) * 0.0113, 0)
+		var su := (0.28 * x - 0.96 * z) * 0.041
+		var sv := (0.96 * x + 0.28 * z) * 0.041
+		var number := floorf(blob * 5.0)
+		var mixed := smoothstep(0.38, 0.62, blob * 5.0 - number)
+		var small := 0.0
+		var speckle := 0.0
+		for which in 2:
+			var part := mixed if which else 1.0 - mixed
+			if part > 0.0:
+				var a := su + fposmod(sin((number + which) * 12.99) * 437.58, 1.0)
+				var b := sv + fposmod(sin((number + which) * 78.23) * 437.58, 1.0)
+				small += _noise_at(4, a, b, 0) * part
+				speckle += _noise_at(4, a, b, 3) * part
+		var dryness := (_noise_at(1, x * 0.0037, z * 0.0037, 0) * 0.50 + clump * 0.28 + speckle * 0.06) / 0.84
+		var k := i * 4
+		row[k] = roundi(blob * 255.0)
+		row[k + 1] = roundi(clampf(dryness, 0.0, 1.0) * 255.0)
+		row[k + 2] = roundi(clump * 255.0)
+		row[k + 3] = roundi(clampf(small, 0.0, 1.0) * 255.0)
+
+		# And the ground, step by step as the shader does it, with each picture's average for its grain.
+		small = lerpf(small, 0.5, 0.5)
+		var kind := _map_at(_kinds_bytes, u, v)
+		var worn := _map_at(_cover_bytes, u, v)
+		var tufts := (clump - 0.5) * 0.55 + (small - 0.5) * 0.25
+		var light := 0.26
+		var color := Color(0.344, 0.320, 0.117).lerp(Color(light, light, light), 0.3)
+		color *= Color(0.225, 0.262, 0.23).lerp(Color(0.325, 0.268, 0.25), smoothstep(0.10, 1.0, 0.02 + dryness * 0.84))
+		color *= 0.87 + clump * 0.14 + small * 0.12
+		var height := 0.52
+		var off := worn.b * 12.0 + tufts * 3.6
+		var track := (1.0 - smoothstep(3.0, 7.5, off)) * worn.a
+		var rut := (1.0 - smoothstep(0.3, 1.5, absf(off - 2.3))) * track
+		var bare := maxf(worn.r, track * (0.80 + 0.35 * smoothstep(0.0, 1.8, off)))
+		bare = clampf(bare + tufts * (1.6 - track) * bare * (1.5 - bare), 0.0, 1.0)
+		var grey := (gravel.r + gravel.g + gravel.b) * 0.33
+		var dust := gravel.lerp(Color(grey, grey, grey), 0.4) * Color(0.80, 0.62, 0.45).lerp(Color(0.96, 0.68, 0.45), clump) * ((0.84 + small * 0.20 + clump * 0.10) * lerpf(1.0, 0.78, rut))
+		var is_bare := smoothstep(0.22, 0.82, bare + (gravel.a - height) * 2.2 * bare * (1.0 - bare))
+		color = color.lerp(dust, is_bare)
+		height = lerpf(height, gravel.a, is_bare)
+		var stony := clampf(maxf(worn.g, bare * 0.42) * (1.0 - rut) + (small - 0.5) * 0.35 * worn.g, 0.0, 1.0)
+		grey = (rubble.r + rubble.g + rubble.b) * 0.33
+		var stones := rubble.lerp(Color(grey, grey, grey), 0.35) * Color(1.02, 0.82, 0.64) * (0.75 + small * 0.5)
+		color = color.lerp(stones, smoothstep(0.40, 0.62, stony + (rubble.a - 0.35) * 2.2 * stony * (1.0 - stony)))
+		var sand := smoothstep(0.3, 0.7, kind.g + (light - 0.12) * 1.2 * kind.g)
+		color = color.lerp(Color(0.21, 0.165, 0.115) * (1.25 * (0.8 + small * 0.4)), sand).linear_to_srgb()
+		var much := maxf(kind.r, 1.0 - smoothstep(0.62, 0.84, kind.a))
+		much = clampf(much + tufts * 1.4 * much * (1.0 - much), 0.0, 1.0)
+		k += FINE * 4
+		row[k] = roundi(clampf(color.r, 0.0, 1.0) * 255.0)
+		row[k + 1] = roundi(clampf(color.g, 0.0, 1.0) * 255.0)
+		row[k + 2] = roundi(clampf(color.b, 0.0, 1.0) * 255.0)
+		row[k + 3] = roundi(much * 255.0)
+	_painted[j] = row
+
+# --- Boulders ---
+
+var _worn: Image # _cover's picture, before it's made into a texture
+var _rocks := PackedFloat32Array()
+var _dice := RandomNumberGenerator.new()
+
+## Puts boulders at the feet of cliffs, with smaller ones round them, some out in the open for cover, and stones about. It
+## goes by the ground, so they move with it.
+func _strew_rocks() -> void:
+	_dice.seed = 4
+	var heaps := FastNoiseLite.new() # they come in heaps, with gaps between
+	heaps.frequency = 0.02
+	var reach := RCRiver.EXTENT - 4.0
+	for spot in _spots(9.0, reach):
+		var foot := _foot(spot)
+		if foot > 0.22 and _slope(spot) < 0.95 and heaps.get_noise_2dv(spot) > -0.2 and _dice.randf() < 0.85:
+			_heap(spot, 1.0 + 2.4 * pow(_dice.randf(), 1.8), _dice.randi_range(2, 6), 10.0)
+	for spot in _spots(62.0, reach): # out in the open
+		if _slope(spot) < 0.35 and _above_water(spot) > 1.0 and _dice.randf() < 0.55:
+			_heap(spot, _dice.randf_range(1.8, 3.4), _dice.randi_range(3, 7), 15.0)
+	for spot in _spots(3.2, reach): # stones
+		var likely := _foot(spot) * 0.55 + _pixel(spot).r * 0.05 + (0.06 if absf(_above_water(spot) - 0.6) < 1.0 else 0.0)
+		if _slope(spot) < 0.9 and _dice.randf() < likely:
+			_rock(spot, 0.12 * pow(3.6, _dice.randf()), 2.0)
+	var file := FileAccess.open(RCRiver.ROCKS, FileAccess.WRITE)
+	file.store_buffer(_rocks.to_byte_array())
+	file.close()
+	print("CANYON rocks ", _rocks.size() / RCRiver.ROCK_NUMBERS)
+
+## Points about this far apart, all over.
+func _spots(apart: float, reach: float) -> PackedVector2Array:
+	var all := PackedVector2Array()
+	var count := int(reach * 2.0 / apart)
+	for j in count:
+		for i in count:
+			all.append(Vector2(-reach + (i + _dice.randf()) * apart, -reach + (j + _dice.randf()) * apart))
+	return all
+
+func _heap(middle: Vector2, big: float, others: int, spread: float) -> void:
+	if not _rock(middle, big, 9.0):
+		return
+	for i in others:
+		var size := big * _dice.randf_range(0.22, 0.62)
+		_rock(middle + Vector2.from_angle(_dice.randf() * TAU) * _dice.randf_range(big * 1.0 + size, spread * 0.55), size, 7.0)
+
+## One boulder, about 2.4 m across for each 1 of size, unless it'd be in the way.
+func _rock(spot: Vector2, size: float, clear: float) -> bool:
+	if maxf(absf(spot.x), absf(spot.y)) > RCRiver.EXTENT - 3.0 or _slope(spot) > 1.0:
+		return false
+	if _pixel(spot).b * TRACK_REACH < minf(clear + size, TRACK_REACH - 0.5) and size > 0.3: # off the tracks
+		return false
+	if absf(absf(spot.x) - 280.0) < 38.0 and absf(spot.y) < 45.0 and size > 0.3: # and the bases
+		return false
+	if size > 0.3:
+		size = snappedf(size, 0.25) if size > 0.5 else 0.5 # so that few different shapes are needed
+	var lowest := INF
+	for angle in 6:
+		lowest = minf(lowest, _ground_at(spot + Vector2.from_angle(angle * TAU / 6.0) * size * 0.8))
+	var lean := Vector2(_ground_at(spot + Vector2.RIGHT) - _ground_at(spot + Vector2.LEFT), _ground_at(spot + Vector2.DOWN) - _ground_at(spot + Vector2.UP)) / 2.0
+	var height := lerpf(lowest, _ground_at(spot), 0.35) + size * _dice.randf_range(0.25, 0.6)
+	_rocks.append_array([spot.x, height, spot.y, _dice.randf() * TAU, lean.y * 0.5 + _dice.randf_range(-0.2, 0.2), -lean.x * 0.5 + _dice.randf_range(-0.2, 0.2), size, _dice.randi() % 6])
+	return true
+
+func _pixel(spot: Vector2) -> Color:
+	return _worn.get_pixel(clampi(int(spot.x + SIZE / 2.0), 0, SIZE - 1), clampi(int(spot.y + SIZE / 2.0), 0, SIZE - 1))
+
+func _foot(spot: Vector2) -> float:
+	return _pixel(spot).g
+
+func _ground_at(spot: Vector2) -> float:
+	return _height(maxi(int(spot.x + SIZE / 2.0), 0), maxi(int(spot.y + SIZE / 2.0), 0))
+
+func _above_water(spot: Vector2) -> float:
+	return _ground_at(spot) - RCRiver.WATER
+
+func _slope(spot: Vector2) -> float:
+	return Vector2(_ground_at(spot + Vector2.RIGHT * 2.0) - _ground_at(spot + Vector2.LEFT * 2.0), _ground_at(spot + Vector2.DOWN * 2.0) - _ground_at(spot + Vector2.UP * 2.0)).length() / 4.0
 
 const TRACK_REACH := 12.0 # metres
 const STRIDE := 4 # metres between the points a track is planned over

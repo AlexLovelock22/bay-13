@@ -25,7 +25,7 @@ var sky := false # looking round from the sky, with the robot left where it is. 
 var sky_speed := 100.0 # m/s: the wheel changes it, and it's kept for next time
 var _was_flying := Vector3.ZERO # the camera's speed, acceleration and braking, for building
 var _arenas := {} # the test area and the river map, each made the first time it's needed
-const HAZE := Color(0.70, 0.75, 0.78) # over the river map, at the horizon
+const HAZE := Color(0.70, 0.75, 0.78) # over the river map, at the horizon. maps/haze.gdshaderinc has it too, and how thick it is
 var _was_ambient := 0.0
 var _was_ambient_color := Color.WHITE
 var _daylight: Sky # over the river map, in place of space
@@ -210,9 +210,16 @@ func _set_sky(day: bool) -> void:
 	environment.fog_enabled = day
 	environment.fog_light_color = HAZE
 	environment.fog_light_energy = 1.0
-	environment.fog_density = 0.00013
+	environment.fog_mode = Environment.FOG_MODE_DEPTH if day else Environment.FOG_MODE_EXPONENTIAL # as maps/haze.gdshaderinc
+	environment.fog_depth_begin = 40.0
+	environment.fog_depth_end = 1000.0
+	environment.fog_depth_curve = 1.0
+	environment.fog_density = 0.9
 	environment.fog_sun_scatter = 0.0
 	environment.fog_sky_affect = 0.0
+	# The canyon's contact shading is baked in, and robots there have RCRobot.shade_ground() instead: the real thing's slow.
+	environment.ssao_enabled = not day and RCSettings.value("contact")
+	get_viewport().use_occlusion_culling = false # the canyon's Hider: costs more than it saves until there are trees and grass to hide
 
 func _set_running(on: bool) -> void:
 	set_process(on)

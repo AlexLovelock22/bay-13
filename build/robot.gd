@@ -670,6 +670,33 @@ func set_unseen(on: bool) -> void:
 	unseen = on
 	_drawn.visible = not on
 
+static var _soft_spot: GradientTexture2D
+
+## A soft dark patch on the ground under it, which fades as it leaves the ground. Its real shadow is the sun's. This is for
+## where little of the sky reaches, so it still looks heavy in the shade.
+func shade_ground() -> void:
+	if not _soft_spot:
+		_soft_spot = GradientTexture2D.new()
+		_soft_spot.gradient = Gradient.new()
+		_soft_spot.gradient.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+		_soft_spot.gradient.colors = PackedColorArray([Color(0, 0, 0, 0.75), Color(0, 0, 0, 0.6), Color(0, 0, 0, 0)])
+		_soft_spot.fill = GradientTexture2D.FILL_RADIAL
+		_soft_spot.fill_from = Vector2(0.5, 0.5)
+		_soft_spot.fill_to = Vector2(1.0, 0.5)
+		_soft_spot.width = 128
+		_soft_spot.height = 128
+	var patch := Decal.new()
+	patch.texture_albedo = _soft_spot
+	patch.size = Vector3(_bounds.size.x * 1.35 + 0.5, 4.0, _bounds.size.z * 1.35 + 0.5)
+	patch.position = Vector3(_bounds.get_center().x, _bounds.position.y, _bounds.get_center().z)
+	patch.upper_fade = 0.5
+	patch.lower_fade = 1.0
+	patch.cull_mask = 1 # not on robots, which are on RCBuilder.ROBOT_LAYER
+	patch.distance_fade_enabled = true
+	patch.distance_fade_begin = 90.0
+	patch.distance_fade_length = 40.0
+	_drawn.add_child(patch)
+
 ## Something to show over it wherever it goes.
 func add_label(label: Node3D) -> void:
 	var middle_ := _bounds.get_center()

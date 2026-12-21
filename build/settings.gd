@@ -18,7 +18,7 @@ const ROWS := {
 		["slim", "Slim models", OFF_ON, false, "Robot parts with far fewer triangles. Faster, and hard to tell apart unless you're right up close."],
 	],
 	"LIGHTING": [
-		["contact", "Contact shading", OFF_ON, true, "Soft darkening where surfaces meet."],
+		["contact", "Contact shading", OFF_ON, true, "Soft darkening where surfaces meet. The river map has its own, which is always on."],
 		["glow", "Glow", OFF_ON, true, "Bright lights bleed a little into what's round them."],
 		["shadows", "Shadows", [["Off", 0], ["Low", 1], ["High", 2]], 2, "Robots' shadows, and how sharp and far-reaching the test area's are."],
 		["reflections", "Floor reflections", [["Off", 0.0], ["Low", 0.25], ["Medium", 0.5], ["High", 1.0]], 0.5, "The hangar mirrored in the build pad and the floor. It draws the room twice, so this is a costly one."],
@@ -100,7 +100,8 @@ func apply() -> void:
 	if RCModels.slim != value("slim"):
 		RCModels.use_slim(value("slim"))
 	var environment: Environment = main.get_node("Environment").environment
-	environment.ssao_enabled = value("contact")
+	var drive := main.get_node_or_null("Drive") as RCDrive
+	environment.ssao_enabled = value("contact") and not (drive and drive.active and drive.arena.map == "river") # it has its own (RCDrive._set_sky)
 	environment.glow_enabled = value("glow")
 	if main.has_node("RobotLight"):
 		main.get_node("RobotLight").shadow_enabled = value("shadows") > 0

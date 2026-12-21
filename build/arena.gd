@@ -178,6 +178,13 @@ func _place_box(at: Transform3D, size: Vector3, material: Material, solid := tru
 		shape.size = size
 		RCRobot.add_shape(_solid, shape, at)
 
+func boulder(kind: int) -> Mesh:
+	return _boulders[kind]
+
+## The corners of what things bump into, for the same one.
+func boulder_points(kind: int) -> PackedVector3Array:
+	return _boulder_points[_boulders[kind]]
+
 ## One of the stones tools/make_rocks.py made.
 static func _stone(named: String) -> Mesh:
 	var scene: Node = load("res://rocks/%s.glb" % named).instantiate()
@@ -368,6 +375,8 @@ func _spawn(target: Entry) -> void:
 	target.robot.hurts = hurts
 	add_child(target.robot)
 	target.robot.global_transform = Transform3D()
+	if map == "river" and fx.draws:
+		target.robot.shade_ground()
 	if target.controls:
 		target.robot.teleport(target.place.translated(Vector3.UP * maxf(-target.robot.lowest(), 0.0)))
 		target.robot.guns = RCWeapons.new(target.robot, self)
