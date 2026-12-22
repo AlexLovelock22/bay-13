@@ -81,9 +81,28 @@ static func hazard(on: CanvasItem, rect: Rect2, slide := 0.0, color := HAZARD) -
 	while x < rect.end.x:
 		var stripe := PackedVector2Array([Vector2(x + lean, rect.position.y), Vector2(x + lean + wide, rect.position.y), Vector2(x + wide, rect.end.y), Vector2(x, rect.end.y)])
 		for part in Geometry2D.intersect_polygons(stripe, whole):
-			if not Geometry2D.triangulate_polygon(part).is_empty(): # a sliver at the very end can be too thin to draw
+			if area(part) > 0.6: # a sliver at the very end can be too thin to draw
 				on.draw_colored_polygon(part, color)
 		x += wide * 2.0
+
+static func area(shape: PackedVector2Array) -> float:
+	var twice := 0.0
+	for i in shape.size():
+		twice += shape[i].cross(shape[(i + 1) % shape.size()])
+	return absf(twice) / 2.0
+
+const CAP_SIZE := 10
+
+static func cap_width(key: String) -> float:
+	return font(600).get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, CAP_SIZE).x + 10.0 if key else 0.0
+
+## A small key, in outline, to go after what it does. It starts here, and this is its middle up and down.
+static func key_cap(on: CanvasItem, key: String, at: Vector2, color: Color) -> void:
+	var wide := cap_width(key)
+	var a := at - Vector2(0, 8)
+	var b := at + Vector2(wide, 7)
+	on.draw_polyline(PackedVector2Array([a + Vector2(3, 0), Vector2(b.x, a.y), b - Vector2(0, 3), b - Vector2(3, 0), Vector2(a.x, b.y), a + Vector2(0, 3), a + Vector2(3, 0)]), Color(color, color.a * 0.6), 1.0, true)
+	on.draw_string(font(600), Vector2(a.x, at.y + 3), key, HORIZONTAL_ALIGNMENT_CENTER, wide, CAP_SIZE, color)
 
 # --- Moving ---
 
@@ -107,9 +126,11 @@ static func enliven(button: Button) -> void:
 		move(button).tween_property(button, "offset_transform_scale", Vector2.ONE * size, seconds)
 	button.mouse_entered.connect(func() -> void:
 		if not button.disabled:
-			to.call(1.06, 0.16))
+			to.call(1.06, 0.16)
+			RCSound.menu("point"))
 	button.mouse_exited.connect(to.bind(1.0, 0.18))
 	button.button_down.connect(to.bind(0.93, 0.05))
+	button.button_down.connect(RCSound.menu.bind("press"))
 	button.button_up.connect(to.bind(1.0, 0.22))
 
 ## Knocks something about for a moment, to say no.

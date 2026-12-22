@@ -75,6 +75,7 @@ func _init(guns: RCWeapons) -> void:
 	if fx.draws:
 		_hum.stream = load("res://audio/nano_beam.wav")
 		_hum.volume_linear = 0.0
+		_hum.bus = RCSound.WEAPONS
 		add_child(_hum)
 	for i in MAX_BEAMS:
 		var beam := Beam.new()

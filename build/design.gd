@@ -11,6 +11,7 @@ var blocked_by: Array[Block] = [] # the parts in the way, if that was why_not's 
 var seat: Block # the pilot seat, or null while it's off
 var cpu := 0
 var lift := 0 # cells it's raised in the build area. Cells are counted from where the pilot seat starts, so those below go negative.
+var slide := Vector2i.ZERO # and how many it's been moved forward and across, from the middle of the bay
 
 func _init() -> void:
 	reset()
@@ -22,6 +23,7 @@ func reset() -> void:
 	seat = null
 	cpu = 0
 	lift = 0
+	slide = Vector2i.ZERO
 	add(Block.new(RCGrid.PILOT_CELL, Part.PILOT, RCGrid.PILOT_COLOR))
 
 ## Nothing on it but the pilot seat.
@@ -58,18 +60,40 @@ func in_bounds(c: Vector3i) -> bool:
 	return c.clamp(_low(), _high()) == c
 
 func _low() -> Vector3i:
-	return RCGrid.MIN_CELL - Vector3i(0, 0, lift)
+	return RCGrid.MIN_CELL - moved()
 
 func _high() -> Vector3i:
-	return RCGrid.MAX_CELL - Vector3i(0, 0, lift)
+	return RCGrid.MAX_CELL - moved()
 
-## Raises or lowers the whole robot in the build area. False if it would go through the floor or the top.
-func raise(by: int) -> bool:
-	lift += by
-	if covered.keys().all(func(c: Vector3i) -> bool: return c.z >= _low().z and c.z <= _high().z):
-		return true
-	lift -= by
-	return false
+## How far the whole robot has been moved from where it starts, in cells.
+func moved() -> Vector3i:
+	return Vector3i(slide.x, slide.y, lift)
+
+## Moves the whole robot in the build area. False, and it stays put, if that would take it out of it.
+func move(by: Vector3i) -> bool:
+	var low := _low() - by
+	var high := _high() - by
+	for c: Vector3i in covered:
+		for axis in 3: # only the side it's going towards matters
+			if by[axis] > 0 and c[axis] > high[axis] or by[axis] < 0 and c[axis] < low[axis]:
+				# A leg's foot may stand outside, but not under the floor.
+				if axis == 2 or covered[c].any(func(b: Block) -> bool: return b.type != Part.LEG or b.cell == c):
+					return false
+	slide += Vector2i(by.x, by.y)
+	lift += by.z
+	return true
+
+## How far to move it for its middle to be in the middle of the bay, at the same height.
+func to_middle() -> Vector3i:
+	var low := RCGrid.MAX_CELL * 9
+	var high := -low
+	for c: Vector3i in covered:
+		if covered[c].any(func(b: Block) -> bool: return b.type != Part.LEG or b.cell == c): # legs' feet may stand outside
+			low = low.min(c)
+			high = high.max(c)
+	if low > high:
+		return Vector3i(-slide.x, -slide.y, 0)
+	return Vector3i(-floori((low.x + high.x) / 2.0) - slide.x, -floori((low.y + high.y) / 2.0) - slide.y, 0)
 
 ## Whether whatever's in a cell can have a part fixed to its face on that side.
 func takes(cell: Vector3i, dir: Vector3i) -> bool:
@@ -111,7 +135,7 @@ func why_not(block: Block, attach_to: Vector3i) -> String:
 		if why:
 			return why
 	elif blocks.is_empty():
-		return "Put the pilot seat down first (Q)"
+		return "Put the pilot seat down first ({inventory})"
 	elif _is_seat(attach_to):
 		if not RCGrid.seat_takes(seat.cell, attach_to, dir):
 			return "The pilot seat only takes parts underneath, or at the middle of its back"
@@ -140,11 +164,11 @@ func why_not(block: Block, attach_to: Vector3i) -> String:
 	elif block.type == Part.PILOT:
 		no_room = "Not enough room for the pilot seat there (it's two cells long and three tall)"
 	elif block.type == Part.THRUSTER:
-		no_room = "Not enough room for a thruster there: it needs 5 cells by 3 by 3 (turn it: scroll wheel / R)"
+		no_room = "Not enough room for a thruster there: it needs 5 cells by 3 by 3 (turn it: {turn})"
 	elif block.type == Part.MINI_THRUSTER:
-		no_room = "Not enough room for a mini thruster there: it needs 4 cells by 2 by 2 (turn it: scroll wheel / R)"
+		no_room = "Not enough room for a mini thruster there: it needs 4 cells by 2 by 2 (turn it: {turn})"
 	elif block.type == Part.ROD_ELBOW:
-		no_room = "Not enough room for the elbow there: it curves through 3 cells by 3 (turn it: scroll wheel / R)"
+		no_room = "Not enough room for the elbow there: it curves through 3 cells by 3 (turn it: {turn})"
 	elif RCGrid.is_rod(block.type):
 		no_room = "Not enough room there: that rod is %d cells long" % RCGrid.RODS[block.type]
 	elif RCGrid.is_weapon(block.type):
@@ -157,7 +181,7 @@ func why_not(block: Block, attach_to: Vector3i) -> String:
 			if not in_bounds(block.cell) or c.z > _high().z:
 				return "Outside the build area"
 			if c.z < _low().z:
-				return "Legs reach two cells down: raise the robot first ( . )"
+				return "Legs reach two cells down: raise the robot first ({raise})"
 		elif not in_bounds(c):
 			return no_room if no_room else "Outside the build area"
 		for other: Block in covered.get(c, []):
@@ -165,7 +189,7 @@ func why_not(block: Block, attach_to: Vector3i) -> String:
 				blocked_by = _in_the_way(block)
 				if no_room:
 					return no_room
-				return "That cell is occupied" if other.cell == c else "That would clip into another part (try turning it: scroll wheel / R)"
+				return "That cell is occupied" if other.cell == c else "That would clip into another part (try turning it: {turn})"
 	# Weapons need room to swing and shoot.
 	if RCGrid.is_weapon(block.type):
 		for offset: Vector3i in RCGrid.weapon_zone(block.type, block.rot, true):
@@ -428,18 +452,26 @@ func connected() -> RCDesign:
 		copy.remove(block.cell)
 	return copy
 
-## How far it's raised, then each part with the cell it's in.
+## How far it's raised, and moved if it has been, then each part with the cell it's in. Those are counted from the floor, but
+## not from where it's been moved to.
 func to_data() -> Array:
-	return [[lift]] + blocks.values().map(func(b: Block) -> Array: return [b.cell.x, b.cell.y, b.cell.z + lift, b.type, b.color, b.rot])
+	return [[lift, slide.x, slide.y] if slide else [lift]] + blocks.values().map(func(b: Block) -> Array: return [b.cell.x, b.cell.y, b.cell.z + lift, b.type, b.color, b.rot])
+
+## Whether a row of saved data says where the robot is, rather than being a part.
+static func is_place(row: Variant) -> bool:
+	return row is Array and (row.size() == 1 or row.size() == 3)
 
 ## Loads saved data, dropping anything that overlaps or isn't a part we have.
 func from_data(data: Array) -> void:
 	reset()
-	var raised: Array = data.filter(func(d: Variant) -> bool: return d is Array and d.size() == 1)
+	var raised: Array = data.filter(func(d: Variant) -> bool: return is_place(d))
 	var seats: Array = data.filter(func(d: Variant) -> bool: return d is Array and d.size() == 6 and int(d[3]) == Part.PILOT)
 	if raised:
 		var most := RCGrid.MAX_CELL.z - RCGrid.MIN_CELL.z
 		lift = clampi(int(raised[0][0]), -most, most)
+		if raised[0].size() == 3:
+			var far := RCGrid.MAX_CELL - RCGrid.MIN_CELL
+			slide = Vector2i(clampi(int(raised[0][1]), -far.x, far.x), clampi(int(raised[0][2]), -far.y, far.y))
 	elif seats: # saved when the seat couldn't be moved, so its height says how far the robot is raised
 		lift = clampi(int(seats[0][2]), RCGrid.MIN_CELL.z, RCGrid.MAX_CELL.z) - RCGrid.PILOT_CELL.z
 	if seats:

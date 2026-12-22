@@ -11,7 +11,10 @@ const REACH := 20.0 # metres
 const RED_IN := 0.15  # seconds for a part that's in the way to turn red
 const RED_OUT := 0.25 # and to turn back
 const START_LIFT := 2 # an empty robot starts with room underneath
-const GLIDE := 14.0   # how briskly it moves to a new height: most of the way in 2 / this seconds
+const GLIDE := 18.0   # how briskly the robot moves to a new place in the bay: most of the way in 4 / this seconds
+const SLIDE_HOLD := 0.22  # seconds an arrow key is held before it keeps going
+const SLIDE_REPEAT := 0.1 # and then between one cell and the next
+const SLIDES := { slide_ahead = Vector2i(1, 0), slide_back = Vector2i(-1, 0), slide_left = Vector2i(0, -1), slide_right = Vector2i(0, 1) } # cells towards the window, and to the right as you face it
 const HOLD := 0.75     # seconds a click is held before it starts repeating
 const REPEAT := 0.12   # and then between one part and the next
 const ROBOT_LAYER := 1 << 1
@@ -19,6 +22,7 @@ const HELPER_LAYER := 1 << 12 # ghosts and outlines: not in the pad's reflection
 
 var active := false
 var bare := false # F1: just the robot, with no UI, ghosts or outlines, and clicks change nothing
+var home := false # the garage (build/garage_menu.gd) is open: just the robot, as with F1
 var robot := Node3D.new()  # everything the robot is drawn with; hidden while driving, which draws its own
 var models: RCModels
 var design := RCDesign.new()
@@ -51,8 +55,12 @@ var _last_view := Transform3D()
 var _undo: Array[Array] = []
 var _redo: Array[Array] = []
 var _save_in := -1.0
-var _holding := MOUSE_BUTTON_NONE # the click being held down to place or remove
+var _holding := "" # "place" or "remove", while its button is being held down to place or remove
 var _again_in := 0.0
+var _gliding := Vector3.ZERO # m/s, on its way to a new place
+var _slide_in := 0.0
+var _slid := false # whether the arrow key being held has moved it yet: all of it is undone at once
+var _fitted := {} # part -> how many are on it
 var _testing := false # building the F2 robot rather than one from the garage
 var _file: String: # the robot that's being built
 	get: return TEST_SAVE if _testing else RCGarage.path(RCGarage.current())
@@ -105,6 +113,9 @@ func _rebuild() -> void:
 		part = _part_before
 		_gun.hold(part)
 	models.draw(design, false)
+	_fitted.clear()
+	for block: Block in design.blocks.values():
+		_fitted[block.type] = _fitted.get(block.type, 0) + 1
 	var boxes: Array[Transform3D] = []
 	for block in design.disconnected():
 		boxes.append(_box_transform(block, 1.02))
@@ -112,14 +123,31 @@ func _rebuild() -> void:
 	_hud.loose = boxes.size()
 	_dirty = true
 
-## Eases to the height the design is raised to, or goes straight there.
+## How many more of a part there are to put on. The test robot isn't short of anything.
+func left_of(type: int) -> int:
+	return RCStash.MOST if _testing or RCStash.is_endless(type) else maxi(RCStash.many(type) - _fitted.get(type, 0), 0)
+
+## Some have been scrapped, so what's been undone could need more than there are.
+func forget_undone() -> void:
+	_undo.clear()
+	_redo.clear()
+
+## Eases to where the design has been moved to in the bay, or goes straight there.
 func _glide(delta := INF) -> void:
-	var height := design.lift * RCGrid.CELL
-	if position.y == height:
+	var place := RCGrid.TO_GODOT * (Vector3(design.moved()) * RCGrid.CELL)
+	if position == place:
 		return
-	position.y = lerpf(position.y, height, 1.0 - exp(-GLIDE * delta))
-	if absf(position.y - height) < 0.001:
-		position.y = height
+	# A spring that never overshoots. It keeps its speed from one cell to the next, so holding a key is one smooth move.
+	var off := position - place
+	var push := (_gliding + off * GLIDE) * delta
+	var left := exp(-GLIDE * delta)
+	if delta == INF or (off + push).length() * left < 0.001 and _gliding.length() < 0.05:
+		position = place
+		_gliding = Vector3.ZERO
+	else:
+		position = place + (off + push) * left
+		_gliding = (_gliding - push * GLIDE) * left
+	_mirror_line.position.x = position.x
 	_dirty = true # it moved under the crosshair
 
 # --- Helpers: ghosts, outlines, mirror line ---
@@ -245,8 +273,7 @@ func set_active(on: bool) -> void:
 	active = on
 	_glide()
 	_mirror_line.visible = on and mirror
-	_hud.visible = on and not bare
-	_gun.visible = _hud.visible
+	_show_tools()
 	robot.visible = on
 	_loose_boxes.visible = on
 	if not on:
@@ -257,9 +284,17 @@ func set_active(on: bool) -> void:
 func set_bare(on: bool) -> void:
 	show_inventory(false)
 	bare = on
-	_hud.visible = active and not on
+	_show_tools()
+
+func set_home(on: bool) -> void:
+	home = on
+	_show_tools()
+	_dirty = true
+
+func _show_tools() -> void:
+	_hud.visible = active and not bare and not home
 	_gun.visible = _hud.visible
-	_camera.set_cull_mask_value(13, not on) # HELPER_LAYER
+	_camera.set_cull_mask_value(13, not bare and not home) # HELPER_LAYER
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_EXIT_TREE:
@@ -272,67 +307,68 @@ func show_inventory(on: bool) -> void:
 		return
 	_camera.held = on
 	if on:
-		_hud.inventory.open(part, design)
+		_hud.inventory.open(part, design, _testing)
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	else:
 		_hud.inventory.close()
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _input(event: InputEvent) -> void:
-	if bare or _camera.held and not _hud.inventory.is_open(): # another menu is open
+	if bare or home or _camera.held and not _hud.inventory.is_open(): # another menu is open
 		return
-	if active and event is InputEventKey and event.pressed and not event.echo and not event.ctrl_pressed and not event.alt_pressed:
-		var key: Key = event.physical_keycode if event.physical_keycode else event.keycode
-		if key == KEY_Q or (key == KEY_ESCAPE and _hud.inventory.is_open()):
-			show_inventory(not _hud.inventory.is_open())
+	var open := _hud.inventory.is_open()
+	if active and not event.is_echo() and (RCKeys.is_it(event, "inventory") and (event is InputEventKey or not open) or open and event.is_pressed() and event is InputEventKey and event.keycode == KEY_ESCAPE):
+		if open or event is InputEventKey or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			show_inventory(not open)
 			get_viewport().set_input_as_handled()
 			return
 	if not active or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: # the camera takes the click that brings the mouse back
 		return
-	if event is InputEventMouseButton:
-		if event.pressed:
-			match event.button_index:
-				MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT:
-					_holding = event.button_index
-					_again_in = HOLD
-					_place() if _holding == MOUSE_BUTTON_LEFT else _remove()
-				MOUSE_BUTTON_MIDDLE: _pick()
-				MOUSE_BUTTON_WHEEL_UP: _turn_part(1)
-				MOUSE_BUTTON_WHEEL_DOWN: _turn_part(-1)
-	elif event is InputEventKey and event.pressed:
-		if not _key(event):
-			return
-	else:
-		return
-	get_viewport().set_input_as_handled()
+	if event.is_pressed() and _control(event):
+		get_viewport().set_input_as_handled()
 
-func _key(event: InputEventKey) -> bool:
-	var key := event.physical_keycode if event.physical_keycode else event.keycode
-	if event.ctrl_pressed: # by letter, so undo follows the keyboard layout
-		match event.keycode:
-			KEY_Z: _step(_redo, _undo) if event.shift_pressed else _step(_undo, _redo)
-			KEY_Y: _step(_redo, _undo)
-			_: return false
+const HERE: Array[String] = ["place", "remove", "copy", "turn", "turn_back", "mirror", "raise", "lower", "centre", "undo", "redo", "delete", "test_robot"]
+
+## Does what a key or button is for (build/keys.gd). False if it isn't for anything here.
+func _control(event: InputEvent) -> bool:
+	for way: String in SLIDES:
+		if RCKeys.is_it(event, way):
+			if not event.is_echo(): # _keep_sliding does the rest
+				_slid = false
+				_slide_in = SLIDE_HOLD
+				if not _slide(SLIDES[way]):
+					_hud.say("It's at the edge of the bay")
+			return true
+	var at := HERE.find_custom(func(one: String) -> bool: return RCKeys.is_it(event, one))
+	if at < 0:
+		return false
+	var what := HERE[at]
+	if event.is_echo() and not what in ["raise", "lower", "undo", "redo"]: # held down, these keep going
 		return true
-	if key == KEY_PERIOD or key == KEY_COMMA: # held down, it keeps going
-		_raise(1 if key == KEY_PERIOD else -1)
-		return true
-	if event.echo:
-		return key != KEY_F11
-	match key:
-		KEY_R: _turn_part(1)
-		KEY_M:
+	match what:
+		"place", "remove":
+			_holding = what
+			_again_in = HOLD
+			_place() if what == "place" else _remove()
+		"copy": _pick()
+		"turn": _turn_part(1)
+		"turn_back": _turn_part(-1)
+		"undo": _step(_undo, _redo)
+		"redo": _step(_redo, _undo)
+		"raise": _raise(1)
+		"lower": _raise(-1)
+		"centre": _centre()
+		"test_robot": _swap_robot()
+		"mirror":
 			mirror = not mirror
 			_mirror_line.visible = mirror
-		KEY_DELETE:
+			_changed_selection()
+		"delete":
 			if design.is_bare():
 				_hud.say("There's nothing to delete")
 			else:
 				show_inventory(true)
 				_hud.inventory.ask_delete(true)
-		KEY_F2: _swap_robot()
-		_: return false
-	_changed_selection()
 	return true
 
 func _changed_selection() -> void:
@@ -351,8 +387,9 @@ func _process(delta: float) -> void:
 		if _save_in < 0.0:
 			_save_robot()
 	if active:
+		_keep_sliding(delta)
 		_glide(delta)
-	if active and (_dirty or _camera.global_transform != _last_view):
+	if active and not home and (_dirty or _camera.global_transform != _last_view):
 		_dirty = false
 		_last_view = _camera.global_transform
 		_aim()
@@ -364,13 +401,13 @@ func _process(delta: float) -> void:
 func _hold(delta: float) -> void:
 	if not _holding:
 		return
-	if not Input.is_mouse_button_pressed(_holding) or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or bare or _camera.held:
-		_holding = MOUSE_BUTTON_NONE
+	if not RCKeys.held(_holding) or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or bare or _camera.held:
+		_holding = ""
 		return
 	_again_in -= delta
 	if _again_in > 0.0:
 		return
-	if _holding == MOUSE_BUTTON_LEFT:
+	if _holding == "place":
 		if not _target or _target_reason: # nothing fits here: wait till they look somewhere it does
 			return
 		_place()
@@ -418,6 +455,8 @@ func _aim() -> void:
 			_target = Block.new(RCDesign.seat_cell(_target_anchor, out), part, RCGrid.PILOT_COLOR)
 		_target_reason = design.why_not(_target, _target_anchor)
 		_target_blocked_by = design.blocked_by
+		if not _target_reason and left_of(part) < 1:
+			_target_reason = "None left. Print more in the Forge ({forge})"
 		if not _target_reason:
 			reflected = _mirror_target()
 	elif active and design.blocks.is_empty(): # nothing to aim at: the seat goes where it starts
@@ -426,12 +465,12 @@ func _aim() -> void:
 		_target_blocked_by = []
 	_show_ghost(_ghost, _target, _bad if _target_reason else _ok)
 	_show_ghost(_mirror_ghost, reflected, _mirrored)
-	_hud.reason.text = _target_reason
+	_hud.reason.text = RCKeys.fill(_target_reason)
 	_hud.crosshair.blocked = _target_reason != ""
 
 ## The other half of what a click would place, or null if there's none or it doesn't fit.
 func _mirror_target() -> Block:
-	if not mirror or _target.type == Part.PILOT:
+	if not mirror or _target.type == Part.PILOT or left_of(part) < 2:
 		return null
 	var other := RCGrid.mirror_block(_target)
 	if other.cell == _target.cell:
@@ -521,9 +560,50 @@ func _pick() -> void:
 			turns = _hit.block.rot % 4
 		_changed_selection()
 
+func _keep_sliding(delta: float) -> void:
+	var way := Vector2i.ZERO
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not bare and not _camera.held and not RCKeys.chording():
+		for one: String in SLIDES:
+			if RCKeys.held(one):
+				way += SLIDES[one]
+	if not way:
+		return
+	_slide_in -= delta
+	if _slide_in <= 0.0:
+		_slide_in = maxf(_slide_in + SLIDE_REPEAT, 0.0)
+		_slide(way)
+
+## Moves the robot a cell across the bay. Returns whether it could.
+func _slide(way: Vector2i) -> bool:
+	var before := design.to_data() if not _slid else []
+	var went := false
+	for by: Vector3i in [Vector3i(way.x, 0, 0), Vector3i(0, way.y, 0)]: # one at a time, so it slides along an edge
+		if by and design.move(by):
+			went = true
+	if went:
+		if not _slid:
+			_slid = true
+			_remember(before)
+			_redo.clear()
+			_hud.refresh()
+		_save_in = 1.0
+	return went
+
+## Back to the middle of the bay.
+func _centre() -> void:
+	var by := design.to_middle()
+	if not by:
+		_hud.say("It's in the middle already")
+		return
+	var before := design.to_data()
+	if design.move(by):
+		_remember(before)
+		_redo.clear()
+		_save_in = 1.0
+
 func _raise(by: int) -> void:
 	_remember()
-	if design.raise(by):
+	if design.move(Vector3i(0, 0, by)):
 		_edited()
 	else:
 		_undo.pop_back()
@@ -535,10 +615,10 @@ func _clear() -> void:
 		design.reset()
 		design.lift = START_LIFT
 		_edited()
-		_hud.say("Robot deleted (Ctrl+Z brings it back)")
+		_hud.say(RCKeys.fill("Robot deleted ({undo} brings it back)"))
 
-func _remember() -> void:
-	_undo.append(design.to_data())
+func _remember(was := design.to_data()) -> void:
+	_undo.append(was)
 	if _undo.size() > 200:
 		_undo.pop_front()
 
@@ -563,7 +643,7 @@ func _swap_robot() -> void:
 	keep()
 	_testing = not _testing
 	_open_robot()
-	_hud.say("Test robot (F2: back to yours)" if _testing else RCGarage.name_of(RCGarage.current()))
+	_hud.say(RCKeys.fill("Test robot ({test_robot}: back to yours)") if _testing else RCGarage.name_of(RCGarage.current()))
 
 ## Puts a robot from the garage on the pad.
 func build(key: String) -> void:
@@ -627,7 +707,7 @@ func _read_robot() -> void:
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(from))
 	if data is Dictionary and data.get("parts") is Array:
 		design.from_data(data.parts)
-		var lost: int = data.parts.filter(func(d: Variant) -> bool: return not (d is Array and d.size() == 1)).size() - design.blocks.size()
+		var lost: int = data.parts.filter(func(d: Variant) -> bool: return not RCDesign.is_place(d)).size() - design.blocks.size()
 		if lost > 0: # the rules changed since it was saved: keep it as it was too
 			var kept := "%s_before_%s.json" % [_file.get_basename(), Time.get_datetime_string_from_system().replace(":", "-")]
 			DirAccess.copy_absolute(from, kept)

@@ -3,7 +3,7 @@ extends RefCounted
 ## The robots a player has saved: a file for each in their folder (build/player.gd), and garage.json with their order and which
 ## one's out on the pad. build/garage_menu.gd shows them and build/builder.gd builds them.
 
-const SLOTS := 10
+const SLOTS := 40
 const NAME_LENGTH := 24
 const OLD := "user://robot.json" # the only robot there was, before garages. It's copied in and left where it is
 

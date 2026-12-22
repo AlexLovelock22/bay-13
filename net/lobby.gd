@@ -81,7 +81,7 @@ func _ready() -> void:
 	add_child(_line)
 	_line.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_line.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_line.offset_top = 40
+	_line.offset_top = 150 # under the tabs at home
 	_name.text_submitted.connect(func(_text: String) -> void: _on_play())
 	for field: LineEdit in [_address, _password]:
 		field.text_submitted.connect(func(_text: String) -> void: _join())
@@ -142,6 +142,7 @@ func close() -> void:
 		var leaving := _client
 		_client = null
 		leaving.leave()
+	RCSound.menu("close")
 	_hide()
 
 func _hide() -> void:
@@ -151,14 +152,13 @@ func _hide() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _input(event: InputEvent) -> void:
-	var key := event as InputEventKey
-	if not key or not key.pressed or key.echo:
+	if not event.is_pressed() or event.is_echo():
 		return
 	if is_open():
-		if key.keycode == KEY_ESCAPE:
+		if event is InputEventKey and event.keycode == KEY_ESCAPE:
 			close()
 			get_viewport().set_input_as_handled()
-	elif key.keycode == KEY_N and not (key.ctrl_pressed or key.alt_pressed) and not _drive.active and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	elif RCKeys.is_it(event, "multiplayer") and not _drive.active and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		open()
 		get_viewport().set_input_as_handled()
 

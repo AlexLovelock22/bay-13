@@ -31,6 +31,7 @@ func _ready() -> void:
 		player.stream = load("res://audio/%s.wav" % loop)
 		# RC26 plays these at full volume within 15 m, and the camera never gets further away than that.
 		player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+		player.bus = RCSound.ENGINES
 		player.volume_linear = 0.0
 		add_child(player)
 		_players[loop] = player
@@ -75,6 +76,7 @@ func _play_steps(delta: float) -> void:
 		drive.robot.legs.jumped = false
 		_jump.stream = load("res://audio/leg_jump.wav")
 		_jump.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+		_jump.bus = RCSound.ENGINES
 		_jump.volume_linear = 0.3 * drive.sound_volume
 		if not _jump.is_inside_tree():
 			add_child(_jump)
@@ -87,6 +89,7 @@ func _play_steps(delta: float) -> void:
 			var made := AudioStreamPlayer3D.new()
 			made.stream = load("res://audio/leg_step_%d.wav" % (i % 4 + 1))
 			made.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+			made.bus = RCSound.ENGINES
 			add_child(made)
 			_steps.append(made)
 	var player := _steps[_next_step]
@@ -130,6 +133,7 @@ func _mix_thrusters(delta: float) -> void:
 		if not _light.is_inside_tree():
 			_light.stream = load("res://audio/thruster_light.wav")
 			_light.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+			_light.bus = RCSound.ENGINES
 			add_child(_light)
 		_light.volume_linear = 0.16 * sqrt(drive.robot.thrust_size) * drive.sound_volume
 		_light.pitch_scale = randf_range(0.94, 1.06) * lerpf(1.4, 1.0, drive.robot.thrust_size)

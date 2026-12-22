@@ -10,6 +10,8 @@ var picture: Texture2D
 var count := 0
 var held := false
 var locked := false
+var left := RCStash.MOST # how many more there are to use
+var shop := false # the Forge's say what a part costs and how many there are instead
 var _back := RCUi.box(RCUi.RECESS, RCUi.EDGE, 0, 14)
 var _plate := RCUi.box(RCUi.ARMOUR, Color.TRANSPARENT, 0, 0)
 var _shut := 1.0 # how far down the shutter is
@@ -90,10 +92,28 @@ func _draw() -> void:
 	draw_style_box(_plate, Rect2(3, floor_, size.x - 6, PLATE - 3))
 	draw_rect(Rect2(3, floor_, size.x - 6, 3), RCUi.EDGE.lerp(RCUi.CYAN, glow))
 	draw_string(RCUi.font(700, 90), Vector2(12, floor_ + 22), RCGrid.NAMES[part].to_upper(), HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 16, RCUi.INK)
+	if shop:
+		_draw_price(floor_ + 34)
+		return _draw_clamps()
 	draw_string(RCUi.font(600), Vector2(12, floor_ + 39), "%d CPU" % RCGrid.CPU[part], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(RCUi.INK, 0.8))
-	if count:
-		draw_string(RCUi.font(600), Vector2(12, floor_ + 39), "%d FITTED" % count, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 28, 13, Color(RCUi.INK, 0.8))
-	# Clamps close in round whatever's pointed at or in hand.
+	if left < RCStash.MOST or count:
+		draw_string(RCUi.font(700 if left < RCStash.MOST else 600), Vector2(12, floor_ + 39), "%d LEFT" % left if left < RCStash.MOST else "%d FITTED" % count, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 28, 13, Color(RCUi.INK, 0.8))
+	_draw_clamps()
+
+func _draw_price(y: float) -> void:
+	var own := RCStash.many(part)
+	if RCStash.is_endless(part):
+		draw_string(RCUi.font(600), Vector2(12, y + 5), "FREE", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(RCUi.INK, 0.8))
+		return
+	if RCStash.is_known(part):
+		RCCoin.price(self, RCCoin.BOLTS, RCStash.bolt_cost(part), Vector2(11, y), 15, RCUi.INK if RCStash.bolts >= RCStash.bolt_cost(part) else Color(0.66, 0.12, 0.06))
+	else:
+		draw_string(RCUi.font(600, 88), Vector2(12, y + 5), "NEEDS BLUEPRINT", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(RCUi.INK, 0.75))
+	if own:
+		draw_string(RCUi.font(700), Vector2(12, y + 5), "%d OWNED" % own if RCStash.is_known(part) else "x%d" % own, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 28, 13, Color(0.0, 0.36, 0.45))
+
+## They close in round whatever's pointed at or in hand.
+func _draw_clamps() -> void:
 	var hold := maxf(_over, _lit)
 	if hold > 0.01:
 		var out := lerpf(16.0, 4.0, hold)

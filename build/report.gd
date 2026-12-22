@@ -183,9 +183,7 @@ static func settings_text() -> String:
 	var said := PackedStringArray()
 	for rows: Array in RCSettings.ROWS.values():
 		for row: Array in rows:
-			for choice: Array in row[2]:
-				if choice[1] == RCSettings.value(row[0]):
-					said.append("%s %s" % [row[1], choice[0]])
+			said.append("%s %s" % [row[1], RCSettings.said(row)])
 	return ", ".join(said)
 
 static func _clock(seconds: float) -> String:

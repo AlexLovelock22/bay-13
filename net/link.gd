@@ -4,7 +4,7 @@ extends Node
 ## top, named Link), and hear the other's messages as its signals.
 ## The server believes nothing it's told without checking it first (net/server.gd).
 
-const VERSION := 5 # goes up whenever what's said changes: a game and a server with different ones can't play together
+const VERSION := 6 # goes up whenever what's said changes: a game and a server with different ones can't play together
 const PORT := 8442 # UDP
 const RATE := 60.0 # times a second each robot's state is sent
 const NAME_LENGTH := 20
@@ -130,17 +130,17 @@ func tell_side(number: int, team: int, place: Transform3D) -> void:
 # --- Robots, as plain numbers ---
 
 static func pack(design: RCDesign) -> PackedInt32Array:
-	var numbers := PackedInt32Array()
-	for row: Array in design.to_data():
+	var numbers := PackedInt32Array([design.lift, design.slide.x, design.slide.y])
+	for row: Array in design.to_data().slice(1):
 		numbers.append_array(PackedInt32Array(row))
 	return numbers
 
 ## Only what could really have been built: RCDesign drops anything that breaks its rules. Null if that leaves no pilot seat.
 static func unpack(numbers: PackedInt32Array) -> RCDesign:
-	if numbers.size() < 7 or numbers.size() > 1 + 6 * RCGrid.MAX_BLOCKS or numbers.size() % 6 != 1:
+	if numbers.size() < 9 or numbers.size() > 3 + 6 * RCGrid.MAX_BLOCKS or numbers.size() % 6 != 3:
 		return null
-	var rows := [[numbers[0]]]
-	for i in range(1, numbers.size(), 6):
+	var rows := [Array(numbers.slice(0, 3))]
+	for i in range(3, numbers.size(), 6):
 		rows.append(Array(numbers.slice(i, i + 6)))
 	var design := RCDesign.new()
 	design.from_data(rows)

@@ -1,231 +1,567 @@
 class_name RCGarageMenu
 extends CanvasLayer
-## The garage, on G while building: every robot you've saved (build/garage.gd). Pick one to build and play with, or make, name,
-## copy and delete them.
+## Home: where the game starts, and G while building. Your robot in the bay with the camera going round it, every robot you've
+## saved (build/garage.gd) along the bottom, what's known about this one on the right, and everywhere you can go along the top.
+## Picking a robot brings it out onto the pad.
 
 const PICTURE := Vector2i(440, 280)
-const TILE := Vector2(236, 214)
+const TILE := Vector2(172, 144)
+const LENS := 50.0 # how wide the camera sees, up and down
+const ROOM := AABB(Vector3(-8.0, 0.5, -15.0), Vector3(16.0, 11.5, 32.0)) # where the camera can be without going into a wall
+const ARRIVING := 0.55 # seconds
+const LEAVING := 0.32
+const MOVES := { RCGrid.Part.WHEEL: "Wheels", RCGrid.Part.HOVER: "Hoverblades", RCGrid.Part.LEG: "Walker legs", RCGrid.Part.THRUSTER: "Thrusters", RCGrid.Part.MINI_THRUSTER: "Mini thrusters" }
 
 var _root := Control.new()
-var _panel := RCPlate.new()
-var _count := RCInventory._text(16, RCInventory.QUIET)
-var _grid := GridContainer.new()
+var _bar := RCTopBar.new()
+var _forge: RCForge
+var _blueprints := RCBlueprints.new()
+var _page := "garage" # or "forge" or "blueprints", over the bay
+var _info := RCPlate.new()
+var _low := VBoxContainer.new() # what's along the bottom
+var _strip := RCBayStrip.new()
+var _count := RCUi.text(15, Color.WHITE, 600)
 var _name := LineEdit.new()
+var _cpu := RCGauge.new(30, 12.0)
+var _facts := {} # what it's about -> the label that says it
+var _wrong := RCUi.text(15, RCUi.RED, 600)
+var _message := RCUi.text(18, RCUi.AMBER, 600)
+var _message_left := 0.0
 var _copy: Button
 var _delete: Button
 var _build: Button
+var _shade := ColorRect.new()
 var _sure := RCConfirm.new()
-var _picked := ""
 var _pictures := {} # key -> [what it was taken of, the picture]
+var _to_fill: Array[Button] = [] # tiles still to be given their picture, one a frame
+var _version := -1
+
+var _open := false
+var _coming := 0.0 # 0 is the view from where you're standing, 1 is home's
+var _then := Callable() # what to do once it's back where you were standing
+var _return := false # home was left to drive, so that's where to come back to
+var _was_view := Transform3D()
+var _yaw := -31.0
+var _pitch := -19.0
+var _zoom := 1.0
+var _view := Vector3(-31.0, -19.0, 1.0) # those three, as they're shown: eased
+var _middle := Vector3.ZERO # the robot's, and how far it is from there to its corners
+var _reach := 3.0
+var _middle_to := Vector3.ZERO
+var _reach_to := 3.0
+var _time := 0.0
 
 @onready var _builder: RCBuilder = $"../Builder"
 @onready var _drive: RCDrive = $"../Drive"
+@onready var _lobby: RCLobby = $"../Lobby"
+@onready var _camera: Camera3D = $"../Camera"
 
 func _ready() -> void:
-	layer = 19
+	layer = 18 # under the menus that open over it
 	add_child(_root)
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.hide()
-	var shade := ColorRect.new()
-	shade.color = Color(0, 0, 0, 0.45)
-	_root.add_child(shade)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_root.add_child(_panel)
+	_root.gui_input.connect(_look_round)
+	_make_info()
+	_make_strip()
+	_make_pages()
+	_make_bar()
+	_message.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_message.add_theme_stylebox_override("normal", RCUi.box(Color(RCUi.FRAME, 0.9), RCUi.AMBER.darkened(0.25), 9, 9))
+	_message.hide()
+	_root.add_child(_message)
+	_shade.color = Color(0, 0, 0, 0.5)
+	_shade.hide()
+	_root.add_child(_shade)
+	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(_sure)
+	_sure.hide()
+	_builder._hud.said.connect(func(text: String) -> void:
+		_message.text = text
+		_message_left = 2.5
+		_message.show()
+		_message.reset_size()
+		_settle())
+	for piece: Control in [_info, _low]:
+		piece.resized.connect(_settle)
+	get_viewport().size_changed.connect(_settle)
+
+func _make_bar() -> void:
+	_root.add_child(_bar)
+	_bar.picked.connect(_on_tab)
+
+func _make_pages() -> void:
+	_forge = RCForge.new(_builder._hud.inventory.icon)
+	for page: Control in [_forge, _blueprints]:
+		_root.add_child(page)
+		page.go.connect(show_page)
+	_forge.scrapped.connect(_builder.forget_undone)
+
+func _page_now() -> Control:
+	return { forge = _forge, blueprints = _blueprints }.get(_page)
+
+## Goes to the garage, the forge or the blueprints, and to a part there if one's given.
+func show_page(to: String, part := -1) -> void:
+	if to == _page:
+		return
+	_name.release_focus()
+	if _page_now():
+		_page_now().close()
+	_page = to
+	_bar.here = to
+	for piece: Control in [_info, _low]:
+		piece.visible = to == "garage"
+	if _page_now():
+		_page_now().open(part)
+	_save_drawing()
+
+## The bay needn't be drawn while the blueprints cover it.
+func _save_drawing() -> void:
+	get_viewport().disable_3d = _open and _root.visible and _blueprints.covers()
+
+func _on_tab(tab: String) -> void:
+	match tab:
+		"garage", "forge", "blueprints": show_page(tab)
+		"inventory": _go_inventory()
+		"battle": _go_battle()
+		"test": _go_drive("test")
+		"settings": get_parent()._settings.open()
+
+func _make_info() -> void:
+	_root.add_child(_info)
 	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 14)
-	_panel.add_child(rows)
-	var top := HBoxContainer.new()
-	rows.add_child(top)
-	top.add_child(RCUi.Title.new("GARAGE"))
-	top.add_child(_count)
-	_grid.columns = 5
-	_grid.add_theme_constant_override("h_separation", 12)
-	_grid.add_theme_constant_override("v_separation", 12)
-	rows.add_child(_grid)
-	rows.add_child(HSeparator.new())
-	var bottom := HBoxContainer.new()
-	bottom.add_theme_constant_override("separation", 10)
-	rows.add_child(bottom)
-	var label := RCInventory._text(17, Color.WHITE)
-	label.text = "Name"
-	bottom.add_child(label)
+	rows.custom_minimum_size.x = 300
+	rows.add_theme_constant_override("separation", 7)
+	_info.add_child(rows)
 	_name.max_length = RCGarage.NAME_LENGTH
-	_name.custom_minimum_size.x = 300
-	_name.add_theme_font_override("font", RCUi.font(500))
-	_name.add_theme_font_size_override("font_size", 17)
+	_name.tooltip_text = "Click to rename it"
+	_name.add_theme_font_override("font", RCUi.font(700, 88))
+	_name.add_theme_font_size_override("font_size", 24)
+	for color: String in ["font_color", "caret_color", "font_selected_color"]:
+		_name.add_theme_color_override(color, RCUi.INK)
+	_name.add_theme_color_override("selection_color", Color(RCUi.CYAN, 0.6))
+	var plate := RCUi.box(RCUi.ARMOUR, RCUi.ARMOUR.darkened(0.25), 6, 12)
+	plate.content_margin_left = 16
+	_name.add_theme_stylebox_override("normal", plate)
+	_name.add_theme_stylebox_override("focus", RCUi.box(Color.TRANSPARENT, RCUi.CYAN, 6, 12))
 	_name.text_submitted.connect(func(_text: String) -> void: _name.release_focus())
 	_name.focus_exited.connect(_rename)
-	bottom.add_child(_name)
-	_copy = RCSettings._button(bottom, "Copy", _on_copy)
-	_delete = RCSettings._button(bottom, "Delete", _on_delete)
-	var gap := Control.new()
-	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bottom.add_child(gap)
-	var back := RCSettings._button(bottom, "Back  (Esc)", close)
-	_build = RCSettings._button(bottom, "Build this one", _on_build)
-	for button: Button in [_copy, _delete, back, _build]:
-		button.custom_minimum_size = Vector2(130, 42)
-		RCSettings._paint(button, button == _build)
-	_build.custom_minimum_size.x = 190
+	rows.add_child(_name)
+	_cpu.most = RCGrid.MAX_CPU
+	_cpu.custom_minimum_size.x = 300
+	rows.add_child(_cpu)
+	for about: String in ["CPU", "Parts", "Health", "Weight", "Weapons", "Moves on"]:
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rows.add_child(row)
+		var label := RCUi.text(16, RCInventory.QUIET)
+		label.text = about
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		row.add_child(label)
+		var says := RCUi.text(16, Color.WHITE, 600)
+		says.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(says)
+		_facts[about] = says
+	_wrong.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_wrong.custom_minimum_size.x = 300
+	rows.add_child(_wrong)
+	_build = RCSettings._button(rows, "BUILD", _go_build)
+	_build.draw.connect(func() -> void: # its key, after the name
+		RCUi.key_cap(_build, RCKeys.says("garage").to_upper(), Vector2(_build.size.x / 2.0 + 40.0, _build.size.y / 2.0), Color(1, 1, 1, 0.75)))
+	_build.custom_minimum_size.y = 46
+	_build.add_theme_font_size_override("font_size", 19)
+	RCSettings._paint(_build, true)
+	var pair := HBoxContainer.new()
+	pair.add_theme_constant_override("separation", 7)
+	rows.add_child(pair)
+	_copy = RCSettings._button(pair, "Copy", _on_copy)
+	_delete = RCSettings._button(pair, "Delete", _on_delete)
+	for button: Button in [_copy, _delete]:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		RCSettings._paint(button, false)
 	RCConfirm.redden(_delete, 0.45)
-	_root.add_child(_sure)
-	_panel.resized.connect(_centre)
-	get_viewport().size_changed.connect(_centre)
 
-func _centre() -> void:
-	var view := _root.get_viewport_rect().size
-	_panel.scale = Vector2.ONE * minf(view.y / 1080.0, view.x / (_panel.size.x + 40.0))
-	_panel.position = (view - _panel.size * _panel.scale) / 2.0
+func _make_strip() -> void:
+	_root.add_child(_low)
+	_low.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_low.add_theme_constant_override("separation", 4)
+	var line := HBoxContainer.new()
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_low.add_child(line)
+	_count.add_theme_constant_override("outline_size", 5)
+	_count.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+	line.add_child(_count)
+	var back := PanelContainer.new()
+	var plate := RCUi.box(Color(RCUi.FRAME, 0.86), RCUi.EDGE, 0, 0)
+	plate.border_width_left = 0
+	plate.border_width_right = 0
+	plate.border_width_bottom = 0
+	back.add_theme_stylebox_override("panel", plate)
+	_low.add_child(back)
+	_strip.custom_minimum_size.y = TILE.y + 36.0
+	back.add_child(_strip)
 
 # --- Coming and going ---
 
+## Still so while the camera's on its way back.
 func is_open() -> bool:
-	return _root.visible
+	return _open or _coming > 0.0
 
-func open() -> void:
+## Whether the keys are going into the robot's name, or there's a question to answer.
+func is_busy() -> bool:
+	return is_open() and (not _open or _page != "garage" or _name.has_focus() or _sure.visible)
+
+func open(at_once := false) -> void:
+	if _open:
+		return
+	if _coming == 0.0:
+		_was_view = _camera.global_transform
+	_open = true
+	_return = false
+	_then = Callable()
+	_builder.build(RCGarage.current()) # in case the test robot's out
 	_builder.keep()
-	_picked = RCGarage.current()
-	_root.show()
-	_panel.show()
+	_builder.set_home(true)
+	_take_over()
 	_sure.hide()
-	$"../Camera".held = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_shade.hide()
+	_message.hide()
+	_message_left = 0.0
 	_fill()
-	_panel.arrive()
-	for i in _grid.get_child_count(): # the robots drop into place one after another
-		var tile: Control = _grid.get_child(i)
-		tile.offset_transform_scale = Vector2.ZERO
-		RCUi.move(tile).tween_property(tile, "offset_transform_scale", Vector2.ONE, 0.26).set_delay(0.1 + 0.03 * i)
+	_measure()
+	_middle = _middle_to
+	_reach = _reach_to
+	if at_once:
+		_coming = 1.0
+	_root.show()
+	_cpu.empty()
+	RCSound.menu("open")
+	_settle()
 
+func _take_over() -> void:
+	_camera.held = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+## At once, as something else wants the camera: a match has begun, or they're off to drive. It opens again after that.
 func close() -> void:
 	if not is_open():
 		return
+	show_page("garage")
+	_leave_menu()
+	_return = true
+	_then = Callable()
+	_land()
+
+## The camera flies back to where they were standing, and then they do this.
+func _go(then := Callable()) -> void:
+	if not _open:
+		return
+	RCSound.menu("close")
+	show_page("garage")
+	_leave_menu()
+	_then = then
+
+func _leave_menu() -> void:
 	_rename()
 	_name.release_focus()
+	_open = false
 	_root.hide()
-	_builder.refresh_name()
-	$"../Camera".held = false
+	_save_drawing()
+
+func _land() -> void:
+	_coming = 0.0
+	_camera.global_transform = _was_view
+	_camera.fov = RCSettings.lens("bay_view")
+	_camera.held = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_builder.set_home(false)
+	if _then:
+		_then.call()
+	_then = Callable()
+
+func _go_build() -> void:
+	_go()
+
+func _go_inventory() -> void:
+	_go(_builder.show_inventory.bind(true))
+
+func _go_battle() -> void:
+	_name.release_focus()
+	_lobby.open()
+
+func _go_drive(map: String) -> void:
+	if not _builder.has_seat():
+		RCUi.shake(_info)
+		return
+	close()
+	_drive.start(null, map)
+
+## Whether another menu's open over it. Home gets out of the way, but keeps the camera.
+func _is_covered() -> bool:
+	return _lobby.is_open() or get_parent()._settings.is_open()
 
 func _input(event: InputEvent) -> void:
 	var key := event as InputEventKey
-	if not key or not key.pressed or key.echo:
-		return
-	var code := key.physical_keycode if key.physical_keycode else key.keycode
-	if is_open():
-		if key.keycode == KEY_ESCAPE or code == KEY_G and not _name.has_focus():
-			close()
+	if not is_open():
+		var to := ["garage", "forge", "blueprints"].find_custom(func(one: String) -> bool: return RCKeys.is_it(event, one))
+		if event.is_pressed() and not event.is_echo() and to >= 0 and _builder.active and not _builder.bare and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			open()
+			show_page(["garage", "forge", "blueprints"][to])
 			get_viewport().set_input_as_handled()
-	elif code == KEY_G and not (key.ctrl_pressed or key.alt_pressed) and _builder.active and not _builder.bare and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		open()
-		get_viewport().set_input_as_handled()
-
-# --- The robots ---
-
-func _fill() -> void:
-	for tile in _grid.get_children():
-		_grid.remove_child(tile)
-		tile.queue_free()
-	var robots := RCGarage.keys()
-	for key in robots:
-		_grid.add_child(_tile(key))
-	for i in range(robots.size(), RCGarage.SLOTS):
-		_grid.add_child(_empty_tile(i == robots.size()))
-	_count.text = "%d of %d    Click a robot to pick it, double click to build it" % [robots.size(), RCGarage.SLOTS]
-	_name.text = RCGarage.name_of(_picked)
-	_copy.disabled = RCGarage.is_full()
-	_copy.modulate.a = 0.35 if _copy.disabled else 1.0
-	_panel.reset_size()
-	_centre()
-
-func _tile(key: String) -> Button:
-	var parts := RCGarage.parts_of(key)
-	var design := RCDesign.new()
-	design.from_data(parts)
-	var tile := _blank(key == _picked)
-	tile.gui_input.connect(func(event: InputEvent) -> void:
-		var click := event as InputEventMouseButton
-		if click and click.button_index == MOUSE_BUTTON_LEFT and click.pressed:
-			_pick(key)
-			if click.double_click:
-				_on_build.call_deferred())
-	tile.set_meta("key", key)
-	var rows := _rows(tile)
-	var picture := TextureRect.new()
-	picture.texture = _picture(key, design, parts)
-	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	picture.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rows.add_child(picture)
-	var named := RCInventory._text(17, Color.WHITE)
-	named.text = RCGarage.name_of(key)
-	named.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	named.clip_text = true
-	named.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	rows.add_child(named)
-	var line := HBoxContainer.new()
-	line.alignment = BoxContainer.ALIGNMENT_CENTER
-	line.add_theme_constant_override("separation", 8)
-	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rows.add_child(line)
-	var kind: Texture2D = RCMatchHud.CLASSES.get(design.weapon_type())
-	if kind:
-		var icon := TextureRect.new()
-		icon.texture = kind
-		icon.custom_minimum_size = Vector2(20, 20)
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.modulate = RCInventory.ACCENT
-		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		line.add_child(icon)
-	var note := RCInventory._text(14, RCInventory.QUIET)
-	note.text = "%d CPU%s" % [design.cpu, "    on the pad" if key == RCGarage.current() else ""]
-	line.add_child(note)
-	return tile
-
-func _empty_tile(next: bool) -> Button:
-	var tile := _blank(false)
-	if next:
-		tile.text = "+  New robot"
-		tile.add_theme_font_size_override("font_size", 19)
-		tile.pressed.connect(_on_new)
+		return
+	if not key or not key.pressed or _is_covered():
+		return
+	if _name.has_focus():
+		if key.keycode == KEY_ESCAPE:
+			_name.text = RCGarage.name_of(RCGarage.current())
+			_name.release_focus()
+			get_viewport().set_input_as_handled()
+		return
+	if RCKeys.is_it(key, "hide") or RCKeys.is_it(key, "slim") or RCKeys.is_it(key, "fullscreen"):
+		return
+	get_viewport().set_input_as_handled() # nothing gets built from here
+	if _sure.visible:
+		if key.keycode == KEY_ESCAPE and not key.echo:
+			_sure._answer(_sure._no)
+		return
+	if not _open:
+		return
+	if _page != "garage":
+		if key.echo and not key.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]:
+			return
+		if RCKeys.is_it(key, "garage") or key.keycode == KEY_ESCAPE or RCKeys.is_it(key, _page):
+			show_page("garage")
+			return
+		if _page_now().key(key):
+			return
+	if not key.echo:
+		for page: String in ["forge", "blueprints"]:
+			if RCKeys.is_it(key, page):
+				show_page(page)
+				return
+	if _page != "garage" and RCKeys.is_it(key, "delete"):
+		return
+	if RCKeys.is_it(key, "slide_left") or RCKeys.is_it(key, "fly_left"):
+		_step(-1)
+	elif RCKeys.is_it(key, "slide_right") or RCKeys.is_it(key, "fly_right"):
+		_step(1)
+	elif key.echo:
+		pass
+	elif RCKeys.is_it(key, "garage") or key.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+		_go_build()
+	elif RCKeys.is_it(key, "inventory"):
+		_go_inventory()
+	elif RCKeys.is_it(key, "multiplayer"):
+		_go_battle()
+	elif RCKeys.is_it(key, "delete"):
+		_on_delete()
 	else:
-		tile.disabled = true
-		tile.modulate.a = 0.35
-	return tile
+		for one: Array in [["yard", "yard"], ["river", "river"], ["test_area", "test"]]:
+			if RCKeys.is_it(key, one[0]):
+				_go_drive(one[1])
+				return
 
-func _blank(picked: bool) -> Button:
-	var tile := Button.new()
-	tile.custom_minimum_size = TILE
-	tile.focus_mode = Control.FOCUS_NONE
-	tile.add_theme_font_override("font", RCUi.font(600))
-	RCUi.enliven(tile)
-	_paint(tile, picked)
-	return tile
+# --- The view ---
 
-static func _paint(tile: Button, picked: bool) -> void:
-	RCSettings._paint(tile, picked)
-	tile.add_theme_stylebox_override("disabled", tile.get_theme_stylebox("normal"))
+func _look_round(event: InputEvent) -> void:
+	var click := event as InputEventMouseButton
+	if click and click.pressed:
+		_name.release_focus()
+		if click.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_zoom = maxf(_zoom * 0.92, 0.45)
+		elif click.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_zoom = minf(_zoom / 0.92, 1.5)
+	elif event is InputEventMouseMotion and event.button_mask & (MOUSE_BUTTON_MASK_LEFT | MOUSE_BUTTON_MASK_RIGHT):
+		_yaw -= event.relative.x * 0.22
+		_pitch = clampf(_pitch - event.relative.y * 0.16, -80.0, 4.0)
 
-static func _rows(tile: Button) -> VBoxContainer:
-	var rows := VBoxContainer.new()
-	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rows.add_theme_constant_override("separation", 2)
-	tile.add_child(rows)
-	rows.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
-	return rows
+func _process(delta: float) -> void:
+	if not is_open():
+		if _return and not _drive.active:
+			open()
+		return
+	if _version != RCKeys.version:
+		_version = RCKeys.version
+		_build.queue_redraw()
+	if _open:
+		var covered := _is_covered()
+		_bar.waiting = _lobby.waiting()
+		_save_drawing()
+		var show_it := not covered and not _builder.bare
+		if show_it != _root.visible:
+			_root.visible = show_it
+		if not covered and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: # whatever was over it has just closed
+			_take_over()
+		if _to_fill:
+			_fill_tile(_to_fill.pop_front())
+		if _message_left > 0.0:
+			_message_left -= delta
+			_message.modulate.a = clampf(_message_left / 0.3, 0.0, 1.0)
+			_message.visible = _message_left > 0.0
+	var was := _coming
+	_coming = move_toward(_coming, float(_open), delta / (ARRIVING if _open else LEAVING))
+	if was != _coming:
+		if _coming == 0.0:
+			_land()
+			return
+		_settle()
+	_move_camera(delta)
 
-## Taken again only if the robot's changed.
-func _picture(key: String, design: RCDesign, parts: Array) -> Texture2D:
-	if _pictures.has(key) and _pictures[key][0] == parts:
-		return _pictures[key][1]
+func _move_camera(delta: float) -> void:
+	_time += delta
+	_view = _view.lerp(Vector3(_yaw, _pitch, _zoom), 1.0 - exp(-12.0 * delta))
+	var soon := 1.0 - exp(-7.0 * delta)
+	_middle = _middle.lerp(_middle_to, soon)
+	_reach = lerpf(_reach, _reach_to, soon)
+	var turned := Basis.from_euler(Vector3(deg_to_rad(_view.y + 0.8 * sin(_time * 0.31)), deg_to_rad(_view.x + 3.0 * sin(_time * 0.22)), 0.0))
+	var half := tan(deg_to_rad(LENS / 2.0))
+	var want := maxf(_reach, 1.6) / half * 1.12 * _view.z
+	var at := _middle + turned * Vector3(0.13, -0.10, 0.0) * want # up and to the left, clear of what's along the bottom and right
+	var away := want
+	for axis in 3: # no further than the wall
+		var wall: float = ROOM.end[axis] if turned.z[axis] > 0.0 else ROOM.position[axis]
+		if absf(turned.z[axis]) > 0.001:
+			away = minf(away, maxf((wall - at[axis]) / turned.z[axis], 1.0))
+	var there := Transform3D(turned, (at + turned.z * away).clamp(ROOM.position, ROOM.end))
+	var lens := clampf(rad_to_deg(2.0 * atan(half * want / away)), LENS, 85.0) # and what that loses, a wider view makes up
+	var share := smoothstep(0.0, 1.0, _coming)
+	_camera.global_transform = _was_view.interpolate_with(there, share)
+	_camera.fov = lerpf(RCSettings.lens("bay_view"), lens, share)
+
+## Finds the robot, to look at it.
+func _measure() -> void:
+	var bounds := _bounds(_builder.design)
+	_middle_to = RCGrid.TO_GODOT * (Vector3(_builder.design.moved()) * RCGrid.CELL) + bounds.get_center()
+	_reach_to = bounds.size.length() / 2.0
+
+static func _bounds(design: RCDesign) -> AABB:
 	var bounds := AABB()
 	for block: RCGrid.Block in design.blocks.values():
 		var cells := RCGrid.box_of(block)
 		var box := RCRobot.in_metres(AABB(cells.position + Vector3(block.cell), cells.size))
 		bounds = box if bounds.size == Vector3.ZERO else bounds.merge(box)
-	var studio := RCInventory.studio(PICTURE, bounds, Vector3(-0.85, 0.6, 1.0), 1.75)
+	return bounds
+
+## Everything comes in from its own edge of the screen, and is the same share of it at any resolution.
+func _settle() -> void:
+	var view := _root.get_viewport_rect().size
+	var by := minf(view.y / 1080.0, view.x / 1500.0)
+	var out := func(late: float) -> float: # 1 is off the screen
+		var left := 1.0 - clampf((_coming - late) / (1.0 - late), 0.0, 1.0)
+		return left * left * left
+	for piece: Control in [_bar, _info, _low, _message]:
+		piece.scale = Vector2.ONE * by
+	_bar.size = Vector2(view.x / by, _bar.custom_minimum_size.y)
+	_bar.coming = _coming
+	_low.size.x = view.x / by
+	_low.position = Vector2(0, view.y - _low.size.y * by + 260.0 * by * out.call(0.25))
+	_info.position = Vector2(view.x - (_info.size.x + 22.0) * by + 460.0 * by * out.call(0.4), (78.0 if _bar.purse_fits() else 112.0) * by)
+	_message.position = Vector2((view.x - _message.size.x * by) / 2.0, 122.0 * by)
+
+# --- The robots ---
+
+func _tile_of(key: String) -> Button:
+	for tile: Button in _strip.row.get_children():
+		if tile.get_meta("key", "") == key:
+			return tile
+	return null
+
+func _fill() -> void:
+	_strip.clear()
+	_to_fill.clear()
+	var robots := RCGarage.keys()
+	for i in robots.size():
+		var tile := _tile(robots[i], i + 1)
+		_strip.row.add_child(tile)
+		_to_fill.append(tile)
+	if not RCGarage.is_full():
+		var more := _blank()
+		more.text = "+  New robot"
+		more.add_theme_font_size_override("font_size", 17)
+		more.pressed.connect(_on_new)
+		_strip.row.add_child(more)
+	_count.text = "     YOUR ROBOTS   %d / %d" % [robots.size(), RCGarage.SLOTS]
+	_copy.disabled = RCGarage.is_full()
+	_copy.modulate.a = 0.35 if _copy.disabled else 1.0
+	_mark()
+	_tell()
+	_find_tile.call_deferred(true)
+
+func _find_tile(at_once := false) -> void:
+	var tile := _tile_of(RCGarage.current())
+	if tile:
+		_strip.show_tile(tile, at_once)
+
+func _tile(key: String, number: int) -> Button:
+	var tile := _blank()
+	tile.set_meta("key", key)
+	tile.pressed.connect(_pick.bind(key))
+	tile.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.double_click and event.button_index == MOUSE_BUTTON_LEFT:
+			_go_build.call_deferred())
+	var picture := TextureRect.new()
+	picture.name = "Picture"
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	picture.position = Vector2(5, 6)
+	picture.size = Vector2(TILE.x - 10, TILE.y - 38)
+	tile.add_child(picture)
+	var plate := RCUi.text(13, RCUi.INK, 700)
+	plate.text = "%02d" % number
+	var armour := RCUi.box(RCUi.ARMOUR, Color.TRANSPARENT, 3, 6)
+	armour.content_margin_left = 9
+	armour.content_margin_right = 9
+	plate.add_theme_stylebox_override("normal", armour)
+	tile.add_child(plate)
+	var kind := TextureRect.new()
+	kind.name = "Kind"
+	kind.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	kind.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	kind.modulate = RCInventory.ACCENT
+	kind.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	kind.position = Vector2(TILE.x - 28, 6)
+	kind.size = Vector2(20, 20)
+	tile.add_child(kind)
+	var named := RCUi.text(15, Color.WHITE, 600)
+	named.name = "Name"
+	named.text = RCGarage.name_of(key)
+	named.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	named.clip_text = true
+	named.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	named.position = Vector2(8, TILE.y - 29)
+	named.size = Vector2(TILE.x - 16, 22)
+	tile.add_child(named)
+	return tile
+
+func _fill_tile(tile: Button) -> void:
+	if not is_instance_valid(tile):
+		return
+	var key: String = tile.get_meta("key")
+	var parts := RCGarage.parts_of(key)
+	var design := RCDesign.new()
+	design.from_data(parts)
+	(tile.get_node("Picture") as TextureRect).texture = _picture(key, design, parts)
+	(tile.get_node("Kind") as TextureRect).texture = RCMatchHud.CLASSES.get(design.weapon_type())
+
+func _blank() -> Button:
+	var tile := Button.new()
+	tile.custom_minimum_size = TILE
+	tile.focus_mode = Control.FOCUS_NONE
+	tile.mouse_filter = Control.MOUSE_FILTER_PASS # the wheel's for the strip
+	tile.add_theme_font_override("font", RCUi.font(600))
+	RCUi.enliven(tile)
+	RCSettings._paint(tile, false)
+	return tile
+
+## Taken again only if the robot's changed.
+func _picture(key: String, design: RCDesign, parts: Array) -> Texture2D:
+	if _pictures.has(key) and _pictures[key][0] == parts:
+		return _pictures[key][1]
+	if design.blocks.is_empty():
+		return null
+	var studio := RCInventory.studio(PICTURE, _bounds(design), Vector3(-0.85, 0.6, 1.0), 1.75)
 	var robot := Node3D.new()
 	studio.add_child(robot)
 	var models := RCModels.new(robot)
@@ -236,51 +572,103 @@ func _picture(key: String, design: RCDesign, parts: Array) -> Texture2D:
 	RCInventory.take(studio, picture)
 	return picture
 
+func _mark() -> void:
+	for tile: Button in _strip.row.get_children():
+		RCSettings._paint(tile, tile.get_meta("key", "") == RCGarage.current())
+
 func _pick(key: String) -> void:
-	if key == _picked:
+	_name.release_focus()
+	if key == RCGarage.current():
 		return
-	_rename()
-	_picked = key
-	_name.text = RCGarage.name_of(key)
-	for tile: Button in _grid.get_children():
-		if tile.has_meta("key"):
-			_paint(tile, tile.get_meta("key") == key)
+	_builder.build(key)
+	_message_left = 0.0
+	_message.hide()
+	_mark()
+	_tell()
+	_find_tile()
+	_measure()
+	RCSound.menu("set")
+	# It's set down on the pad.
+	var robot := _builder.robot
+	robot.position.y = 0.55
+	var fall := robot.create_tween().set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	fall.tween_property(robot, "position:y", 0.0, 0.42)
+
+func _step(by: int) -> void:
+	var robots := RCGarage.keys()
+	var to := clampi(robots.find(RCGarage.current()) + by, 0, robots.size() - 1)
+	_pick(robots[to])
+
+## What there is to know about the one that's out.
+func _tell() -> void:
+	var design := _builder.design
+	_name.text = RCGarage.name_of(RCGarage.current())
+	var health := 0.0
+	var weight := 0.0
+	var many := {}
+	for block: RCGrid.Block in design.blocks.values():
+		health += RCGrid.HEALTH[block.type]
+		weight += RCGrid.MASS[block.type]
+		many[block.type] = many.get(block.type, 0) + 1
+	_cpu.value = design.cpu
+	_cpu.color = RCUi.AMBER if design.cpu > RCGrid.MAX_CPU * 0.9 else RCUi.CYAN
+	_facts["CPU"].text = "%d / %d" % [design.cpu, RCGrid.MAX_CPU]
+	_facts["Parts"].text = str(design.blocks.size())
+	_facts["Health"].text = _spaced(roundi(health))
+	_facts["Weight"].text = _spaced(roundi(weight)) + " kg"
+	var guns := PackedStringArray()
+	var moves := PackedStringArray()
+	for type: int in many:
+		if RCGrid.is_weapon(type):
+			guns.append("%d x %s" % [many[type], RCGrid.NAMES[type]])
+		elif MOVES.has(type):
+			moves.append("%d x %s" % [many[type], MOVES[type] if many[type] > 1 else RCGrid.NAMES[type]])
+	_facts["Weapons"].text = "\n".join(guns) if guns else "None"
+	_facts["Moves on"].text = "\n".join(moves) if moves else "Nothing"
+	var loose := design.disconnected().size() if design.seat else 0
+	_wrong.text = "No pilot seat: it can't be driven" if not design.seat else "%d parts aren't connected to the pilot seat" % loose if loose > 1 else "1 part isn't connected to the pilot seat" if loose else ""
+	_wrong.visible = _wrong.text != ""
+	_info.reset_size()
+
+static func _spaced(number: int) -> String:
+	var said := str(number)
+	return said if number < 1000 else said.left(-3) + " " + said.right(3) if number < 1000000 else said
 
 func _rename() -> void:
-	if _picked in RCGarage.keys() and _name.text.strip_edges() != RCGarage.name_of(_picked):
-		RCGarage.rename(_picked, _name.text)
-		if is_open():
-			_fill()
+	var key := RCGarage.current()
+	if not _open or _name.text.strip_edges() == RCGarage.name_of(key):
+		return
+	_builder.keep()
+	RCGarage.rename(key, _name.text)
+	_name.text = RCGarage.name_of(key)
+	_builder.refresh_name()
+	var tile := _tile_of(key)
+	if tile:
+		(tile.get_node("Name") as Label).text = _name.text
 
 func _on_new() -> void:
 	_rename()
 	var made := RCGarage.add_empty()
 	if made:
-		_picked = made
+		_builder.build(made)
 		_name.text = RCGarage.name_of(made) # or it'd be given the name of the one before
-		_on_build()
+		_go_build()
 
 func _on_copy() -> void:
 	_rename()
-	var made := RCGarage.copy(_picked)
+	var made := RCGarage.copy(RCGarage.current())
 	if made:
-		_picked = made
+		_builder.build(made)
 		_fill()
+		_measure()
 
 func _on_delete() -> void:
 	_rename()
-	_panel.hide()
-	_sure.ask("Delete %s?" % RCGarage.name_of(_picked), "The whole robot goes from your garage. This can't be undone with Ctrl+Z.", func() -> void:
-		var was_out := _picked == RCGarage.current()
-		_pictures.erase(_picked)
-		RCGarage.remove(_picked)
-		if was_out:
-			_builder.was_deleted()
-		_picked = RCGarage.current()
-		_panel.show()
-		_fill(), _panel.show)
-
-func _on_build() -> void:
-	_rename()
-	_builder.build(_picked)
-	close()
+	_shade.show()
+	_sure.ask("Delete %s?" % RCGarage.name_of(RCGarage.current()), RCKeys.fill("The whole robot goes from your garage. This can't be undone with {undo}."), func() -> void:
+		_shade.hide()
+		_pictures.erase(RCGarage.current())
+		RCGarage.remove(RCGarage.current())
+		_builder.was_deleted()
+		_fill()
+		_measure(), _shade.hide)

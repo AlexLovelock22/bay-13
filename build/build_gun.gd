@@ -77,6 +77,7 @@ func _ready() -> void:
 		var player := AudioStreamPlayer.new()
 		player.stream = versions
 		player.volume_linear = VOLUME
+		player.bus = RCSound.BAY
 		player.max_polyphony = 4
 		add_child(player)
 		_players[sound] = player

@@ -45,7 +45,7 @@ func _draw() -> void:
 		var won := ours > theirs
 		_write("VICTORY" if won else "DEFEAT", Vector2(0, 235), 84, OURS if won else THEIRS)
 		_write("%d - %d      Next round in %d" % [ours, theirs, ceili(_client.left)], Vector2(0, 290), 26, DRAW)
-	if _client.over or Input.is_physical_key_pressed(KEY_TAB):
+	if _client.over or RCKeys.held("scores"):
 		_draw_table(330.0)
 
 func _draw_top(ours: int, theirs: int) -> void:

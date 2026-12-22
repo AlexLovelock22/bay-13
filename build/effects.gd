@@ -503,6 +503,7 @@ func sound(file: String, versions: int, where: Vector3, level: float, full_withi
 	var player := AudioStreamPlayer3D.new()
 	player.stream = load("res://audio/%s.wav" % picked)
 	player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+	player.bus = RCSound.WEAPONS
 	player.attenuation_filter_cutoff_hz = 20500 # off: Godot otherwise muffles anything that isn't at full volume
 	player.volume_linear = level * volume * loudness(where.distance_to(ear()), full_within, fade_over)
 	player.pitch_scale = pitch * (1.0 + randf_range(-pitch_spread, pitch_spread))

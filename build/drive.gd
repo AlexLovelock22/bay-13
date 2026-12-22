@@ -50,7 +50,6 @@ var _shake := 0.0
 var _shake_age := 1.0
 var _shake_phase := Vector3.ZERO
 var _was_view := Transform3D()
-var _was_fov := 75.0
 var _was_sensitivity := 0.15
 var _scoped := false
 var _scope := 0.0 # eases from 0 to 1
@@ -113,12 +112,11 @@ func start(online: RCClient = null, alone_on := "test") -> void:
 		_mine = arena.join(_builder.design.connected(), RCArena.YOURS, spawn() if map == "test" else RCArena.start_of(RCArena.YOURS, 0), controls)
 	_on_spawned(_mine)
 	_was_view = _camera.global_transform
-	_was_fov = _camera.fov
 	_camera.set_active(false)
 	_was_sensitivity = _camera.sensitivity
 	_scoped = false
 	_scope = 0.0
-	_camera.fov = FOV
+	aim_lens()
 	_camera._yaw = 180.0 + rad_to_deg(_mine.place.basis.get_euler().y)
 	_camera._pitch = -10.0
 	_camera._turn(0, 0)
@@ -151,7 +149,7 @@ func stop() -> void:
 		node.show()
 	_hidden.clear()
 	$"../Pad".set_active(true)
-	_camera.fov = _was_fov
+	_camera.fov = RCSettings.lens("bay_view")
 	_camera.sensitivity = _was_sensitivity
 	_camera.global_transform = _was_view
 	_camera.set_active(true)
@@ -185,7 +183,7 @@ func _toggle_sky() -> void:
 		_camera.speed = _was_flying.x
 		_camera.acceleration = _was_flying.y
 		_camera.braking = _was_flying.z
-		_camera.fov = FOV
+		aim_lens()
 		if robot:
 			_camera._yaw = rad_to_deg(robot.body.global_basis.get_euler().y) + 180.0
 			_camera._pitch = -10.0
@@ -241,64 +239,53 @@ func spawn() -> Transform3D:
 
 # --- Controls ---
 
-func _input(event: InputEvent) -> void:
-	var key := event as InputEventKey
-	if key:
-		if not key.pressed or key.echo or key.alt_pressed or key.ctrl_pressed:
-			return
-		var code := key.physical_keycode if key.physical_keycode else key.keycode
-		if not active:
-			var yard := code == KEY_Y and key.shift_pressed
-			if code != KEY_T and not yard or _camera.held and ($"../Lobby".is_open() or $"../Garage".is_open()):
-				return
-			start(null, "yard" if yard else "river" if key.shift_pressed else "test")
-		else:
-			match code:
-				KEY_T: stop()
-				KEY_R when weapons and weapons.has_rails():
-					controls.reload = true
-					if client:
-						client.reloaded()
-				KEY_R, KEY_F: controls.flip = true
-				KEY_V when not client: _toggle_sky()
-				KEY_K when _daylight and $"../Environment".environment.sky == _daylight: _swap_sky()
-				_: return
-	elif not active:
+func _input(event: InputEvent) -> void: # which key is which is in build/keys.gd
+	if not event.is_pressed() or event.is_echo() or not (event is InputEventKey or event is InputEventMouseButton):
 		return
-	elif event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-			_firing = false
+	var looking := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if event is InputEventMouseButton and not looking: # the click that brings the mouse back doesn't shoot
+		return
+	if not active:
+		var to := "yard" if RCKeys.is_it(event, "yard") else "river" if RCKeys.is_it(event, "river") else "test" if RCKeys.is_it(event, "test_area") else ""
+		if not to or _camera.held and ($"../Lobby".is_open() or $"../Garage".is_open()):
 			return
-		if event.button_index == MOUSE_BUTTON_RIGHT and not event.pressed:
-			_scoped = false
-			_second = false
-			return
-		if not event.pressed or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: # the click that brings the mouse back doesn't shoot
-			return
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			_firing = true
-		if event.button_index == MOUSE_BUTTON_RIGHT:
-			_scoped = weapons != null and weapons.zoom() > 1.0
-			_second = true
-		var notch: int = { MOUSE_BUTTON_WHEEL_UP: 1, MOUSE_BUTTON_WHEEL_DOWN: -1 }.get(event.button_index, 0)
+		start(null, to)
+	elif RCKeys.is_it(event, "leave"):
+		stop()
+	elif RCKeys.is_it(event, "reload") and weapons and weapons.has_rails():
+		controls.reload = true
+		if client:
+			client.reloaded()
+	elif RCKeys.is_it(event, "reload") or RCKeys.is_it(event, "flip"):
+		controls.flip = true
+	elif RCKeys.is_it(event, "sky") and not client:
+		_toggle_sky()
+	elif RCKeys.is_it(event, "swap_sky") and _daylight and $"../Environment".environment.sky == _daylight:
+		_swap_sky()
+	elif not looking:
+		return
+	elif RCKeys.is_it(event, "fire"):
+		_firing = true
+	elif RCKeys.is_it(event, "second"):
+		_scoped = weapons != null and weapons.zoom() > 1.0
+		_second = true
+	elif RCKeys.is_it(event, "closer") or RCKeys.is_it(event, "further"):
+		var notch := 1 if RCKeys.is_it(event, "closer") else -1
 		if sky:
 			sky_speed = clampf(sky_speed * pow(1.2, notch), 3.0, 1000.0)
 			_camera.speed = sky_speed
-		elif event.alt_pressed:
-			_height_wanted = clampf(_height_wanted + notch * 0.1, 0.0, 2.0)
 		else:
 			_zoom_wanted = clampf(_zoom_wanted - notch * 0.1, 0.6, 2.0)
+	elif RCKeys.is_it(event, "view_up") or RCKeys.is_it(event, "view_down"):
+		_height_wanted = clampf(_height_wanted + (0.1 if RCKeys.is_it(event, "view_up") else -0.1), 0.0, 2.0)
 	else:
 		return
 	get_viewport().set_input_as_handled()
 
-static func _axis(plus: Key, minus: Key) -> float:
-	return float(Input.is_physical_key_pressed(plus)) - float(Input.is_physical_key_pressed(minus))
-
 func _physics_process(delta: float) -> void:
-	controls.throttle = _axis(KEY_W, KEY_S)
-	controls.steer = _axis(KEY_D, KEY_A)
-	controls.climb = _axis(KEY_SPACE, KEY_SHIFT)
+	controls.throttle = RCKeys.axis("ahead", "back")
+	controls.steer = RCKeys.axis("right", "left")
+	controls.climb = RCKeys.axis("higher", "lower_down")
 	if sky or client and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: # nothing stops while a menu's open, so don't drive from behind it
 		controls.throttle = 0.0
 		controls.steer = 0.0
@@ -311,8 +298,10 @@ func speed_kmh() -> float:
 	return robot.body.linear_velocity.length() * 3.6 if robot else 0.0
 
 func _process(delta: float) -> void:
-	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	var looking := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if not looking or not RCKeys.held("fire"):
 		_firing = false
+	if not looking or not RCKeys.held("second"):
 		_scoped = false
 		_second = false
 	_fx.volume = weapon_volume
@@ -336,7 +325,7 @@ func _process(delta: float) -> void:
 
 # --- Camera ---
 
-const FOV := 58.7 # RC26's 90 degrees across, at 16:9
+const SIGHTS := 0.5625 # half the view's height through sights that don't magnify, 1 m off: RC26's 90 degrees across, at 16:9
 
 func _seat() -> Vector3:
 	return robot.at * RCGrid.cell_to_godot(Vector3(robot.design.seat.cell))
@@ -347,10 +336,8 @@ func _move_camera(delta: float) -> void:
 	if power > 1.0:
 		_scope_power = power
 	_scope = move_toward(_scope, float(_scoped and power > 1.0), delta / 0.18)
-	var closer := zoom()
 	robot.set_unseen(scoped() > 0.5)
-	_camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(FOV) / 2.0) / closer))
-	_camera.sensitivity = _was_sensitivity / closer # so aiming feels the same zoomed in
+	aim_lens()
 	_camera._turn(0, 0) # without the last frame's shake
 	_zoom = lerpf(_zoom, _zoom_wanted, minf(delta * 10.0, 1.0))
 	_height = lerpf(_height, _height_wanted * camera_height / 0.6, minf(delta * 10.0, 1.0))
@@ -364,6 +351,13 @@ func _move_camera(delta: float) -> void:
 	var clear := get_world_3d().direct_space_state.cast_motion(_probe)
 	var behind := from + (back + lift) * (clear[0] if clear else 1.0)
 	_camera.global_position = behind.lerp(_pivot + robot.at.basis * robot.lookout(), scoped())
+
+## How wide the view is. The player picks how wide it is over the robot, but sights show the same to everyone.
+func aim_lens() -> void:
+	var wide := tan(deg_to_rad(RCSettings.lens("view")) / 2.0)
+	var half := pow(wide, 1.0 - scoped()) * pow(SIGHTS / _scope_power, scoped())
+	_camera.fov = rad_to_deg(2.0 * atan(half))
+	_camera.sensitivity = _was_sensitivity * half / wide * lerpf(1.0, RCSettings.value("zoomed"), scoped()) # so aiming feels the same zoomed in
 
 ## How far into the sights you are, 0 to 1.
 func scoped() -> float:
@@ -389,6 +383,6 @@ func _shake_camera(delta: float) -> void:
 	var left := clampf(1.0 - _shake_age / _shake_time, 0.0, 1.0)
 	if left <= 0.0:
 		return
-	var amount := _shake * left * left * _camera.fov / FOV
+	var amount := _shake * left * left * _camera.fov / RCSettings.lens("view")
 	var phase := TAU * 16.0 * _shake_age
 	_camera.rotation_degrees += Vector3(0.6 * sin(phase + _shake_phase.x) + 0.5 * left, 0.5 * sin(phase * 1.3 + _shake_phase.y), 0.35 * sin(phase * 0.8 + _shake_phase.z)) * amount

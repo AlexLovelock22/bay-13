@@ -2,6 +2,8 @@ class_name RCBuildHud
 extends CanvasLayer
 ## What you see while building: crosshair, the part you're holding, the robot's CPU, the controls and messages.
 
+signal said(text: String)
+
 var builder: RCBuilder
 var loose := 0
 var reason := _label(17, RCUi.RED) # why the part won't go there
@@ -12,11 +14,11 @@ var _message := _label(20, RCUi.AMBER)
 var _warning := _label(18, Color.WHITE)
 var _tray := VBoxContainer.new() # along the bottom
 var _hand := RCHand.new()
-var _name := RCUi.text(22, RCUi.INK, 700)
-var _gauge := RCGauge.new(36, 16.0)
-var _cpu := RCUi.text(18, Color.WHITE, 600)
-var _parts := RCUi.text(18, Color.WHITE, 600)
-var _mirror := RCUi.text(18, Color.WHITE, 600)
+var _name := RCUi.text(15, RCUi.INK, 700)
+var _gauge := RCGauge.new(24, 10.0)
+var _cpu := RCUi.text(13, Color.WHITE, 600)
+var _parts := RCUi.text(13, Color.WHITE, 600)
+var _mirror := RCUi.text(13, Color.WHITE, 600)
 var _away := 1.0 # 1 while the bottom's out of sight
 var _fade: Tween
 
@@ -51,7 +53,7 @@ func _ready() -> void:
 	reason.hide()
 	_message.hide()
 
-	_tray.add_theme_constant_override("separation", 12)
+	_tray.add_theme_constant_override("separation", 7)
 	_tray.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_tray)
 	_warning.get_theme_stylebox("normal").bg_color = Color(0.42, 0.08, 0.06, 0.94)
@@ -61,20 +63,20 @@ func _ready() -> void:
 	var status := PanelContainer.new()
 	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	status.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	status.add_theme_stylebox_override("panel", RCUi.box(Color(RCUi.FRAME, 0.94), RCUi.EDGE, 7, 12))
+	status.add_theme_stylebox_override("panel", RCUi.box(Color(RCUi.FRAME, 0.85), RCUi.EDGE, 4, 8))
 	_tray.add_child(status)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 20)
+	row.add_theme_constant_override("separation", 14)
 	status.add_child(row)
-	var plate := RCUi.box(RCUi.ARMOUR, Color.TRANSPARENT, 3, 9)
-	plate.content_margin_left = 18
-	plate.content_margin_right = 18
+	var plate := RCUi.box(RCUi.ARMOUR, Color.TRANSPARENT, 2, 6)
+	plate.content_margin_left = 12
+	plate.content_margin_right = 12
 	_name.add_theme_stylebox_override("normal", plate)
 	RCUi.loosen(_name)
 	_gauge.most = RCGrid.MAX_CPU
 	for piece: Control in [_name, _gauge, _cpu, _parts, _mirror]:
 		row.add_child(piece)
-	_mirror.custom_minimum_size.x = 120
+	_mirror.custom_minimum_size.x = 82
 	RCUi.loosen(_mirror)
 	var hints := RCKeyHints.new()
 	hints.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -82,6 +84,7 @@ func _ready() -> void:
 
 	root.add_child(_hand)
 	root.add_child(inventory)
+	_tray.minimum_size_changed.connect(_tray.reset_size) # it only grows by itself
 	_tray.resized.connect(_settle)
 	get_viewport().size_changed.connect(_settle)
 	_settle()
@@ -108,10 +111,10 @@ func _settle() -> void:
 	_tray.scale = Vector2.ONE * by
 	_tray.position = Vector2((view.x - _tray.size.x * by) / 2.0, view.y - (_tray.size.y + 12.0) * by + drop)
 	# Beside the controls, or above them if there's no room.
-	_hand.scale = Vector2.ONE * by
-	var hand := _hand.custom_minimum_size * by
+	_hand.scale = Vector2.ONE * by * 0.72
+	var hand := _hand.custom_minimum_size * _hand.scale
 	var beside := view.x - hand.x - 24.0 * by > _tray.position.x + _tray.size.x * by
-	_hand.position = view - hand - Vector2(18, 18 if beside else 158) * by + Vector2(_away * _away * 400.0 * by, 0)
+	_hand.position = view - hand - Vector2(18, 18.0 if beside else _tray.size.y + 24.0) * by + Vector2(_away * _away * 400.0 * by, 0)
 
 static func _pop(what: Control) -> void:
 	what.offset_transform_scale = Vector2(0.6, 0.6)
@@ -125,6 +128,7 @@ func refresh() -> void:
 	if not is_node_ready():
 		return
 	_hand.show_part(RCGrid.NAMES[builder.part], RCGrid.CPU[builder.part], inventory.icon(builder.part))
+	_hand.show_left(builder.left_of(builder.part))
 	var named := builder.robot_name().to_upper()
 	if _name.text != named:
 		_name.text = named
@@ -149,6 +153,7 @@ func refresh() -> void:
 	_warning.visible = wrong != ""
 
 func say(text: String) -> void:
+	said.emit(text)
 	_message.text = text
 	_message.show()
 	_message.modulate.a = 1.0

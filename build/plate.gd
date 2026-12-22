@@ -34,6 +34,7 @@ func _draw() -> void:
 
 ## Opens like a bay door, from the middle.
 func arrive() -> void:
+	RCSound.menu("open")
 	offset_transform_position = Vector2.ZERO
 	offset_transform_scale = Vector2(0.97, 0.03)
 	modulate.a = 1.0
@@ -42,6 +43,7 @@ func arrive() -> void:
 	coming.tween_property(self, "offset_transform_scale:x", 1.0, 0.2).set_delay(0.14)
 
 func leave(then: Callable) -> void:
+	RCSound.menu("close")
 	var going := RCUi.move(self, Tween.TRANS_CUBIC, Tween.EASE_IN)
 	going.tween_property(self, "offset_transform_scale:y", 0.02, 0.13)
 	going.tween_property(self, "modulate:a", 0.0, 0.05).set_delay(0.09)

@@ -10,6 +10,9 @@ Build a robot out of blocks, wheels, hoverblades and guns, then take it out and 
 
 ## Controls
 
+These are what they start as. Esc, then Controls, shows them on a picture of your keyboard, and lets you change them.
+Volumes, mouse sensitivity and field of view are on Esc too.
+
 | Building | |
 |---|---|
 | Mouse, WASD, Space / Shift | look, move, up / down |
@@ -18,13 +21,16 @@ Build a robot out of blocks, wheels, hoverblades and guns, then take it out and 
 | Q | parts inventory |
 | M | mirror on or off |
 | . and , | raise or lower the robot |
+| Arrow keys, Home | move the robot round the bay (Up is towards the window), and back to the middle |
 | Ctrl+Z / Ctrl+Y | undo / redo |
 | F2 | swap to the test robot and back |
 | T | drive it in the test area, and back |
 | Shift+T | drive round the river map (the match map) on your own |
 | Shift+Y | drive round the breaker's yard, a new map that's still a block-out, on your own |
 | V | while driving on your own: look from the sky, fly round with WASD, Space and Shift, the wheel for how fast, V again to go back |
-| G | garage: up to 10 saved robots |
+| G | the garage: up to 40 saved robots, and where the game starts |
+| B | blueprints: unlock new parts with tech points |
+| F | the Forge: print parts with bolts, as many as you want to fit, or salvage spare ones for half back. Plain blocks are free |
 | N | multiplayer |
 
 | Driving | |

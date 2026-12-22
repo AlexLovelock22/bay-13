@@ -19,16 +19,16 @@ const ABOUT := {
 	Part.ROD_2: "Two blocks long. " + ROD,
 	Part.ROD_3: "Three blocks long. " + ROD,
 	Part.ROD_4: "Four blocks long. " + ROD,
-	Part.ROD_ELBOW: "Curves through a full 90 degrees, three blocks each way. Turn it with the scroll wheel before you place it. " + ROD,
+	Part.ROD_ELBOW: "Curves through a full 90 degrees, three blocks each way. Turn it with {turn} before you place it. " + ROD,
 	Part.WHEEL: "Fixes to the left or right side of a block. Front wheels steer, back ones help.",
-	Part.HOVER: "Fixes to the side of a block and holds the robot off the ground. Space and Shift change the height.",
-	Part.LEG: "Fixes to the side of a block and stands two cells below it. Walks over rough ground, faster the longer it keeps going. Space jumps, Shift crouches.",
-	Part.THRUSTER: "Pushes the way it points, so turn it before you place it (scroll wheel). Forward ones fire on W, backward ones on S, upward ones on Space. One off to a side turns the robot, and helps it steer. Heavy robots need more of them.",
+	Part.HOVER: "Fixes to the side of a block and holds the robot off the ground. {^higher} and {lower_down} change the height.",
+	Part.LEG: "Fixes to the side of a block and stands two cells below it. Walks over rough ground, faster the longer it keeps going. {^higher} jumps, {lower_down} crouches.",
+	Part.THRUSTER: "Pushes the way it points, so turn it before you place it ({turn}). Forward ones fire on {ahead}, backward ones on {back}, upward ones on {higher}. One off to a side turns the robot, and helps it steer. Heavy robots need more of them.",
 	Part.MINI_THRUSTER: "The small version: about a third of the push, for a third of the room. Works just like the big one, and is handy for turning, for lifting a light robot, or for filling a gap.",
-	Part.LASER: "Hits at once, one part per shot, and swivels as fast as you can aim. Up to six take turns, so more of them fire faster. Hold right click to zoom.",
-	Part.PLASMA: "Lobs shells that explode. Up to six fire together, then take 4 seconds to reload. Medium swivel speed. Hold right click to zoom.",
-	Part.RAIL: "A sniper's gun: one click, one shot, punching deep into a small spot. Each holds one shot, up to six in all. R reloads the lot in 15 seconds. Swivels slowly; hold right click to zoom.",
-	Part.NANO: "Heals other robots, and grows back the parts they've lost. Up to six beams at once. Left click puts them all on one ally; right click shares them between every hurt ally in range. Left click also burns enemies, more slowly than it heals.",
+	Part.LASER: "Hits at once, one part per shot, and swivels as fast as you can aim. Up to six take turns, so more of them fire faster. Hold {second} to zoom.",
+	Part.PLASMA: "Lobs shells that explode. Up to six fire together, then take 4 seconds to reload. Medium swivel speed. Hold {second} to zoom.",
+	Part.RAIL: "A sniper's gun: one click, one shot, punching deep into a small spot. Each holds one shot, up to six in all. {^reload} reloads the lot in 15 seconds. Swivels slowly; hold {second} to zoom.",
+	Part.NANO: "Heals other robots, and grows back the parts they've lost. Up to six beams at once. {^fire} puts them all on one ally; {second} shares them between every hurt ally in range. {^fire} also burns enemies, more slowly than it heals.",
 }
 const ACCENT := RCUi.CYAN
 const QUIET := Color(0.70, 0.74, 0.77)
@@ -61,6 +61,8 @@ var _shown := -1 # the part that's being described
 var _back_in := -1.0 # seconds till it goes back to the one in hand
 var _armed := -1
 var _seated := false
+var _endless := false
+var _counts := {} # part -> how many are on the robot
 var _cpu := 0
 var _open := false
 var _reading: Tween
@@ -248,7 +250,7 @@ func _heading(named: String) -> Control:
 func ask_delete(alone: bool) -> void:
 	_only_asking = alone
 	_panel.hide()
-	_sure.ask("Delete the whole robot?", "%s will go. Only the pilot seat stays, ready for a new robot.\nIf you change your mind, Ctrl+Z brings it back." % ("1 part" if _parts == 1 else "All %d parts" % _parts),
+	_sure.ask("Delete the whole robot?", "%s will go. Only the pilot seat stays, ready for a new robot.\nIf you change your mind, %s brings it back." % ["1 part" if _parts == 1 else "All %d parts" % _parts, RCKeys.says("undo")],
 		func() -> void: deleted.emit(), func() -> void:
 			if _only_asking:
 				closed.emit()
@@ -276,15 +278,17 @@ func _centre() -> void:
 func is_open() -> bool:
 	return _open
 
-func open(held: int, design: RCDesign) -> void:
+## `endless` is for the test robot, which isn't short of anything.
+func open(held: int, design: RCDesign, endless := false) -> void:
+	_endless = endless
 	_open = true
 	_held = held
 	_armed = -1 if RCDesign.MIX_WEAPONS else design.weapon_type()
 	_seated = design.seat != null
 	_cpu = design.cpu
-	var counts := {}
+	_counts = {}
 	for block: RCGrid.Block in design.blocks.values():
-		counts[block.type] = counts.get(block.type, 0) + 1
+		_counts[block.type] = _counts.get(block.type, 0) + 1
 	var down := 0
 	for section: String in SECTIONS:
 		var line := _headings[down]
@@ -296,7 +300,8 @@ func open(held: int, design: RCDesign) -> void:
 			tile.locked = _locked(part)
 			tile.disabled = tile.locked
 			tile.held = part == held
-			tile.count = counts.get(part, 0)
+			tile.count = _counts.get(part, 0)
+			tile.left = _left(part)
 			tile.roll_up(0.12 + 0.035 * (along + down))
 			along += 1
 		down += 1
@@ -333,9 +338,13 @@ func close() -> void:
 func _fade(to: float, seconds: float) -> void:
 	RCUi.move(_shade, Tween.TRANS_LINEAR).tween_property(_shade, "modulate:a", to, seconds).from(1.0 - to)
 
-# Robots carry one kind of weapon, and one pilot seat.
+## How many more of it could go on.
+func _left(part: int) -> int:
+	return maxi(RCStash.many(part) - _counts.get(part, 0), 0) if not (_endless or RCStash.is_endless(part)) else RCStash.MOST
+
+# Robots carry one kind of weapon, and one pilot seat, and no more of anything than there are.
 func _locked(part: int) -> bool:
-	return part == Part.PILOT and _seated or RCGrid.is_weapon(part) and _armed >= 0 and _armed != part
+	return not _left(part) or part == Part.PILOT and _seated or RCGrid.is_weapon(part) and _armed >= 0 and _armed != part
 
 func _describe(part: int) -> void:
 	if part == _shown:
@@ -343,9 +352,13 @@ func _describe(part: int) -> void:
 	_shown = part
 	_view.show_part(part, true)
 	_name.text = RCGrid.NAMES[part].to_upper()
-	_about.text = ABOUT[part]
+	_about.text = RCKeys.fill(ABOUT[part])
 	if part == Part.PILOT and _seated:
-		_about.text = "This robot has its pilot seat. Right click the seat to take it off, then put it somewhere else."
+		_about.text = RCKeys.fill("This robot has its pilot seat. Take the seat off with {remove}, then put it somewhere else.")
+	elif not RCStash.many(part):
+		_about.text = "You have its blueprint, but none to build with. Print some in the Forge." if RCStash.is_known(part) else "Unlock its blueprint first, then print some in the Forge."
+	elif not _left(part):
+		_about.text = "All %d of yours are on this robot. Print more in the Forge." % RCStash.many(part)
 	elif _locked(part):
 		_about.text = "Robots carry one kind of weapon. Remove this robot's %ss to use these." % RCGrid.NAMES[_armed]
 	elif part == Part.LEG:

@@ -1,11 +1,13 @@
 extends Camera3D
-## The player's view while building: mouse to look, WASD to move, Space up, Shift down.
+## The player's view while building: mouse to look, and it flies with the keys in build/keys.gd.
 ## Esc frees the mouse and a click takes it back. build/drive.gd switches this off and moves the camera itself.
 
 @export var speed := 10.0 ## m/s
 @export var acceleration := 40.0
 @export var braking := 80.0
 @export var sensitivity := 0.15
+var look := 1.0 ## How much of that the player wants (build/settings.gd).
+var flipped := false ## Mouse forward looks down.
 var held := false ## Still, with the mouse free: a menu is open.
 var _yaw := 0.0
 var _pitch := 0.0
@@ -35,17 +37,14 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func _turn(dx: float, dy: float) -> void:
-	_yaw -= dx * sensitivity
-	_pitch = clampf(_pitch - dy * sensitivity, -89.0, 89.0)
+	_yaw -= dx * sensitivity * look
+	_pitch = clampf(_pitch - dy * sensitivity * look * (-1.0 if flipped else 1.0), -89.0, 89.0)
 	rotation_degrees = Vector3(_pitch, _yaw, 0.0)
-
-static func _axis(plus: Key, minus: Key) -> float:
-	return float(Input.is_physical_key_pressed(plus)) - float(Input.is_physical_key_pressed(minus))
 
 func _process(delta: float) -> void:
 	var want := Vector3.ZERO
-	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not Input.is_key_pressed(KEY_CTRL): # Ctrl+Z and the like aren't movement
-		want = basis.x * _axis(KEY_D, KEY_A) - basis.z * _axis(KEY_W, KEY_S) + Vector3.UP * _axis(KEY_SPACE, KEY_SHIFT)
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not RCKeys.chording(): # Ctrl+Z and the like aren't movement
+		want = basis.x * RCKeys.axis("fly_right", "fly_left") - basis.z * RCKeys.axis("fly_ahead", "fly_back") + Vector3.UP * RCKeys.axis("fly_up", "fly_down")
 		want = want.limit_length() * speed
 	_velocity = _velocity.move_toward(want, (acceleration if want else braking) * delta)
 	if _velocity:
