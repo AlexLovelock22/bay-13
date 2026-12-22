@@ -48,6 +48,7 @@ const float CLOUD_BASE = 1400.0;
 const float CLOUD_TOP = 1800.0;
 const float CLOUD_SIZE = 9000.0; // metres across the noise picture, as clouds
 const vec2 WIND = vec2(7.0, 3.0); // m/s
+uniform float cloud_dark = 0.7; // how much of the sun the thickest take: RCArena.DAY
 
 // How tall the cloud is there, as a share of the layer: 0 is clear sky. Blurrier further off (lod).
 float cloud_height(sampler2D noise, vec2 xz, float time, float lod) {
@@ -64,7 +65,7 @@ float cloud_at(sampler2D noise, vec2 xz, float up, float time, float lod) {
 // How much of the sun gets through the clouds to there, 0 to 1.
 float under_clouds(sampler2D noise, vec3 at, float time) {
 	vec3 up_there = at + TO_SUN * ((CLOUD_BASE - at.y) / TO_SUN.y);
-	return 1.0 - smoothstep(0.0, 0.25, cloud_height(noise, up_there.xz, time, 1.0)) * 0.7;
+	return 1.0 - smoothstep(0.0, 0.25, cloud_height(noise, up_there.xz, time, 1.0)) * cloud_dark;
 }
 
 // It drifts by in banks. This is where to look them up in the noise picture's red.

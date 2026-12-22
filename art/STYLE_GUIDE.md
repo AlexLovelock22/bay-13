@@ -208,3 +208,22 @@ the guns': off-white over near-black, worn at the edges, stained by the river at
 - The ground is shaped to meet the roads when the map's built, so after moving a bridge (LINES in `build/bridges.gd`) run `Update map.bat`.
 - All but the end are the same turned half round, so only half of each is painted.
 - A span is about 29,000 triangles, a link 6,000 and a pier 30,000. 3K-4K textures, 8-18 mm per pixel.
+
+### The wreck (the breaker's yard's freighter)
+
+"The Long Patience", cut in two across the river. Its paint is ochre over near-black, faded, and rusty from its plates' edges in; each
+slice has one thing to look at (a torn-off mount, a missing plate, a radiator) and is plain round it.
+
+- 11 m slices go end to end, any outside on either side of any of them: only half of each is made, and turned round for the other.
+- `tools/make_wreck.py` (REPLACES `art/wreck.blend`) makes the plain slices and the torn end, `make_wreck_parts.py` (REPLACES
+  `art/wreck_parts.blend`) the ones with a door, an open roof or a hole, the end frame, and every ramp, deck, wall, trestle and lamp. Then
+  `bake_wreck.py` and `export_wreck.py`, on each. WRECK_SIZE=2048 paints a quick one to try.
+- `build/wreck.gd` puts them together and makes what robots bump into, in plain boxes: its sizes have to agree with both.
+  `build/yard.gd` says what goes where. Smaller parts can be stretched a little.
+- `make_engine.py` (REPLACES `art/wreck_engine.blend`) makes the broken-off engines, for `RCWreck.engines()`: the hull whole, and one bell that's
+  put in seven times, in three sizes. Those are in both files (ENGINES and BELLS), and have to agree.
+  Their sparks and smoke are `build/faults.gd`: how often is at its top.
+- Pieces are baked one by one, so the shade where parts meet the hull is a 3D texture, `maps/wreck/nooks.png`. After moving anything in
+  `_wreck` in `build/yard.gd`, run `tools/note_wreck.gd` and `tools/shade_wreck.py`, or the old shade stays behind.
+- Bots drive fast and swing wide in the hold: no legs near its middle lane, and nothing low to get wedged under.
+- 4K-6K textures, 7-16 mm per pixel.

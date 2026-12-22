@@ -12,6 +12,7 @@ uniform sampler2D river : repeat_disable, filter_linear_mipmap; // how deep, how
 uniform sampler2D tops : repeat_disable, filter_linear_mipmap; // how high the land is, and how much of it's in the sun
 uniform sampler2D photo : source_color, filter_linear_mipmap, repeat_enable; // the sky (maps/river_sky.gdshader)
 uniform sampler2D baked : repeat_disable, filter_linear_mipmap; // the ground's: how high the shade reaches is in its blue
+uniform sampler2D standing : repeat_disable, filter_linear, hint_default_white; // how far it is to anything built in it (build/foam.gd)
 uniform vec2 middle;
 uniform float size = 1024.0;
 uniform float wave_time; // RCRiver.clock()
@@ -21,9 +22,9 @@ uniform vec4 blasts[32]; // where hoverblades and thrusters blow down on it: x, 
 uniform vec4 boats[16]; // each robot in the water: where it is, x and z, and how it's moving, x and z (RCRiver.BOATS)
 uniform vec4 boat_sizes[16]; // and half how wide it is, how hard it's blowing on the water, and how much of it is under
 
-const float SPEED = 1.6; // metres a second, where it's fastest
-const float ROUND = 2.4; // seconds the ripples are carried along before they start again
-const vec3 AMBIENT = vec3(0.332, 0.389, 0.456); // and its ambient light
+const float SPEED = 0.95; // metres a second, where it's fastest
+const float ROUND = 3.6; // seconds the ripples are carried along before they start again
+uniform vec3 ambient = vec3(0.332, 0.389, 0.456); // and its ambient light: RCArena.DAY
 
 varying vec3 at;
 varying float sunlit;
@@ -53,6 +54,11 @@ vec3 blown(vec2 p, float t) {
 	return sum;
 }
 
+// How far off anything standing in it is, in metres: less than 0 is inside.
+float off_solid(vec2 p) {
+	return texture(standing, (p - middle) / size + 0.5).r * 5.0 - 1.0;
+}
+
 void vertex() { // the waves lift and lower it, near enough to see them
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float lift = (waves_at(at.xz, wave_time).x + blown(at.xz, wave_time).x) * (1.0 - smoothstep(150.0, 400.0, distance(at.xz, CAMERA_POSITION_WORLD.xz)));
@@ -77,9 +83,9 @@ void fragment() {
 	vec2 first_at = at.xz - run * SPEED * ROUND * (turn.x - 0.5);
 	vec2 second_at = at.xz - run * SPEED * ROUND * (turn.y - 0.5) + 37.0;
 	vec4 lean = mix(texture(waves, first_at * 0.085), texture(waves, second_at * 0.085), second) * 2.0 - 1.0;
-	vec4 swell = texture(waves, at.xz * 0.021 + TIME * vec2(0.004, 0.007)) * 2.0 - 1.0; // and what the wind does
+	vec4 swell = texture(waves, at.xz * 0.021 + TIME * vec2(0.002, 0.0035)) * 2.0 - 1.0; // and what the wind does
 	float rough = 0.35 + 0.65 * length(run);
-	vec2 slope = (lean.rg * 0.30 + lean.ba * 0.22) * rough + swell.ba * 0.10 + swell.rg * 0.06;
+	vec2 slope = (lean.rg * 0.19 + lean.ba * 0.14) * rough + swell.ba * 0.07 + swell.rg * 0.04;
 
 	// Robots' wakes: a V spreading behind each at about 20 degrees, white water down its middle, and rings where it's
 	// blown on or bobbing.
@@ -129,7 +135,7 @@ void fragment() {
 
 	// What it mirrors: the sky, unless there's land in the way.
 	float facing = max(dot(n, way), 0.0);
-	float mirror = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
+	float mirror = 0.02 + 0.62 * pow(1.0 - facing, 5.0);
 	vec3 to = reflect(-way, n);
 	to.y = abs(to.y) + 0.01;
 	vec3 seen = vec3(0.0);
@@ -146,15 +152,31 @@ void fragment() {
 	seen += photo_sky(photo, to, 3.0) * open;
 
 	// The water itself. The further you look through it, the less of the bed shows.
-	float through = max(deep, 0.0) / max(way.y, 0.25);
-	float murky = 1.0 - exp(-through * 0.28) * 0.92; // clear enough to see what's under, and the bed where it's shallow
+	float through = max(deep, 0.0) / sqrt(1.0 - (1.0 - way.y * way.y) * 0.565); // light bends down as it goes in, so even a low look goes in steeply
+	float murky = 1.0 - exp(-through * 0.15) * 0.96; // clear enough to see what's under, and the bed where it's shallow
 	vec3 body = mix(vec3(0.060, 0.078, 0.052), vec3(0.012, 0.036, 0.036), smoothstep(0.3, 4.0, deep));
 
 	// Foam, in a net that's carried along too.
 	vec4 net = mix(texture(noise, first_at * 0.060), texture(noise, second_at * 0.060), second);
 	float lace = (1.0 - smoothstep(0.0, 0.55, net.b)) * 0.6 + net.r * 0.4;
-	float lapping = 0.0; // the waves do it now
-	float foamy = max((1.0 - smoothstep(0.0, 0.40, deep + lapping)) * 0.75, here.g * (0.35 + 0.5 * length(run)));
+	float ragged = net.r - 0.5;
+	float slow = texture(noise, at.xz * 0.013).g * 6.2832;
+	float foamy = here.g * (0.45 + 0.5 * length(run));
+	// The shore: white right at the edge, thinning out over the shallows, with lines of it that roll in.
+	foamy = max(foamy, (1.0 - smoothstep(0.05, 0.42, deep + ragged * 0.25)) * 1.3);
+	foamy = max(foamy, (1.0 - smoothstep(0.2, 1.5, deep + ragged * 0.6)) * 0.98);
+	float rolling = smoothstep(0.55, 1.0, sin(deep * 7.5 + wave_time * 0.6 + slow * 2.0));
+	foamy = max(foamy, rolling * (1.0 - smoothstep(0.7, 2.2, deep)) * 0.95);
+	// Round whatever stands in it, slapping up and down, and trailing off down the river from it.
+	float slap = sin(wave_time * 1.1 + slow * 3.0) * 0.12 + ragged * 0.6;
+	float off = off_solid(at.xz);
+	foamy = max(foamy, (1.0 - smoothstep(0.15, 0.95, off + slap * 0.6)) * 1.3);
+	foamy = max(foamy, (1.0 - smoothstep(0.6, 2.9, off + slap)) * 1.0);
+	if (length(run) > 0.05) {
+		vec2 down = normalize(run);
+		float trail = max(1.0 - smoothstep(-0.3, 0.9, off_solid(at.xz - down * 2.5) + slap), (1.0 - smoothstep(-0.6, 0.6, off_solid(at.xz - down * 5.0) + slap)) * 0.75);
+		foamy = max(foamy, trail * (0.72 + 0.25 * length(run)));
+	}
 	foamy = max(foamy, smoothstep(0.60, 1.0, length(run)) * 0.55);
 	foamy = max(foamy, churn);
 	float foam = smoothstep(1.0 - foamy, 1.35 - foamy, lace) * smoothstep(-0.12, 0.02, deep) * (1.0 - smoothstep(150.0, 400.0, away) * 0.6);
@@ -167,7 +189,7 @@ void fragment() {
 	lit = mix(lit * solid, vec3(0.50, 0.52, 0.50), foam) / all_of_it;
 	glow *= solid * (1.0 - foam) / all_of_it;
 	ALBEDO = lit;
-	EMISSION = glow + lit * AMBIENT;
+	EMISSION = glow + lit * ambient;
 	ALPHA = all_of_it * smoothstep(-0.10, 0.06, deep);
 	ROUGHNESS = 0.1 + foam * 0.8;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);

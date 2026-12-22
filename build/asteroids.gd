@@ -59,7 +59,27 @@ func _ready() -> void:
 		sheet.material_override = look
 		_plain(sheet)
 		_debris.append(sheet)
+	_add_wreck()
 	_process(0.0)
+
+## A TRY-OUT, to see the breaker's yard's hull in this light: a piece of it tumbling past, clear of the asteroids.
+const WRECK_REACH := 38.0 # from its middle to its furthest corner
+var _wreck: Node3D
+
+func _add_wreck() -> void:
+	_wreck = RCWreck.adrift([["Fins", "Peel"], ["Peel", "Mount"], ["Mount", "Fins"]], Vector2(0, -3.5))
+	_wreck.transform = Transform3D(Basis.from_euler(Vector3(0.35, 0.5, 0.15)), Vector3(-22, 16, 112))
+	add_child(_wreck)
+	for rock in _rocks:
+		var off := Vector2(rock.node.position.y - _wreck.position.y, rock.node.position.z - _wreck.position.z)
+		if rock.drift and off.length() < WRECK_REACH + rock.size + 4.0:
+			rock.node.position.z = _wreck.position.z + WRECK_REACH + rock.size * 1.3 + 8.0
+
+func _drift_wreck(delta: float) -> void:
+	_wreck.position.x += 0.9 * delta
+	if _wreck.position.x > ACROSS + WRECK_REACH: # well out of sight
+		_wreck.position.x -= (ACROSS + WRECK_REACH) * 2.0
+	_wreck.basis = _wreck.basis.rotated(Vector3(0.45, 0.85, 0.28).normalized(), 0.055 * delta).orthonormalized()
 
 static func _direction(rng: RandomNumberGenerator) -> Vector3:
 	return Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized()
@@ -84,6 +104,7 @@ func _add(look: Material, rng: RandomNumberGenerator, shape: int, where: Vector3
 	_rocks.append(rock)
 
 func _process(delta: float) -> void:
+	_drift_wreck(delta)
 	for rock in _rocks:
 		var where := rock.node.position + rock.drift * delta
 		if where.x > ACROSS:

@@ -94,6 +94,8 @@ func start(online: RCClient = null, alone_on := "test") -> void:
 		var made := RCArena.new(tune, fx, map)
 		made.spawned.connect(_on_spawned)
 		add_child(made)
+		if map == "yard":
+			RCProps.review(made) # to look over: not part of the map
 		_arenas[map] = made
 	arena = _arenas[map]
 	_fx = arena.fx
@@ -207,8 +209,8 @@ func _set_sky(day: bool) -> void:
 	if not _was_far:
 		_was_far = _camera.far
 	_camera.far = 7000.0 if day else _was_far # to the mountains round the map
-	environment.ambient_light_energy = 0.55 if day else _was_ambient
-	environment.ambient_light_color = Color(0.80, 0.86, 0.92) if day else _was_ambient_color
+	environment.ambient_light_energy = RCArena.DAY[arena.map][3] if day else _was_ambient
+	environment.ambient_light_color = RCArena.DAY[arena.map][2] if day else _was_ambient_color
 	environment.fog_enabled = day
 	environment.fog_light_color = HAZE
 	environment.fog_light_energy = 1.0

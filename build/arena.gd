@@ -53,6 +53,12 @@ var _ray := PhysicsRayQueryParameters3D.new()
 var _solid := StaticBody3D.new()
 var _crate_look: BoxMesh
 const SUN := Vector3(-48, 150, 0) # which way it points, in degrees. The canyon's shade is worked out for this (tools/build_canyon.gd)
+## The daylight on each map with a sky: how strong the sun is and how soft its shadows, the light from all round, and how much of the
+## sun the clouds take as they pass over.
+const DAY := {
+	"river": [1.2, 1.8, Color(0.80, 0.86, 0.92), 0.55, 0.7], # through thin cloud
+	"yard": [2.1, 1.0, Color(0.68, 0.80, 1.0), 0.32, 0.3], # clearer, so the wreck's torn metal casts proper shadows
+}
 var sun := DirectionalLight3D.new()
 
 func _init(tuning: RCTuning, stage: RCStage, on := "test") -> void:
@@ -75,9 +81,9 @@ func _ready() -> void:
 	sun.rotation_degrees = SUN
 	sun.light_color = Color(1.0, 0.95, 0.87)
 	sun.light_energy = 1.5
-	if map != "test": # through thin cloud
-		sun.light_energy = 1.2
-		sun.shadow_blur = 1.8
+	if DAY.has(map):
+		sun.light_energy = DAY[map][0]
+		sun.shadow_blur = DAY[map][1]
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
 	set_shadows()
@@ -88,8 +94,25 @@ func _ready() -> void:
 		_boulder_points[mesh] = mesh.create_convex_shape().points
 	if map != "test":
 		RCRiver.build(self, _solid, fx.draws)
+		RCFoam.find(self, _solid)
+		_set_clouds(DAY[map][4])
+		if RCRiver.water_look: # the river works out its own light
+			var round_about: Color = (DAY[map][2] as Color).srgb_to_linear() * DAY[map][3]
+			RCRiver.water_look.set_shader_parameter("ambient", Vector3(round_about.r, round_about.g, round_about.b))
 	else:
 		_build_test()
+
+# Tells everything here that the clouds shade how dark they are.
+func _set_clouds(dark: float) -> void:
+	for node: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):
+		var looks: Array[Material] = [node.material_override]
+		var mesh: Mesh = node.mesh if node is MeshInstance3D else node.multimesh.mesh if node is MultiMeshInstance3D and node.multimesh else null
+		if mesh:
+			for i in mesh.get_surface_count():
+				looks.append(mesh.surface_get_material(i))
+		for look in looks:
+			if look is ShaderMaterial:
+				look.set_shader_parameter("cloud_dark", dark)
 
 ## RC26's test ground, grown.
 func _build_test() -> void:

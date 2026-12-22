@@ -1,6 +1,6 @@
 class_name RCYard
-## The breaker's yard: a dead space freighter lying across the river, being cut up, under a gantry crane. This is a block-out,
-## in plain boxes, to try the layout. Three ways from base to base: the north bridge between the clifftops, through the wreck's
+## The breaker's yard: a dead space freighter lying across the river, being cut up, under a gantry crane. The wreck's
+## made of build/wreck.gd's pieces; the rest is still a block-out, in plain boxes. Three ways from base to base: the north bridge between the clifftops, through the wreck's
 ## hold (or over its roof, or along the river under it), and the low south bridge. Half way up the north cliff there's a ledge,
 ## with a gangway from it to the wreck's roof. The ground's from tools/shape_yard.py, which has to agree with where things are
 ## here. Everything is in metres, x east, y up, z south, and the same on both sides, but for what it's dressed up as. Only the
@@ -14,7 +14,6 @@ const LEDGE := 43.0
 const CUT := 17.0 # how far from the middle each half of the wreck starts
 const MOUTH := 105.0 # and ends
 const HALF := 25.0 # half its width
-const WALL := 2.0
 
 const LINES := [ # as RCBridges.LINES
 	[Vector2(-68, -148), Vector2(68, -148), -10.0], # north, high up
@@ -81,12 +80,10 @@ static func room_for(spot: Vector2, size: float) -> bool:
 
 static func build(arena: RCArena) -> void:
 	var hull := RCModels.lit(Color(0.42, 0.33, 0.17), 0.1, 0.8)
-	var inside := RCModels.lit(Color(0.27, 0.25, 0.22), 0.1, 0.85)
-	var plate := RCModels.lit(Color(0.36, 0.22, 0.14), 0.2, 0.75) # what can be driven up
 	var crane := RCModels.lit(Color(0.24, 0.20, 0.17), 0.3, 0.7)
 	var scrap := RCModels.lit(Color(0.33, 0.31, 0.29), 0.1, 0.85)
 	for side: float in [-1, 1]:
-		_wreck(arena, side, hull, inside, plate)
+		_wreck(arena, side)
 		_cover(arena, side, hull, scrap)
 		for i in EDGE.size() - 1:
 			var from := Vector3(EDGE[i].x * side, 0, EDGE[i].y)
@@ -96,7 +93,17 @@ static func build(arena: RCArena) -> void:
 			RCRobot.add_shape(arena._solid, wall, Transform3D(Basis(Vector3.UP, atan2(from.z - to.z, to.x - from.x)), (from + to) / 2.0))
 
 	# The gap between the halves: open to both bridges, with a little cover.
-	_box(arena, 1, Vector3(-CUT, FLOOR - 1.5, -HALF), Vector3(CUT, FLOOR, HALF), inside)
+	for i in 3:
+		for j in 5:
+			RCWreck.part(arena, "Deck", Transform3D(Basis(), Vector3(-CUT + CUT * 2.0 * i / 3.0, FLOOR, -HALF + HALF * 2.0 * (j + 0.5) / 5.0)), Vector3(CUT * 2.0 / 33.0, 1, HALF * 2.0 / 47.5))
+		for z: float in [-20, 0, 20]:
+			RCWreck.part(arena, "Girder", Transform3D(Basis(), Vector3(-CUT + CUT * 2.0 * i / 3.0, FLOOR - 1.35, z)), Vector3(CUT * 2.0 / 33.0, 1, 1))
+	# And over it, a bridge between the side decks, on the north side only. It's railed on the river's side, and open on the other.
+	for i in 3:
+		var from := Vector3(-CUT + CUT * 2.0 * i / 3.0, DECK, -17.7)
+		RCWreck.part(arena, "Deck", Transform3D(Basis(), from), Vector3(CUT * 2.0 / 33.0, 1, 1))
+		RCWreck.part(arena, "Rail", Transform3D(Basis(), from + Vector3(0, 0, -4.6)), Vector3(CUT * 2.0 / 33.0, 1, 1))
+	RCWreck.trestle(arena, Vector3(0, DECK - 1.39, -17.7), 1.1, FLOOR)
 	_box(arena, 1, Vector3(-4.5, FLOOR, 8), Vector3(4.5, FLOOR + 3.4, 12), scrap)
 	for side: float in [-1, 1]:
 		_box(arena, side, Vector3(8, FLOOR, -17), Vector3(12, FLOOR + 2.8, -9), scrap)
@@ -116,51 +123,74 @@ static func build(arena: RCArena) -> void:
 	for x: float in [-8, 8]:
 		_box(arena, 1, Vector3(x - 0.25, 72, -0.25), Vector3(x + 0.25, 99, 0.25), crane)
 
-static func _wreck(arena: RCArena, side: float, hull: Material, inside: Material, plate: Material) -> void:
-	var inner := HALF - WALL
-	var under := ROOF - 0.8
-	_box(arena, side, Vector3(CUT, BELLY, -HALF), Vector3(MOUTH, FLOOR, HALF), inside)
-	for z: float in [-17, 17]: # what it's propped up on
-		_box(arena, side, Vector3(34, 6, z - 2.5), Vector3(39, BELLY, z + 2.5), inside)
-	# The sides, with a door in the south one, and the roof, with a hole for the ramp up through it and one to see down.
-	_box(arena, side, Vector3(CUT, FLOOR, -HALF), Vector3(MOUTH, under, -inner), hull)
-	_box(arena, side, Vector3(CUT, FLOOR, inner), Vector3(60, under, HALF), hull)
-	_box(arena, side, Vector3(74, FLOOR, inner), Vector3(MOUTH, under, HALF), hull)
-	_box(arena, side, Vector3(60, FLOOR + 7.0, inner), Vector3(74, under, HALF), hull)
-	_box(arena, side, Vector3(CUT, under, -HALF), Vector3(54, ROOF, HALF), hull)
-	_box(arena, side, Vector3(88, under, -HALF), Vector3(MOUTH, ROOF, HALF), hull)
-	_box(arena, side, Vector3(54, under, -HALF), Vector3(88, ROOF, -9), hull)
-	_box(arena, side, Vector3(54, under, 5), Vector3(88, ROOF, 13.5), hull)
-	_box(arena, side, Vector3(74, under, -9), Vector3(88, ROOF, 5), hull)
-	_box(arena, side, Vector3(54, under, inner), Vector3(88, ROOF, HALF), hull)
-	# Two walls across the hold, one from each side, so it can't be seen or shot straight through.
-	_box(arena, side, Vector3(99, FLOOR, -inner), Vector3(101, under, 4), inside)
-	_box(arena, side, Vector3(48, FLOOR, -4), Vector3(50, DECK - 0.6, inner), inside)
-	_box(arena, side, Vector3(48, DECK - 0.6, -4), Vector3(50, under, 13.5), inside)
-	# The side decks: up a ramp along the north side, across a gangway, and up another through the roof.
-	_box(arena, side, Vector3(CUT, DECK - 0.6, -inner), Vector3(52, DECK, -13.5), inside)
-	_box(arena, side, Vector3(CUT, DECK - 0.6, 13.5), Vector3(42, DECK, inner), inside)
-	_box(arena, side, Vector3(22, DECK - 0.6, -13.5), Vector3(33, DECK, 13.5), inside)
-	_slope(arena, side, Vector2(84, FLOOR), Vector2(52, DECK), -18.2, 9.4, plate)
-	_slope(arena, side, Vector2(42, DECK), Vector2(88, ROOF), 18.2, 9.4, plate)
-	# In at the end, in at the side, and up the outside to the roof.
-	_slope(arena, side, Vector2(121, 27.7), Vector2(MOUTH, FLOOR), 0.0, 40.0, plate)
-	_across(arena, side, 67.0, 14.0, Vector2(HALF - 0.2, FLOOR), Vector2(HALF + 12.0, 27.7), plate)
-	_slope(arena, side, Vector2(121, 27.7), Vector2(42, ROOF), -30.0, 10.0, plate)
-	_box(arena, side, Vector3(CUT, under, -35), Vector3(42, ROOF, -HALF), plate)
-	_box(arena, side, Vector3(CUT, ROOF, -35), Vector3(42, ROOF + 1.4, -34.4), hull) # a kerb, where you turn onto the roof
-	_box(arena, side, Vector3(CUT, ROOF, -35), Vector3(CUT + 0.6, ROOF + 1.4, -12), hull)
-	for x: float in [40, 64, 88]:
-		_box(arena, side, Vector3(x - 0.7, 6, -34.5), Vector3(x + 0.7, minf(lerpf(27.7, ROOF, (121.0 - x) / 79.0), ROOF) - 1.6, -33.1), inside)
-	# The gangway from the ledge to the roof, high over the yard.
-	_across(arena, side, 80.0, 10.0, Vector2(-93, LEDGE + 0.1), Vector2(-HALF + 0.2, ROOF), plate)
-	_box(arena, side, Vector3(74, LEDGE - 0.7, -99), Vector3(101, LEDGE + 0.1, -86), plate) # where it lands
-	for x: float in [75.2, 84.8]:
-		var from := Vector3(x * side, LEDGE + 0.8, -91)
-		var to := Vector3(x * side, ROOF + 0.7, -HALF)
-		arena.block((from + to) / 2.0, Vector3(from.distance_to(to), 1.0, 0.4), hull, true, -PI / 2.0, atan2(to.y - from.y, to.z - from.z))
-		for z: float in [-44, -74]:
-			_box(arena, side, Vector3(x - 0.7, 20, z - 0.7), Vector3(x + 0.7, lerpf(ROOF, LEDGE, (-HALF - z) / 68.0) - 0.8, z + 0.7), inside)
+# Half of the wreck, of the pieces build/wreck.gd puts together: seven slices from its mouth in, and a torn end over the river. In
+# the hold two walls stop it being seen or shot straight through, and there's a way up: a ramp along the north side to the side
+# decks, a gangway across, and another ramp along the south side, out through the roof.
+static func _wreck(arena: RCArena, side: float) -> void:
+	var where := Transform3D(Basis(Vector3.UP, PI if side > 0.0 else 0.0), Vector3(MOUTH * side, FLOOR, 0))
+	var sides := [["Fins", "Mount"], ["Peel", "Fins"], ["Open", "Peel"], ["Door", "Holed"], ["Open", "Mount"], ["Mount", "Fins"], ["Fins", "Mount"]] # south, north
+	if side > 0.0: # a slice's first is its z > 0 side, which is north once it's turned round
+		for slice: Array in sides:
+			slice.reverse()
+	RCWreck.run(arena, where, sides, Vector2(0 if side < 0.0 else 1, 42.0), true)
+	# The hold's walls. A Bulkhead's reaches to its z > 0 side.
+	var north := Basis(Vector3.UP, PI)
+	RCWreck.part(arena, "Bulkhead", Transform3D(north, Vector3(99.5 * side, FLOOR, 0)))
+	RCWreck.part(arena, "Gate", Transform3D(Basis(), Vector3(50 * side, FLOOR, 0)))
+	for one: Array in [["Louvre", 5.3], ["Cover", 11.1], ["Pipes", 16.9]]: # facing whoever comes in
+		RCWreck.part(arena, one[0], Transform3D(Basis(Vector3.UP, PI / 2.0 * side), Vector3(100.0 * side - 0.2 * side, FLOOR + 9.4, -one[1])))
+	# The side decks, from the torn end in, and the gangway between them.
+	for x: float in [39, 28, 17]:
+		var from := x if side > 0.0 else -x - 11.0
+		var sort := "SideDeck" if x > 17.0 else "Deck"
+		RCWreck.part(arena, sort, Transform3D(north, Vector3(from + 11.0, DECK, -17.7)))
+		if x < 39.0:
+			# The south one's in line with the ramp up from it, which has to clear the hull's slanting edge, with a strip along the wall.
+			RCWreck.part(arena, "Deck", Transform3D(Basis(), Vector3(from, DECK, 15.1)), Vector3(1, 1, 9.0 / 9.5))
+			RCWreck.part(arena, sort, Transform3D(Basis(), Vector3(from, DECK, 21.025)), Vector3(1, 1, 0.3))
+	for i in 2:
+		RCWreck.part(arena, "Deck", Transform3D(Basis(Vector3.UP, -PI / 2.0), Vector3(27.5 * side, DECK, -12.95 + 11.775 * i)), Vector3(11.775 / 11.0, 1, 1))
+		RCWreck.part(arena, "Rail", Transform3D(Basis(Vector3.UP, -PI / 2.0), Vector3(32.1 * side, DECK, -12.95 + 11.775 * i)), Vector3(11.775 / 11.0, 1, 1))
+	RCWreck.part(arena, "Rail", Transform3D(Basis(), Vector3(39 if side > 0.0 else -50, DECK, -13.1)))
+	RCWreck.ramp(arena, Vector3(83 * side, FLOOR, -17.7), Vector3(50 * side, DECK, -17.7), 9.5)
+	RCWreck.ramp(arena, Vector3(39 * side, DECK, 15.1), Vector3(83 * side, ROOF, 15.1), 9.0)
+	RCWreck.trestle(arena, Vector3(60.2 * side, lerpf(DECK, ROOF, (60.2 - 39.0) / 44.0) - 0.7, 15.1), 0.9, FLOOR) # only this side of the door: bots cut the corner on the other
+	# A wall under the first one's low end, so nothing that swings wide round the Gate gets wedged there.
+	RCWreck.part(arena, "Lintel", Transform3D(Basis(), Vector3(66 * side, FLOOR + 3.3, -17.7)), Vector3(1, 3.3 / 2.3, 0.94))
+	for x: float in [50, 83]:
+		RCWreck.part(arena, "Lintel", Transform3D(Basis(), Vector3(x * side, ROOF, 15.2)))
+	# In at the mouth, four ramps side by side, and at the door, with its lamps.
+	for z: float in [-15, -5, 5, 15]:
+		RCWreck.ramp(arena, Vector3(121 * side, 27.7, z), Vector3((MOUTH + 0.6) * side, FLOOR, z), 10.1) # with no crack between them
+	RCWreck.ramp(arena, Vector3(66.5 * side, 27.7, HALF + 12.0), Vector3(66.5 * side, FLOOR, HALF - 0.1), 9.6)
+	RCWreck.part(arena, "Flood", Transform3D(Basis(), Vector3(66.5 * side, FLOOR + 7.12, HALF + 0.42)))
+	for x: float in [61.4, 71.6]:
+		RCWreck.part(arena, "Beacon", Transform3D(Basis(), Vector3(x * side, FLOOR + 8.3, HALF + 0.15)))
+	# Up the outside, on trestles, to a landing against the roof's edge.
+	RCWreck.ramp(arena, Vector3(121 * side, 27.7, -30), Vector3(42 * side, ROOF, -30))
+	for x: float in [44, 64, 88]:
+		RCWreck.trestle(arena, Vector3(x * side, lerpf(27.7, ROOF, (121.0 - x) / 79.0) - 0.75, -30))
+	RCWreck.trestle(arena, Vector3(22 * side, ROOF - 0.75, -30))
+	for i in 2:
+		RCWreck.part(arena, "Deck", Transform3D(Basis(Vector3.UP, -PI / 2.0), Vector3((25.5 + 11.0 * i) * side, ROOF, -35)), Vector3(14.3 / 11.0, 1, 11.0 / 9.5))
+		RCWreck.part(arena, "Rail", Transform3D(Basis(), Vector3((20.0 + 11.0 * i) * side - (11.0 if side < 0.0 else 0.0), ROOF, -34.9)))
+	RCWreck.part(arena, "Rail", Transform3D(Basis(Vector3.UP, -PI / 2.0), Vector3(20.1 * side, ROOF, -35)), Vector3(14.0 / 11.0, 1, 1))
+	# The gangway from the ledge to the roof, high over the yard, and where it lands.
+	var from := Vector3(80 * side, LEDGE + 0.1, -93)
+	var to := Vector3(80 * side, ROOF, -HALF + 4.2)
+	RCWreck.ramp(arena, from, to)
+	for i in 3:
+		RCWreck.part(arena, "Deck", Transform3D(Basis(), Vector3(87.5 * side - 13.5 + 9.0 * i, LEDGE + 0.1, -92.5)), Vector3(9.0 / 11.0, 1, 13.0 / 9.5))
+	for z: float in [-44, -74]:
+		var top := from.lerp(to, (z - from.z) / (to.z - from.z)) - Vector3(0, 0.75, 0)
+		RCWreck.trestle(arena, top)
+	var slope := (to - from).normalized()
+	for x: float in [75.2, 84.8]: # rails, from where there's been room to turn onto it
+		for i in 6:
+			RCWreck.part(arena, "Rail", Transform3D(Basis(slope, Vector3.RIGHT.cross(slope) * -1.0, Vector3.LEFT), from.lerp(to, 0.11 + i * 0.145) + Vector3((x - 80.0) * side, 0, 0)), Vector3(from.distance_to(to) * 0.145 / 11.0, 1, 1))
+	# What it's propped up on, out over the river.
+	for z: float in [-15, 15]:
+		RCWreck.prop(arena, Vector3(33 * side, BELLY, z), Vector3.UP, Vector3(24 * side, RCRiver.ground(24 * side, z) - 0.1, z))
 
 # Something as big in each place on both sides: the bow and the engines on one, stacks of scrap and containers on the other.
 static func _cover(arena: RCArena, side: float, hull: Material, scrap: Material) -> void:
@@ -174,9 +204,8 @@ static func _cover(arena: RCArena, side: float, hull: Material, scrap: Material)
 	else:
 		_stand(arena, side, Vector2(120, -194), Vector3(34, 9, 24), scrap)
 		_stand(arena, side, Vector2(118, -192), Vector3(19, 17, 15), rust)
-		_stand(arena, side, Vector2(100, 78), Vector3(42, 17, 28), hull)
-		for at: Vector2 in [Vector2(89, 33.5), Vector2(100, 30.5), Vector2(111, 33.5)]: # its bells, over the way to the bridge
-			_box(arena, side, Vector3(at.x - 4.5, at.y - 4.5, 92), Vector3(at.x + 4.5, at.y + 4.5, 102), rust)
+		# The engines, their bells over the way to the bridge. The ground falls away that way, and they lean with it.
+		RCWreck.engines(arena, Transform3D(Basis(Vector3.RIGHT, 0.061) * Basis(Vector3.UP, -PI / 2.0), Vector3(100, 27.0, 64)))
 	# In front of the base: tall enough to hide it from the clifftop.
 	_stand(arena, side, Vector2(184, 0), Vector3(4, 9.5, 28), pale)
 	_stand(arena, side, Vector2(195, -31), Vector3(4, 10.5, 28), pale)

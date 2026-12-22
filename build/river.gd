@@ -103,7 +103,8 @@ static var _heights := PackedFloat32Array()
 static var _count := 0
 static var _ground_heights := PackedFloat32Array()
 ## The waves (maps/waves.gdshaderinc has the same): which way each runs, x and z, how long it is and how high, and where it starts.
-const WAVES: Array[Array] = [[0.30, 0.95, 17.0, 0.11, 0.0], [-0.62, 0.78, 8.5, 0.08, 1.7], [0.85, 0.52, 5.2, 0.05, 4.1], [-0.20, -0.98, 3.3, 0.03, 2.6]]
+const WAVES: Array[Array] = [[0.30, 0.95, 17.0, 0.060, 0.0], [-0.62, 0.78, 8.5, 0.042, 1.7], [0.85, 0.52, 5.2, 0.024, 4.1], [-0.20, -0.98, 3.3, 0.013, 2.6]]
+const CALM := 0.55 # and how much slower they go than real ones
 const BLASTS := 32 # hoverblades and thrusters blowing on it, that the shader dents it for
 const BOATS := 16 # robots in the water that the river's shader draws a wake for (maps/river_water.gdshader)
 ## The river's material, if anyone's watching: RCArena.draw tells it where robots are in the water.
@@ -115,7 +116,7 @@ static func wave(x: float, z: float, time: float) -> float:
 	var height := 0.0
 	for w: Array in WAVES:
 		var k: float = TAU / w[2]
-		height += w[3] * sin(k * (w[0] * x + w[1] * z) - sqrt(9.8 * k) * time + w[4])
+		height += w[3] * sin(k * (w[0] * x + w[1] * z) - sqrt(9.8 * k) * CALM * time + w[4])
 	return height
 
 ## The waves' time, the same for the physics and the drawing.
