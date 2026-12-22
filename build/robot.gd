@@ -25,6 +25,13 @@ const WORLD_LAYER := 1
 const WEAPON_RADIUS := 0.35 # what bumps into things: the stand and the body of the gun, not the barrel
 const WEAPON_HEIGHT := 0.9
 const ROBOT_LAYER := 2
+## In water. Every robot floats, with this much of its height under; the water holds it back, so wheels on the bed wade
+## slowly, half floating with little grip, so it paddles too, legs best.
+const FLOAT_DEPTH := 0.25
+const WADE_DRAG := 7.0 # per second, for each bit of it that's under
+const SINK_DRAG := 3.0
+const PADDLE := { "legs": 7.0, "wheels": 6.0, "else": 4.5 } # m/s², at full throttle: about 4, 3.5 and 2.5 m/s afloat
+const PADDLE_TURN := 0.9 # rad/s
 
 class Wheel:
 	var block: RCGrid.Block
@@ -103,6 +110,12 @@ var parts: Array[Block] = [] # everything it was built with. The server and ever
 var changed := {} # Block -> true: those hurt or mended since take_changes()
 var number := -1 # what the server calls whoever has it
 var hurt_by := -1 # the number of the last one to damage it, who may be gone by now
+var water := -INF # how high the water's surface is, in the world, if there's any
+var wet := 0.0 # how much of it's under, 0 to 1
+var stir := 0.0 # how hard its hoverblades and thrusters blow on the water, 0 to 1 (for the wake, RCRiver.water_look)
+var _was_wet := 0.0
+var _paddling := 0.0 # the throttle, for wheels spinning in the water
+var blasts := PackedVector4Array() # where its hoverblades and thrusters blow down on the water: x, z, how hard, how wide
 var _every: Array[Array] = [] # the wheels, hoverblades, legs, thrusters and weapons it was built with, whatever's left of them
 var _lost: Array[Block] = [] # parts shot off, which can be grown back
 var _full_health := 0.0
@@ -460,6 +473,10 @@ func drive(delta: float, throttle: float, steer_wanted: float, climb: float) -> 
 	var effort := clampf(absf(throttle) * 0.8 + absf(steer) * 0.35 + absf(climb) * 0.6, 0.0, 1.0)
 	hover_effort = lerpf(hover_effort, effort, minf(delta * 4.0, 1.0))
 	var state := PhysicsServer3D.body_get_direct_state(body.get_rid())
+	wet = _float(state) if water > -INF else 0.0
+	stir = 0.0
+	_paddling = throttle
+	blasts.clear()
 	if wheels:
 		_wheel_forces(delta, throttle, state)
 	if hovers:
@@ -468,6 +485,99 @@ func drive(delta: float, throttle: float, steer_wanted: float, climb: float) -> 
 		legs.step(delta, throttle, climb, state)
 	if thrusters:
 		_thruster_forces(delta, throttle, climb, state)
+	if wet > 0.05 and not (hovers and hovering):
+		_paddle(throttle, state)
+	if models and water > -INF and not unseen:
+		_splash(delta, state)
+	_was_wet = wet
+
+## Water thrown up as it lands in it, and from its bow as it pushes through.
+func _splash(delta: float, state: PhysicsDirectBodyState3D) -> void:
+	var moving := state.linear_velocity
+	var middle_ := body.transform.origin + state.center_of_mass
+	var water_here := _water_at(middle_)
+	if wet > 0.0 and _was_wet == 0.0 and moving.y < -2.5:
+		fx.splash(Vector3(middle_.x, water_here, middle_.z), clampf(-moving.y / 8.0, 0.3, 1.5), extent * 0.5)
+	var flat := Vector3(moving.x, 0, moving.z)
+	var speed := flat.length()
+	if wet < 0.02:
+		return
+	# Splashes round it where its own blocks meet the water: a few even sitting still, as the waves slap it.
+	var tries := (1.5 + speed * 3.0 + absf(moving.y) * 6.0) * delta * clampf(parts.size() / 15.0, 1.0, 4.0)
+	var count := int(tries) + int(randf() < tries - int(tries))
+	for i in mini(count, 4):
+		var block := parts[randi() % parts.size()]
+		if not design.blocks.has(block.cell):
+			continue
+		var spot := at * RCGrid.cell_to_godot(Vector3(block.cell))
+		var surface := _water_at(spot)
+		if absf(spot.y - surface) > 0.45:
+			continue
+		var out := Vector3(spot.x - middle_.x, 0, spot.z - middle_.z).normalized()
+		fx.spray(Vector3(spot.x, surface, spot.z) + out * 0.3, out * randf_range(1.0, 3.0) + flat * 0.25 + Vector3.UP * randf_range(1.0, 2.5 + speed * 0.2), 0.08, randf() < 0.25)
+	if speed < 1.0:
+		return
+	var ahead := flat / speed
+	var aside := ahead.cross(Vector3.UP)
+	var reach := extent * 0.45
+	for i in 2:
+		if randf() < speed * delta * 5.0 * minf(wet * 6.0, 1.0):
+			var side := -1.0 if i == 0 else 1.0
+			var bow := Vector3(middle_.x, water_here, middle_.z) + ahead * reach + aside * side * randf_range(0.0, reach * 0.8)
+			fx.spray(bow, flat * 0.35 + aside * side * randf_range(1.5, 3.0) + Vector3.UP * randf_range(1.5, 2.5 + speed * 0.25), 0.1)
+	if randf() < speed * delta * 1.5:
+		fx.spray(Vector3(middle_.x, water_here, middle_.z) - ahead * reach, flat * 0.2 + Vector3.UP * 0.8, 0.14, true)
+
+## A wheel spinning in the water throws it up behind it.
+func _churn(hub: Vector3, forward: Vector3, throttle: float, delta: float) -> void:
+	var surface := _water_at(hub)
+	if absf(throttle) < 0.1 or absf(hub.y - surface) > WHEEL_RADIUS * 1.2:
+		return
+	stir = maxf(stir, absf(throttle) * 0.6)
+	if unseen or not models or randf() > absf(throttle) * delta * 28.0:
+		return
+	var back := Vector3(forward.x, 0, forward.z).normalized() * -signf(throttle)
+	fx.spray(Vector3(hub.x, surface, hub.z) + back * WHEEL_RADIUS * 0.8, back * randf_range(3.0, 6.5) + Vector3.UP * randf_range(2.0, 4.5) + RCStage.scatter(1.0), 0.11, randf() < 0.3)
+
+## How high the water is there, waves and all.
+func _water_at(at_: Vector3) -> float:
+	return water + RCRiver.wave(at_.x, at_.z, RCRiver.clock())
+
+## Holds it up in the water, from columns across it, so it sits level and rights itself; and slows it. How much is under.
+func _float(state: PhysicsDirectBodyState3D) -> float:
+	var frame := body.transform
+	if (frame * _bounds).position.y >= water + 0.3: # the highest a wave goes
+		return 0.0
+	var under_all := 0.0
+	for i in 3:
+		for k in 3:
+			var x := _bounds.position.x + _bounds.size.x * (i + 0.5) / 3.0
+			var z := _bounds.position.z + _bounds.size.z * (k + 0.5) / 3.0
+			var low := frame * Vector3(x, _bounds.position.y, z)
+			var high := frame * Vector3(x, _bounds.end.y, z)
+			if low.y > high.y:
+				var was := low
+				low = high
+				high = was
+			var under := clampf((_water_at(low) - low.y) / maxf(high.y - low.y, 0.3), 0.0, 1.0)
+			if under <= 0.0:
+				continue
+			under_all += under / 9.0
+			body.apply_force(Vector3.UP * body.mass * GRAVITY / FLOAT_DEPTH * under / 9.0, low.lerp(high, under * 0.5) - frame.origin)
+	if under_all > 0.0:
+		var moving := state.linear_velocity
+		body.apply_central_force(-Vector3(moving.x * WADE_DRAG, moving.y * SINK_DRAG, moving.z * WADE_DRAG) * body.mass * under_all)
+		body.apply_torque(state.inverse_inertia_tensor.inverse() * -state.angular_velocity * 2.0 * under_all)
+	return under_all
+
+## In the water: it swims, slowly, and turns, on top of whatever its wheels or legs on the bottom do.
+func _paddle(throttle: float, state: PhysicsDirectBodyState3D) -> void:
+	var push: float = PADDLE.legs if legs.legs else PADDLE.wheels if wheels else PADDLE.else
+	var forward := Vector3(body.transform.basis.z.x, 0, body.transform.basis.z.z).normalized()
+	var deep := minf(wet / 0.2, 1.0)
+	body.apply_central_force(forward * throttle * push * deep * body.mass)
+	var twist := Vector3(0, (-steer * PADDLE_TURN - state.angular_velocity.y) * 3.0 * deep, 0)
+	body.apply_torque(state.inverse_inertia_tensor.inverse() * twist)
 
 func _wheel_forces(delta: float, throttle: float, state: PhysicsDirectBodyState3D) -> void:
 	var space := state.get_space_state()
@@ -515,6 +625,10 @@ func _wheel_forces(delta: float, throttle: float, state: PhysicsDirectBodyState3
 						normal = hit.normal
 						contact = hit.position
 		wheel.drop = clampf(wheel.drop, -tune.suspension_compression, tune.suspension_travel)
+		if wet > 0.02:
+			if not wheel.grounded: # the water holds it up, rather than letting it hang
+				wheel.drop = minf(tune.suspension_rest_drop, tune.suspension_travel)
+			_churn(mount - up * wheel.drop, tread_forward, throttle, delta)
 		if not wheel.grounded:
 			continue
 		wheels_on_ground += 1
@@ -573,17 +687,30 @@ func _hover_forces(delta: float, throttle: float, state: PhysicsDirectBodyState3
 		_ray.from = mount
 		_ray.to = mount + Vector3.DOWN * reach
 		var hit := space.intersect_ray(_ray)
-		if not hit:
+		var below: float = hit.position.y if hit else -INF
+		var surface := _water_at(mount) if water > -INF else -INF
+		var on_water := surface > below and mount.y - surface < reach # over water, it hovers on that, waves and all
+		if on_water:
+			below = surface
+		if below == -INF:
 			continue
 		in_range += 1
-		var distance: float = mount.y - hit.position.y
+		var distance: float = mount.y - below
+		if on_water: # and blows it about
+			var blowing := 1.0 - distance / reach
+			stir = maxf(stir, blowing)
+			blasts.append(Vector4(mount.x, mount.z, blowing * (0.75 + 0.25 * hover_effort), 0.9))
+			if not unseen and models and randf() < blowing * delta * 70.0:
+				var out := RCStage.scatter(1.0)
+				out = Vector3(out.x, 0, out.z).normalized()
+				fx.spray(Vector3(mount.x, surface, mount.z) + out * 0.5, out * randf_range(4.0, 8.0) + Vector3.UP * randf_range(0.8, 2.2), 0.11, randf() < 0.5)
 		var rising := (velocity + turning.cross(mount - centre)).y
 		var lift := clampf(GRAVITY + tune.hover_stiffness * (target_height - distance) - tune.hover_damping * rising, 0.0, tune.hover_max_lift * GRAVITY)
 		body.apply_force(Vector3.UP * lift * share, mount - at.origin)
 		# Ground wash, stronger the closer the blade is.
-		if randf() < (1.0 - distance / reach) * delta * 12.0:
+		if not on_water and randf() < (1.0 - distance / reach) * delta * 12.0:
 			var out := RCStage.scatter(1.0)
-			fx.dust(hit.position, Vector3(out.x, 0, out.z).normalized() * 3.0)
+			fx.dust(Vector3(mount.x, below, mount.z), Vector3(out.x, 0, out.z).normalized() * 3.0)
 	hovering = in_range > 0
 	if not hovering:
 		return
@@ -642,6 +769,26 @@ func _thruster_forces(delta: float, throttle: float, climb: float, state: Physic
 		body.apply_force(way * force, frame.basis * (middle + Vector3(lever.x, lever.y * 0.2, lever.z)))
 		if not unseen and randf() < thruster.fire * (1.0 + 2.0 * thruster.burst) * delta * 55.0 * thruster.size:
 			fx.exhaust_spark(frame * (thruster.mount - push * 1.3 * thruster.size), velocity - way * randf_range(9.0, 17.0), fx.hostile(self))
+		# Spray where the exhaust meets water, straight down or skimming over it.
+		if water > -INF:
+			var nozzle := frame * (thruster.mount - push * 1.2 * thruster.size)
+			var out := -way
+			var surface := _water_at(nozzle)
+			var above := nozzle.y - surface
+			var reach := 6.0 * thruster.size
+			var meets := Vector3.INF
+			if above > 0.0 and out.y < -0.1 and above / -out.y < reach:
+				meets = nozzle + out * (above / -out.y)
+			elif above > -0.3 and above < 1.5: # skimming
+				meets = Vector3(nozzle.x, surface, nozzle.z) + Vector3(out.x, 0, out.z) * 1.5
+			if meets != Vector3.INF:
+				var blowing := thruster.fire * (1.0 - clampf(nozzle.distance_to(meets) / reach, 0.0, 1.0))
+				stir = maxf(stir, blowing)
+				if blowing > 0.05:
+					blasts.append(Vector4(meets.x, meets.z, blowing, 1.2 * thruster.size))
+				if not unseen and models and randf() < blowing * delta * 45.0:
+					var along := Vector3(out.x, 0, out.z)
+					fx.spray(meets, along.normalized() * randf_range(4.0, 8.0) * (0.5 + along.length()) + Vector3.UP * randf_range(1.0, 3.0), 0.1, randf() < 0.4)
 		# Dust where the exhaust meets the ground.
 		if not unseen and randf() < thruster.fire * delta * 30.0 * thruster.power:
 			_ray.from = frame * (thruster.mount - push * 1.2 * thruster.size)
@@ -1095,6 +1242,8 @@ func _draw_wheels(delta: float) -> void:
 		# Each rolls at its own speed: the outside ones faster in a turn, and opposite ways turning on the spot.
 		var moving := body.linear_velocity + body.angular_velocity.cross(at * wheel.mount - middle)
 		wheel.spin = fmod(wheel.spin + moving.dot(at.basis * steered.z) * delta / WHEEL_RADIUS, TAU)
+		if wet > 0.02 and not wheel.grounded: # paddling
+			wheel.spin = fmod(wheel.spin + _paddling * 9.0 * delta, TAU)
 		var turned := steered * Basis(Vector3.RIGHT, wheel.spin * wheel.side)
 		tyres.set_instance_transform(i, wheel.root * Transform3D(turned, Vector3(0, -wheel.visual_drop, 0)))
 		var pose := pose_suspension(wheel.visual_drop)

@@ -10,7 +10,7 @@ const PIECE := 64 # points across each of the squares it's drawn in
 const SIZE := 1024 # points across, a metre apart: the map, and a border past its invisible walls
 var tall := 110.0 # metres from the heightmap's black to its white
 var waterline := 0.20 # how far up the heightmap the river's surface is
-const DEEPEST := 2.0 # the river's bed is never further down than this, so you can drive through
+const DEEPEST := 6.0 # metres: the river's bed is never further down than this. Robots float (RCRobot.FLOAT_DEPTH)
 const SOFTEN := 3 # times over that everything's spread a little, cliffs too
 const BORDER := 60.0 # over this far from the edge, it straightens out to meet the coarser mountains outside
 
@@ -286,6 +286,7 @@ func _cover(soft: PackedFloat32Array, around: PackedFloat32Array) -> Image:
 
 # --- The river ---
 
+const RIVER_DEPTHS := 8.0 # the river's picture has depths from -1 m to this less 1 (maps/river_water.gdshader)
 const FLOW := 8 # metres between the points its flow is worked out over
 const FLOW_ROUNDS := 700
 
@@ -315,7 +316,7 @@ func _water(ground: ShaderMaterial) -> MeshInstance3D:
 			var y := clampf((j + 0.5) / FLOW - 0.5, 0.0, across - 1.001)
 			var k := int(y) * across + int(x)
 			var run := flow[k].lerp(flow[k + 1], x - int(x)).lerp(flow[k + across].lerp(flow[k + across + 1], x - int(x)), y - int(y))
-			river.set_pixel(i, j, Color((RCRiver.WATER - _heights[j * SIZE + i] + 1.0) / 4.0, near_rock[j * SIZE + i], run.x * 0.5 + 0.5, run.y * 0.5 + 0.5))
+			river.set_pixel(i, j, Color((RCRiver.WATER - _heights[j * SIZE + i] + 1.0) / RIVER_DEPTHS, near_rock[j * SIZE + i], run.x * 0.5 + 0.5, run.y * 0.5 + 0.5))
 	river.generate_mipmaps()
 
 	var tops := Image.create_empty(SIZE / 4, SIZE / 4, false, Image.FORMAT_RGF)
@@ -337,6 +338,7 @@ func _water(ground: ShaderMaterial) -> MeshInstance3D:
 	material.render_priority = -20 # before flames and shots, which would vanish behind it
 	material.set_shader_parameter("noise", load("res://maps/textures/ground_noise.png"))
 	material.set_shader_parameter("waves", load("res://maps/textures/waves.png"))
+	material.set_shader_parameter("photo", load("res://maps/textures/sky_painted.webp"))
 	material.set_shader_parameter("river", ImageTexture.create_from_image(river))
 	material.set_shader_parameter("tops", ImageTexture.create_from_image(tops))
 	for same: String in ["baked", "middle", "size"]:
@@ -632,7 +634,7 @@ func _track(soft: PackedFloat32Array, tracks: PackedFloat32Array, worn: Dictiona
 			var k := (j * SIZE + i) * STRIDE
 			var steep := 0.0
 			for step: int in [1, SIZE, SIZE + 1, SIZE - 1]: # the worst of the ground round it
-				steep = maxf(steep, absf(soft[k + step * STRIDE] - soft[k - step * STRIDE]) / (STRIDE * 2.0))
+				steep = maxf(steep, absf(maxf(soft[k + step * STRIDE], RCRiver.WATER) - maxf(soft[k - step * STRIDE], RCRiver.WATER)) / (STRIDE * 2.0)) # robots float across the water
 			var weight := 1.0 + pow(steep / 0.16, 2.0) * 1.5
 			if _heights[k] < RCRiver.WATER + 0.3:
 				weight += 1.5
@@ -702,8 +704,8 @@ func _length(path: PackedVector2Array) -> float:
 func _steepest(path: PackedVector2Array) -> float:
 	var worst := 0.0
 	for k in path.size() - 3:
-		var a := _heights[int(path[k].y) * SIZE + int(path[k].x)]
-		var b := _heights[int(path[k + 3].y) * SIZE + int(path[k + 3].x)]
+		var a := maxf(_heights[int(path[k].y) * SIZE + int(path[k].x)], RCRiver.WATER)
+		var b := maxf(_heights[int(path[k + 3].y) * SIZE + int(path[k + 3].x)], RCRiver.WATER)
 		worst = maxf(worst, absf(a - b) / maxf(path[k].distance_to(path[k + 3]), 1.0))
 	return rad_to_deg(atan(worst))
 

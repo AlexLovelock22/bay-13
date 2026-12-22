@@ -35,6 +35,8 @@ static func cone(dir: Vector3, degrees: float) -> Vector3:
 func sparks(_where: Vector3, _dir: Vector3, _color: Color, _count: int, _speed: float, _spread: float) -> void: pass
 func debris(_where: Vector3, _color: Color, _count: int, _speed: float) -> void: pass
 func dust(_where: Vector3, _moving: Vector3, _size := 0.11) -> void: pass
+func spray(_where: Vector3, _moving: Vector3, _size := 0.1, _misty := false) -> void: pass
+func splash(_where: Vector3, _power: float, _wide: float) -> void: pass
 func vapour(_where: Vector3, _moving: Vector3, _hostile := false) -> void: pass
 func mend(_where: Vector3, _out: Vector3, _power: float, _hostile := false) -> void: pass
 func mended(_where: Vector3, _hostile := false) -> void: pass

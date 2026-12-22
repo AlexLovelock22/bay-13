@@ -17,3 +17,6 @@ https://ambientcg.com/view?id=Ground110
 
 Gravel:
 https://ambientcg.com/view?id=Gravel043
+
+Sky (maps/textures/sky.webp, the top of it, made smaller), CC0:
+https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky

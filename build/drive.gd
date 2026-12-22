@@ -25,9 +25,11 @@ var sky := false # looking round from the sky, with the robot left where it is. 
 var sky_speed := 100.0 # m/s: the wheel changes it, and it's kept for next time
 var _was_flying := Vector3.ZERO # the camera's speed, acceleration and braking, for building
 var _arenas := {} # the test area and the river map, each made the first time it's needed
-const HAZE := Color(0.70, 0.75, 0.78) # over the river map, at the horizon. maps/haze.gdshaderinc has it too, and how thick it is
+const HAZE := Color(0.66, 0.73, 0.80) # over the river map, at the horizon. maps/haze.gdshaderinc has it too, and how thick it is
 var _was_ambient := 0.0
 var _was_ambient_color := Color.WHITE
+var _was_far := 0.0
+var _painted := true # the river map's sky: the painted one, or the photo it's made from (K)
 var _daylight: Sky # over the river map, in place of space
 var _was_sky: Sky
 var _mine: RCArena.Entry
@@ -197,29 +199,38 @@ func _set_sky(day: bool) -> void:
 		_was_ambient = environment.ambient_light_energy
 		_was_ambient_color = environment.ambient_light_color
 		_daylight = Sky.new()
-		var look := ProceduralSkyMaterial.new()
-		look.sky_top_color = Color(0.42, 0.53, 0.65)
-		look.sky_horizon_color = HAZE
-		look.ground_horizon_color = HAZE
-		look.ground_bottom_color = Color(0.55, 0.6, 0.65)
+		var look := ShaderMaterial.new() # a photo of a cloudy sky
+		look.shader = load("res://maps/river_sky.gdshader")
+		look.set_shader_parameter("photo", _sky_photo())
 		_daylight.sky_material = look
+		_daylight.process_mode = Sky.PROCESS_MODE_QUALITY
 		_daylight.radiance_size = Sky.RADIANCE_SIZE_32
 	environment.sky = _daylight if day else _was_sky
+	if not _was_far:
+		_was_far = _camera.far
+	_camera.far = 7000.0 if day else _was_far # to the mountains round the map
 	environment.ambient_light_energy = 0.55 if day else _was_ambient
 	environment.ambient_light_color = Color(0.80, 0.86, 0.92) if day else _was_ambient_color
 	environment.fog_enabled = day
 	environment.fog_light_color = HAZE
 	environment.fog_light_energy = 1.0
-	environment.fog_mode = Environment.FOG_MODE_DEPTH if day else Environment.FOG_MODE_EXPONENTIAL # as maps/haze.gdshaderinc
-	environment.fog_depth_begin = 40.0
-	environment.fog_depth_end = 1000.0
-	environment.fog_depth_curve = 1.0
-	environment.fog_density = 0.9
+	environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL # as maps/haze.gdshaderinc
+	environment.fog_density = 0.00042
 	environment.fog_sun_scatter = 0.0
 	environment.fog_sky_affect = 0.0
 	# The canyon's contact shading is baked in, and robots there have RCRobot.shade_ground() instead: the real thing's slow.
 	environment.ssao_enabled = not day and RCSettings.value("contact")
 	get_viewport().use_occlusion_culling = false # the canyon's Hider: costs more than it saves until there are trees and grass to hide
+
+func _sky_photo() -> Texture2D:
+	return load("res://maps/textures/sky_painted.webp" if _painted else "res://maps/textures/sky.webp")
+
+# The painted sky, or the photo it's made from, to compare them. The river's reflections too.
+func _swap_sky() -> void:
+	_painted = not _painted
+	(_daylight.sky_material as ShaderMaterial).set_shader_parameter("photo", _sky_photo())
+	if RCRiver.water_look:
+		RCRiver.water_look.set_shader_parameter("photo", _sky_photo())
 
 func _set_running(on: bool) -> void:
 	set_process(on)
@@ -249,6 +260,7 @@ func _input(event: InputEvent) -> void:
 						client.reloaded()
 				KEY_R, KEY_F: controls.flip = true
 				KEY_V when not client: _toggle_sky()
+				KEY_K when _daylight and $"../Environment".environment.sky == _daylight: _swap_sky()
 				_: return
 	elif not active:
 		return

@@ -375,8 +375,10 @@ func _spawn(target: Entry) -> void:
 	target.robot.hurts = hurts
 	add_child(target.robot)
 	target.robot.global_transform = Transform3D()
-	if map == "river" and fx.draws:
-		target.robot.shade_ground()
+	if map == "river":
+		target.robot.water = position.y + RCRiver.WATER
+		if fx.draws:
+			target.robot.shade_ground()
 	if target.controls:
 		target.robot.teleport(target.place.translated(Vector3.UP * maxf(-target.robot.lowest(), 0.0)))
 		target.robot.guns = RCWeapons.new(target.robot, self)
@@ -407,9 +409,6 @@ func step(delta: float) -> void:
 				respawn(target)
 			continue
 		var robot := target.robot
-		if hurts and map == "river" and robot.alive and RCRiver.drowned(robot.body.position - position):
-			robot.hear_destroyed() # in the river
-			continue
 		if target.follow:
 			target.follow.step(target, delta)
 			continue
@@ -439,6 +438,36 @@ func draw(delta: float) -> void:
 	for target in entries:
 		if target.robot:
 			target.robot.draw(delta)
+	if map == "river" and RCRiver.water_look:
+		_wakes()
+
+# Tells the river where the robots in it are, so it draws their wakes and where they blow on it.
+func _wakes() -> void:
+	var boats := PackedVector4Array()
+	var sizes := PackedVector4Array()
+	var blasts := PackedVector4Array()
+	for target in entries:
+		var robot := target.robot
+		if robot and blasts.size() < RCRiver.BLASTS:
+			blasts.append_array(robot.blasts.slice(0, RCRiver.BLASTS - blasts.size()))
+		if robot and boats.size() < RCRiver.BOATS and (robot.wet > 0.01 or robot.stir > 0.01):
+			var at := robot.middle()
+			var moving := robot.body.linear_velocity
+			boats.append(Vector4(at.x, at.z, moving.x, moving.z))
+			sizes.append(Vector4(robot.extent * 0.4, robot.stir, robot.wet, 0.0))
+	var count := boats.size()
+	var camera := get_viewport().get_camera_3d()
+	if camera and RCRiver.water_node:
+		RCRiver.water_node.global_position = Vector3(camera.global_position.x, position.y + RCRiver.WATER, camera.global_position.z)
+	RCRiver.water_look.set_shader_parameter("wave_time", RCRiver.clock())
+	RCRiver.water_look.set_shader_parameter("blast_count", blasts.size())
+	blasts.resize(RCRiver.BLASTS)
+	RCRiver.water_look.set_shader_parameter("blasts", blasts)
+	boats.resize(RCRiver.BOATS)
+	sizes.resize(RCRiver.BOATS)
+	RCRiver.water_look.set_shader_parameter("boat_count", count)
+	RCRiver.water_look.set_shader_parameter("boats", boats)
+	RCRiver.water_look.set_shader_parameter("boat_sizes", sizes)
 
 ## Every frame after that: the guns, which aim where each robot's controls are looking.
 func act(delta: float) -> void:

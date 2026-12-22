@@ -19,6 +19,9 @@ const BRACE := 55.0      # degrees a leg can turn from straight out to get its f
 const TUCKS: Array[float] = [1.0, 0.75, 0.5] # how far out a foot can stand, as shares of its usual place
 const REACH := 3.5       # metres from its mount a foot stays on the ground as the body leaps away: nearly straight
 const TWIST := 1.3       # radians the body turns over a planted foot before it has to step
+const SWIM_FROM := 0.12  # how much of the robot has to be under water for it to swim rather than walk on the bottom
+const SWIM_UNTIL := 0.06 # and how little for it to stand again
+const STROKE := Vector2(1.3, 0.6) # metres a swimming foot goes, back and forth and up and down
 const STRETCH := 1.8     # metres from where it stands at rest that a foot is dragged before it steps out of turn
 
 # The leg's joints, in metres out from the middle of its own cell, and up (tools/leg_rig.py)
@@ -89,6 +92,8 @@ var _slam := 0.0           # how hard it came down from a jump, 0 to 1
 var _landing := 0.0        # seconds it's braced for, after touching down
 var _driven := false       # someone's steering it
 var _space_was := false
+var swimming := false
+var _swim := 0.0          # where it is in its swimming stroke, 0 to TAU
 var _idle := true
 
 func _init(robot: RCRobot) -> void:
@@ -207,6 +212,12 @@ func step(delta: float, throttle: float, climb: float, state: PhysicsDirectBodyS
 	var velocity := state.linear_velocity
 	var turning := state.angular_velocity
 	on_ground = 0
+	swimming = _robot.wet > (SWIM_UNTIL if swimming else SWIM_FROM)
+	if swimming: # its feet don't look for the bottom: it swims (RCRobot._paddle pushes it along)
+		for leg in legs:
+			leg.was = leg.foot
+		_swim_legs(delta, throttle, at)
+		return
 	var slope := Vector3.ZERO
 	for leg in legs:
 		leg.was = leg.foot
@@ -551,6 +562,35 @@ func _dangle(delta: float, at: Transform3D, velocity: Vector3, state: PhysicsDir
 		var nose := at.basis.z.slide(Vector3.UP).normalized() * -clampf(velocity.y * 0.022, -0.16, 0.16)
 		var twist := at.basis.y.cross((Vector3.UP + nose).normalized()) * 26.0 - Vector3(state.angular_velocity.x, 0, state.angular_velocity.z) * 7.0
 		_robot.body.apply_torque(state.inverse_inertia_tensor.inverse() * twist)
+
+## Swimming: each foot goes round and round, back low through the water and forward high, sole first on the way back. Opposite
+## legs take turns, as in walking. It strokes faster with the throttle, the outside legs harder in a turn, and slowly treads water
+## otherwise.
+func _swim_legs(delta: float, throttle: float, at: Transform3D) -> void:
+	pace = move_toward(pace, 0.0, delta * 1.5)
+	_walk = move_toward(_walk, 0.0, delta * 3.0)
+	_slope = _towards(_slope, Vector3.UP, 1.0 - exp(-3.0 * delta))
+	_air = 0.0
+	_crouch = 0.0
+	_push = 0.0
+	var effort := clampf(absf(throttle) + absf(_robot.steer) * 0.6, 0.0, 1.0)
+	var way := -1.0 if throttle < -0.05 else 1.0
+	_swim = fposmod(_swim + way * lerpf(0.4, 1.3, effort) * TAU * delta, TAU)
+	var middle := _robot.centre()
+	for leg in legs:
+		leg.planted = false
+		leg.stepping = false
+		leg.pushing = false
+		var side := signf(leg.root.origin.x - middle.x) # -x is the robot's right
+		var stroke := lerpf(0.4, 1.0, effort) * clampf(1.0 + _robot.steer * side * 0.6, 0.4, 1.4)
+		var phase := _swim + leg.turn * TAU
+		var place := _tucked(leg, 0.8) + Vector3.UP * 0.55
+		place += Vector3.BACK * cos(phase) * STROKE.x * stroke - Vector3.UP * sin(phase) * STROKE.y * stroke # forward (+z), down, back, up: back while low
+		var quick := 10.0 + 4.0 * fposmod(leg.turn * 3.7, 1.0)
+		leg.foot = leg.foot.lerp(at * place, 1.0 - exp(-quick * delta))
+		var pulling := maxf(sin(phase), 0.0) * way # low and going back: its sole faces back, pushing the water
+		leg.sole = _towards(leg.sole, at.basis * (Vector3.UP + Vector3.BACK * 0.9 * pulling).normalized(), 1.0 - exp(-10.0 * delta))
+		leg.heading = (at.basis * leg.root.basis.z).slide(leg.sole).normalized()
 
 ## A leg with nothing under it. As the body leaps away its foot stays down until the leg is nearly straight, rolling onto
 ## its toes; then it trails below for a moment, tucks up under the body on the way up, spreads at the top, and reaches down for the landing.

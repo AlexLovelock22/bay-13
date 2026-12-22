@@ -245,7 +245,7 @@ void fragment() {
 	AO = bake.a;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n + bumps, 0.0)).xyz);
 	FOG = haze(at, CAMERA_POSITION_WORLD, mist_patchy(texture(noise, mist_at(at, TIME)).r));
-	sunlit = smoothstep(-1.2, 1.2, at.y + 0.4 - bake.b);
+	sunlit = smoothstep(-1.2, 1.2, at.y + 0.4 - bake.b) * under_clouds(noise, at, TIME);
 }
 
 void light() {

@@ -2,15 +2,24 @@ shader_type spatial;
 render_mode ambient_light_disabled, depth_draw_never, shadows_disabled;
 // The river (tools/build_canyon.gd makes what it goes by). It's clear at the edge and dark where it's deep, runs the way the
 // river goes, foams along the banks, round rocks and where it's fast, and mirrors the sky and the cliffs. The cliffs are
-// looked up in a small map of how high the land is, so nothing is drawn twice. Robots don't show in it.
+// looked up in a small map of how high the land is, so nothing is drawn twice. Robots don't show in it, but they leave wakes
+// and their hoverblades and thrusters ruffle it: RCArena tells it where they are.
 #include "res://maps/haze.gdshaderinc"
+#include "res://maps/waves.gdshaderinc"
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap_anisotropic; // tools/make_ground_noise.py
 uniform sampler2D waves : repeat_enable, filter_linear_mipmap_anisotropic; // tools/make_waves.py
 uniform sampler2D river : repeat_disable, filter_linear_mipmap; // how deep, how near a rock, and which way it runs, x and z
 uniform sampler2D tops : repeat_disable, filter_linear_mipmap; // how high the land is, and how much of it's in the sun
+uniform sampler2D photo : source_color, filter_linear_mipmap, repeat_enable; // the sky (maps/river_sky.gdshader)
 uniform sampler2D baked : repeat_disable, filter_linear_mipmap; // the ground's: how high the shade reaches is in its blue
 uniform vec2 middle;
 uniform float size = 1024.0;
+uniform float wave_time; // RCRiver.clock()
+uniform int boat_count = 0;
+uniform int blast_count = 0;
+uniform vec4 blasts[32]; // where hoverblades and thrusters blow down on it: x, z, how hard, how wide (RCRiver.BLASTS)
+uniform vec4 boats[16]; // each robot in the water: where it is, x and z, and how it's moving, x and z (RCRiver.BOATS)
+uniform vec4 boat_sizes[16]; // and half how wide it is, how hard it's blowing on the water, and how much of it is under
 
 const float SPEED = 1.6; // metres a second, where it's fastest
 const float ROUND = 2.4; // seconds the ripples are carried along before they start again
@@ -19,14 +28,42 @@ const vec3 AMBIENT = vec3(0.332, 0.389, 0.456); // and its ambient light
 varying vec3 at;
 varying float sunlit;
 
-void vertex() {
+// What hoverblades and thrusters do to it: a dent under each, a lip round it, and rings racing outward. How high, and how
+// it slopes along x and z.
+vec3 blown(vec2 p, float t) {
+	vec3 sum = vec3(0.0);
+	for (int i = 0; i < blast_count; i++) {
+		vec2 rel = p - blasts[i].xy;
+		float r = length(rel);
+		float wide = blasts[i].w;
+		if (r > wide * 9.0) {
+			continue;
+		}
+		float hard = blasts[i].z;
+		float dent = exp(-r * r / (wide * wide));
+		float lip_at = r - wide * 1.7;
+		float lip = exp(-lip_at * lip_at / (wide * wide * 0.5));
+		float fading = exp(-r / (wide * 3.0));
+		float ring = sin(r * 2.4 - t * 12.0);
+		float height = hard * (-0.45 * dent + 0.18 * lip + 0.16 * ring * fading);
+		float rising = hard * (0.9 * r / (wide * wide) * dent - 0.72 * lip_at / (wide * wide) * lip
+			+ 0.16 * fading * (2.4 * cos(r * 2.4 - t * 12.0) - ring / (wide * 3.0)));
+		sum += vec3(height, rising * rel / max(r, 0.05));
+	}
+	return sum;
+}
+
+void vertex() { // the waves lift and lower it, near enough to see them
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float lift = (waves_at(at.xz, wave_time).x + blown(at.xz, wave_time).x) * (1.0 - smoothstep(150.0, 400.0, distance(at.xz, CAMERA_POSITION_WORLD.xz)));
+	VERTEX.y += lift;
+	at.y += lift;
 }
 
 void fragment() {
 	vec2 on_map = (at.xz - middle + size * 0.5 + 0.5) / size;
 	vec4 here = texture(river, on_map);
-	float deep = here.r * 4.0 - 1.0; // metres
+	float deep = here.r * 8.0 - 1.0 + (at.y - MIST_FROM); // metres (tools/build_canyon.gd's RIVER_DEPTHS), with the wave here
 	vec2 run = here.ba * 2.0 - 1.0;
 	run *= smoothstep(0.02, 0.06, length(run)); // 0.5 isn't quite nothing
 	vec3 way = CAMERA_POSITION_WORLD - at;
@@ -43,7 +80,50 @@ void fragment() {
 	vec4 swell = texture(waves, at.xz * 0.021 + TIME * vec2(0.004, 0.007)) * 2.0 - 1.0; // and what the wind does
 	float rough = 0.35 + 0.65 * length(run);
 	vec2 slope = (lean.rg * 0.30 + lean.ba * 0.22) * rough + swell.ba * 0.10 + swell.rg * 0.06;
+
+	// Robots' wakes: a V spreading behind each at about 20 degrees, white water down its middle, and rings where it's
+	// blown on or bobbing.
+	float churn = 0.0;
+	for (int i = 0; i < boat_count; i++) {
+		vec2 rel = at.xz - boats[i].xy;
+		float far_off = dot(rel, rel);
+		if (far_off > 4900.0) {
+			continue;
+		}
+		vec4 more = boat_sizes[i];
+		float wide = more.x;
+		vec2 moving = boats[i].zw;
+		float speed = length(moving);
+		float r = sqrt(far_off);
+		if (speed > 0.4 && more.z > 0.0) {
+			vec2 ahead = moving / speed;
+			vec2 across = vec2(-ahead.y, ahead.x);
+			float along = dot(rel, ahead);
+			float aside = dot(rel, across);
+			float behind = max(-along, 0.0);
+			float strong = min(speed / 5.0, 1.0) * exp(-behind / (5.0 + speed * 2.5)) * smoothstep(wide, -wide * 0.5, along);
+			float arm = abs(aside) - wide - behind * 0.36;
+			float spread = 0.5 + behind * 0.06;
+			float ridge = exp(-arm * arm / spread);
+			vec2 outward = across * sign(aside) + ahead * 0.36;
+			slope += outward * (-2.0 * arm / spread) * ridge * (1.0 + 0.6 * sin(behind * 2.2 - TIME * 2.0)) * 0.22 * strong;
+			float trail = exp(-aside * aside / (wide * wide + 0.5)) * strong;
+			churn = max(churn, max(trail * 0.85, ridge * strong * 0.45));
+			slope += (lean.rg - lean.ba) * trail * 0.5;
+			churn = max(churn, exp(-max(r - wide, 0.0) * 1.5) * min(speed / 3.0, 1.0) * 0.8); // round its bow
+		}
+		float rings = more.y + (more.z > 0.0 ? 0.25 : 0.0);
+		if (rings > 0.0) {
+			float wave = sin(r * 2.6 - TIME * (more.y > 0.0 ? 9.0 : 3.0)) * exp(-max(r - wide, 0.0) / (1.5 + wide * 0.5));
+			slope += rel / max(r, 0.1) * wave * 0.55 * rings;
+			churn = max(churn, exp(-r * r / (wide * wide * 2.0 + 4.0)) * min(more.y * 1.3, 1.0));
+		}
+	}
+
 	slope *= smoothstep(-0.1, 0.5, deep) * 0.7 + 0.3;
+	vec3 blowing = blown(at.xz, wave_time);
+	slope += (waves_at(at.xz, wave_time).yz + blowing.yz) * (1.0 - smoothstep(150.0, 400.0, away));
+	churn = max(churn, min(length(blowing.yz) * 1.2, 1.0));
 	slope /= 1.0 + away * 0.014; // or it glitters from far off
 	vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
 
@@ -63,19 +143,20 @@ void fragment() {
 		open -= hit;
 		far *= 1.9;
 	}
-	seen += sky(to.y) * open;
+	seen += photo_sky(photo, to, 3.0) * open;
 
 	// The water itself. The further you look through it, the less of the bed shows.
 	float through = max(deep, 0.0) / max(way.y, 0.25);
-	float murky = 1.0 - exp(-through * 1.0);
-	vec3 body = mix(vec3(0.060, 0.078, 0.052), vec3(0.012, 0.036, 0.036), smoothstep(0.2, 1.9, deep));
+	float murky = 1.0 - exp(-through * 0.28) * 0.92; // clear enough to see what's under, and the bed where it's shallow
+	vec3 body = mix(vec3(0.060, 0.078, 0.052), vec3(0.012, 0.036, 0.036), smoothstep(0.3, 4.0, deep));
 
 	// Foam, in a net that's carried along too.
 	vec4 net = mix(texture(noise, first_at * 0.060), texture(noise, second_at * 0.060), second);
 	float lace = (1.0 - smoothstep(0.0, 0.55, net.b)) * 0.6 + net.r * 0.4;
-	float lapping = 0.05 * sin(TIME * 1.3 + net.g * 9.0);
+	float lapping = 0.0; // the waves do it now
 	float foamy = max((1.0 - smoothstep(0.0, 0.40, deep + lapping)) * 0.75, here.g * (0.35 + 0.5 * length(run)));
 	foamy = max(foamy, smoothstep(0.60, 1.0, length(run)) * 0.55);
+	foamy = max(foamy, churn);
 	float foam = smoothstep(1.0 - foamy, 1.35 - foamy, lace) * smoothstep(-0.12, 0.02, deep) * (1.0 - smoothstep(150.0, 400.0, away) * 0.6);
 
 	// All of it over the bed: what isn't mirrored or murky is see-through.
@@ -91,7 +172,7 @@ void fragment() {
 	ROUGHNESS = 0.1 + foam * 0.8;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	FOG = haze(at, CAMERA_POSITION_WORLD, mist_patchy(texture(noise, mist_at(at, TIME)).r));
-	sunlit = smoothstep(-1.2, 1.2, at.y + 0.4 - texture(baked, on_map).b);
+	sunlit = smoothstep(-1.2, 1.2, at.y + 0.4 - texture(baked, on_map).b) * under_clouds(noise, at, TIME);
 }
 
 void light() {

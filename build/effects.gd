@@ -17,6 +17,7 @@ var _motes := _system(1024, 0.0, 0.0, false, false, Vector3.ONE, true)
 var _chips := _system(3072, 9.8, 0.3, true, false, Vector3.ONE, false)
 var _hover_sparks := _system(1024, 0.0, 0.0, false, false, Vector3.ONE, true)
 var _dust := _system(1024, -0.6, 3.0, false, false, Vector3.ONE, false)
+var _spray := _system(1536, 9.8, 0.8, false, false, Vector3.ONE, false)
 var _steam := _vapour_system()
 var _bolts := _layer(_streak_mesh(), true)
 var _balls := _layer(_ball_mesh(), false)
@@ -186,6 +187,21 @@ func debris(where: Vector3, color: Color, count: int, speed: float) -> void:
 
 func dust(where: Vector3, moving: Vector3, size := 0.11) -> void:
 	_send(_dust, where + scatter(0.08), moving + scatter(0.4) + Vector3(0, 0.4, 0), Color(0.2, 0.19, 0.18), randf_range(0.5, 0.9), 2.0, size, 0.25)
+
+## Water thrown up: drops, or, misty, a puff of fine spray.
+func spray(where: Vector3, moving: Vector3, size := 0.1, misty := false) -> void:
+	if misty:
+		_send(_steam, where + scatter(0.2), moving * 0.6 + scatter(0.5), Color(0.52, 0.57, 0.59), randf_range(0.7, 1.3), 0.0, size * randf_range(2.5, 4.0), randf_range(3.0, 4.0))
+	else:
+		_send(_spray, where + scatter(0.15), moving + scatter(0.6), Color(0.60, 0.66, 0.68), randf_range(0.45, 0.8), 3.0, size * randf_range(0.7, 1.3), 0.3)
+
+## Something landing in the water: a burst of drops and spray, power about 1 for a hard landing.
+func splash(where: Vector3, power: float, wide: float) -> void:
+	for i in mini(int(14.0 * power * (1.0 + wide * 0.5)), 48):
+		var out := Vector3(randf() - 0.5, 0, randf() - 0.5).normalized()
+		spray(where + out * wide * randf_range(0.3, 1.0), out * randf_range(1.0, 4.0) + Vector3.UP * randf_range(3.0, 7.0) * power, 0.12)
+	for i in mini(int(5.0 * power * (1.0 + wide * 0.3)), 14):
+		spray(where + scatter(wide), Vector3.UP * randf_range(0.5, 2.0), 0.15, true)
 
 ## A puff out of a nano healer's exhaust.
 func vapour(where: Vector3, moving: Vector3, hostile_ := false) -> void:

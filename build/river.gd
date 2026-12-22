@@ -3,7 +3,7 @@ extends RefCounted
 ## The river: the map team deathmatch is played on, a block-out of the concept the user made with Meshy. A river runs down
 ## the middle, north to south, with an island fort in it; each team's base is on a raised square either side, with a hill
 ## to the north and south of it. Three ways across: the bridge at the north end, the two bridges to the fort, and the
-## bridge at the south end. The river is deep enough to drown in.
+## bridge at the south end. Robots float in the river (RCRobot.FLOAT_DEPTH).
 ## The ground comes from the Meshy model (tools/river_bake.py, then tools/river_from_meshy.py): how high it is is in
 ## maps/river.json, what it looks like from above in maps/river_ground.png. The model's left half is used for both sides.
 ## Everything is in metres: x to the right (the base of the team called YOURS is on the left), y up from the water, z south.
@@ -16,6 +16,7 @@ const LAND := "res://maps/canyon.scn" # what it looks like
 const GROUND_SIZE := 1024 # points across. The first is GROUND_SIZE / 2 metres left of the middle
 const ROCKS := "res://maps/canyon.rocks" # its boulders: for each, ROCK_NUMBERS numbers: where, how it's turned (round, then tipped along x and z), its size and which boulder
 const ROCK_NUMBERS := 8
+const SOLID_ROCK := 1.0 # the size a boulder has to be for robots to bump into it
 const ROCK_AREA := 128.0 # they're drawn an area of this many metres at a time
 const GROUND_END := 510.0 # how far from the middle the mountains round it take over
 ## The bridges, fort, domes and crates of the generated block-out. Off: they don't fit the canyon.
@@ -65,10 +66,30 @@ const LANES := { "mid_end": "middle", "mid_bridge": "middle", "fort_gate": "midd
 	"south_way": "bottom", "sw_foot": "bottom", "sw_hill": "bottom", "south_end": "bottom", "south_bridge": "bottom" }
 
 static var _noise: FastNoiseLite
+static var _massifs: FastNoiseLite # where the mountains are, under their ridges
 static var _data := {}
 static var _heights := PackedFloat32Array()
 static var _count := 0
 static var _ground_heights := PackedFloat32Array()
+## The waves (maps/waves.gdshaderinc has the same): which way each runs, x and z, how long it is and how high, and where it starts.
+const WAVES: Array[Array] = [[0.30, 0.95, 17.0, 0.11, 0.0], [-0.62, 0.78, 8.5, 0.08, 1.7], [0.85, 0.52, 5.2, 0.05, 4.1], [-0.20, -0.98, 3.3, 0.03, 2.6]]
+const BLASTS := 32 # hoverblades and thrusters blowing on it, that the shader dents it for
+const BOATS := 16 # robots in the water that the river's shader draws a wake for (maps/river_water.gdshader)
+## The river's material, if anyone's watching: RCArena.draw tells it where robots are in the water.
+static var water_look: ShaderMaterial
+static var water_node: MeshInstance3D # it's a grid round the camera, fine near it and coarse far off, that goes where it goes
+
+## How far above or below its level the river's surface is there, in the world, at that time (clock()).
+static func wave(x: float, z: float, time: float) -> float:
+	var height := 0.0
+	for w: Array in WAVES:
+		var k: float = TAU / w[2]
+		height += w[3] * sin(k * (w[0] * x + w[1] * z) - sqrt(9.8 * k) * time + w[4])
+	return height
+
+## The waves' time, the same for the physics and the drawing.
+static func clock() -> float:
+	return Time.get_ticks_msec() * 0.001
 static var _bridges: Array[Dictionary] = [] # each: from and to (x, z of opposite corners), and how high its ends are
 
 static func _source() -> void:
@@ -119,7 +140,7 @@ static func ground(x: float, z: float) -> float:
 		var here := lerpf(lerpf(_ground_heights[k], _ground_heights[k + 1], over.x),
 			lerpf(_ground_heights[k + GROUND_SIZE], _ground_heights[k + GROUND_SIZE + 1], over.x), over.y)
 		var past := Vector2(x, z).distance_to(edge) # past its edge, mountains rising from it
-		return here if past == 0.0 else here + minf(past, 750.0) * 0.45 + _mountains(x, z) * past * 0.15
+		return here if past == 0.0 else here + _mountains(x, z, past)
 	_source()
 	var u := (x + EXTENT) / STEP
 	var v := (z + EXTENT) / STEP
@@ -130,16 +151,53 @@ static func ground(x: float, z: float) -> float:
 	var height := lerpf(lerpf(_at(i, j), _at(i + 1, j), s), lerpf(_at(i, j + 1), _at(i + 1, j + 1), s), t)
 	var beyond := Vector2(maxf(absf(x) - EXTENT, 0.0), maxf(absf(z) - EXTENT, 0.0)).length()
 	if beyond > 0.0: # mountains all round, that you can't get to
-		height = maxf(height, 62.5) + minf(beyond, 750.0) * 0.45 + _mountains(x, z) * beyond * 0.15
+		height = maxf(height, 62.5) + _mountains(x, z, beyond)
 	return height
 
-static func _mountains(x: float, z: float) -> float:
+# How high the land round the map rises above its edge, that far past it: low hills, then ranges of mountains from about
+# a kilometre out, their ridges and peaks taller further off.
+static func _mountains(x: float, z: float, past: float) -> float:
 	if not _noise:
 		_noise = FastNoiseLite.new()
 		_noise.seed = 1313
-		_noise.frequency = 0.004
-		_noise.fractal_octaves = 3
-	return _noise.get_noise_2d(x, z)
+		_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		_noise.frequency = 0.0005
+		_noise.fractal_type = FastNoiseLite.FRACTAL_NONE # the layers are added up below
+		_noise.domain_warp_enabled = true
+		_noise.domain_warp_amplitude = 380.0
+		_noise.domain_warp_frequency = 0.0005
+		_massifs = FastNoiseLite.new()
+		_massifs.seed = 77
+		_massifs.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		_massifs.frequency = 0.00035
+		_massifs.fractal_octaves = 2
+	# Ridges: layers of noise folded into crests, rounded off at the top, the finer ones only where the bigger ones are
+	# high. The finest fades out far off, where the mesh's points are too far apart to show it without jagged edges.
+	var away := Vector2(x, z).length()
+	var ridges := 0.0
+	var most := 0.0
+	var weight := 1.0
+	var size := 1.0
+	for layer in 3:
+		var n := _noise.get_noise_2d(x * pow(2.1, layer), z * pow(2.1, layer))
+		var crest := 1.0 - sqrt(n * n + 0.015)
+		crest *= crest * weight
+		weight = clampf(crest * 1.6, 0.0, 1.0)
+		var shown := size * (1.0 - smoothstep(1800.0, 3200.0, away) if layer == 2 else 1.0)
+		ridges += crest * shown
+		most += shown * 0.78
+		size *= 0.45
+	ridges = clampf(ridges / most, 0.0, 1.0)
+	# Hills first, like the map's own ground: flat-topped, stepping up in cliffs.
+	# Some are rounded, grassy hills instead. The steps are at different heights from one hill to the next.
+	var rise := minf(past, 600.0) * 0.13 + ridges * minf(past * 0.12, 80.0) + _massifs.get_noise_2d(x * 9.0, z * 9.0) * minf(past * 0.05, 14.0)
+	var shift := (_massifs.get_noise_2d(x * 3.0 + 500.0, z * 3.0) * 0.5 + 0.5) * HILL_STEP
+	var steps := (rise + shift) / HILL_STEP
+	var stepped := HILL_STEP * (floorf(steps) + smoothstep(0.84, 0.97, steps - floorf(steps))) - shift
+	var mesas := smoothstep(-0.1, 0.3, _massifs.get_noise_2d(x * 2.0 - 900.0, z * 2.0))
+	var hills := lerpf(rise, maxf(stepped, 0.0), mesas * (1.0 - smoothstep(700.0, 1400.0, past))) # into the mountains' slopes
+	var massif := clampf(_massifs.get_noise_2d(x, z) * 0.8 + 0.6, 0.0, 1.0)
+	return hills + massif * massif * (0.3 + 0.7 * ridges) * smoothstep(900.0, 2600.0, past) * 1300.0
 
 ## How high you'd be driving there: on a bridge, or the ground.
 static func surface(x: float, z: float) -> float:
@@ -153,10 +211,6 @@ static func surface(x: float, z: float) -> float:
 		if x >= from.x and x <= to.x and z >= from.y and z <= to.y:
 			height = maxf(height, lerpf(bridge.ends[0], bridge.ends[1], (x - from.x) / (to.x - from.x)))
 	return height
-
-## Whether a robot there has gone into the river, where it's too deep. Not on a bridge over it.
-static func drowned(at: Vector3) -> bool:
-	return at.y < WATER - 2.0 and ground(at.x, at.z) < WATER - 2.5
 
 ## Where a team's robots start, in a line across their base in front of its dome, facing the other one.
 static func start_of(team: int, slot: int) -> Transform3D:
@@ -290,9 +344,16 @@ static func _ground(arena: RCArena, solid: StaticBody3D, looks: bool) -> void:
 		canyon.map_depth = GROUND_SIZE
 		canyon.map_data = _ground_heights
 		RCRobot.add_shape(solid, canyon, Transform3D(Basis(), Vector3(-0.5, 0, -0.5))) # its middle is between points
+		water_look = null
 		if looks:
 			var land: Node3D = load(LAND).instantiate()
 			arena.add_child(land)
+			var water := land.get_node_or_null("Water") as MeshInstance3D
+			water_node = water
+			if water:
+				water_look = water.mesh.material as ShaderMaterial
+				water.mesh = _water_grid()
+				water.mesh.surface_set_material(0, water_look)
 			_far(arena, GROUND_END)
 			_rocks(arena, solid, land.get_child(0).mesh.surface_get_material(0))
 		else:
@@ -345,7 +406,7 @@ static func _ground(arena: RCArena, solid: StaticBody3D, looks: bool) -> void:
 	arena.add_child(node)
 	_far(arena, EXTENT)
 
-## The boulders. Anything over about a metre is solid.
+## The boulders. Only big ones, about 2.4 m across and up, are solid: robots drive through smaller ones.
 static func _rocks(arena: RCArena, solid: StaticBody3D, ground_look: ShaderMaterial) -> void:
 	var numbers := FileAccess.get_file_as_bytes(ROCKS).to_float32_array()
 	var body := StaticBody3D.new()
@@ -358,7 +419,7 @@ static func _rocks(arena: RCArena, solid: StaticBody3D, ground_look: ShaderMater
 		var size := numbers[k + 6]
 		var kind := int(numbers[k + 7])
 		var at := Transform3D(Basis.from_euler(Vector3(numbers[k + 4], 0, numbers[k + 5])) * Basis(Vector3.UP, numbers[k + 3]), Vector3(numbers[k], numbers[k + 1], numbers[k + 2]))
-		if size >= 0.5:
+		if size >= SOLID_ROCK:
 			var which := Vector2(kind, size)
 			if not shapes.has(which):
 				var shape := ConvexPolygonShape3D.new()
@@ -407,31 +468,99 @@ static func _rocks(arena: RCArena, solid: StaticBody3D, ground_look: ShaderMater
 		arena.add_child(node)
 
 # The mountains round the edge, out to the horizon, coarser than the ground inside, which goes inside either side.
+## Rings round the middle, closer together near it, out past the edge of the map. The waves move it up and down.
+static func _water_grid() -> ArrayMesh:
+	var around := 192
+	var points := PackedVector3Array([Vector3.ZERO])
+	var order := PackedInt32Array()
+	var radius := 0.25
+	var rings := 0
+	while radius < 2600.0:
+		for i in around:
+			var angle := TAU * i / around
+			points.append(Vector3(cos(angle), 0, sin(angle)) * radius)
+		rings += 1
+		radius *= 1.045
+	for i in around:
+		order.append_array([0, 1 + i, 1 + (i + 1) % around]) # facing up
+	for ring in rings - 1:
+		var inner := 1 + ring * around
+		var outer := inner + around
+		for i in around:
+			var next := (i + 1) % around
+			order.append_array([inner + i, outer + i, inner + next, inner + next, outer + i, outer + next])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_INDEX] = order
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.custom_aabb = AABB(Vector3(-2600, -2, -2600), Vector3(5200, 4, 5200))
+	return mesh
+
+const MOUNTAINS_AROUND := 2560 # points round the mountains' mesh
+const MOUNTAINS_OUT := 256 # and out from the map's edge
+const MOUNTAINS_VERSION := 5 # change it when their shape changes, so the copy kept on disk is made again
+const HILL_STEP := 34.0 # metres from one flat top to the next one up, round the map
+const MOUNTAINS_REACH := 6000.0 # metres from the middle
+
+# The mountains round the map: a ring from just under the ground's square edge out to MOUNTAINS_REACH, its points close
+# together near the map and further apart away from it.
+# It takes a few seconds to work out, so it's kept in user:// for next time.
 static func _far(arena: RCArena, inside: float) -> void:
-	var far := inside / 8.0 # metres between points: the edge of the ground is on one of them
-	var reach := far * roundf(2048.0 / far)
-	var count := int(reach * 2.0 / far) + 1
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var point := func(i: int, j: int) -> Vector3:
-		var x := -reach + i * far
-		var z := -reach + j * far
-		var under := 30.0 if absf(x) < inside and absf(z) < inside else 0.0 # tucked under the ground's edge, so no gap shows
-		return Vector3(x, ground(x, z) - under, z)
-	for j in count - 1:
-		for i in count - 1:
-			var x := -reach + (i + 0.5) * far
-			var z := -reach + (j + 0.5) * far
-			if absf(x) < inside - far and absf(z) < inside - far:
-				continue
-			for k: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]:
-				tool.add_vertex(point.call(i + k.x, j + k.y))
-	tool.generate_normals()
+	var check := [MOUNTAINS_VERSION, MOUNTAINS_AROUND, MOUNTAINS_OUT, inside]
+	for i in 64: # the ground's edge, in case the map's been made again
+		var turn := TAU * i / 64.0
+		check.append(snappedf(ground(cos(turn) * inside, sin(turn) * inside), 0.01))
+	var kept := "user://mountains_%x.res" % hash(check)
+	var mesh: ArrayMesh = load(kept) if ResourceLoader.exists(kept) else null
+	if not mesh:
+		mesh = _mountain_mesh(inside)
+		ResourceSaver.save(mesh, kept)
 	var look := ShaderMaterial.new()
 	look.shader = load("res://maps/far_hills.gdshader")
+	look.set_shader_parameter("noise", load("res://maps/textures/ground_noise.png"))
+	look.set_shader_parameter("rock_look", load("res://maps/textures/rock_look.webp"))
+	look.set_shader_parameter("grass_look", load("res://maps/textures/grass_look.webp"))
 	var node := MeshInstance3D.new()
-	node.mesh = tool.commit()
+	node.mesh = mesh
 	node.material_override = look
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	arena.add_child(node)
+
+static func _mountain_mesh(inside: float) -> ArrayMesh:
+	var points := PackedVector3Array()
+	points.resize(MOUNTAINS_AROUND * MOUNTAINS_OUT)
+	for a in MOUNTAINS_AROUND:
+		var turn := TAU * a / MOUNTAINS_AROUND
+		var way := Vector2(cos(turn), sin(turn))
+		var edge := inside / maxf(absf(way.x), absf(way.y)) - 20.0
+		for k in MOUNTAINS_OUT:
+			var out := (exp(2.4 * k / (MOUNTAINS_OUT - 1.0)) - 1.0) / (exp(2.4) - 1.0)
+			var p := way * lerpf(edge, MOUNTAINS_REACH, out)
+			points[k * MOUNTAINS_AROUND + a] = Vector3(p.x, ground(p.x, p.y) - (30.0 if k == 0 else 0.0), p.y) # tucked under the ground's edge
+	var order := PackedInt32Array()
+	for k in MOUNTAINS_OUT - 1:
+		for a in MOUNTAINS_AROUND:
+			var i := k * MOUNTAINS_AROUND + a
+			var next := k * MOUNTAINS_AROUND + (a + 1) % MOUNTAINS_AROUND
+			order.append_array([i, i + MOUNTAINS_AROUND, next, next, i + MOUNTAINS_AROUND, next + MOUNTAINS_AROUND])
+	var normals := PackedVector3Array()
+	normals.resize(points.size())
+	for k in MOUNTAINS_OUT:
+		var inner := maxi(k - 1, 0) * MOUNTAINS_AROUND
+		var outer := mini(k + 1, MOUNTAINS_OUT - 1) * MOUNTAINS_AROUND
+		for a in MOUNTAINS_AROUND:
+			var round_way := points[k * MOUNTAINS_AROUND + (a + 1) % MOUNTAINS_AROUND] - points[k * MOUNTAINS_AROUND + (a + MOUNTAINS_AROUND - 1) % MOUNTAINS_AROUND]
+			var out_way := points[outer + a] - points[inner + a]
+			var n := round_way.cross(out_way).normalized()
+			normals[k * MOUNTAINS_AROUND + a] = n if n.y > 0.0 else -n
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = order
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh

@@ -15,6 +15,7 @@ varying flat mat3 turned;
 varying flat float tone;
 varying flat vec2 ground; // how high the shade reaches, and how open it is there
 varying flat float foot;
+varying float clouded; // how much sun gets through the clouds
 
 void vertex() {
 	float big = length(MODEL_MATRIX[0].xyz);
@@ -55,11 +56,12 @@ void fragment() {
 	vec3 bz = bump(p.xy);
 	vec3 local = normalize(vec3(0.0, bx.y, bx.x) * w.x + vec3(by.x, 0.0, by.y) * w.y + vec3(bz.x, bz.y, 0.0) * w.z + n * 1.3);
 	NORMAL = normalize(mat3(VIEW_MATRIX) * (turned * local));
+	clouded = under_clouds(noise, at, TIME);
 	FOG = haze(at, CAMERA_POSITION_WORLD, mist_patchy(texture(noise, mist_at(at, TIME)).r));
 }
 
 void light() { // as the canyon's
-	float shade = LIGHT_IS_DIRECTIONAL ? min(ATTENUATION, smoothstep(-1.2, 1.2, at.y + 0.4 - ground.x)) : ATTENUATION;
+	float shade = LIGHT_IS_DIRECTIONAL ? min(ATTENUATION, smoothstep(-1.2, 1.2, at.y + 0.4 - ground.x) * clouded) : ATTENUATION;
 	float facing = dot(NORMAL, LIGHT);
 	DIFFUSE_LIGHT += clamp(facing, 0.0, 1.0) * shade * LIGHT_COLOR / PI;
 	if (LIGHT_IS_DIRECTIONAL) {
