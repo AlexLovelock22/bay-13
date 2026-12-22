@@ -225,6 +225,10 @@ slice has one thing to look at (a torn-off mount, a missing plate, a radiator) a
   Their sparks and smoke are `build/faults.gd`: how often is at its top.
 - `make_bow.py` (REPLACES `art/wreck_bow.blend`) makes the cut-off bow, for `RCWreck.bow()`. Its front is flat facets, plated by `armour()`: give it
   points whose sides come out flat, or it's a mess of triangles.
+- `make_crane.py` (REPLACES `art/wreck_crane.blend`) makes the gantry crane, for `RCWreck.crane()`: a leg, a tower's braces, 10 m of beam and so on,
+  each used several times and all painted as one.
+- `make_cargo.py` (REPLACES `art/wreck_cargo.blend`) makes what's left of the ship's cargo, for `RCWreck.cargo()`. Blue-grey and off-white, so it
+  stands out from her yellow. Where each goes is `CARGO` in `build/yard.gd`: run `tools/note_wreck.gd` after moving any.
 - Pieces are baked one by one, so the shade where parts meet the hull is a 3D texture, `maps/wreck/nooks.png`. After moving anything in
   `_wreck` in `build/yard.gd`, run `tools/note_wreck.gd` and `tools/shade_wreck.py`, or the old shade stays behind.
 - Bots drive fast and swing wide in the hold: no legs near its middle lane, and nothing low to get wedged under.

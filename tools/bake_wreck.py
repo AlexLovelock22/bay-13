@@ -4,6 +4,8 @@
     blender -b art/wreck_parts.blend --python tools/bake_wreck.py [-- Door Holed Frame Parts]
     blender -b art/wreck_engine.blend --python tools/bake_wreck.py [-- Stern Bell]
     blender -b art/wreck_bow.blend --python tools/bake_wreck.py
+    blender -b art/wreck_crane.blend --python tools/bake_wreck.py
+    blender -b art/wreck_cargo.blend --python tools/bake_wreck.py
 
 Faded ochre over a pale undercoat and red primer, left out for decades: it's flaking off in layers, with rust along the plates' edges, and
 bare burnt metal where it's torn (the "tear" make_wreck.py leaves on the mesh). maps/wreck/hull.gdshader weathers each one a bit
@@ -16,7 +18,7 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "maps", "wreck")
 os.makedirs(OUT, exist_ok=True)
-SIZES = {"Inside": 4096, "Holed": 4096, "Frame": 4096, "Door": 4096, "Open": 4096, "Bell": 3072}
+SIZES = {"Inside": 4096, "Holed": 4096, "Frame": 4096, "Door": 4096, "Open": 4096, "Cargo": 4096, "Bell": 3072}
 RUSTY = 1.45                                                              # more is rustier
 LOOKS = {                                                                 # colour, colour where it's blotchy, roughness, metalness
     "OCHRE": ((.37, .225, .075), (.28, .165, .062), .68, 0), "PALE": ((.36, .275, .155), (.27, .20, .115), .68, 0), "GREY": ((.23, .24, .24), (.155, .16, .16), .55, .2),
@@ -24,9 +26,12 @@ LOOKS = {                                                                 # colo
     "LINING": ((.155, .14, .12), (.10, .088, .075), .72, .2), "RIB": ((.095, .083, .072), (.06, .05, .043), .62, .4), "DECK": ((.125, .118, .108), (.085, .078, .07), .74, .3),
     "STEEL": ((.24, .23, .215), (.15, .14, .13), .45, .7), "CABLE": ((.018, .018, .018), (.03, .028, .026), .7, 0),
     "HAZARD": ((.60, .32, .02), (.5, .27, .02), .6, 0), "LINE": ((.52, .30, .03), (.42, .25, .03), .7, 0),
-    "HEAT": ((.17, .155, .14), (.105, .092, .082), .50, .5), "SOOT": ((.030, .026, .024), (.016, .014, .013), .85, 0), "GLASS": ((.022, .032, .038), (.040, .046, .046), .20, 0)}
+    "HEAT": ((.17, .155, .14), (.105, .092, .082), .50, .5), "SOOT": ((.030, .026, .024), (.016, .014, .013), .85, 0), "GLASS": ((.022, .032, .038), (.040, .046, .046), .20, 0),
+    "GIRDER": ((.135, .080, .057), (.092, .061, .047), .72, .1), "CONCRETE": ((.27, .255, .225), (.175, .165, .145), .88, 0), "ROPE": ((.070, .064, .058), (.040, .036, .032), .62, .4),
+    "SLATE": ((.105, .150, .190), (.070, .100, .128), .62, .05), "BONE": ((.40, .37, .305), (.30, .27, .215), .64, 0), "IRON": ((.068, .076, .084), (.044, .048, .053), .58, .35),
+    "CANVAS": ((.120, .118, .062), (.080, .078, .043), .92, 0), "STRAP": ((.105, .082, .045), (.070, .055, .032), .88, 0)}
 SCORCH = [(0, (.165, .15, .135)), (.10, (.20, .150, .085)), (.22, (.165, .080, .045)), (.34, (.095, .055, .085)), (.46, (.070, .088, .125)), (.60, (.125, .118, .115)), (.82, (.085, .072, .062)), (1, (.030, .026, .024))]   # an engine's bell, from its throat to its mouth
-names = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [n for n in ("Inside", "Mount", "Peel", "Fins", "Torn", "Door", "Holed", "Frame", "Parts", "Stern", "Bell", "Bow") if n in bpy.data.objects]
+names = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [n for n in ("Inside", "Mount", "Peel", "Fins", "Torn", "Door", "Holed", "Frame", "Parts", "Stern", "Bell", "Bow", "Crane", "Cargo") if n in bpy.data.objects]
 
 
 def paint(m):
@@ -101,13 +106,15 @@ def paint(m):
     prone = add(mul(far_[2], m_("MINIMUM", source, 1.0)), mul(m_("SUBTRACT", 1.0, far_[2]), .5))
     if m.name == "GLASS":                                                 # it doesn't rust
         prone = mul(prone, 0.0)
+    if m.name in ("CANVAS", "STRAP"):                                     # nor does cloth, but it does get dusty
+        prone = mul(prone, .1)
     base, dull, rough, metal = LOOKS[m.name]
-    painted = m.name in ("OCHRE", "PALE", "HAZARD", "LINE", "GREY", "PRIMER", "FRESH")
+    painted = m.name in ("OCHRE", "PALE", "HAZARD", "LINE", "GREY", "PRIMER", "FRESH", "GIRDER", "SLATE", "BONE")
     color = mix(ramp(blotch, .3, .7), base, dull)
     if painted:                                                           # each plate its own shade, and bleached in patches
         hsv = new("ShaderNodeHueSaturation", Color=color, Value=add(.90, mul(geo.outputs["Random Per Island"], .14)),
                   Saturation=add(.88, mul(m_("FRACT", mul(geo.outputs["Random Per Island"], 7.3)), .16)))
-        color = mix(mul(ramp(noise(.23, 5, shift=17), .45, .72), .45), hsv.outputs[0], (.38, .28, .15) if m.name in ("OCHRE", "PALE", "FRESH") else (.33, .33, .31) if m.name != "PRIMER" else (.27, .14, .09))
+        color = mix(mul(ramp(noise(.23, 5, shift=17), .45, .72), .45), hsv.outputs[0], (.38, .28, .15) if m.name in ("OCHRE", "PALE", "FRESH") else (.27, .14, .09) if m.name == "PRIMER" else (.165, .125, .100) if m.name == "GIRDER" else (.17, .20, .215) if m.name == "SLATE" else (.46, .42, .34) if m.name == "BONE" else (.33, .33, .31))
     color = mix(mul(ramp(streak, .46, .70), .16 if painted else .25), color, (.13, .085, .05))
     color = mix(mul(ramp(thin, .55, .72), .10), color, (.10, .06, .035))
     if m.name in ("HEAT", "SOOT"):                                        # make_engine.py's "scorch": how far down the bell it is
@@ -126,9 +133,9 @@ def paint(m):
         less = .035 if m.name == "FRESH" else 0.0
         soft = ramp(flaky, .50 + less, .58 + less)
         first, second = ramp(flaky, .578 + less, .588 + less), ramp(flaky, .622 + less, .632 + less)
-        color = mix(mul(soft, .30), color, (.30, .235, .15) if m.name != "PRIMER" else (.12, .06, .04))
+        color = mix(mul(soft, .30), color, (.12, .06, .04) if m.name == "PRIMER" else (.15, .125, .11) if m.name == "GIRDER" else (.12, .145, .16) if m.name == "SLATE" else (.30, .235, .15))
         if m.name != "PRIMER":
-            color = mix(mul(first, .8), color, (.36, .32, .25) if m.name != "PALE" else (.25, .235, .21))
+            color = mix(mul(first, .8), color, (.25, .235, .21) if m.name in ("PALE", "BONE") else (.185, .19, .185) if m.name == "GIRDER" else (.36, .32, .25))   # the crane was grey once
         color = mix(mul(second, .9), color, (.17, .075, .046))
         # Scuffs and scrapes, every way, where things have knocked against it.
         scrape = mul(ramp(noise(3.0, 6, (.22, 1, 1.0), 51), .60, .67), ramp(noise(.5, 3, shift=53), .5, .62))
@@ -140,7 +147,7 @@ def paint(m):
     rust = ramp(add(much, mul(m_("SUBTRACT", fine, .5), .16)), .70 - .06 * RUSTY, .735 - .06 * RUSTY)   # then it's gone, with a ragged edge
     deep = mix(ramp(mid, .35, .65), (.175, .062, .020), (.085, .034, .017))
     deep = mix(mul(ramp(fine, .5, .75), .7), deep, (.29, .115, .035))
-    share = 1.0 if painted else .30 if m.name == "HEAT" else .10 if m.name == "SOOT" else .12 if m.name == "GLASS" else .75
+    share = 1.0 if painted else .30 if m.name == "HEAT" else .10 if m.name == "SOOT" else .12 if m.name in ("GLASS", "CONCRETE") else 0.0 if m.name in ("CANVAS", "STRAP") else .75
     color = mix(mul(rim, .55 * share), color, (.27, .125, .042))
     color = mix(mul(rust, share), color, deep)
     chip = mul(ramp(add(mul(edge, .55), mul(fine, .75)), .72, .80), ramp(edge, .1, .4))

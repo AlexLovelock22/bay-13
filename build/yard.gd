@@ -1,6 +1,6 @@
 class_name RCYard
 ## The breaker's yard: a dead space freighter lying across the river, being cut up, under a gantry crane. The wreck's
-## made of build/wreck.gd's pieces; the rest is still a block-out, in plain boxes. Three ways from base to base: the north bridge between the clifftops, through the wreck's
+## made of build/wreck.gd's pieces, and so are the crane and the cargo; the containers and scrap are still a block-out, in plain boxes. Three ways from base to base: the north bridge between the clifftops, through the wreck's
 ## hold (or over its roof, or along the river under it), and the low south bridge. Under the north cliff there's a ledge,
 ## with a gangway from it to the wreck's roof. South of each base is a hill,
 ## sloping up from the outer corner. A long road goes from behind each base, up between the cliffs and round onto the clifftop. The ground's from tools/shape_yard.py, which has to agree with where things are
@@ -87,7 +87,6 @@ static func room_for(spot: Vector2, size: float) -> bool:
 
 static func build(arena: RCArena) -> void:
 	var hull := RCModels.lit(Color(0.42, 0.33, 0.17), 0.1, 0.8)
-	var crane := RCModels.lit(Color(0.24, 0.20, 0.17), 0.3, 0.7)
 	var scrap := RCModels.lit(Color(0.33, 0.31, 0.29), 0.1, 0.85)
 	for side: float in [-1, 1]:
 		_wreck(arena, side)
@@ -111,24 +110,12 @@ static func build(arena: RCArena) -> void:
 		RCWreck.part(arena, "Deck", Transform3D(Basis(), from), Vector3(CUT * 2.0 / 33.0, 1, 1))
 		RCWreck.part(arena, "Rail", Transform3D(Basis(), from + Vector3(0, 0, -4.6)), Vector3(CUT * 2.0 / 33.0, 1, 1))
 	RCWreck.trestle(arena, Vector3(0, DECK - 1.39, -17.7), 1.1, FLOOR)
-	_box(arena, 1, Vector3(-4.5, FLOOR, 8), Vector3(4.5, FLOOR + 3.4, 12), scrap)
+	RCWreck.cargo(arena, "CargoLong", Transform3D(Basis(), Vector3(0, FLOOR, 10)))
 	for side: float in [-1, 1]:
-		_box(arena, side, Vector3(8, FLOOR, -17), Vector3(12, FLOOR + 2.8, -9), scrap)
+		_cargo(arena, side)
 
-	# The crane, standing in the river, with a plate of the roof hanging from it.
-	for side: float in [-1, 1]:
-		for z: float in [-58, 58]:
-			_box(arena, side, Vector3(8, 6, z - 2.5), Vector3(13, 80, z + 2.5), crane)
-			_box(arena, side, Vector3(6, 6, z - 4.5), Vector3(15, 19.5, z + 4.5), scrap)
-		_box(arena, side, Vector3(8.5, 80, -72), Vector3(12.5, 86, 72), crane)
-	for z: float in [-58, 0, 58]:
-		_box(arena, 1, Vector3(-8.5, 81, z - 2), Vector3(8.5, 85, z + 2), crane)
-	for z: float in [-58, 58]:
-		for y: float in [36, 58]:
-			_box(arena, 1, Vector3(-8, y, z - 1), Vector3(8, y + 2.5, z + 1), crane)
-	arena.block(Vector3(0, 64, 0), Vector3(26, 1.2, 17), hull, true, 0.35, 0.12)
-	for x: float in [-8, 8]:
-		_box(arena, 1, Vector3(x - 0.25, 64, -0.25), Vector3(x + 0.25, 81, 0.25), crane)
+	# The crane, standing in the river with its beam along it, and a slab of the roof hanging from it.
+	RCWreck.crane(arena, Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(0, RCRiver.WATER, 0)))
 
 # Half of the wreck, of the pieces build/wreck.gd puts together: seven slices from its mouth in, and a torn end over the river. In
 # the hold two walls stop it being seen or shot straight through, and there's a way up: a ramp along the north side to the side
@@ -198,6 +185,29 @@ static func _wreck(arena: RCArena, side: float) -> void:
 	# What it's propped up on, out over the river.
 	for z: float in [-15, 15]:
 		RCWreck.prop(arena, Vector3(33 * side, BELLY, z), Vector3.UP, Vector3(24 * side, RCRiver.ground(24 * side, z) - 0.1, z))
+
+# What's left of its cargo, and what the breakers have got as far as carrying out: where, turned how much, and how far up. It's all
+# well clear of PATHS. Run tools/note_wreck.gd after moving any that's in the ship, for the shade round it.
+const CARGO := {
+	"CargoCrate": [[Vector2(45, 17), 1.57, 0.0], [Vector2(45, 12.7), 1.60, 0.0], [Vector2(45.1, 15.1), 1.50, 3.0], [Vector2(24, 10.5), 0.35, 0.0],
+		[Vector2(54, 16.6), 1.54, 0.0], [Vector2(95.6, -14.6), 1.57, 0.0], [Vector2(95.4, -14.4), 1.66, 3.0], [Vector2(84.7, 20.4), 0.05, 0.0]],
+	"CargoLong": [[Vector2(31, -20), 0.0, 0.0], [Vector2(54.2, 9), 1.57, 0.0]],
+	"CargoTank": [[Vector2(12.5, -14), 1.57, 0.0], [Vector2(95.6, -8), 1.57, 0.0]],
+	"CargoMachine": [[Vector2(34, 20.2), -0.06, 0.0], [Vector2(95.4, -1), 1.50, 0.0]],
+	"CargoStack": [[Vector2(12.7, -9), 0.12, 0.0], [Vector2(40.6, 19.6), 0.3, 0.0], [Vector2(54.2, 20.4), 0.15, 0.0], [Vector2(88.6, 20.3), -0.1, 0.0]],
+	"CargoBurst": [[Vector2(38.4, -20.4), 0.05, 0.0], [Vector2(79.6, 20.2), 3.1, 0.0]],
+}
+const CARRIED_OUT := { # and by its door and its mouth, on the ground
+	"CargoCrate": [[Vector2(76.5, 33.5), 0.5]], "CargoStack": [[Vector2(74.5, 29.2), 0.1]], "CargoBurst": [[Vector2(57.6, 30.5), 0.8]],
+	"CargoLong": [[Vector2(112, 24.8), 0.05]], "CargoTank": [[Vector2(113.5, -22.5), 0.02]],
+}
+static func _cargo(arena: RCArena, side: float) -> void:
+	for piece: String in CARGO:
+		for one: Array in CARGO[piece]:
+			RCWreck.cargo(arena, piece, Transform3D(Basis(Vector3.UP, one[1] * side), Vector3(one[0].x * side, FLOOR + one[2], one[0].y)))
+	for piece: String in CARRIED_OUT:
+		for one: Array in CARRIED_OUT[piece]:
+			RCWreck.cargo(arena, piece, Transform3D(Basis(Vector3.UP, one[1] * side), Vector3(one[0].x * side, _lowest(side, one[0], 2.4) - 0.05, one[0].y)), true)
 
 # Something as big in each place on both sides: the bow and the engines on one, stacks of scrap and containers on the other.
 static func _cover(arena: RCArena, side: float, hull: Material, scrap: Material) -> void:

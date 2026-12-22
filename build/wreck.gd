@@ -17,7 +17,10 @@ const CLOUDS := "res://maps/textures/ground_noise.png" # as the ground's
 const PARTS := "res://maps/wreck/wreck_parts.glb"
 const ENGINE := "res://maps/wreck/wreck_engine.glb"
 const BOW := "res://maps/wreck/wreck_bow.glb"
-const BROKEN_OFF := { "Stern": ENGINE, "Bell": ENGINE, "Bow": BOW } # what's in those
+const CRANE := "res://maps/wreck/wreck_crane.glb"
+const CARGO := "res://maps/wreck/wreck_cargo.glb"
+const BROKEN_OFF := { "Stern": ENGINE, "Bell": ENGINE, "Bow": BOW, "CraneLeg": CRANE, "CraneTower": CRANE, "CraneSpan": CRANE, "CraneEnd": CRANE, "CraneTrolley": CRANE, "CraneLoad": CRANE, "CraneMend": CRANE,
+	"CargoCrate": CARGO, "CargoLong": CARGO, "CargoTank": CARGO, "CargoMachine": CARGO, "CargoStack": CARGO, "CargoBurst": CARGO } # what's in those
 const HULL := ["Inside", "Mount", "Peel", "Fins", "Torn"] # what's in the first; the rest is in the other
 const LAMPS := {
 	"RED": { "color": Color(1.0, 0.10, 0.04), "power": 5.0, "beats": 0.6 },
@@ -117,6 +120,30 @@ static func part(arena: RCArena, piece: String, at: Transform3D, stretch := Vect
 		_mesh(arena, piece, at * Transform3D(Basis.from_scale(stretch), Vector3.ZERO), false)
 	for box: Array in BOXES.get(piece, []):
 		_solid(arena, at, box[0] * stretch, box[1] * stretch)
+
+## Something from its hold, made by tools/make_cargo.py, whose sizes these are: its middle's at x 0, z 0, and it stands on y 0.
+const CARGO_BOXES := {
+	"CargoCrate": [[Vector3(-2, 0, -1.5), Vector3(2, 3, 1.5)]],
+	"CargoLong": [[Vector3(-4.5, 0, -2), Vector3(4.5, 3.4, 2)]],
+	"CargoTank": [[Vector3(-2.95, 0, -1.6), Vector3(2.95, 0.4, 1.6)], [Vector3(-1.75, 0.4, -1.68), Vector3(1.75, 2.1, 1.68)]],
+	"CargoMachine": [[Vector3(-2.5, 0, -1.32), Vector3(2.5, 0.42, 1.32)], [Vector3(-2.35, 0.42, -1.15), Vector3(1.9, 2.75, 1.15)]],
+	"CargoStack": [[Vector3(-1.5, 0, -1.5), Vector3(1.5, 1.18, 1.5)]],
+	"CargoBurst": [[Vector3(-2, 0, -1.5), Vector3(2, 3, 1.5)], [Vector3(0.1, 0.1, 1.5), Vector3(1.2, 1.2, 2.1)]],
+}
+static func cargo(arena: RCArena, piece: String, at: Transform3D, outside := false) -> void:
+	if noting and not outside:
+		noted.append([piece, at, Vector3.ONE])
+	if arena.fx.draws:
+		var node := _mesh(arena, piece, at, false)
+		if outside:
+			node.set_instance_shader_parameter("along", Vector2(-1000, 1)) # as the end frame: it gets muddy
+	for box: Array in CARGO_BOXES[piece]:
+		_solid(arena, at, box[0], box[1])
+	if piece == "CargoTank":
+		var round := []
+		for i in 8:
+			round.append(Vector2(1.88, 0) + Vector2.from_angle(TAU * (i + 0.5) / 8.0) * 1.68)
+		_wrapped(arena, at, round, -2.5, 2.5, false)
 
 ## Trestles, one on another, from the ground (or `floor`) up to `top`, holding up something that goes along x.
 static func trestle(arena: RCArena, top: Vector3, wide := 1.0, floor := -INF) -> void:
@@ -226,6 +253,97 @@ static func bow(arena: RCArena, where: Transform3D, size := 1.0) -> void:
 			_wrapped(arena, where, [Vector2(0.3, 7.9 * s), Vector2(0.3, 13.9 * s), Vector2(0.8, 13.9 * s), Vector2(6.3, 11.7 * s), Vector2(6.3, 10.7 * s), Vector2(3.9, 8.7 * s)].map(func(at: Vector2) -> Vector2: return at * size), (x - 0.85) * size, (x + 0.85) * size, false)
 	_solid(arena, where, Vector3(9.9, -1.0, -5.35) * size, Vector3(31.2, 2.7, 5.35) * size) # the girders under it
 	_solid(arena, where, Vector3(23.6, 14.5, -1.7) * size, Vector3(27.6, 15.6, 1.7) * size)
+
+## The breakers' crane, over its middle: `where`'s x goes along its beam, with the river's surface at y 0. Made by tools/make_crane.py,
+## whose sizes these are. Every girder in it can be hit, and shots go between them; the ropes are only looks. There's no way up it but to fly.
+static func crane(arena: RCArena, where: Transform3D) -> void:
+	const TOWER := 45.0 # how far each is from its middle
+	const NODES := [5.6, 17.4, 28.0, 37.4, 45.6, 52.0] # how high a tower's cross-beams are
+	const SIDE := 4.4 # how far out the beam's chords are
+	var out := func(y: float) -> float: return lerpf(10.5, 4.0, (y - 4.5) / 49.5) # and a leg's middle, up at y
+	var slab := Vector3(0.045, 1, -0.055).normalized() # the way its top faces
+	if arena.fx.draws:
+		for x: float in [-TOWER, TOWER]:
+			for turn: float in [0, PI]:
+				_crane_part(arena, "CraneLeg", where * Transform3D(Basis(Vector3.UP, turn), Vector3(x, 0, 0)))
+			_crane_part(arena, "CraneTower", where * Transform3D(Basis(), Vector3(x, 0, 0)))
+			_crane_part(arena, "CraneEnd", where * Transform3D(Basis(Vector3.UP, 0.0 if x > 0.0 else PI), Vector3(x, 0, 0)))
+		for i in 9:
+			_crane_part(arena, "CraneSpan", where * Transform3D(Basis(), Vector3(-TOWER + 10.0 * i, 0, 0)))
+		_crane_part(arena, "CraneMend", where * Transform3D(Basis(), Vector3(-25, 0, 0)))
+		_crane_part(arena, "CraneTrolley", where)
+		var hung := Node3D.new() # it sways a little, only to look at: by less than 15 cm
+		hung.transform = where * Transform3D(Basis(), Vector3(0, 62, 0))
+		arena.add_child(hung)
+		var load_ := _crane_part(hung, "CraneLoad", Transform3D(Basis(), Vector3(0, -62, 0)))
+		load_.ready.connect(func() -> void:
+			var still := hung.basis
+			var sway := hung.create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			for way: float in [1, -1]:
+				sway.tween_method(func(turn: float) -> void: hung.basis = still * Basis(Vector3(0.35, 0, 1).normalized(), turn), -0.006 * way, 0.006 * way, 4.6))
+	for x: float in [-TOWER, TOWER]:
+		for s: float in [-1, 1]:
+			_solid(arena, where, Vector3(x - 2.9, -9, 10.5 * s - 2.9), Vector3(x + 2.9, 4.6, 10.5 * s + 2.9))
+			_strut(arena, where, Vector3(x, 4.5, 10.5 * s), Vector3(x, 54, 4.0 * s), 3.2, 2.6)
+			_strut(arena, where, Vector3(x, 54, SIDE * s), Vector3(x, 62, SIDE * s), 1.7, 1.7)
+			for i in NODES.size() - 1:
+				var low: float = NODES[i] + 0.75
+				var high: float = NODES[i + 1] - 0.75
+				_strut(arena, where, Vector3(x, low, -s * (out.call(low) - 1.6)), Vector3(x, high, s * (out.call(high) - 1.6)), 0.85, 0.95)
+		for y: float in NODES:
+			_strut(arena, where, Vector3(x, y, -out.call(y)), Vector3(x, y, out.call(y)), 1.0, 1.15)
+		_solid(arena, where, Vector3(x - 2, 52.5, -5.9), Vector3(x + 2, 54, 5.9))
+	for s: float in [-1, 1]:
+		for y: float in [54.6, 61.4]:
+			_solid(arena, where, Vector3(-52, y - 0.6, SIDE * s - 0.6), Vector3(52, y + 0.6, SIDE * s + 0.6))
+		var joints: Array = [-52.0] + range(10).map(func(i: int) -> float: return -TOWER + 10.0 * i) + [52.0]
+		for i in joints.size() - 1:
+			var from: float = joints[i]
+			var to: float = joints[i + 1]
+			for j: float in [-1, 1]:
+				_strut(arena, where, Vector3(from + 0.55, 58 - 3 * j, SIDE * s), Vector3(to - 0.55, 58 + 3 * j, SIDE * s), 0.75, 0.92)
+			if absf(from) < 44.0:
+				_solid(arena, where, Vector3(from - 0.48, 55, SIDE * s - 0.45), Vector3(from + 0.48, 61, SIDE * s + 0.45))
+	for i in 19: # between its sides
+		if i < 18 and i % 2 == 1 or i % 2 == 0:
+			for y: float in ([61.4] if i % 2 else [54.6, 61.4]):
+				_solid(arena, where, Vector3(-TOWER + 5.0 * i - 0.4, y - 0.47, -SIDE), Vector3(-TOWER + 5.0 * i + 0.4, y + 0.47, SIDE))
+	for s: float in [-1, 1]:
+		for y: float in [54.6, 61.4]:
+			_solid(arena, where, Vector3(51.45 * s - 0.5, y - 0.47, -SIDE), Vector3(51.45 * s + 0.5, y + 0.47, SIDE))
+		_solid(arena, where, Vector3(51.45 * s - 0.5, 55, -SIDE - 0.5), Vector3(51.45 * s + 0.5, 61, -SIDE + 0.5))
+		_solid(arena, where, Vector3(51.45 * s - 0.5, 55, SIDE - 0.5), Vector3(51.45 * s + 0.5, 61, SIDE + 0.5))
+		_strut(arena, where, Vector3(51.45 * s, 55, -SIDE), Vector3(51.45 * s, 61, SIDE), 0.62, 0.8)
+		_strut(arena, where, Vector3(51.45 * s, 61, -SIDE), Vector3(51.45 * s, 55, SIDE), 0.62, 0.8)
+	# The winch, its cabin, and what hangs from it.
+	_solid(arena, where, Vector3(-7.3, 62.4, -4.9), Vector3(7.3, 64.25, 4.9))
+	for s: float in [-1, 1]:
+		var drum := []
+		for i in 8:
+			drum.append(Vector2(66.45, 2.45 * s) + Vector2.from_angle(TAU * (i + 0.5) / 8.0) * 2.2)
+		_wrapped(arena, where, drum, -5.4, 5.4, false)
+		_solid(arena, where, Vector3(-8.4, 64.2, 2.45 * s - 1), Vector3(-5.4, 66.6, 2.45 * s + 1))
+	_solid(arena, where, Vector3(3.1, 57.6, 5.8), Vector3(6.7, 61.8, 9.2))
+	var turned := Basis((Vector3.RIGHT - slab * slab.x).normalized(), slab, (Vector3.RIGHT - slab * slab.x).normalized().cross(slab))
+	_solid(arena, where * Transform3D(turned, Vector3(0.6, 41.6, 0.4)), Vector3(-15, -1.8, -10), Vector3(15, 0, 10))
+	for s: float in [-1, 1]:
+		_solid(arena, where, Vector3(-9.2, 45.8, 3.5 * s - 0.45), Vector3(9.2, 46.8, 3.5 * s + 0.45))
+		_solid(arena, where, Vector3(3.4 * s - 1, 48.6, -0.55), Vector3(3.4 * s + 1, 51.1, 0.55))
+		for x: float in [3.4, 8.6]:
+			_solid(arena, where, Vector3(x * s - 0.4, 45.85, -3.5), Vector3(x * s + 0.4, 46.75, 3.5))
+
+static func _crane_part(into: Node3D, piece: String, at: Transform3D) -> MeshInstance3D:
+	var node := _mesh(into, piece, at, false)
+	node.set_instance_shader_parameter("along", Vector2(-1000, 1)) # it's all outside
+	return node
+
+# A straight girder between two points, so wide across and so high.
+static func _strut(arena: RCArena, where: Transform3D, from: Vector3, to: Vector3, wide: float, high: float) -> void:
+	var way := (to - from).normalized()
+	var side := way.cross(Vector3.UP if absf(way.y) < 0.99 else Vector3.RIGHT).normalized()
+	var box := BoxShape3D.new()
+	box.size = Vector3(from.distance_to(to), high, wide)
+	RCRobot.add_shape(arena._solid, box, where * Transform3D(Basis(way, side.cross(way), side), (from + to) / 2.0))
 
 # The solid wrapped round some points, and the same ones on the other side.
 static func _hull(arena: RCArena, where: Transform3D, points: PackedVector3Array, both := true) -> void:
@@ -357,7 +475,7 @@ static func _load_piece(piece: String, space: bool) -> ArrayMesh:
 	var kit: Node = load(KIT if piece in HULL else BROKEN_OFF.get(piece, PARTS)).instantiate()
 	var mesh: ArrayMesh = (kit.find_child(piece, true, false) as MeshInstance3D).mesh.duplicate()
 	kit.free()
-	var painted: String = piece.to_lower() if piece in HULL or piece in WHOLE_SIDES or piece in BROKEN_OFF or piece == "Frame" else "parts"
+	var painted: String = "crane" if BROKEN_OFF.get(piece) == CRANE else "cargo" if BROKEN_OFF.get(piece) == CARGO else piece.to_lower() if piece in HULL or piece in WHOLE_SIDES or piece in BROKEN_OFF or piece == "Frame" else "parts"
 	for i in mesh.get_surface_count():
 		var was := mesh.surface_get_material(i)
 		var kind := was.resource_name.to_upper() if was else ""
@@ -392,7 +510,7 @@ static func _painted(maps: String, space: bool) -> ShaderMaterial:
 		for same: String in ["tops", "middle", "size"]:
 			look.set_shader_parameter(same, RCRiver.water_look.get_shader_parameter(same))
 		look.set_shader_parameter("nooks", load("res://maps/wreck/nooks.png"))
-		look.set_shader_parameter("part", 1.0 if maps == "parts" else 0.0)
+		look.set_shader_parameter("part", 1.0 if maps in ["parts", "cargo"] else 0.0)
 	look.set_shader_parameter("name_map", load("res://maps/wreck/name.png"))
 	look.set_shader_parameter("detail_map", load("res://hangar/detail.png"))
 	_paints[key] = look

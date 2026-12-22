@@ -5,6 +5,8 @@ or make_wreck_parts.py.
     blender -b art/wreck_parts.blend --python tools/export_wreck.py
     blender -b art/wreck_engine.blend --python tools/export_wreck.py
     blender -b art/wreck_bow.blend --python tools/export_wreck.py
+    blender -b art/wreck_crane.blend --python tools/export_wreck.py
+    blender -b art/wreck_cargo.blend --python tools/export_wreck.py
 
 Each piece keeps one painted material, named after it (INSIDE, MOUNT...: its baked textures), and VOID, the plain dark
 between its plates, and some RED or LIT: lamps.
@@ -14,7 +16,7 @@ import bpy, os
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.makedirs(os.path.join(ROOT, "maps", "wreck"), exist_ok=True)
 made = []
-for o in [o for o in bpy.data.objects if o.type == "MESH" and not o.name.startswith("OTHER_") and o.name != "Parts"]:       # those are made one by one from it
+for o in [o for o in bpy.data.objects if o.type == "MESH" and not o.name.startswith("OTHER_") and o.name not in ("Parts", "Crane", "Cargo")]:       # those are made one by one from it
     plain = ["VOID", "RED", "LIT"]
     which = [plain.index(m.name) + 1 if m.name in plain else 0 for m in o.data.materials]
     index = [which[p.material_index] for p in o.data.polygons]
