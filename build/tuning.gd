@@ -62,10 +62,10 @@ extends Resource
 @export var laser_refire := 0.8 ## Seconds between shots of one SMG. Up to six take turns, so more fire faster.
 @export var laser_spread := 0.8 ## Degrees.
 @export var laser_swivel := 720.0 ## Swivel speed: how fast the gun can turn, degrees per second. This keeps up with the mouse.
-@export var plasma_damage := 150.0 ## At the middle of the blast, fading to nothing at its edge.
-@export var plasma_radius := 3.5
+@export var plasma_damage := 75.0 ## At the middle of the blast, fading to nothing at its edge.
+@export var plasma_radius := 4.5 ## Metres its blast reaches.
 @export var plasma_refire := 4.0 ## Seconds between volleys. The charging sound lasts 4.
-@export var plasma_speed := 80.0 ## m/s.
+@export var plasma_speed := 120.0 ## m/s.
 @export var plasma_swivel := 150.0 ## Degrees per second: just over a second to turn right round.
 @export var rail_damage := 800.0 ## Per shot. Spent on the part it hits, then the ones just behind it. A cube has 100 health.
 @export var rail_depth := 3.0 ## Metres: the furthest in it can do damage.

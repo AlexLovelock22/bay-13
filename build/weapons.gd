@@ -361,7 +361,7 @@ func _fly(delta: float) -> void:
 			shell.position += dir * step
 			continue
 		var drawn := shell.position + dir * step + shell.aside * maxf(1.0 - shell.age / shell.settle, 0.0)
-		var mote := 0.035 if shell.aside else 0.12 # close by, through the sights, big ones are just squares
+		var mote := 0.05 if shell.aside else 0.2 # close by, through the sights, big ones are just squares
 		fx.trail(shell.shown.lerp(drawn, randf()), _tint(PLASMA), mote)
 		fx.trail(shell.shown.lerp(drawn, randf()), _tint(PLASMA), mote)
 		shell.position += dir * step
