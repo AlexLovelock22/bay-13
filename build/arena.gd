@@ -41,7 +41,7 @@ signal spawned(entry: Entry)
 signal claimed(type: int, from: Vector3, dir: Vector3, struck: Dictionary) # your shot hit something, but the server decides what that does
 
 var tune: RCTuning
-var map := "test" # or "river", where matches are played
+var map := "test" # or one of RCRiver.SITES: "river", where matches are played, or "yard"
 var fx: RCStage
 var entries: Array[Entry] = []
 var hurts := true # whether what shots do is decided here. In a match on a server, the server does that
@@ -61,7 +61,9 @@ func _init(tuning: RCTuning, stage: RCStage, on := "test") -> void:
 	map = on
 
 func _ready() -> void:
-	position = RCRiver.PLACE if map == "river" else PLACE
+	if map != "test":
+		RCRiver.use(map)
+	position = RCRiver.PLACE if map != "test" else PLACE
 	_ray.collision_mask = RCRobot.WORLD_LAYER
 	add_child(fx)
 	_solid.collision_layer = RCRobot.WORLD_LAYER
@@ -73,7 +75,7 @@ func _ready() -> void:
 	sun.rotation_degrees = SUN
 	sun.light_color = Color(1.0, 0.95, 0.87)
 	sun.light_energy = 1.5
-	if map == "river": # through thin cloud
+	if map != "test": # through thin cloud
 		sun.light_energy = 1.2
 		sun.shadow_blur = 1.8
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
@@ -84,7 +86,7 @@ func _ready() -> void:
 		var mesh := _stone("boulder_%d" % i)
 		_boulders.append(mesh)
 		_boulder_points[mesh] = mesh.create_convex_shape().points
-	if map == "river":
+	if map != "test":
 		RCRiver.build(self, _solid, fx.draws)
 	else:
 		_build_test()
@@ -334,6 +336,8 @@ func _hurt(target: Entry) -> void:
 ## With the targets, allies and crates, or with nobody and nothing loose in it.
 func open(practice := true) -> void:
 	show()
+	if map != "test":
+		RCRiver.use(map)
 	set_shadows()
 	if not practice:
 		return
@@ -375,7 +379,7 @@ func _spawn(target: Entry) -> void:
 	target.robot.hurts = hurts
 	add_child(target.robot)
 	target.robot.global_transform = Transform3D()
-	if map == "river":
+	if map != "test":
 		target.robot.water = position.y + RCRiver.WATER
 		if fx.draws:
 			target.robot.shade_ground()
@@ -438,7 +442,7 @@ func draw(delta: float) -> void:
 	for target in entries:
 		if target.robot:
 			target.robot.draw(delta)
-	if map == "river" and RCRiver.water_look:
+	if map != "test" and RCRiver.water_look:
 		_wakes()
 
 # Tells the river where the robots in it are, so it draws their wakes and where they blow on it.
@@ -481,7 +485,7 @@ func act(delta: float) -> void:
 ## Whether a robot could be there: the server puts anyone it hears is somewhere else back. The walls round the edge go up
 ## as high as anyone can fly, so it's only ever someone cheating, or a robot that fell through the world.
 func contains(point: Vector3) -> bool:
-	var ground := RCRiver.BOUNDS if map == "river" else GROUND
+	var ground := RCRiver.BOUNDS if map != "test" else GROUND
 	return AABB(ground.position - Vector3(10, 150, 10), ground.size + Vector3(20, 150 + WALL_HEIGHT, 20)).has_point(point - position)
 
 # --- Shooting ---

@@ -32,7 +32,7 @@ var _robot: RCRobot # the one it had last time it chose
 func _init(entry: RCArena.Entry, arena: RCArena) -> void:
 	_entry = entry
 	_arena = arena
-	if arena.map == "river":
+	if arena.map != "test":
 		_paths = RCRiver.paths()
 	_choose()
 
@@ -72,8 +72,8 @@ func _choose_path(from: Vector3, lost: bool) -> void:
 		var next: Array = _paths[_at][1].filter(func(named: String) -> bool: return named != _from)
 		if next.is_empty():
 			next = _paths[_at][1]
-		var on_lane := next.filter(func(named: String) -> bool: return RCRiver.LANES.get(named.trim_prefix("+"), "") == _lane)
-		var anywhere := next.filter(func(named: String) -> bool: return not RCRiver.LANES.has(named.trim_prefix("+"))) # the bases and the ground in front
+		var on_lane := next.filter(func(named: String) -> bool: return RCRiver.lanes().get(named.trim_prefix("+"), "") == _lane)
+		var anywhere := next.filter(func(named: String) -> bool: return not RCRiver.lanes().has(named.trim_prefix("+"))) # the bases and the ground in front
 		if on_lane:
 			next = on_lane
 		elif anywhere:

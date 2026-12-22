@@ -193,3 +193,18 @@ above, amber lamps on the struts. The game starts here.
 - `tools/make_hangar.py` (REPLACES `art/hangar.blend`), then `bake_hangar.py` (4 minutes; name pieces after `--` to do only those)
   and `place_hangar.py`, which sets out the room. After a hand edit to the .blend, run only the last two.
 - After any change to the room or its lights: open `bay13.tscn`, select Lightmap and press Bake Lightmaps (about 10 seconds).
+
+### The bridges (PC-08 Canyon class)
+
+The river map's bridges, from the concept sheet of a deck module on its foundation pylon. Their paint is between the hangar's and
+the guns': off-white over near-black, worn at the edges, stained by the river at the footing.
+
+- Six pieces: span, link, pier head, column, footing and bank end. A span only goes over a pier, with plain 12 m links between, so piers
+  are about 60 m apart. The column slides into the footing, so piers of any height need no stretching.
+- `tools/make_bridge.py` (REPLACES `art/bridge.blend`), then `bake_bridge.py` and `export_bridge.py`. `build/bridges.gd` lays them along
+  gentle curves and makes what robots bump into: its sizes have to agree with `make_bridge.py`.
+- They're modelled straight, and `maps/bridge/bend.gdshaderinc` bends them, so they need corners every 3 m or so (BENDS in
+  `make_bridge.py`), and no simpler versions for far off, which would lose them. Every material on them has to include it.
+- The ground is shaped to meet the roads when the map's built, so after moving a bridge (LINES in `build/bridges.gd`) run `Update map.bat`.
+- All but the end are the same turned half round, so only half of each is painted.
+- A span is about 29,000 triangles, a link 6,000 and a pier 30,000. 3K-4K textures, 8-18 mm per pixel.

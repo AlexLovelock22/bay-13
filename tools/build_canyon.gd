@@ -2,8 +2,10 @@ extends SceneTree
 ## Builds the canyon the river map is played on, from a World Machine heightmap (raw 16 bit, SOURCE_SIZE across) and its rock
 ## mask, white where it's rock: how high it is, in RCRiver.HEIGHTS, its boulders, in RCRiver.ROCKS, and what it looks like, in RCRiver.LAND, with the sun's
 ## light and shade already worked out.
-##   godot --headless --path . -s tools/build_canyon.gd -- heights.r16 rockmask.png [metres tall] [water level, 0 to 100] [smoothness, 0 to 20]
+##   godot --headless --path . -s tools/build_canyon.gd -- heights.r16 rockmask.png [metres tall] [water level, 0 to 100] [smoothness, 0 to 20] [which map: river or yard]
 ## "Update map.bat" runs it, asking for the last three.
+## It also works out how high the bridges' roads are (build/bridges.gd) and shapes the ground to meet them. What the rest goes by,
+## such as where the boulders and tracks are, is the ground as it was before that, so moving a bridge doesn't move them.
 
 const SOURCE_SIZE := 2048
 const PIECE := 64 # points across each of the squares it's drawn in
@@ -21,12 +23,17 @@ var _loose := PackedFloat32Array() # how freely each point is smoothed, 0 to 1
 var _rows: Array[PackedFloat32Array] = []
 var _shades := PackedFloat32Array()
 var _highest := 0.0
+var _bare := PackedFloat32Array() # how high it was before the bridges
+var _met := PackedFloat32Array() # how much of each point is their doing, 0 to 1
+var _roads: Array[RCBridges.Road] = []
 
 const FINE := 2048 # points across the pictures of the whole ground
 const HIDER := 8 # metres between the points of what hides things behind the cliffs
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
+	if args.size() > 5: # which of RCRiver.SITES
+		RCRiver.use(args[5])
 	if args.size() > 2:
 		tall = args[2].to_float()
 	if args.size() > 3:
@@ -72,12 +79,17 @@ func _initialize() -> void:
 			else:
 				_loose[j * SIZE + i] = _heights[j * SIZE + i]
 	_heights = _loose.duplicate()
+	_meet_bridges()
 	var file := FileAccess.open(RCRiver.HEIGHTS, FileAccess.WRITE)
 	file.store_buffer(_heights.to_byte_array().compress(FileAccess.COMPRESSION_ZSTD))
 	file.close()
 
 	var material := _look(mask)
+	var shaped := _heights
+	_heights = _bare
 	_strew_rocks()
+	_heights = shaped
+	_clear_roads()
 	var land := Node3D.new()
 	land.name = "Canyon"
 	for j in SIZE / PIECE:
@@ -101,7 +113,7 @@ func _initialize() -> void:
 	water.owner = land
 	var scene := PackedScene.new()
 	scene.pack(land)
-	print("CANYON at the bases ", _heights[(SIZE / 2 - 5) * SIZE + SIZE / 2 - 280], " ", _heights[(SIZE / 2 - 5) * SIZE + SIZE / 2 + 280])
+	print("CANYON at the bases ", _ground_at(Vector2(-RCRiver.BASE.x, RCRiver.BASE.y)), " ", _ground_at(RCRiver.BASE))
 	print("CANYON scene ", error_string(ResourceSaver.save(scene, RCRiver.LAND, ResourceSaver.FLAG_COMPRESS)))
 	land.free()
 	quit()
@@ -192,6 +204,53 @@ func _hider() -> ArrayOccluder3D:
 func _height(i: int, j: int) -> float:
 	return _heights[mini(j, SIZE - 1) * SIZE + mini(i, SIZE - 1)]
 
+# --- The bridges ---
+
+## Works out how high each bridge's road is, and shapes the ground to meet it.
+func _meet_bridges() -> void:
+	_bare = _heights.duplicate()
+	_met.resize(SIZE * SIZE)
+	var found := RCBridges.survey(_bare_at)
+	var file := FileAccess.open(RCBridges.kept_in(), FileAccess.WRITE)
+	file.store_string(JSON.stringify(found))
+	file.close()
+	_roads = RCBridges.roads(JSON.parse_string(JSON.stringify(found))) # as the game will read them
+	for road in _roads:
+		var area := Rect2(road.flat(0.0), Vector2.ZERO)
+		for k in 21:
+			area = area.expand(road.flat(road.long * k / 20.0))
+		area = area.grow(48.0)
+		for j in range(maxi(int(area.position.y + SIZE / 2.0), 0), mini(int(area.end.y + SIZE / 2.0), SIZE)):
+			for i in range(maxi(int(area.position.x + SIZE / 2.0), 0), mini(int(area.end.x + SIZE / 2.0), SIZE)):
+				var k := j * SIZE + i
+				var now := RCBridges.shaped(road, Vector2(i - SIZE / 2.0, j - SIZE / 2.0), _heights[k])
+				_heights[k] = now.x
+				_met[k] = maxf(_met[k], now.y)
+		print("CANYON bridge %.0f m, ends %.1f and %.1f high, climbing %.2f and %.2f, middle lifted %.1f" % [road.long, road.ends[0], road.ends[1], road.grades[0], road.grades[1], road.lift])
+
+func _bare_at(x: float, z: float) -> float:
+	var i := clampf(x + SIZE / 2.0, 0.0, SIZE - 1.001)
+	var j := clampf(z + SIZE / 2.0, 0.0, SIZE - 1.001)
+	var k := int(j) * SIZE + int(i)
+	return lerpf(lerpf(_bare[k], _bare[k + 1], i - int(i)), lerpf(_bare[k + SIZE], _bare[k + SIZE + 1], i - int(i)), j - int(j))
+
+## Bare earth where robots come on and off the bridges, thinning out into the grass.
+func _wear_approaches(cover: Image, patches: FastNoiseLite) -> void:
+	for road in _roads:
+		for e in 2:
+			var end := road.flat(0.0 if e == 0 else road.long)
+			for j in range(maxi(int(end.y + SIZE / 2.0) - 40, 0), mini(int(end.y + SIZE / 2.0) + 40, SIZE)):
+				for i in range(maxi(int(end.x + SIZE / 2.0) - 40, 0), mini(int(end.x + SIZE / 2.0) + 40, SIZE)):
+					var near := road.nearest(Vector2(i - SIZE / 2.0, j - SIZE / 2.0))
+					var inward := near.x if e == 0 else road.long - near.x
+					var patch := patches.get_noise_2d(i * 2.0, j * 2.0) * 7.0
+					var worn := smoothstep(-26.0, -3.0, inward + patch) * (1.0 - smoothstep(4.0, 12.0, absf(near.y) + patch)) * (1.0 - smoothstep(BRIDGE_WEAR, BRIDGE_WEAR + 8.0, inward))
+					var was := cover.get_pixel(i, j)
+					was.r = maxf(was.r, worn * 0.8)
+					cover.set_pixel(i, j, was)
+
+const BRIDGE_WEAR := 6.0 # metres in from a bridge's end
+
 # --- What it looks like ---
 
 ## The ground's material, with the two pictures of the map it goes by: which way the land faces and where the sun gets to,
@@ -212,7 +271,7 @@ func _look(mask: Image) -> ShaderMaterial:
 			var sand := 1.0 - smoothstep(0.8, 2.2, _heights[j * SIZE + i] - RCRiver.WATER + patch * 1.5)
 			var across := soft[j * SIZE + mini(i + 1, SIZE - 1)] - soft[j * SIZE + maxi(i - 1, 0)]
 			var along := soft[mini(j + 1, SIZE - 1) * SIZE + i] - soft[maxi(j - 1, 0) * SIZE + i]
-			kinds.set_pixel(i, j, Color(mask.get_pixel(i, j).r, sand, clampf(patch + 0.5, 0.0, 1.0), Vector3(across, 2.0, along).normalized().y))
+			kinds.set_pixel(i, j, Color(mask.get_pixel(i, j).r * (1.0 - _met[j * SIZE + i]), sand, clampf(patch + 0.5, 0.0, 1.0), Vector3(across, 2.0, along).normalized().y))
 	kinds.generate_mipmaps()
 
 	_shades = _by_rows(_shade_row)
@@ -246,7 +305,17 @@ func _look(mask: Image) -> ShaderMaterial:
 	for ground: String in ["gravel", "rubble"]:
 		material.set_shader_parameter(ground + "_look", load("res://maps/textures/%s_look.webp" % ground))
 		material.set_shader_parameter(ground + "_bumps", load("res://maps/textures/%s_bumps.webp" % ground))
-	var cover := _cover(soft, around)
+	_heights = _bare # where the grass is worn goes by the bare ground
+	_loose.fill(1.0)
+	for i in 2:
+		_spread()
+	var bare_soft := _heights
+	for i in 94:
+		_spread()
+	var bare_around := _heights
+	_heights = _bare
+	var cover := _cover(bare_soft, bare_around)
+	_heights = real
 	material.set_shader_parameter("cover", ImageTexture.create_from_image(cover))
 	var pictures := _paint(cover, kinds)
 	material.set_shader_parameter("patterns", ImageTexture.create_from_image(pictures[0]))
@@ -281,6 +350,7 @@ func _cover(soft: PackedFloat32Array, around: PackedFloat32Array) -> Image:
 			var dirt := maxf(smoothstep(0.0, 0.60, patch + smoothstep(0.2, 0.6, steep) * 0.35) * 0.85, maxf(foot * 0.85, shore * 0.8))
 			cover.set_pixel(i, j, Color(dirt, foot * (0.62 + patch * 0.6), tracks[k] / TRACK_REACH, smoothstep(-0.35, 0.25, patches.get_noise_2d(i * 0.8 + 3000.0, j * 0.8)) * 0.3 + 0.7))
 	_worn = cover.duplicate()
+	_wear_approaches(cover, patches)
 	cover.generate_mipmaps()
 	return cover
 
@@ -561,10 +631,29 @@ func _strew_rocks() -> void:
 		var likely := _foot(spot) * 0.55 + _pixel(spot).r * 0.05 + (0.06 if absf(_above_water(spot) - 0.6) < 1.0 else 0.0)
 		if _slope(spot) < 0.9 and _dice.randf() < likely:
 			_rock(spot, 0.12 * pow(3.6, _dice.randf()), 2.0)
+
+## Takes away the boulders the roads run into, and sets the rest on the ground as it is now.
+func _clear_roads() -> void:
+	var kept := PackedFloat32Array()
+	for r in range(0, _rocks.size(), RCRiver.ROCK_NUMBERS):
+		var one := _rocks.slice(r, r + RCRiver.ROCK_NUMBERS)
+		var spot := Vector2(one[0], one[2])
+		var size := one[6]
+		var clear := not (RCRiver.site == "yard" and not RCYard.room_for(spot, size))
+		for road in _roads:
+			if spot.distance_to(road.flat(road.long / 2.0)) > road.long / 2.0 + 40.0:
+				continue
+			var near := road.nearest(spot)
+			if near.x > -16.0 and near.x < road.long + 16.0 and absf(near.y) < RCBridges.WIDTH + 0.7 + size * 1.3 and one[1] + size * 1.2 > road.height(near.x) - 5.0:
+				clear = false
+		if clear:
+			one[1] += _ground_at(spot) - _bare[clampi(int(spot.y + SIZE / 2.0), 0, SIZE - 1) * SIZE + clampi(int(spot.x + SIZE / 2.0), 0, SIZE - 1)]
+			kept.append_array(one)
+	print("CANYON rocks ", kept.size() / RCRiver.ROCK_NUMBERS, ", and ", (_rocks.size() - kept.size()) / RCRiver.ROCK_NUMBERS, " taken off the bridges")
+	_rocks = kept
 	var file := FileAccess.open(RCRiver.ROCKS, FileAccess.WRITE)
 	file.store_buffer(_rocks.to_byte_array())
 	file.close()
-	print("CANYON rocks ", _rocks.size() / RCRiver.ROCK_NUMBERS)
 
 ## Points about this far apart, all over.
 func _spots(apart: float, reach: float) -> PackedVector2Array:
@@ -588,7 +677,7 @@ func _rock(spot: Vector2, size: float, clear: float) -> bool:
 		return false
 	if _pixel(spot).b * TRACK_REACH < minf(clear + size, TRACK_REACH - 0.5) and size > 0.3: # off the tracks
 		return false
-	if absf(absf(spot.x) - 280.0) < 38.0 and absf(spot.y) < 45.0 and size > 0.3: # and the bases
+	if absf(absf(spot.x) - RCRiver.BASE.x) < 38.0 and absf(spot.y) < 45.0 and size > 0.3: # and the bases
 		return false
 	if size > 0.3:
 		size = snappedf(size, 0.25) if size > 0.5 else 0.5 # so that few different shapes are needed
@@ -642,7 +731,7 @@ func _track(soft: PackedFloat32Array, tracks: PackedFloat32Array, worn: Dictiona
 	var middle := SIZE / 2.0
 	var ends: Array[Vector2i] = []
 	for side in 2:
-		ends.append(Vector2i(((Vector2([-280.0, 280.0][side], -5.0) + Vector2.ONE * middle) / STRIDE).round()))
+		ends.append(Vector2i(((Vector2([-1.0, 1.0][side] * RCRiver.BASE.x, RCRiver.BASE.y) + Vector2.ONE * middle) / STRIDE).round()))
 	var path := PackedVector2Array(Array(grid.get_id_path(ends[0], ends[1])).map(func(id: Vector2i) -> Vector2: return Vector2(id * STRIDE)))
 	if path.is_empty():
 		print("CANYON has no way for a track")

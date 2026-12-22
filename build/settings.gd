@@ -101,7 +101,7 @@ func apply() -> void:
 		RCModels.use_slim(value("slim"))
 	var environment: Environment = main.get_node("Environment").environment
 	var drive := main.get_node_or_null("Drive") as RCDrive
-	environment.ssao_enabled = value("contact") and not (drive and drive.active and drive.arena.map == "river") # it has its own (RCDrive._set_sky)
+	environment.ssao_enabled = value("contact") and not (drive and drive.active and drive.arena.map != "test") # it has its own (RCDrive._set_sky)
 	environment.glow_enabled = value("glow")
 	if main.has_node("RobotLight"):
 		main.get_node("RobotLight").shadow_enabled = value("shadows") > 0

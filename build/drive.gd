@@ -78,8 +78,8 @@ func _ready() -> void:
 
 # --- Coming and going ---
 
-## In the test area, or in a match on a server, which is on the river map. On your own there, with river.
-func start(online: RCClient = null, river := false) -> void:
+## In the test area, or in a match on a server, which is on the river map. On your own there or in the yard, by name.
+func start(online: RCClient = null, alone_on := "test") -> void:
 	if active or not _builder.has_seat():
 		return
 	_builder.set_active(false)
@@ -88,7 +88,7 @@ func start(online: RCClient = null, river := false) -> void:
 		if node is Node3D and node.visible and not node in [self, _builder, _camera, $"../Lightmap"]:
 			node.hide()
 			_hidden.append(node)
-	var map := "river" if online or river else "test"
+	var map := "river" if online else alone_on
 	if not _arenas.has(map):
 		var fx := RCEffects.new()
 		fx.shaken.connect(shake)
@@ -98,7 +98,7 @@ func start(online: RCClient = null, river := false) -> void:
 		_arenas[map] = made
 	arena = _arenas[map]
 	_fx = arena.fx
-	_set_sky(map == "river")
+	_set_sky(map != "test")
 	client = online
 	arena.hurts = client == null
 	arena.open(client == null)
@@ -172,7 +172,7 @@ func _on_spawned(entry: RCArena.Entry) -> void:
 func _toggle_sky() -> void:
 	sky = not sky
 	if sky:
-		_camera.global_transform = Transform3D(Basis(), arena.position + Vector3(0, 540, 580)).looking_at(arena.position + Vector3(0, 25, 50))
+		_camera.global_transform = Transform3D(Basis(), arena.position + Vector3(0, 540, 580) * (RCRiver.EXTENT / 424.0 if arena.map != "test" else 1.0)).looking_at(arena.position + Vector3(0, 25, 50))
 		_camera.fov = 70.0
 		_camera.sensitivity = _was_sensitivity
 		_was_flying = Vector3(_camera.speed, _camera.acceleration, _camera.braking)
@@ -248,9 +248,10 @@ func _input(event: InputEvent) -> void:
 			return
 		var code := key.physical_keycode if key.physical_keycode else key.keycode
 		if not active:
-			if code != KEY_T or _camera.held and ($"../Lobby".is_open() or $"../Garage".is_open()):
+			var yard := code == KEY_Y and key.shift_pressed
+			if code != KEY_T and not yard or _camera.held and ($"../Lobby".is_open() or $"../Garage".is_open()):
 				return
-			start(null, key.shift_pressed)
+			start(null, "yard" if yard else "river" if key.shift_pressed else "test")
 		else:
 			match code:
 				KEY_T: stop()

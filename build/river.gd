@@ -9,20 +9,29 @@ extends RefCounted
 ## Everything is in metres: x to the right (the base of the team called YOURS is on the left), y up from the water, z south.
 ## It's the same for everyone: nothing here may depend on chance or on the computer.
 
-const PLACE := Vector3(0, 0, 2560) # well away from the hangar and the test area
+## The same code runs more than one map: SITES has what's different about each, and use() goes over to one of them. In
+## capitals here are the current one's.
+const SITES := {
+	"river": { "place": Vector3(0, 0, 2560), "file": "canyon", "extent": 424.0, "base": Vector2(280, -5) },
+	"yard": { "place": Vector3(0, 0, -2560), "file": "yard", "extent": 262.0, "base": Vector2(212, 0) }, # the wreck: build/yard.gd
+}
+static var site := "river"
+static var _kept := {} # what's been loaded or made for the others
+static var BASE := Vector2(280, -5) # the middle of the right base
+static var PLACE := Vector3(0, 0, 2560) # well away from the hangar and the test area
 ## The ground: the canyon from the user's World Machine heightmap. "Update map.bat" makes both of these from it.
-const HEIGHTS := "res://maps/canyon.heights" # how high it is, a metre apart: a compressed list of 32-bit numbers
-const LAND := "res://maps/canyon.scn" # what it looks like
+static var HEIGHTS := "res://maps/canyon.heights" # how high it is, a metre apart: a compressed list of 32-bit numbers
+static var LAND := "res://maps/canyon.scn" # what it looks like
 const GROUND_SIZE := 1024 # points across. The first is GROUND_SIZE / 2 metres left of the middle
-const ROCKS := "res://maps/canyon.rocks" # its boulders: for each, ROCK_NUMBERS numbers: where, how it's turned (round, then tipped along x and z), its size and which boulder
+static var ROCKS := "res://maps/canyon.rocks" # its boulders: for each, ROCK_NUMBERS numbers: where, how it's turned (round, then tipped along x and z), its size and which boulder
 const ROCK_NUMBERS := 8
 const SOLID_ROCK := 1.0 # the size a boulder has to be for robots to bump into it
 const ROCK_AREA := 128.0 # they're drawn an area of this many metres at a time
 const GROUND_END := 510.0 # how far from the middle the mountains round it take over
 ## The bridges, fort, domes and crates of the generated block-out. Off: they don't fit the canyon.
 const PIECES := false
-const EXTENT := 424.0 # how far the ground goes either side of the middle
-const BOUNDS := AABB(Vector3(-EXTENT, -25, -EXTENT), Vector3(EXTENT * 2, 500, EXTENT * 2))
+static var EXTENT := 424.0 # how far the ground goes either side of the middle
+static var BOUNDS := AABB(Vector3(-EXTENT, -25, -EXTENT), Vector3(EXTENT * 2, 500, EXTENT * 2))
 const STEP := 4.0 # metres between the ground's points
 const WATER := 17.0 # how high the river's surface is: the canyon is built to suit
 const SOURCE := "res://maps/river.json"
@@ -64,6 +73,28 @@ const PATHS := {
 const LANES := { "mid_end": "middle", "mid_bridge": "middle", "fort_gate": "middle", "fort": "middle",
 	"north_way": "top", "nw_foot": "top", "nw_hill": "top", "north_end": "top", "north_bridge": "top",
 	"south_way": "bottom", "sw_foot": "bottom", "sw_hill": "bottom", "south_end": "bottom", "south_bridge": "bottom" }
+
+## Goes over to another map. Arenas do it when they're made and opened, so there's only ever one in use.
+static func use(map: String) -> void:
+	if map == site:
+		return
+	_kept[site] = [_ground_heights, water_look, water_node]
+	site = map
+	var its: Dictionary = SITES[map]
+	PLACE = its.place
+	BASE = its.base
+	EXTENT = its.extent
+	BOUNDS = AABB(Vector3(-EXTENT, -25, -EXTENT), Vector3(EXTENT * 2, 500, EXTENT * 2))
+	HEIGHTS = "res://maps/%s.heights" % its.file
+	LAND = "res://maps/%s.scn" % its.file
+	ROCKS = "res://maps/%s.rocks" % its.file
+	var was: Array = _kept.get(map, [PackedFloat32Array(), null, null])
+	_ground_heights = was[0]
+	water_look = was[1]
+	water_node = was[2]
+
+static func lanes() -> Dictionary:
+	return RCYard.LANES if site == "yard" else LANES
 
 static var _noise: FastNoiseLite
 static var _massifs: FastNoiseLite # where the mountains are, under their ridges
@@ -215,17 +246,20 @@ static func surface(x: float, z: float) -> float:
 ## Where a team's robots start, in a line across their base in front of its dome, facing the other one.
 static func start_of(team: int, slot: int) -> Transform3D:
 	var side := -1.0 if team == RCArena.YOURS else 1.0
-	var aside := DOME.z + (slot + 1) / 2 * 7.0 * (1 if slot % 2 else -1)
+	var aside := BASE.y + (slot + 1) / 2 * 7.0 * (1 if slot % 2 else -1)
 	var facing := Basis(Vector3.UP, -side * PI / 2.0) # robots face +z unturned
-	return Transform3D(facing, PLACE + Vector3(side * 280.0, surface(side * 280.0, aside), aside))
+	return Transform3D(facing, PLACE + Vector3(side * BASE.x, surface(side * BASE.x, aside), aside))
 
 ## Every place bots go, by name, with which they go on to. The right side's names begin with +.
 static func paths() -> Dictionary:
 	var all := {}
-	for named: String in PATHS:
-		var spot: Vector2 = PATHS[named][0]
+	var routes: Dictionary = RCYard.PATHS if site == "yard" else PATHS
+	for named: String in routes:
+		var spot: Vector2 = routes[named][0]
 		var place := Vector3(spot.x, surface(spot.x, spot.y), spot.y)
-		var next: Array = PATHS[named][1]
+		if site == "yard" and RCYard.STANDS.has(named):
+			place.y = RCYard.STANDS[named]
+		var next: Array = routes[named][1]
 		var mirrored := next.map(func(other: String) -> String: return other.substr(1) if other.begins_with("+") else "+" + other)
 		if place.x == 0.0:
 			all[named] = [place, next + mirrored.filter(func(other: String) -> bool: return not other in next)]
@@ -358,6 +392,9 @@ static func _ground(arena: RCArena, solid: StaticBody3D, looks: bool) -> void:
 			_rocks(arena, solid, land.get_child(0).mesh.surface_get_material(0))
 		else:
 			_rocks(arena, solid, null)
+		RCBridges.build(arena, solid, looks)
+		if site == "yard":
+			RCYard.build(arena)
 		return
 	var shape := HeightMapShape3D.new()
 	shape.map_width = _count

@@ -22,6 +22,7 @@ Build a robot out of blocks, wheels, hoverblades and guns, then take it out and 
 | F2 | swap to the test robot and back |
 | T | drive it in the test area, and back |
 | Shift+T | drive round the river map (the match map) on your own |
+| Shift+Y | drive round the breaker's yard, a new map that's still a block-out, on your own |
 | V | while driving on your own: look from the sky, fly round with WASD, Space and Shift, the wheel for how fast, V again to go back |
 | G | garage: up to 10 saved robots |
 | N | multiplayer |
