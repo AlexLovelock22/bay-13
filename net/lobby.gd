@@ -9,7 +9,7 @@ const BOTS: Array[int] = [0, 3, 6] # each side made up to this many
 static var _server := -1 # the one we started: its process id
 
 var _root := Control.new()
-var _panel := PanelContainer.new()
+var _panel := RCPlate.new()
 var _name := LineEdit.new()
 var _address := LineEdit.new()
 var _password := LineEdit.new()
@@ -30,13 +30,12 @@ func _ready() -> void:
 	add_child(_root)
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.hide()
-	_panel.add_theme_stylebox_override("panel", RCInventory._box(Color(0.03, 0.045, 0.075, 0.94), Color(0.25, 0.45, 0.65, 0.7), 26))
 	_root.add_child(_panel)
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 12)
 	_panel.add_child(rows)
-	var title := RCInventory._text(28, RCInventory.ACCENT)
-	title.text = "MULTIPLAYER"
+	var title := RCUi.Title.new("MULTIPLAYER")
+	title.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	rows.add_child(title)
 	_name.max_length = RCLink.NAME_LENGTH
 	_field(rows, "Your name", _name)
@@ -109,6 +108,7 @@ func _row(into: Container, named: String) -> HBoxContainer:
 
 func _field(into: Container, named: String, field: LineEdit) -> void:
 	field.custom_minimum_size.x = 320
+	field.add_theme_font_override("font", RCUi.font(500))
 	field.add_theme_font_size_override("font_size", 17)
 	_row(into, named).add_child(field)
 
@@ -127,6 +127,7 @@ func is_open() -> bool:
 func open() -> void:
 	_root.show()
 	_centre()
+	_panel.arrive()
 	$"../Camera".held = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if not waiting():

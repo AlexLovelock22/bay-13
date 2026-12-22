@@ -16,6 +16,7 @@ var _floor_box := AABB()
 var _view := SubViewport.new()
 var _mirror := Camera3D.new()
 var _taken := false # the mirror image, last frame
+var _since := 0.0 # seconds since it was
 var look := 0.0
 var look_at := Vector3.ZERO
 
@@ -88,8 +89,11 @@ func _process(delta: float) -> void:
 	_material.set_shader_parameter("look_at", look_at)
 
 	var seen := mirror_scale > 0.0 and from.y > 0.0 and (_on_screen(Vector2.ZERO, Vector2(HALF, HALF)) or _floor != null and _on_screen(Vector2(_floor_box.get_center().x, _floor_box.get_center().z), Vector2(_floor_box.size.x, _floor_box.size.z) * 0.5))
-	# At a high frame rate, every other frame is plenty: the shaders look the image up from where it was taken.
-	_taken = seen and not (_taken and delta < 0.01)
+	# At a high frame rate, every other frame is plenty, or every third: the shaders look the image up from where it was taken.
+	_since += delta
+	_taken = seen and not (delta < 0.01 and (_taken or _since < 0.007))
+	if _taken:
+		_since = 0.0
 	_view.render_target_update_mode = SubViewport.UPDATE_ONCE if _taken else SubViewport.UPDATE_DISABLED
 	if _taken:
 		# The camera mirrored through the floor. A mirrored view would be inside out, so it's also flipped

@@ -10,6 +10,8 @@ var _count_in := 0.0 # seconds till they're counted again
 func _ready() -> void:
 	# Cheaper contact shading: looks the same here, and it's the slowest effect in the room.
 	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_LOW, true, 0.5, 2, 50.0, 300.0)
+	# The smoother way of reading the lightmap costs more, and this one is too fine for it to show.
+	RenderingServer.lightmaps_set_bicubic_filter(false)
 	_asteroids = RCAsteroids.new()
 	add_child(_asteroids)
 	add_child(RCAtmosphere.new())

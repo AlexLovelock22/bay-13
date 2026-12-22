@@ -1,83 +1,161 @@
 class_name RCBuildHud
 extends CanvasLayer
-## What you see while building: crosshair, the part you're holding, CPU and messages.
-
-const HELP := "Left click: place    Right click: remove    (hold to keep going)    Middle click: copy    Wheel / R: turn    M: mirror    . / ,: raise / lower    Q: inventory    G: garage\nWASD + Space / Shift: move    Ctrl+Z / Ctrl+Y: undo / redo    Delete: delete robot    F2: test robot    T: test area    Shift+T: river map    N: multiplayer"
+## What you see while building: crosshair, the part you're holding, the robot's CPU, the controls and messages.
 
 var builder: RCBuilder
 var loose := 0
-var reason := _label(16, Color(1, 0.55, 0.45))
-var _message := _label(20, Color(1, 0.8, 0.4))
-var _status := _label(18)
-var _help := _label(14, Color(1, 1, 1, 0.6))
+var reason := _label(17, RCUi.RED) # why the part won't go there
 var inventory := RCInventory.new()
 var crosshair := RCBuildCrosshair.new()
-var _holding := _label(18)
+var _reason_before := ""
+var _message := _label(20, RCUi.AMBER)
+var _warning := _label(18, Color.WHITE)
+var _tray := VBoxContainer.new() # along the bottom
+var _hand := RCHand.new()
+var _name := RCUi.text(22, RCUi.INK, 700)
+var _gauge := RCGauge.new(36, 16.0)
+var _cpu := RCUi.text(18, Color.WHITE, 600)
+var _parts := RCUi.text(18, Color.WHITE, 600)
+var _mirror := RCUi.text(18, Color.WHITE, 600)
+var _away := 1.0 # 1 while the bottom's out of sight
 var _fade: Tween
 
-static func _label(size: int, color := Color.WHITE) -> Label:
-	var l := Label.new()
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
-	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
-	l.add_theme_constant_override("outline_size", 5)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	return l
+## On a dark plate.
+static func _label(size: int, color: Color) -> Label:
+	var made := RCUi.text(size, color, 600)
+	made.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	made.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var plate := RCUi.box(Color(RCUi.FRAME, 0.9), color.darkened(0.25), 8, 9)
+	plate.content_margin_left = 20
+	plate.content_margin_right = 20
+	made.add_theme_stylebox_override("normal", plate)
+	RCUi.loosen(made)
+	return made
 
 func _ready() -> void:
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
-
 	root.add_child(crosshair)
 
 	var middle := VBoxContainer.new()
+	middle.add_theme_constant_override("separation", 8)
+	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(middle)
 	middle.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	middle.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	middle.offset_top = 36
+	middle.offset_top = 40
 	middle.add_child(reason)
 	middle.add_child(_message)
+	reason.hide()
+	_message.hide()
 
-	var bottom := VBoxContainer.new()
-	bottom.add_theme_constant_override("separation", 8)
-	root.add_child(bottom)
-	bottom.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	bottom.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	bottom.offset_bottom = -14
-	bottom.offset_top = -14
-	bottom.add_child(_status)
+	_tray.add_theme_constant_override("separation", 12)
+	_tray.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_tray)
+	_warning.get_theme_stylebox("normal").bg_color = Color(0.42, 0.08, 0.06, 0.94)
+	_warning.get_theme_stylebox("normal").border_color = RCUi.RED
+	_warning.hide()
+	_tray.add_child(_warning)
+	var status := PanelContainer.new()
+	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	status.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	status.add_theme_stylebox_override("panel", RCUi.box(Color(RCUi.FRAME, 0.94), RCUi.EDGE, 7, 12))
+	_tray.add_child(status)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 20)
+	status.add_child(row)
+	var plate := RCUi.box(RCUi.ARMOUR, Color.TRANSPARENT, 3, 9)
+	plate.content_margin_left = 18
+	plate.content_margin_right = 18
+	_name.add_theme_stylebox_override("normal", plate)
+	RCUi.loosen(_name)
+	_gauge.most = RCGrid.MAX_CPU
+	for piece: Control in [_name, _gauge, _cpu, _parts, _mirror]:
+		row.add_child(piece)
+	_mirror.custom_minimum_size.x = 120
+	RCUi.loosen(_mirror)
+	var hints := RCKeyHints.new()
+	hints.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_tray.add_child(hints)
 
-	_help.text = HELP
-	bottom.add_child(_help)
-
-	# Bottom right, under the build gun: the part in hand.
-	var hand := VBoxContainer.new()
-	root.add_child(hand)
-	hand.add_child(_holding)
-	hand.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 24)
-	hand.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	hand.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	root.add_child(_hand)
 	root.add_child(inventory)
+	_tray.resized.connect(_settle)
+	get_viewport().size_changed.connect(_settle)
+	_settle()
+
+func _process(delta: float) -> void:
+	if not visible:
+		_away = 1.0 # so it comes in again
+		return
+	if reason.text != _reason_before:
+		_reason_before = reason.text
+		reason.visible = reason.text != ""
+		if reason.visible:
+			_pop(reason)
+	var to := float(builder._camera.held) # a menu is open
+	if _away != to:
+		_away = move_toward(_away, to, delta * 4.5)
+		_settle()
+
+## The bottom, the same share of the screen at any resolution. It drops out of the way of menus.
+func _settle() -> void:
+	var view := get_viewport().get_visible_rect().size
+	var by := minf(view.y / 1080.0, view.x / (_tray.size.x + 40.0))
+	var drop := _away * _away * 260.0 * by
+	_tray.scale = Vector2.ONE * by
+	_tray.position = Vector2((view.x - _tray.size.x * by) / 2.0, view.y - (_tray.size.y + 12.0) * by + drop)
+	# Beside the controls, or above them if there's no room.
+	_hand.scale = Vector2.ONE * by
+	var hand := _hand.custom_minimum_size * by
+	var beside := view.x - hand.x - 24.0 * by > _tray.position.x + _tray.size.x * by
+	_hand.position = view - hand - Vector2(18, 18 if beside else 158) * by + Vector2(_away * _away * 400.0 * by, 0)
+
+static func _pop(what: Control) -> void:
+	what.offset_transform_scale = Vector2(0.6, 0.6)
+	RCUi.move(what).tween_property(what, "offset_transform_scale", Vector2.ONE, 0.18)
+
+## They clicked, but it won't go there.
+func deny() -> void:
+	RCUi.shake(reason)
 
 func refresh() -> void:
 	if not is_node_ready():
 		return
-	_holding.text = "%s\n%d CPU    Q: inventory" % [RCGrid.NAMES[builder.part], RCGrid.CPU[builder.part]]
-	_status.text = "%s     CPU %d / %d     Parts %d     Mirror %s" % [builder.robot_name(), builder.design.cpu, RCGrid.MAX_CPU, builder.design.blocks.size(), "on" if builder.mirror else "off"]
+	_hand.show_part(RCGrid.NAMES[builder.part], RCGrid.CPU[builder.part], inventory.icon(builder.part))
+	var named := builder.robot_name().to_upper()
+	if _name.text != named:
+		_name.text = named
+		_pop(_name)
+	_gauge.value = builder.design.cpu
+	_gauge.color = RCUi.AMBER if builder.design.cpu > RCGrid.MAX_CPU * 0.9 else RCUi.CYAN
+	_cpu.text = "CPU %d / %d" % [builder.design.cpu, RCGrid.MAX_CPU]
+	_parts.text = "PARTS %d" % builder.design.blocks.size()
+	var mirror := "MIRROR ON" if builder.mirror else "MIRROR OFF"
+	if _mirror.text != mirror:
+		_mirror.text = mirror
+		_mirror.add_theme_color_override("font_color", RCUi.CYAN if builder.mirror else RCInventory.QUIET)
+		_pop(_mirror)
+	var wrong := ""
 	if not builder.design.seat:
-		_status.text += "     No pilot seat"
+		wrong = "NO PILOT SEAT"
 	elif loose:
-		_status.text += "     %d not connected to the pilot seat" % loose
-	_status.add_theme_color_override("font_color", Color(1, 0.45, 0.35) if loose or not builder.design.seat else Color.WHITE)
+		wrong = "%d NOT CONNECTED TO THE PILOT SEAT" % loose
+	if wrong and not _warning.visible:
+		_pop(_warning)
+	_warning.text = wrong
+	_warning.visible = wrong != ""
 
 func say(text: String) -> void:
 	_message.text = text
-	_message.modulate.a = 1
+	_message.show()
+	_message.modulate.a = 1.0
+	_pop(_message)
 	if _fade:
 		_fade.kill()
 	_fade = create_tween()
 	_fade.tween_interval(2)
-	_fade.tween_property(_message, "modulate:a", 0.0, 0.5)
+	_fade.tween_property(_message, "modulate:a", 0.0, 0.3)
+	_fade.tween_callback(_message.hide)

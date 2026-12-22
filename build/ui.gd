@@ -1,0 +1,121 @@
+class_name RCUi
+extends RefCounted
+## What every menu is made of. They're meant to look like more of the bay's own equipment: gunmetal frames with two corners cut
+## off, off-white armour for the name plates, a little hazard tape. Cyan is something live or chosen, amber wants a look, red is
+## trouble. Things move like machinery: quick, with weight, and they stop with a clunk.
+
+const ARMOUR := Color(0.83, 0.84, 0.82)
+const INK := Color(0.08, 0.09, 0.105) # lettering on armour
+const FRAME := Color(0.085, 0.098, 0.115)
+const EDGE := Color(0.27, 0.30, 0.33)
+const RECESS := Color(0.032, 0.040, 0.050)
+const CYAN := Color(0.36, 0.88, 1.0)
+const AMBER := Color(1.0, 0.66, 0.24)
+const RED := Color(1.0, 0.36, 0.28)
+const HAZARD := Color(0.93, 0.68, 0.12)
+
+static var _fonts := {}
+
+## Close to the lettering painted on the walls. It comes with Windows; anywhere else it's Godot's own.
+static func font(weight := 600, width := 100) -> Font:
+	var key := weight * 1000 + width
+	if not _fonts.has(key):
+		var base := SystemFont.new()
+		base.font_names = ["Bahnschrift", "DIN Alternate"]
+		var made := FontVariation.new()
+		made.base_font = base
+		var axes := TextServerManager.get_primary_interface()
+		made.variation_opentype = { axes.name_to_tag("wght"): weight, axes.name_to_tag("wdth"): width }
+		_fonts[key] = made
+	return _fonts[key]
+
+## Two corners cut off, top left and bottom right.
+static func box(back: Color, border := Color.TRANSPARENT, margin := 10, cut := 8) -> StyleBoxFlat:
+	var made := StyleBoxFlat.new()
+	made.bg_color = back
+	made.border_color = border
+	made.set_border_width_all(2)
+	made.corner_detail = 1 # straight across instead of round
+	made.corner_radius_top_left = cut
+	made.corner_radius_bottom_right = cut
+	made.set_content_margin_all(margin)
+	return made
+
+static func text(size: int, color: Color, weight := 500) -> Label:
+	var label := Label.new()
+	label.add_theme_font_override("font", font(weight))
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", color)
+	return label
+
+## A menu's name, on a plate of armour.
+class Title extends Label:
+	func _init(says := "") -> void:
+		text = says
+		add_theme_font_override("font", RCUi.font(700, 88))
+		add_theme_font_size_override("font_size", 30)
+		add_theme_color_override("font_color", RCUi.INK)
+		var plate := RCUi.box(RCUi.ARMOUR, RCUi.ARMOUR.darkened(0.25), 5, 12)
+		plate.content_margin_left = 34
+		plate.content_margin_right = 104
+		add_theme_stylebox_override("normal", plate)
+		size_flags_horizontal = Control.SIZE_EXPAND
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+	func _draw() -> void:
+		RCUi.bolt(self, Vector2(18, size.y / 2.0), 4.5)
+		RCUi.hazard(self, Rect2(size.x - 82, 9, 62, size.y - 18))
+
+static func bolt(on: CanvasItem, at: Vector2, radius := 4.0) -> void:
+	on.draw_circle(at + Vector2(0, 1), radius + 1.0, Color(0, 0, 0, 0.45), true, -1.0, true)
+	on.draw_circle(at, radius, Color(0.42, 0.45, 0.48), true, -1.0, true)
+	on.draw_line(at + Vector2(-radius, radius) * 0.5, at + Vector2(radius, -radius) * 0.5, Color(0.12, 0.13, 0.15), 1.5, true)
+
+## Hazard tape. Slide it along to make it run.
+static func hazard(on: CanvasItem, rect: Rect2, slide := 0.0, color := HAZARD) -> void:
+	on.draw_rect(rect, Color(0.07, 0.07, 0.075))
+	var wide := maxf(rect.size.y * 0.6, 8.0)
+	var lean := rect.size.y * 0.8
+	var whole := PackedVector2Array([rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)])
+	var x := rect.position.x - lean - wide * 2.0 + fposmod(slide, wide * 2.0)
+	while x < rect.end.x:
+		var stripe := PackedVector2Array([Vector2(x + lean, rect.position.y), Vector2(x + lean + wide, rect.position.y), Vector2(x + wide, rect.end.y), Vector2(x, rect.end.y)])
+		for part in Geometry2D.intersect_polygons(stripe, whole):
+			if not Geometry2D.triangulate_polygon(part).is_empty(): # a sliver at the very end can be too thin to draw
+				on.draw_colored_polygon(part, color)
+		x += wide * 2.0
+
+# --- Moving ---
+
+## Ready to be moved, turned or stretched about its middle, wherever its container puts it.
+static func loosen(what: Control) -> void:
+	what.offset_transform_enabled = true
+	what.offset_transform_pivot_ratio = Vector2(0.5, 0.5)
+
+## A new move for this control, in place of whatever it was doing.
+static func move(what: Control, trans := Tween.TRANS_BACK, ease_ := Tween.EASE_OUT) -> Tween:
+	if what.has_meta("moving") and what.get_meta("moving"):
+		what.get_meta("moving").kill()
+	var made := what.create_tween().set_parallel().set_trans(trans).set_ease(ease_)
+	what.set_meta("moving", made)
+	return made
+
+## Buttons swell when you point at them and give when they're pressed.
+static func enliven(button: Button) -> void:
+	loosen(button)
+	var to := func(size: float, seconds: float) -> void:
+		move(button).tween_property(button, "offset_transform_scale", Vector2.ONE * size, seconds)
+	button.mouse_entered.connect(func() -> void:
+		if not button.disabled:
+			to.call(1.06, 0.16))
+	button.mouse_exited.connect(to.bind(1.0, 0.18))
+	button.button_down.connect(to.bind(0.93, 0.05))
+	button.button_up.connect(to.bind(1.0, 0.22))
+
+## Knocks something about for a moment, to say no.
+static func shake(what: Control, by := 9.0) -> void:
+	loosen(what)
+	var made := what.create_tween()
+	for i in 5:
+		made.tween_property(what, "offset_transform_position:x", by * (1.0 - i / 5.0) * (1 if i % 2 else -1), 0.035)
+	made.tween_property(what, "offset_transform_position:x", 0.0, 0.04)

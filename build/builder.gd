@@ -88,6 +88,11 @@ func _ready() -> void:
 	for light: String in ["../PadBaked", "../WindowKey"]:
 		if has_node(light):
 			get_node(light).light_cull_mask &= ~(ROBOT_LAYER | RCBuildGun.LAYER)
+	# With the robot left out, these two light nothing: the room has their light baked in, and is drawn the same without
+	# them. They have to be showing when the lightmap is baked, so they're only hidden here.
+	for light: String in ["../PadBaked", "../WindowKey"]:
+		if has_node(light):
+			get_node(light).hide()
 	# Only the robot needs to cast live shadows (the room's are baked), so moving it doesn't redraw the room's.
 	if has_node("../RobotLight"):
 		$"../RobotLight".shadow_caster_mask = ROBOT_LAYER
@@ -263,23 +268,23 @@ func _notification(what: int) -> void:
 
 ## Choosing a part: frees the mouse and holds the camera still meanwhile.
 func show_inventory(on: bool) -> void:
-	if on == _hud.inventory.visible:
+	if on == _hud.inventory.is_open():
 		return
 	_camera.held = on
 	if on:
 		_hud.inventory.open(part, design)
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	else:
-		_hud.inventory.hide()
+		_hud.inventory.close()
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _input(event: InputEvent) -> void:
-	if bare or _camera.held and not _hud.inventory.visible: # another menu is open
+	if bare or _camera.held and not _hud.inventory.is_open(): # another menu is open
 		return
 	if active and event is InputEventKey and event.pressed and not event.echo and not event.ctrl_pressed and not event.alt_pressed:
 		var key: Key = event.physical_keycode if event.physical_keycode else event.keycode
-		if key == KEY_Q or (key == KEY_ESCAPE and _hud.inventory.visible):
-			show_inventory(not _hud.inventory.visible)
+		if key == KEY_Q or (key == KEY_ESCAPE and _hud.inventory.is_open()):
+			show_inventory(not _hud.inventory.is_open())
 			get_viewport().set_input_as_handled()
 			return
 	if not active or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: # the camera takes the click that brings the mouse back
@@ -443,6 +448,7 @@ func _place() -> void:
 		return
 	if _target_reason: # already shown under the crosshair
 		_gun.play("deny")
+		_hud.deny()
 		return
 	var other := _mirror_target()
 	_remember()
@@ -452,6 +458,7 @@ func _place() -> void:
 		_shimmer(other, false)
 	_shimmer(_target, false)
 	_gun.fire(_place_of(_target), false)
+	_hud.crosshair.kick()
 	_edited()
 
 ## A new part starts as light and cools into the real thing. One taken off leaves its light behind for a moment.
@@ -478,6 +485,7 @@ func _remove() -> void:
 	var block: Block = _hit.block
 	_remember()
 	_gun.fire(_place_of(block), true)
+	_hud.crosshair.kick()
 	_shimmer(block, true)
 	design.remove(block.cell)
 	if block.type == Part.PILOT: # take it in hand, to put it somewhere else

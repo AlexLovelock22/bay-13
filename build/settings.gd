@@ -42,7 +42,7 @@ const TIP := "Point at a setting to see what it does."
 static var _values := {}
 
 var _root := Control.new()
-var _panel := PanelContainer.new()
+var _panel := RCPlate.new()
 var _about := RCInventory._text(16, RCInventory.QUIET)
 var _fps := RCInventory._text(18, RCInventory.ACCENT)
 var _buttons := {} # key -> its buttons, in order
@@ -106,6 +106,9 @@ func apply() -> void:
 	if main.has_node("RobotLight"):
 		main.get_node("RobotLight").shadow_enabled = value("shadows") > 0
 	view.positional_shadow_atlas_size = 8192 if value("shadows") == 2 else 4096
+	# A lamp's shadow takes two places side by side. In a quarter with only one it doesn't fit, and it's drawn again every frame.
+	view.positional_shadow_atlas_quad_0 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4
+	view.positional_shadow_atlas_quad_1 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4
 	RenderingServer.directional_shadow_atlas_set_size(4096 if value("shadows") == 2 else 2048, true)
 	if main.has_node("Drive") and main.get_node("Drive").arena:
 		main.get_node("Drive").arena.set_shadows()
@@ -125,6 +128,7 @@ func open() -> void:
 	_about.text = TIP
 	_mark()
 	_centre()
+	_panel.arrive()
 	$"../Camera".held = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().paused = has_node("../Drive") and $"../Drive".active and not $"../Drive".client
@@ -142,7 +146,7 @@ func _input(event: InputEvent) -> void:
 	if key.pressed and not key.echo and key.keycode == KEY_ESCAPE:
 		if is_open():
 			close()
-		elif has_node("../Builder") and $"../Builder"._hud.inventory.visible:
+		elif has_node("../Builder") and $"../Builder"._hud.inventory.is_open():
 			return # closes that instead
 		elif has_node("../Lobby") and ($"../Lobby".is_open() or $"../Garage".is_open()):
 			return
@@ -167,17 +171,13 @@ func _build() -> void:
 	_root.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	_panel.add_theme_stylebox_override("panel", RCInventory._box(Color(0.03, 0.045, 0.075, 0.94), Color(0.25, 0.45, 0.65, 0.7), 26))
 	_root.add_child(_panel)
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 7)
 	_panel.add_child(rows)
 	var top := HBoxContainer.new()
 	rows.add_child(top)
-	var title := RCInventory._text(28, RCInventory.ACCENT)
-	title.text = "GRAPHICS"
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(title)
+	top.add_child(RCUi.Title.new("GRAPHICS"))
 	top.add_child(_fps)
 
 	var presets := _row(rows, "Preset", "Sets everything below Display at once, and anti-aliasing. High is how the game starts.")
@@ -230,14 +230,16 @@ static func _button(into: Container, named: String, pressed: Callable) -> Button
 	button.focus_mode = Control.FOCUS_NONE
 	button.mouse_filter = Control.MOUSE_FILTER_PASS
 	button.custom_minimum_size = Vector2(88, 0)
+	button.add_theme_font_override("font", RCUi.font(600))
 	button.add_theme_font_size_override("font_size", 15)
+	RCUi.enliven(button)
 	button.pressed.connect(pressed)
 	into.add_child(button)
 	return button
 
 static func _paint(button: Button, chosen: bool) -> void:
-	var back := Color(0.10, 0.34, 0.54, 0.95) if chosen else Color(0.07, 0.10, 0.15, 0.9)
-	var border := RCInventory.ACCENT if chosen else Color.TRANSPARENT
+	var back := Color(0.07, 0.30, 0.37, 0.95) if chosen else RCUi.FRAME.lightened(0.06)
+	var border := RCInventory.ACCENT if chosen else RCUi.EDGE
 	button.add_theme_stylebox_override("normal", RCInventory._box(back, border, 5))
 	button.add_theme_stylebox_override("hover", RCInventory._box(back.lightened(0.12), border if chosen else Color(RCInventory.ACCENT, 0.5), 5))
 	button.add_theme_stylebox_override("pressed", RCInventory._box(back.lightened(0.2), RCInventory.ACCENT, 5))

@@ -7,7 +7,7 @@ const PICTURE := Vector2i(440, 280)
 const TILE := Vector2(236, 214)
 
 var _root := Control.new()
-var _panel := PanelContainer.new()
+var _panel := RCPlate.new()
 var _count := RCInventory._text(16, RCInventory.QUIET)
 var _grid := GridContainer.new()
 var _name := LineEdit.new()
@@ -30,17 +30,13 @@ func _ready() -> void:
 	shade.color = Color(0, 0, 0, 0.45)
 	_root.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_panel.add_theme_stylebox_override("panel", RCInventory._box(Color(0.03, 0.045, 0.075, 0.94), Color(0.25, 0.45, 0.65, 0.7), 26))
 	_root.add_child(_panel)
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 14)
 	_panel.add_child(rows)
 	var top := HBoxContainer.new()
 	rows.add_child(top)
-	var title := RCInventory._text(28, RCInventory.ACCENT)
-	title.text = "GARAGE"
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(title)
+	top.add_child(RCUi.Title.new("GARAGE"))
 	top.add_child(_count)
 	_grid.columns = 5
 	_grid.add_theme_constant_override("h_separation", 12)
@@ -55,6 +51,7 @@ func _ready() -> void:
 	bottom.add_child(label)
 	_name.max_length = RCGarage.NAME_LENGTH
 	_name.custom_minimum_size.x = 300
+	_name.add_theme_font_override("font", RCUi.font(500))
 	_name.add_theme_font_size_override("font_size", 17)
 	_name.text_submitted.connect(func(_text: String) -> void: _name.release_focus())
 	_name.focus_exited.connect(_rename)
@@ -94,6 +91,11 @@ func open() -> void:
 	$"../Camera".held = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_fill()
+	_panel.arrive()
+	for i in _grid.get_child_count(): # the robots drop into place one after another
+		var tile: Control = _grid.get_child(i)
+		tile.offset_transform_scale = Vector2.ZERO
+		RCUi.move(tile).tween_property(tile, "offset_transform_scale", Vector2.ONE, 0.26).set_delay(0.1 + 0.03 * i)
 
 func close() -> void:
 	if not is_open():
@@ -197,6 +199,8 @@ func _blank(picked: bool) -> Button:
 	var tile := Button.new()
 	tile.custom_minimum_size = TILE
 	tile.focus_mode = Control.FOCUS_NONE
+	tile.add_theme_font_override("font", RCUi.font(600))
+	RCUi.enliven(tile)
 	_paint(tile, picked)
 	return tile
 

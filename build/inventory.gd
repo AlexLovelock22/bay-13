@@ -30,8 +30,8 @@ const ABOUT := {
 	Part.RAIL: "A sniper's gun: one click, one shot, punching deep into a small spot. Each holds one shot, up to six in all. R reloads the lot in 15 seconds. Swivels slowly; hold right click to zoom.",
 	Part.NANO: "Heals other robots, and grows back the parts they've lost. Up to six beams at once. Left click puts them all on one ally; right click shares them between every hurt ally in range. Left click also burns enemies, more slowly than it heals.",
 }
-const ACCENT := Color(0.45, 0.82, 1.0)
-const QUIET := Color(0.68, 0.74, 0.82)
+const ACCENT := RCUi.CYAN
+const QUIET := Color(0.70, 0.74, 0.77)
 const ICON := 256
 
 signal picked(part: int)
@@ -40,55 +40,61 @@ signal closed
 
 static var _icons := {} # part -> its picture
 
-var _tiles := {} # part -> Button
-var _notes := {} # part -> the line under its name
-var _panel := PanelContainer.new()
+var _tiles := {} # part -> RCPartTile
+var _headings: Array[Control] = []
+var _panel := RCPlate.new()
+var _shade := ColorRect.new()
 var _delete: Button
 var _sure := RCConfirm.new() # before deleting the robot
 var _parts := 0
 var _only_asking := false # the Delete key asks without the inventory
-var _name := _text(22, Color.WHITE)
+var _view := RCTurntable.new()
+var _name := RCUi.text(30, Color.WHITE, 700)
 var _about := _text(16, QUIET)
-var _numbers := _text(16, ACCENT)
+var _bars: Array[RCGauge] = []
+var _amounts: Array[Label] = []
+var _amounts_shown: Array[float] = [0.0, 0.0, 0.0]
+var _budget := RCGauge.new(60, 16.0)
+var _budget_text := RCUi.text(17, Color.WHITE, 600)
 var _held := Part.CUBE
+var _shown := -1 # the part that's being described
+var _back_in := -1.0 # seconds till it goes back to the one in hand
 var _armed := -1
 var _seated := false
+var _cpu := 0
+var _open := false
+var _reading: Tween
 
 static func _text(size_: int, color: Color) -> Label:
-	var label := Label.new()
-	label.add_theme_font_size_override("font_size", size_)
-	label.add_theme_color_override("font_color", color)
-	return label
+	return RCUi.text(size_, color)
 
 static func _box(back: Color, border := Color.TRANSPARENT, margin := 10) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = back
-	box.border_color = border
-	box.set_border_width_all(2)
-	box.set_corner_radius_all(6)
-	box.set_content_margin_all(margin)
-	return box
+	return RCUi.box(back, border, margin)
+
+## Puts a part's models in there, and says how much room they take.
+static func pieces(part: int, into: Node3D) -> AABB:
+	var bounds := AABB()
+	for model: String in RCModels.PIECES[part]:
+		var node := MeshInstance3D.new()
+		node.mesh = RCModels.meshes[model]
+		node.position = RCModels.rest(part, model)
+		into.add_child(node)
+		var box := AABB(node.mesh.get_aabb().position + node.position, node.mesh.get_aabb().size)
+		bounds = box if bounds.size == Vector3.ZERO else bounds.merge(box)
+	return bounds
 
 ## A picture of a part, taken once by a little studio of its own.
 func icon(part: int) -> Texture2D:
 	if not _icons.has(part):
-		var nodes: Array[MeshInstance3D] = []
-		var bounds := AABB()
-		for model: String in RCModels.PIECES[part]:
-			var node := MeshInstance3D.new()
-			node.mesh = RCModels.meshes[model]
-			node.position = RCModels.rest(part, model)
-			nodes.append(node)
-			var box := AABB(node.mesh.get_aabb().position + node.position, node.mesh.get_aabb().size)
-			bounds = box if bounds.size == Vector3.ZERO else bounds.merge(box)
+		var models := Node3D.new()
+		var bounds := pieces(part, models)
 		var from := Vector3(-0.75, 0.6, 1.0).normalized()
 		if part == Part.WHEEL:
 			from = Vector3(-1.0, 0.4, 0.7).normalized()
 		elif part == Part.LEG or RCGrid.is_rod(part):
 			from = Vector3(-1.0, 0.35, 0.45).normalized()
-		var room := studio(Vector2i(ICON, ICON), bounds, from, 2.3 if RCGrid.is_structural(part) else 1.65)
-		for node in nodes:
-			room.add_child(node)
+		var room := studio(Vector2i(ICON, ICON), bounds, from, 2.3 if RCGrid.is_structural(part) or RCGrid.is_rod(part) else 1.65)
+		room.add_child(models)
 		add_child(room)
 		_icons[part] = ImageTexture.new()
 		take(room, _icons[part])
@@ -131,47 +137,112 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_STOP
 	hide()
-	var shade := ColorRect.new()
-	shade.color = Color(0, 0, 0, 0.45)
-	shade.mouse_filter = MOUSE_FILTER_IGNORE
-	add_child(shade)
-	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-
-	_panel.add_theme_stylebox_override("panel", _box(Color(0.03, 0.045, 0.075, 0.94), Color(0.25, 0.45, 0.65, 0.7), 26))
+	_shade.color = Color(0.01, 0.015, 0.02, 0.55)
+	_shade.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(_shade)
+	_shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(_panel)
 	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 10)
+	rows.add_theme_constant_override("separation", 16)
 	_panel.add_child(rows)
+
 	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 24)
 	rows.add_child(top)
-	var title := _text(28, ACCENT)
-	title.text = "INVENTORY"
-	title.size_flags_horizontal = SIZE_EXPAND_FILL
-	top.add_child(title)
+	top.add_child(RCUi.Title.new("INVENTORY"))
 	var hint := _text(16, QUIET)
 	hint.text = "Click a part to build with it    Q: close"
 	top.add_child(hint)
-	top.add_theme_constant_override("separation", 24)
 	_delete = RCSettings._button(top, "Delete robot", ask_delete.bind(false))
 	_delete.custom_minimum_size.x = 130
 	RCConfirm.redden(_delete, 0.45)
+
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override("separation", 34)
+	rows.add_child(body)
+	var lockers := VBoxContainer.new()
+	lockers.add_theme_constant_override("separation", 9)
+	body.add_child(lockers)
 	for section: String in SECTIONS:
-		var heading := _text(16, QUIET)
-		heading.text = section
-		rows.add_child(heading)
+		lockers.add_child(_heading(section))
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 12)
-		rows.add_child(row)
+		lockers.add_child(row)
 		for part: int in SECTIONS[section]:
 			row.add_child(_tile(part))
-	rows.add_child(HSeparator.new())
-	rows.add_child(_name)
-	rows.add_child(_about)
-	rows.add_child(_numbers)
+
+	# What's being looked at.
+	var side := VBoxContainer.new()
+	side.add_theme_constant_override("separation", 12)
+	body.add_child(side)
+	side.add_child(_view)
+	side.add_child(_name)
+	_about.custom_minimum_size = Vector2(RCTurntable.SHAPE.x, 168)
+	_about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_about.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING # or words jump lines as they're written
+	side.add_child(_about)
+	for stat: Array in [["CPU", RCGrid.CPU, RCUi.AMBER], ["HEALTH", RCGrid.HEALTH, RCUi.CYAN], ["WEIGHT", RCGrid.MASS, RCUi.ARMOUR]]:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		side.add_child(row)
+		var named := RCUi.text(15, QUIET, 600)
+		named.text = stat[0]
+		named.custom_minimum_size.x = 66
+		row.add_child(named)
+		var bar := RCGauge.new(20)
+		bar.color = stat[2]
+		bar.most = stat[1].values().max()
+		bar.size_flags_horizontal = SIZE_EXPAND_FILL
+		row.add_child(bar)
+		var amount := RCUi.text(18, Color.WHITE, 600)
+		amount.custom_minimum_size.x = 72
+		amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(amount)
+		_bars.append(bar)
+		_amounts.append(amount)
+
+	# The robot's CPU, and what this part would add to it.
+	var budget := HBoxContainer.new()
+	budget.add_theme_constant_override("separation", 16)
+	rows.add_child(budget)
+	var label := RCUi.text(17, QUIET, 600)
+	label.text = "ROBOT CPU"
+	budget.add_child(label)
+	_budget.most = RCGrid.MAX_CPU
+	_budget.size_flags_horizontal = SIZE_EXPAND_FILL
+	budget.add_child(_budget)
+	_budget_text.custom_minimum_size.x = 210
+	_budget_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	budget.add_child(_budget_text)
+
 	add_child(_sure)
 	_panel.resized.connect(_centre)
 	get_viewport().size_changed.connect(_centre)
 	_centre()
+
+func _process(delta: float) -> void:
+	if _back_in >= 0.0:
+		_back_in -= delta
+		if _back_in < 0.0 and _open:
+			_describe(_held)
+
+## A section's name, and a line that runs out from it.
+func _heading(named: String) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var label := RCUi.text(16, ACCENT, 700)
+	label.text = named
+	row.add_child(label)
+	var line := ColorRect.new()
+	line.color = RCUi.EDGE
+	line.custom_minimum_size.y = 2
+	line.size_flags_horizontal = SIZE_EXPAND_FILL
+	line.size_flags_vertical = SIZE_SHRINK_CENTER
+	line.offset_transform_enabled = true
+	line.offset_transform_pivot_ratio = Vector2.ZERO
+	row.add_child(line)
+	_headings.append(line)
+	return row
 
 ## Asks whether to delete the robot, in place of the inventory. Alone if it's all they opened it for.
 func ask_delete(alone: bool) -> void:
@@ -182,36 +253,17 @@ func ask_delete(alone: bool) -> void:
 			if _only_asking:
 				closed.emit()
 			else:
-				_panel.show())
+				_panel.show()
+				_panel.arrive())
 
-func _tile(part: int) -> Button:
-	var tile := Button.new()
-	tile.custom_minimum_size = Vector2(190, 158)
-	tile.focus_mode = FOCUS_NONE
+func _tile(part: int) -> RCPartTile:
+	var tile := RCPartTile.new(part, icon(part))
 	tile.pressed.connect(func() -> void: picked.emit(part))
-	tile.mouse_entered.connect(_describe.bind(part))
-	tile.mouse_exited.connect(func() -> void: _describe(_held))
-	var rows := VBoxContainer.new()
-	rows.mouse_filter = MOUSE_FILTER_IGNORE
-	rows.add_theme_constant_override("separation", 0)
-	tile.add_child(rows)
-	rows.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 8)
-	var picture := TextureRect.new()
-	picture.texture = icon(part)
-	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	picture.size_flags_vertical = SIZE_EXPAND_FILL
-	picture.mouse_filter = MOUSE_FILTER_IGNORE
-	rows.add_child(picture)
-	var title := _text(17, Color.WHITE)
-	title.text = RCGrid.NAMES[part]
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rows.add_child(title)
-	var note := _text(14, QUIET)
-	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rows.add_child(note)
+	tile.mouse_entered.connect(func() -> void:
+		_back_in = -1.0
+		_describe(part))
+	tile.mouse_exited.connect(func() -> void: _back_in = 0.25)
 	_tiles[part] = tile
-	_notes[part] = note
 	return tile
 
 # In the middle, and the same share of the screen at any resolution.
@@ -220,42 +272,100 @@ func _centre() -> void:
 	_panel.scale = Vector2.ONE * minf(view.y / maxf(1080.0, _panel.size.y + 40.0), view.x / (_panel.size.x + 40.0))
 	_panel.position = (view - _panel.size * _panel.scale) / 2.0
 
+## Not the same as being visible: it takes a moment to go once it's closed.
+func is_open() -> bool:
+	return _open
+
 func open(held: int, design: RCDesign) -> void:
+	_open = true
 	_held = held
 	_armed = -1 if RCDesign.MIX_WEAPONS else design.weapon_type()
 	_seated = design.seat != null
-	for part: int in _tiles:
-		var tile: Button = _tiles[part]
-		tile.disabled = _locked(part)
-		tile.modulate.a = 0.4 if tile.disabled else 1.0
-		var back := Color(0.10, 0.30, 0.48, 0.9) if part == held else Color(0.07, 0.10, 0.15, 0.9)
-		var border := ACCENT if part == held else Color.TRANSPARENT
-		tile.add_theme_stylebox_override("normal", _box(back, border))
-		tile.add_theme_stylebox_override("disabled", _box(back, border))
-		tile.add_theme_stylebox_override("hover", _box(back.lightened(0.12), border if part == held else Color(ACCENT, 0.5)))
-		tile.add_theme_stylebox_override("pressed", _box(back.lightened(0.2), ACCENT))
-		var have: int = design.blocks.values().filter(func(b: RCGrid.Block) -> bool: return b.type == part).size()
-		_notes[part].text = "%d CPU%s" % [RCGrid.CPU[part], "    %d on robot" % have if have else ""]
-	_describe(held)
-	_panel.show()
+	_cpu = design.cpu
+	var counts := {}
+	for block: RCGrid.Block in design.blocks.values():
+		counts[block.type] = counts.get(block.type, 0) + 1
+	var down := 0
+	for section: String in SECTIONS:
+		var line := _headings[down]
+		line.offset_transform_scale = Vector2(0, 1)
+		RCUi.move(line, Tween.TRANS_CUBIC).tween_property(line, "offset_transform_scale:x", 1.0, 0.45).set_delay(0.1 + 0.05 * down)
+		var along := 0
+		for part: int in SECTIONS[section]:
+			var tile: RCPartTile = _tiles[part]
+			tile.locked = _locked(part)
+			tile.disabled = tile.locked
+			tile.held = part == held
+			tile.count = counts.get(part, 0)
+			tile.roll_up(0.12 + 0.035 * (along + down))
+			along += 1
+		down += 1
+	_budget.empty()
+	_budget.value = _cpu
+	for bar in _bars:
+		bar.empty()
+	_shown = -1
+	_back_in = -1.0
 	_sure.hide()
 	_delete.disabled = design.is_bare()
 	_delete.modulate.a = 0.35 if _delete.disabled else 1.0
 	_parts = design.blocks.size() - (1 if design.seat else 0)
+	mouse_filter = MOUSE_FILTER_STOP
 	show()
+	_panel.show()
+	_describe(held)
 	_centre()
+	_panel.arrive()
+	_fade(1.0, 0.2)
+
+func close() -> void:
+	if not _open:
+		return
+	_open = false
+	mouse_filter = MOUSE_FILTER_IGNORE
+	_sure.hide()
+	_fade(0.0, 0.14)
+	if _panel.visible and is_visible_in_tree():
+		_panel.leave(hide)
+	else:
+		hide()
+
+func _fade(to: float, seconds: float) -> void:
+	RCUi.move(_shade, Tween.TRANS_LINEAR).tween_property(_shade, "modulate:a", to, seconds).from(1.0 - to)
 
 # Robots carry one kind of weapon, and one pilot seat.
 func _locked(part: int) -> bool:
 	return part == Part.PILOT and _seated or RCGrid.is_weapon(part) and _armed >= 0 and _armed != part
 
 func _describe(part: int) -> void:
-	_name.text = RCGrid.NAMES[part]
+	if part == _shown:
+		return
+	_shown = part
+	_view.show_part(part, true)
+	_name.text = RCGrid.NAMES[part].to_upper()
 	_about.text = ABOUT[part]
 	if part == Part.PILOT and _seated:
 		_about.text = "This robot has its pilot seat. Right click the seat to take it off, then put it somewhere else."
 	elif _locked(part):
 		_about.text = "Robots carry one kind of weapon. Remove this robot's %ss to use these." % RCGrid.NAMES[_armed]
-	_numbers.text = "%d CPU      %d health      %d kg" % [RCGrid.CPU[part], RCGrid.HEALTH[part], RCGrid.MASS[part]]
-	if part == RCGrid.Part.LEG:
-		_numbers.text += "      carries %d kg" % RCGrid.LEG_CARRY
+	elif part == Part.LEG:
+		_about.text += " Carries %d kg." % RCGrid.LEG_CARRY
+	_about.add_theme_color_override("font_color", RCUi.AMBER if _locked(part) else QUIET)
+	_budget.extra = 0.0 if _locked(part) else float(RCGrid.CPU[part])
+	_budget_text.text = "%d / %d" % [_cpu, RCGrid.MAX_CPU] + ("   +%d" % _budget.extra if _budget.extra else "")
+	# The words write themselves out and the numbers run up.
+	if _reading:
+		_reading.kill()
+	_reading = create_tween().set_parallel()
+	_name.visible_ratio = 0.0
+	_about.visible_ratio = 0.0
+	_reading.tween_property(_name, "visible_ratio", 1.0, 0.16)
+	_reading.tween_property(_about, "visible_ratio", 1.0, 0.35).set_delay(0.05)
+	var worth: Array[float] = [RCGrid.CPU[part], RCGrid.HEALTH[part], RCGrid.MASS[part]]
+	for i in 3:
+		_bars[i].value = worth[i]
+		_reading.tween_method(_count.bind(i), _amounts_shown[i], worth[i], 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+func _count(now: float, which: int) -> void:
+	_amounts_shown[which] = now
+	_amounts[which].text = "%d%s" % [roundi(now), " kg" if which == 2 else ""]
