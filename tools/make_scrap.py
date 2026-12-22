@@ -14,7 +14,8 @@ as one, Scrap, and each of these taken out of it:
     ScrapDuct       6 m of an eight-sided duct along x, 2.6 m through
     ScrapMound      offcuts in a heap, 13 x 10.4 m and 2.6 high: what the others are stuck in
     ScrapPlates     plates cut to size and stacked, 9 x 3.4 x 6 (long, high, wide)
-Each one's 0 is where it stands: at one end for those along x, in the middle for the last two.
+    ScrapBits       offcuts lying about on the ground, 8 m across. There's nothing to hit
+Each one's 0 is where it stands: at one end for those along x, in the middle for the last three.
 """
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -310,7 +311,15 @@ def plates():
         offcut(r, Vector((x, 3.08, z)), Vector((.03, 1, .02)), .9, "PRIMER")
 
 
-PIECES = [("ScrapSlab", slab), ("ScrapCurl", curl), ("ScrapCorner", corner), ("ScrapGirder", beam_), ("ScrapRib", rib), ("ScrapDuct", duct), ("ScrapMound", mound), ("ScrapPlates", plates)]
+def bits():
+    r = random.Random(31)
+    for i in range(30):
+        a, q = i * 2.39996 + r.uniform(-.4, .4), 4.0 * math.sqrt((i + .5) / 30) * r.uniform(.8, 1.1)
+        offcut(r, Vector((q * math.cos(a), .03, q * math.sin(a))), Vector((r.uniform(-.08, .08), 1, r.uniform(-.08, .08))), r.uniform(.25, .95) * (1.15 - q / 8))
+    HIT["ScrapBits"] = []
+
+
+PIECES = [("ScrapSlab", slab), ("ScrapCurl", curl), ("ScrapCorner", corner), ("ScrapGirder", beam_), ("ScrapRib", rib), ("ScrapDuct", duct), ("ScrapMound", mound), ("ScrapPlates", plates), ("ScrapBits", bits)]
 wreck.finer = lambda piece, mat, n: .6 if mat == "LINING" else .7 if mat == "RIB" else 1.0
 
 if __name__ == "__main__":

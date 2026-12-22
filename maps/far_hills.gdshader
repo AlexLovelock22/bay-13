@@ -6,6 +6,7 @@ shader_type spatial;
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap; // tools/make_ground_noise.py
 uniform sampler2D rock_look : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D grass_look : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform float lush = 0.0; // as maps/canyon.gdshader's
 varying vec3 at;
 varying vec3 local;
 varying vec3 up_way;
@@ -25,7 +26,7 @@ void fragment() {
 	float fine = texture(noise, local.xz / 35.0 + 0.71).g;
 
 	// Grass, from far off: olive, browner where it's drier, mottled.
-	vec3 grass = mix(vec3(0.058, 0.074, 0.028), vec3(0.090, 0.080, 0.040), smoothstep(0.35, 0.75, blotch * 0.6 + patch * 0.4));
+	vec3 grass = mix(mix(vec3(0.058, 0.074, 0.028), vec3(0.068, 0.076, 0.035), lush), mix(vec3(0.090, 0.080, 0.040), vec3(0.098, 0.092, 0.050), lush), smoothstep(0.35, 0.75, blotch * 0.6 + patch * 0.4));
 	vec3 mottle = texture(grass_look, local.xz * 0.05).rgb / max(textureLod(grass_look, vec2(0.5), 12.0).rgb, vec3(0.01));
 	grass *= mix(mottle, vec3(1.0), smoothstep(300.0, 1500.0, away)) * (0.85 + fine * 0.3);
 

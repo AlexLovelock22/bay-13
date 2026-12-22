@@ -25,7 +25,11 @@ static var LAND := "res://maps/canyon.scn" # what it looks like
 const GROUND_SIZE := 1024 # points across. The first is GROUND_SIZE / 2 metres left of the middle
 static var ROCKS := "res://maps/canyon.rocks" # its boulders: for each, ROCK_NUMBERS numbers: where, how it's turned (round, then tipped along x and z), its size and which boulder
 const ROCK_NUMBERS := 8
+static var PLANTS := "res://maps/canyon.plants" # what grows there, if anything: for each, PLANT_NUMBERS numbers: where, how it's turned, its size and which of PLANT_KINDS
+const PLANT_NUMBERS := 6
+const PLANT_KINDS := ["Scrub0", "Scrub1", "Scrub2", "Grass0", "Grass1", "Pine0", "Pine1", "Broad0", "Broad1"] # tools/make_plants.py's
 const SOLID_ROCK := 1.0 # the size a boulder has to be for robots to bump into it
+const LEDGES := ["ledge_0", "ledge_1", "ledge_2"] # the yard has these after its 6 boulders (tools/make_ledges.py)
 const ROCK_AREA := 128.0 # they're drawn an area of this many metres at a time
 const GROUND_END := 510.0 # how far from the middle the mountains round it take over
 ## The bridges, fort, domes and crates of the generated block-out. Off: they don't fit the canyon.
@@ -88,6 +92,7 @@ static func use(map: String) -> void:
 	HEIGHTS = "res://maps/%s.heights" % its.file
 	LAND = "res://maps/%s.scn" % its.file
 	ROCKS = "res://maps/%s.rocks" % its.file
+	PLANTS = "res://maps/%s.plants" % its.file
 	var was: Array = _kept.get(map, [PackedFloat32Array(), null, null])
 	_ground_heights = was[0]
 	water_look = was[1]
@@ -410,6 +415,9 @@ static func _ground(arena: RCArena, solid: StaticBody3D, looks: bool) -> void:
 				water.mesh.surface_set_material(0, water_look)
 			_far(arena, GROUND_END)
 			_rocks(arena, solid, land.get_child(0).mesh.surface_get_material(0))
+			_plants(arena, land.get_child(0).mesh.surface_get_material(0))
+			if site == "yard":
+				RCGrass.build(arena, land.get_child(0).mesh.surface_get_material(0), _ground_heights, GROUND_SIZE)
 		else:
 			_rocks(arena, solid, null)
 		RCBridges.build(arena, solid, looks)
@@ -484,7 +492,7 @@ static func _rocks(arena: RCArena, solid: StaticBody3D, ground_look: ShaderMater
 				shapes[which] = shape
 			RCRobot.add_shape(body, shapes[which], at)
 		if ground_look:
-			var grade := 0 if size < 0.5 else 1 if size < 1.5 else 2
+			var grade := 2 if kind > 5 else 0 if size < 0.5 else 1 if size < 1.5 else 2
 			if grade == 0:
 				kind %= 3 # stones needn't be so different
 			var batch := Vector4i(floori(at.origin.x / ROCK_AREA), floori(at.origin.z / ROCK_AREA), kind, grade)
@@ -495,11 +503,13 @@ static func _rocks(arena: RCArena, solid: StaticBody3D, ground_look: ShaderMater
 	if not ground_look:
 		return
 	var meshes: Array[Mesh] = []
-	for kind in 6:
+	for kind in 6 + (LEDGES.size() if site == "yard" else 0):
 		meshes.append(arena.boulder(kind).duplicate())
 		var look := ShaderMaterial.new()
 		look.shader = load("res://maps/canyon_rock.gdshader")
-		look.set_shader_parameter("shape", load("res://rocks/boulder_%d_shape.png" % kind))
+		if kind < 6:
+			look.set_shader_parameter("shape", load("res://rocks/boulder_%d_shape.png" % kind))
+		look.set_shader_parameter("hewn", kind >= 6)
 		look.set_shader_parameter("stone", load("res://rocks/rock_color.png"))
 		look.set_shader_parameter("bumps", load("res://rocks/rock_normal.png"))
 		for same: String in ["noise", "baked", "middle", "size"]:
@@ -521,6 +531,55 @@ static func _rocks(arena: RCArena, solid: StaticBody3D, ground_look: ShaderMater
 		if batch.w < 2: # too small to see from far off
 			node.visibility_range_end = [150.0, 420.0][batch.w] + ROCK_AREA * 0.5
 		if batch.w == 0:
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		arena.add_child(node)
+
+## What grows there. Only looks: robots drive through it.
+static func _plants(arena: RCArena, ground_look: ShaderMaterial) -> void:
+	if not FileAccess.file_exists(PLANTS):
+		return
+	var numbers := FileAccess.get_file_as_bytes(PLANTS).to_float32_array()
+	var kit: Node = load("res://maps/plants/plants.glb").instantiate()
+	var meshes: Array[Mesh] = []
+	for named: String in PLANT_KINDS:
+		var mesh: Mesh = (kit.find_child(named, true, false) as MeshInstance3D).mesh.duplicate()
+		var look := ShaderMaterial.new()
+		look.shader = load("res://maps/plants.gdshader")
+		look.set_shader_parameter("look", load("res://maps/plants/plants.png"))
+		for same: String in ["noise", "baked", "middle", "size"]:
+			look.set_shader_parameter(same, ground_look.get_shader_parameter(same))
+		if named.begins_with("Pine") or named.begins_with("Broad"):
+			look.set_shader_parameter("bends", 0.018)
+			look.set_shader_parameter("dries", 0.35)
+			look.set_shader_parameter("shut", 0.7)
+		mesh.surface_set_material(0, look)
+		meshes.append(mesh)
+	kit.free()
+	var batches := {}
+	for k in range(0, numbers.size(), PLANT_NUMBERS):
+		var kind := int(numbers[k + 5])
+		var area := 64.0 if kind < 3 else 32.0 if kind < 5 else 256.0
+		var batch := Vector3i(floori(numbers[k] / area), floori(numbers[k + 2] / area), kind)
+		if not batches.has(batch):
+			batches[batch] = []
+		batches[batch].append(Transform3D(Basis(Vector3.UP, numbers[k + 3]).scaled(Vector3.ONE * numbers[k + 4]), Vector3(numbers[k], numbers[k + 1], numbers[k + 2])))
+	for batch: Vector3i in batches:
+		var all: Array = batches[batch]
+		var area := 64.0 if batch.z < 3 else 32.0 if batch.z < 5 else 256.0
+		var middle := Vector3((batch.x + 0.5) * area, (all[0] as Transform3D).origin.y, (batch.y + 0.5) * area)
+		var many := MultiMesh.new()
+		many.transform_format = MultiMesh.TRANSFORM_3D
+		many.mesh = meshes[batch.z]
+		many.instance_count = all.size()
+		for i in all.size():
+			many.set_instance_transform(i, Transform3D(all[i].basis, all[i].origin - middle))
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = many
+		node.position = middle
+		node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		if batch.z < 5: # too small to see from far off
+			node.visibility_range_end = (340.0 if batch.z < 3 else 150.0) + area * 0.5
+		if batch.z in [3, 4]:
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		arena.add_child(node)
 
@@ -579,6 +638,7 @@ static func _far(arena: RCArena, inside: float) -> void:
 	look.set_shader_parameter("noise", load("res://maps/textures/ground_noise.png"))
 	look.set_shader_parameter("rock_look", load("res://maps/textures/rock_look.webp"))
 	look.set_shader_parameter("grass_look", load("res://maps/textures/grass_look.webp"))
+	look.set_shader_parameter("lush", 1.0 if site == "yard" else 0.0)
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	node.material_override = look

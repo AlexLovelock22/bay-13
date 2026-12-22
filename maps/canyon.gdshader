@@ -24,6 +24,9 @@ uniform sampler2D patterns : repeat_disable, filter_linear_mipmap; // blobs 100 
 uniform sampler2D whole : source_color, repeat_disable, filter_linear_mipmap; // the ground from far off, and how much of it is rock
 uniform vec2 middle; // of the map, in the world
 uniform float size = 1024.0;
+uniform float pale = 0.0; // more: the dust's paler, and the roads palest
+uniform sampler2D roads : repeat_disable, filter_linear_mipmap_anisotropic; // the yard's wheel marks: tools/make_yard_roads.py
+uniform float lush = 0.0; // more: the grass is thicker and olive, and moss hangs down the cliffs
 uniform float water = 17.0; // how high its surface is
 
 const float FAR = 170.0; // metres
@@ -121,6 +124,7 @@ void fragment() {
 	vec4 grass = vec4(0.344, 0.320, 0.117, 0.52); // what it comes to from far off
 	float light = 0.26;
 	vec2 grass_bump = vec2(0.0);
+	vec4 wheels = vec4(0.5, 0.5, 0.5, 0.0);
 	float much = distantly.a; // rock
 	vec4 kind;
 	vec4 worn;
@@ -142,8 +146,11 @@ void fragment() {
 		// Where it's worn away: a brown dust full of small stones, with ruts along the tracks, and rubble.
 		float off = worn.b * 12.0 + tufts * 3.6; // metres from the middle of the track, its edge uneven
 		float track = (1.0 - smoothstep(3.0, 7.5, off)) * worn.a;
-		float rut = (1.0 - smoothstep(0.3, 1.5, abs(off - 2.3))) * track;
-		float bare = max(worn.r, track * (0.80 + 0.35 * smoothstep(0.0, 1.8, off))); // some grass left between the ruts
+		float rut = (1.0 - smoothstep(0.3, 1.5, abs(off - 2.3))) * track * (1.0 - lush);
+		if (lush > 0.0) {
+			wheels = textureGrad(roads, (at.xz - middle) / 640.0 + 0.5, dx.xz / 640.0, dy.xz / 640.0);
+		}
+		float bare = max(worn.r, track * (0.80 + 0.35 * max(smoothstep(0.0, 1.8, off), lush))); // some grass left between the ruts
 		bare = clamp(bare + tufts * (1.6 - track) * bare * (1.5 - bare), 0.0, 1.0); // tufts and gaps
 
 		// Grass, from above: olive, and dry and brown in clumps and blade by blade.
@@ -157,7 +164,7 @@ void fragment() {
 		}
 		light = dot(grass.rgb, vec3(0.33));
 		float dry = smoothstep(0.10, 1.0, 0.02 + pattern.g * 0.84 + (0.52 - grass.a) * 1.3);
-		grass.rgb = mix(grass.rgb, vec3(light), 0.3) * mix(vec3(0.225, 0.262, 0.23), vec3(0.325, 0.268, 0.25), dry);
+		grass.rgb = mix(grass.rgb, vec3(light), mix(0.3, 0.5, lush)) * mix(mix(vec3(0.225, 0.262, 0.23), vec3(0.250, 0.270, 0.205), lush), mix(vec3(0.325, 0.268, 0.25), vec3(0.355, 0.330, 0.270), lush), dry);
 		grass.rgb *= 0.87 + pattern.b * 0.14 + pattern.a * 0.12;
 
 		if (bare > 0.02) {
@@ -165,6 +172,8 @@ void fragment() {
 			vec2 bump;
 			strew(gravel_look, gravel_bumps, at.xz * 0.30, dx.xz * 0.30, dy.xz * 0.30, p, dust, bump);
 			dust.rgb = mix(dust.rgb, vec3(dot(dust.rgb, vec3(0.33))), 0.4) * mix(vec3(0.80, 0.62, 0.45), vec3(0.96, 0.68, 0.45), pattern.b) * (0.84 + pattern.a * 0.20 + pattern.b * 0.10) * mix(1.0, 0.78, rut);
+			dust.rgb = mix(dust.rgb, vec3(dot(dust.rgb, vec3(0.33))) * vec3(1.22, 0.97, 0.70), pale * 0.6) * (1.0 + pale * (0.10 + 0.16 * track));
+			dust.rgb *= mix(1.0, clamp(wheels.b * 1.7 + 0.15, 0.45, 1.5), lush) * mix(1.0, 0.52, smoothstep(0.05, 0.5, wheels.a));
 			float is_bare = smoothstep(0.22, 0.82, bare + (dust.a - grass.a) * 2.2 * bare * (1.0 - bare));
 			grass.rgb = mix(grass.rgb, dust.rgb, is_bare);
 			grass.a = mix(grass.a, dust.a, is_bare);
@@ -237,11 +246,17 @@ void fragment() {
 		rock.rgb = mix(rock.rgb, vec3(0.27, 0.275, 0.19) * (0.5 + rock.a), smoothstep(0.72, 0.95, spots.a) * smoothstep(0.35, 0.75, pattern.b) * 0.5);
 		rock.rgb = mix(rock.rgb, vec3(0.19, 0.14, 0.095) * (0.4 + rock.a), smoothstep(0.30, 0.80, kind.a + (0.6 - rock.a) * 0.7 + tufts * 0.5) * max(worn.g, 0.35) * 0.8); // soil washed over it
 		rock.rgb = mix(rock.rgb, vec3(0.085, 0.08, 0.032) * (0.5 + rock.a), smoothstep(0.45, 0.85, kind.a + tufts * 0.6) * 0.6);
+		float hangs = smoothstep(0.50, 0.86, run.r * 0.24 + spots.r * 0.50 + kind.a * 0.55 + (rock.a - 0.5) * 0.7);
+		rock.rgb = mix(rock.rgb, mix(vec3(0.062, 0.065, 0.036), vec3(0.098, 0.096, 0.055), run.a) * (0.5 + rock.a), hangs * lush * 0.6);
 	}
+	bumps += vec3(wheels.r - 0.502, 0.0, wheels.g - 0.502) * 3.0 * (1.0 - is_rock) * (1.0 - far);
+	float pool = smoothstep(0.70, 0.92, wheels.a) * (1.0 - is_rock) * (1.0 - far); // a puddle: flat, dark, and the sky in it
+	bumps *= 1.0 - pool;
 	float wet = 1.0 - smoothstep(0.1, 0.9, at.y - water + (light - 0.12) * 2.0); // along the waterline
 	ALBEDO = mix(grass.rgb, rock.rgb, is_rock) * mix(0.55, 1.0, bake.a) * mix(1.0, 0.55, wet);
-	ROUGHNESS = mix(0.95, 0.5, wet);
-	SPECULAR = 0.15;
+	ALBEDO *= mix(1.0, 0.35, pool);
+	ROUGHNESS = mix(mix(0.95, 0.5, max(wet, smoothstep(0.1, 0.5, wheels.a) * 0.6)), 0.04, pool);
+	SPECULAR = mix(0.15, 0.5, pool);
 	AO = bake.a;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n + bumps, 0.0)).xyz);
 	FOG = haze(at, CAMERA_POSITION_WORLD, mist_patchy(texture(noise, mist_at(at, TIME)).r));

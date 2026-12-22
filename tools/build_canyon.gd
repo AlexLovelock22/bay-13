@@ -79,6 +79,8 @@ func _initialize() -> void:
 			else:
 				_loose[j * SIZE + i] = _heights[j * SIZE + i]
 	_heights = _loose.duplicate()
+	if RCRiver.site == "yard":
+		_dig()
 	_meet_bridges()
 	var file := FileAccess.open(RCRiver.HEIGHTS, FileAccess.WRITE)
 	file.store_buffer(_heights.to_byte_array().compress(FileAccess.COMPRESSION_ZSTD))
@@ -90,6 +92,8 @@ func _initialize() -> void:
 	_strew_rocks()
 	_heights = shaped
 	_clear_roads()
+	if RCRiver.site == "yard":
+		_grow()
 	var land := Node3D.new()
 	land.name = "Canyon"
 	for j in SIZE / PIECE:
@@ -251,6 +255,126 @@ func _wear_approaches(cover: Image, patches: FastNoiseLite) -> void:
 
 const BRIDGE_WEAR := 6.0 # metres in from a bridge's end
 
+# --- The yard's roads and banks ---
+
+## One of RCYard.ROADS on that side, in points of the map, with its corners rounded off (tools/make_yard_roads.py does the same).
+func _rounded(points: Array, side: float) -> PackedVector2Array:
+	var road := PackedVector2Array()
+	for at: Vector2 in points:
+		road.append(Vector2(at.x * side, at.y) + Vector2.ONE * SIZE / 2.0)
+	for i in 3:
+		var bent := PackedVector2Array([road[0]])
+		for k in road.size() - 1:
+			bent.append_array([road[k].lerp(road[k + 1], 0.25), road[k].lerp(road[k + 1], 0.75)])
+		bent.append(road[-1])
+		road = bent
+	return road
+
+## Digs the yard's roads into the ground, with banks in places beside them, and makes the rest roll a little. What stands there
+## stands on the level, and so do the bases and the foot of the ship's ramps.
+func _dig() -> void:
+	var far := PackedFloat32Array()
+	far.resize(SIZE * SIZE)
+	far.fill(34.0)
+	for one: Array in RCYard.ROADS:
+		for side: float in [-1, 1]:
+			_mark(far, _rounded(one, side), 34)
+	var hills := FastNoiseLite.new()
+	hills.seed = 31
+	hills.frequency = 0.022
+	hills.fractal_octaves = 2
+	var lumps := FastNoiseLite.new()
+	lumps.seed = 32
+	lumps.frequency = 0.07
+	lumps.fractal_octaves = 3
+	var still: Array[Rect2] = [RCYard.CLEAR[0].grow_individual(0, 0, 8, 0), Rect2(RCRiver.BASE.x - 13.0, -30, 26, 60), RCYard.CLEAR[2], Rect2(52, 44, 50, 46), Rect2(78, 112, 40, 40), Rect2(118, -112, 32, 36)] # the last two: the low bridge's ends, and the scrap at the shelf's foot
+	for j in range(40, SIZE - 40):
+		for i in range(40, SIZE - 40):
+			var k := j * SIZE + i
+			var spot := Vector2(i, j) - Vector2.ONE * SIZE / 2.0
+			var at := Vector2(absf(spot.x), spot.y)
+			if at.x > 330.0 or absf(at.y) > 290.0:
+				continue
+			var off := far[k]
+			var steep := Vector2(_loose[k + 1] - _loose[k - 1], _loose[k + SIZE] - _loose[k - SIZE]).length() / 2.0 # of the ground as it was
+			var free := (1.0 - smoothstep(0.35, 0.65, steep)) * smoothstep(1.5, 4.0, _loose[k] - RCRiver.WATER) * (1.0 - smoothstep(290.0, 330.0, at.x)) * (1.0 - smoothstep(255.0, 290.0, absf(at.y)))
+			for area in still:
+				free *= smoothstep(0.0, 9.0, at.distance_to(at.clamp(area.position, area.end)))
+			if free < 0.01:
+				continue
+			var lump := lumps.get_noise_2dv(spot)
+			var edge := off + lump * 3.0
+			var by := -0.85 * (1.0 - smoothstep(5.0, 9.0, edge)) - 0.22 * exp(-pow((off - 2.6) / 1.1, 2.0))
+			var beside := smoothstep(7.5, 12.5, edge)
+			if beside > 0.0:
+				var bank := smoothstep(-0.05, 0.30, hills.get_noise_2dv(spot)) * 2.0 * (1.0 - smoothstep(15.0, 32.0, off))
+				var roll := hills.get_noise_2dv(spot + Vector2(900, 0)) * 1.6 + lump * 0.7
+				if RCYard.in_the_way(spot, 2.0):
+					bank *= 0.0
+					roll *= 0.0
+				elif RCYard.in_the_way(spot, 7.0):
+					bank *= 0.4
+					roll *= 0.5
+				by += (bank + roll * (1.0 - RCYard.worn(spot).x * 0.5)) * beside
+			_heights[k] = _loose[k] + by * free
+	_loose.fill(1.0)
+	for i in 2: # no sharp edges for wheels to catch on
+		_spread()
+
+var _ledges_at: Array[Transform3D] = []
+
+## Ledges of rock along the roads' banks, their fronts to the road, with what's broken off lying about.
+func _ledges(kept: PackedFloat32Array) -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 17
+	var far := PackedFloat32Array()
+	far.resize(SIZE * SIZE)
+	far.fill(20.0)
+	for one: Array in RCYard.ROADS:
+		_mark(far, _rounded(one, 1.0), 20)
+	var put: Array[Vector2] = []
+	for one: Array in RCYard.ROADS:
+		var road := _rounded(one, 1.0)
+		var gone := 0.0
+		for k in road.size() - 1:
+			gone += road[k].distance_to(road[k + 1])
+			if gone < 8.0:
+				continue
+			gone = 0.0
+			var along := (road[k + 1] - road[k]).normalized()
+			for hand: float in [-1, 1]:
+				var spot := road[k] - Vector2.ONE * SIZE / 2.0 + along.orthogonal() * hand * dice.randf_range(13.5, 18.0)
+				var chance := dice.randf()
+				if chance > 0.9 or not _ledge_fits(spot, far) or not _ledge_fits(Vector2(-spot.x, spot.y), far) or put.any(func(other: Vector2) -> bool: return other.distance_to(spot) < 12.0):
+					continue
+				put.append(spot)
+				var front := -along.orthogonal() * hand # towards the road
+				var turn := atan2(-front.x, -front.y) + dice.randf_range(-0.22, 0.22) # the front's at -z
+				var which := dice.randi() % 3
+				var big := snappedf(dice.randf_range(1.0, 1.3), 0.1)
+				var step := spot + front * 3.0
+				for side: float in [-1, 1]:
+					var where := Vector2(spot.x * side, spot.y)
+					var low := (_ground_at(where + Vector2(front.x * side, front.y) * 4.0) + _ground_at(where)) / 2.0
+					kept.append_array([where.x, low - dice.randf_range(0.1, 0.5), where.y, turn * side, 0.0, 0.0, big, 6 + which])
+					_ledges_at.append(Transform3D(Basis(Vector3.UP, turn * side).scaled(Vector3.ONE * big), Vector3(where.x, 0, where.y)))
+					for n in 7: # and what's broken off
+						var bit := step + Vector2.from_angle(dice.randf() * TAU) * dice.randf_range(5.0, 10.0)
+						var size := dice.randf_range(0.25, 0.9)
+						var lies := Vector2(bit.x * side, bit.y)
+						if far[int(bit.y + SIZE / 2.0) * SIZE + int(bit.x + SIZE / 2.0)] > 6.5:
+							kept.append_array([lies.x, _ground_at(lies) + size * 0.3, lies.y, dice.randf() * TAU, dice.randf_range(-0.3, 0.3), dice.randf_range(-0.3, 0.3), size, dice.randi() % 6])
+	print("CANYON ledges ", put.size(), " a side")
+
+func _ledge_fits(spot: Vector2, far: PackedFloat32Array) -> bool:
+	for area: Rect2 in RCYard.NO_LEDGES:
+		if area.has_point(Vector2(absf(spot.x), spot.y)):
+			return false
+	var at := Vector2(absf(spot.x), spot.y) + Vector2.ONE * SIZE / 2.0
+	if far[int(at.y) * SIZE + int(at.x)] < 13.0 or _slope(spot) > 0.5 or _above_water(spot) < 4.0 or RCYard.in_the_way(spot, 9.0) or RCYard.worn(spot).x > 0.6:
+		return false
+	return RCYard.room_for(spot, 4.0) or (RCYard.room_for(spot, 0.6) and RCYard.CLEAR[4].has_point(Vector2(absf(spot.x), spot.y)))
+
 # --- What it looks like ---
 
 ## The ground's material, with the two pictures of the map it goes by: which way the land faces and where the sun gets to,
@@ -265,13 +389,13 @@ func _look(mask: Image) -> ShaderMaterial:
 	var kinds := Image.create_empty(SIZE, SIZE, false, Image.FORMAT_RGBA8)
 	var noise := FastNoiseLite.new()
 	noise.frequency = 0.02
-	for j in SIZE: # nothing uses its blue
+	for j in SIZE: # its blue is where grass can stand up: _keep_off()
 		for i in SIZE:
 			var patch := noise.get_noise_2d(i - SIZE / 2.0, j - SIZE / 2.0)
 			var sand := 1.0 - smoothstep(0.8, 2.2, _heights[j * SIZE + i] - RCRiver.WATER + patch * 1.5)
 			var across := soft[j * SIZE + mini(i + 1, SIZE - 1)] - soft[j * SIZE + maxi(i - 1, 0)]
 			var along := soft[mini(j + 1, SIZE - 1) * SIZE + i] - soft[maxi(j - 1, 0) * SIZE + i]
-			kinds.set_pixel(i, j, Color(mask.get_pixel(i, j).r * (1.0 - _met[j * SIZE + i]), sand, clampf(patch + 0.5, 0.0, 1.0), Vector3(across, 2.0, along).normalized().y))
+			kinds.set_pixel(i, j, Color(mask.get_pixel(i, j).r * (1.0 - _met[j * SIZE + i]), sand, 1.0, Vector3(across, 2.0, along).normalized().y))
 	kinds.generate_mipmaps()
 
 	_shades = _by_rows(_shade_row)
@@ -316,6 +440,8 @@ func _look(mask: Image) -> ShaderMaterial:
 	_heights = _bare
 	var cover := _cover(bare_soft, bare_around)
 	_heights = real
+	if RCRiver.site == "yard":
+		_keep_off(kinds)
 	material.set_shader_parameter("cover", ImageTexture.create_from_image(cover))
 	var pictures := _paint(cover, kinds)
 	material.set_shader_parameter("patterns", ImageTexture.create_from_image(pictures[0]))
@@ -324,7 +450,49 @@ func _look(mask: Image) -> ShaderMaterial:
 	material.set_shader_parameter("kinds", ImageTexture.create_from_image(kinds))
 	material.set_shader_parameter("middle", Vector2(RCRiver.PLACE.x, RCRiver.PLACE.z))
 	material.set_shader_parameter("size", float(SIZE))
+	if RCRiver.site == "yard":
+		material.set_shader_parameter("pale", 1.0)
+		material.set_shader_parameter("lush", 1.0)
+		material.set_shader_parameter("roads", load("res://maps/textures/yard_roads.png"))
 	return material
+
+## No blades (build/grass.gd) under what stands in the yard, or up through the bridges: the blue of `kinds` is 0 there.
+func _keep_off(kinds: Image) -> void:
+	var none := func(spot: Vector2) -> void:
+		var i := clampi(roundi(spot.x + SIZE / 2.0), 0, SIZE - 1)
+		var j := clampi(roundi(spot.y + SIZE / 2.0), 0, SIZE - 1)
+		var was := kinds.get_pixel(i, j)
+		was.b = 0.0
+		kinds.set_pixel(i, j, was)
+	var things: Array[Vector3] = [] # where, and how far round to look
+	for one: Array in RCYard.PROPS + RCYard.CAMP:
+		things.append(Vector3(one[1].x, one[1].y, (RCYard.TAKES_UP.get(one[0], Vector2(4, 4)) as Vector2).length() / 2.0 + 1.0))
+	for one: Array in RCYard.HEAPS + RCYard.BIG_HEAP:
+		things.append(Vector3(one[1].x, one[1].y, 7.0 * one[3] + 1.0))
+	for one: Array in RCYard.PLATES:
+		things.append(Vector3(one[0].x, one[0].y, 5.5))
+	var ship: Rect2 = RCYard.CLEAR[0].grow(-3.0)
+	for side: float in [-1, 1]:
+		for thing in things:
+			var reach := ceili(thing.z)
+			for y in range(-reach, reach + 1):
+				for x in range(-reach, reach + 1):
+					var spot := Vector2((roundf(thing.x) + x) * side, roundf(thing.y) + y)
+					if RCYard.in_the_way(spot, 0.4):
+						none.call(spot)
+		for y in range(int(ship.position.y), int(ship.end.y) + 1):
+			for x in range(0, int(ship.end.x) + 1):
+				none.call(Vector2(x * side, y))
+	for road in _roads:
+		for k in int(road.long / 0.7) + 7:
+			var s := (k - 3) * 0.7
+			var middle := road.flat(s)
+			var beside := road.way(clampf(s, 0.0, road.long)).orthogonal()
+			for w in range(-16, 17):
+				var spot := middle + beside * w * 0.7
+				if _ground_at(spot) > road.height(s) - 4.0:
+					none.call(spot)
+	kinds.generate_mipmaps()
 
 ## Where the grass is worn away: bare dirt, rubble, how far it is to the nearest track, up to TRACK_REACH, and how worn that is.
 func _cover(soft: PackedFloat32Array, around: PackedFloat32Array) -> Image:
@@ -332,20 +500,18 @@ func _cover(soft: PackedFloat32Array, around: PackedFloat32Array) -> Image:
 	tracks.resize(SIZE * SIZE)
 	tracks.fill(TRACK_REACH)
 	var worn := {}
-	for route in 2: # the second keeps well away from the first
-		_track(soft, tracks, worn)
-	if RCRiver.site == "yard": # and up the road to the clifftop, on both sides
-		for side: float in [-1, 1]:
-			var road := PackedVector2Array()
-			for at: Vector2 in RCYard.ROAD:
-				road.append(Vector2(at.x * side, at.y) + Vector2.ONE * SIZE / 2.0)
-			for i in 3: # its corners rounded off
-				var bent := PackedVector2Array([road[0]])
-				for k in road.size() - 1:
-					bent.append_array([road[k].lerp(road[k + 1], 0.25), road[k].lerp(road[k + 1], 0.75)])
-				bent.append(road[-1])
-				road = bent
-			_mark(tracks, road)
+	if RCRiver.site == "yard": # it has roads of its own, the same on both sides
+		for one: Array in RCYard.ROADS:
+			for side: float in [-1, 1]:
+				var road := _rounded(one, side)
+				_mark(tracks, road)
+				for k in range(0, road.size() - 1, 4):
+					if RCYard.in_the_way(road[k] - Vector2.ONE * SIZE / 2.0, 3.0):
+						print("CANYON a road runs into something at ", road[k] - Vector2.ONE * SIZE / 2.0)
+				print("CANYON road %.0f m, steepest %.1f degrees" % [_length(road), _steepest(road)])
+	else:
+		for route in 2: # the second keeps well away from the first
+			_track(soft, tracks, worn)
 	var patches := FastNoiseLite.new()
 	patches.frequency = 0.018
 	patches.fractal_octaves = 5
@@ -360,7 +526,13 @@ func _cover(soft: PackedFloat32Array, around: PackedFloat32Array) -> Image:
 			var foot := smoothstep(0.35, 2.2, around[k] - _heights[k] + patch * 1.2) # something tall stands over it
 			var shore := 1.0 - smoothstep(1.0, 4.0, _heights[k] - RCRiver.WATER + patch * 3.0)
 			var dirt := maxf(smoothstep(0.0, 0.60, patch + smoothstep(0.2, 0.6, steep) * 0.35) * 0.85, maxf(foot * 0.85, shore * 0.8))
-			cover.set_pixel(i, j, Color(dirt, foot * (0.62 + patch * 0.6), tracks[k] / TRACK_REACH, smoothstep(-0.35, 0.25, patches.get_noise_2d(i * 0.8 + 3000.0, j * 0.8)) * 0.3 + 0.7))
+			var rubble := foot * (0.62 + patch * 0.6)
+			if RCRiver.site == "yard":
+				var used := RCYard.worn(Vector2(i, j) - Vector2.ONE * SIZE / 2.0, patch * 16.0)
+				dirt = maxf(dirt, used.x * (0.92 + patch * 0.5))
+				rubble = maxf(rubble, used.y * (0.8 + patch))
+				dirt = maxf(dirt, smoothstep(0.05, 0.30, patches.get_noise_2d(i * 2.6 + 700.0, j * 2.6)) * 0.42) # soil shows between the grass
+			cover.set_pixel(i, j, Color(dirt, rubble, tracks[k] / TRACK_REACH, smoothstep(-0.35, 0.25, patches.get_noise_2d(i * 0.8 + 3000.0, j * 0.8)) * 0.3 + 0.7))
 	_worn = cover.duplicate()
 	_wear_approaches(cover, patches)
 	cover.generate_mipmaps()
@@ -590,17 +762,22 @@ func _paint_row(j: int) -> void:
 		var worn := _map_at(_cover_bytes, u, v)
 		var tufts := (clump - 0.5) * 0.55 + (small - 0.5) * 0.25
 		var light := 0.26
-		var color := Color(0.344, 0.320, 0.117).lerp(Color(light, light, light), 0.3)
-		color *= Color(0.225, 0.262, 0.23).lerp(Color(0.325, 0.268, 0.25), smoothstep(0.10, 1.0, 0.02 + dryness * 0.84))
+		var lush := RCRiver.site == "yard"
+		var dry := smoothstep(0.10, 1.0, 0.02 + dryness * 0.84)
+		var color := Color(0.344, 0.320, 0.117).lerp(Color(light, light, light), 0.5 if lush else 0.3)
+		color *= Color(0.250, 0.270, 0.205).lerp(Color(0.355, 0.330, 0.270), dry) if lush else Color(0.225, 0.262, 0.23).lerp(Color(0.325, 0.268, 0.25), dry)
 		color *= 0.87 + clump * 0.14 + small * 0.12
 		var height := 0.52
 		var off := worn.b * 12.0 + tufts * 3.6
 		var track := (1.0 - smoothstep(3.0, 7.5, off)) * worn.a
-		var rut := (1.0 - smoothstep(0.3, 1.5, absf(off - 2.3))) * track
+		var rut := 0.0 if lush else (1.0 - smoothstep(0.3, 1.5, absf(off - 2.3))) * track
 		var bare := maxf(worn.r, track * (0.80 + 0.35 * smoothstep(0.0, 1.8, off)))
 		bare = clampf(bare + tufts * (1.6 - track) * bare * (1.5 - bare), 0.0, 1.0)
 		var grey := (gravel.r + gravel.g + gravel.b) * 0.33
 		var dust := gravel.lerp(Color(grey, grey, grey), 0.4) * Color(0.80, 0.62, 0.45).lerp(Color(0.96, 0.68, 0.45), clump) * ((0.84 + small * 0.20 + clump * 0.10) * lerpf(1.0, 0.78, rut))
+		if RCRiver.site == "yard": # as the shader's `pale`
+			grey = (dust.r + dust.g + dust.b) * 0.33
+			dust = dust.lerp(Color(grey * 1.22, grey * 0.97, grey * 0.70), 0.6) * (1.10 + 0.16 * track) * lerpf(1.0, 0.90, track)
 		var is_bare := smoothstep(0.22, 0.82, bare + (gravel.a - height) * 2.2 * bare * (1.0 - bare))
 		color = color.lerp(dust, is_bare)
 		height = lerpf(height, gravel.a, is_bare)
@@ -643,6 +820,11 @@ func _strew_rocks() -> void:
 		var likely := _foot(spot) * 0.55 + _pixel(spot).r * 0.05 + (0.06 if absf(_above_water(spot) - 0.6) < 1.0 else 0.0)
 		if _slope(spot) < 0.9 and _dice.randf() < likely:
 			_rock(spot, 0.12 * pow(3.6, _dice.randf()), 2.0)
+	if RCRiver.site == "yard": # and along the roads' edges, small enough to drive over
+		for spot in _spots(3.0, 280.0):
+			var off := _pixel(spot).b * TRACK_REACH
+			if off > 7.0 and off < 11.8 and heaps.get_noise_2dv(spot * 1.6) > -0.1 and _dice.randf() < 0.42:
+				_rock(spot, 0.16 * pow(5.0, _dice.randf()), 7.0)
 
 ## Takes away the boulders the roads run into, and sets the rest on the ground as it is now.
 func _clear_roads() -> void:
@@ -675,10 +857,85 @@ func _clear_roads() -> void:
 				for angle in 8:
 					lowest = minf(lowest, _ground_at(spot + Vector2.from_angle(angle * TAU / 8.0) * size))
 				kept.append_array([spot.x, lowest + size * 0.45, spot.y, turn * side, 0.08, 0.06 * side, size, kind])
+		_ledges(kept)
 	_rocks = kept
 	var file := FileAccess.open(RCRiver.ROCKS, FileAccess.WRITE)
 	file.store_buffer(_rocks.to_byte_array())
 	file.close()
+
+## What grows there, in RCRiver.PLANTS: scrub where nobody drives, thick at the foot of cliffs and along the roads' edges, grass
+## in between and round whatever stands about, and trees, a few by hand (RCYard.TREES) and copses past the edge of the map.
+func _grow() -> void:
+	var all := PackedFloat32Array()
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 21
+	var clumps := FastNoiseLite.new()
+	clumps.seed = 5
+	clumps.frequency = 0.03
+	var put := func(spot: Vector2, size: float, kind: int, lean := false) -> void: # pines all lean the wind's way
+		all.append_array([spot.x, _ground_at(spot) - size * 0.03, spot.y, dice.randf_range(-0.5, 0.5) if lean else dice.randf() * TAU, size, kind])
+	var counts := [0, 0, 0]
+	var edge := PackedVector2Array(RCYard.EDGE)
+	for j in 97: # scrub
+		for i in 97:
+			var middle := Vector2(i - 48 + dice.randf(), j - 48 + dice.randf()) * 7.0
+			var ground := _pixel(middle)
+			var likely := 0.06 + smoothstep(-0.05, 0.25, clumps.get_noise_2dv(middle)) * 0.75 + ground.g * 0.9 + (0.25 if ground.b < 0.97 else 0.0)
+			if dice.randf() > likely:
+				continue
+			for n in dice.randi_range(2, 6) + int(ground.g * 4.0):
+				var spot := middle + Vector2.from_angle(dice.randf() * TAU) * dice.randf() * 6.0
+				var size := dice.randf_range(1.6, 3.0) * (1.6 if n == 0 else 1.0)
+				if _room_to_grow(spot, true):
+					put.call(spot, size, dice.randi() % 3)
+					counts[0] += 1
+	for j in 290: # grass
+		for i in 290:
+			var spot := Vector2(i - 145 + dice.randf(), j - 145 + dice.randf()) * 2.1
+			var by := RCYard.in_the_way(spot, 0.9) and not RCYard.in_the_way(spot, 0.15) # up against something
+			if dice.randf() < (0.75 if by else 0.07 + smoothstep(-0.15, 0.4, clumps.get_noise_2dv(spot * 1.7)) * 0.6) and _room_to_grow(spot, false, by):
+				put.call(spot, dice.randf_range(1.3, 2.4), 3 + dice.randi() % 2)
+				counts[1] += 1
+	for tree: Vector3 in RCYard.TREES:
+		for side: float in [-1, 1]:
+			put.call(Vector2(tree.x * side, tree.y), tree.z, (7 if tree.y > 0.0 else 5) + int(tree.x) % 2, true)
+	for j in 62: # copses
+		for i in 62:
+			var spot := Vector2(i - 31 + dice.randf(), j - 31 + dice.randf()) * 14.0
+			var at := Vector2(absf(spot.x), spot.y)
+			if clumps.get_noise_2dv(spot * 0.45 + Vector2.ONE * 700.0) < 0.12 or dice.randf() < 0.35 or Geometry2D.is_point_in_polygon(at, edge) or _slope(spot) > 0.5 or _above_water(spot) < 6.0:
+				continue
+			var near := INF
+			for k in edge.size() - 1:
+				near = minf(near, at.distance_to(Geometry2D.get_closest_point_to_segment(at, edge[k], edge[k + 1])))
+			if near > 9.0: # broad trees and pines, each in their own woods
+				var broad := clumps.get_noise_2dv(spot * 0.3 + Vector2.ONE * 90.0) > 0.0
+				put.call(spot, dice.randf_range(11.0, 21.0) * (0.85 if broad else 1.0), (7 if broad else 5) + dice.randi() % 2, true)
+				counts[2] += 1
+	print("CANYON grows %d bushes, %d tufts and %d trees" % counts)
+	var file := FileAccess.open(RCRiver.PLANTS, FileAccess.WRITE)
+	file.store_buffer(all.to_byte_array())
+	file.close()
+
+func _room_to_grow(spot: Vector2, big: bool, by := false) -> bool:
+	for ledge in _ledges_at: # it would come up through the rock
+		var on := ledge.affine_inverse() * Vector3(spot.x, 0, spot.y)
+		if absf(on.x) < (8.6 if big else 7.8) and absf(on.z) < (5.8 if big else 4.8):
+			return false
+	var ground := _pixel(spot)
+	if (ground.r > (0.5 if big else 0.6) and not by) or ground.b * TRACK_REACH < (7.0 if big else 5.5) or _slope(spot) > 0.75 or _above_water(spot) < 1.2:
+		return false
+	var at := Vector2(absf(spot.x), spot.y)
+	for k in RCYard.CLEAR.size() if big else 1:
+		if (RCYard.CLEAR[k] as Rect2).has_point(at):
+			return false
+	if big and RCYard.in_the_way(spot, 0.8):
+		return false
+	for road in _roads:
+		var near := road.nearest(spot)
+		if near.x > -9.0 and near.x < road.long + 9.0 and absf(near.y) < RCBridges.WIDTH + 1.5 and _ground_at(spot) > road.height(clampf(near.x, 0.0, road.long)) - 2.5:
+			return false
+	return true
 
 ## Points about this far apart, all over.
 func _spots(apart: float, reach: float) -> PackedVector2Array:
@@ -752,8 +1009,6 @@ func _track(soft: PackedFloat32Array, tracks: PackedFloat32Array, worn: Dictiona
 			var weight := 1.0 + pow(steep / 0.16, 2.0) * 1.5
 			if _heights[k] < RCRiver.WATER + 0.3:
 				weight += 1.5
-			if _in_the_way(Vector2(i, j) * STRIDE, 8.5):
-				grid.set_point_solid(Vector2i(i, j))
 			grid.set_point_weight_scale(Vector2i(i, j), minf(weight, 200.0) + worn.get(Vector2i(i, j), 0.0))
 	var middle := SIZE / 2.0
 	var ends: Array[Vector2i] = []
@@ -782,7 +1037,7 @@ func _track(soft: PackedFloat32Array, tracks: PackedFloat32Array, worn: Dictiona
 		var side := (straight[k + 2] - straight[k - 2]).normalized().orthogonal()
 		var ending := minf(minf(k, path.size() - 1 - k) / 8.0, 1.0)
 		var aside := bends.get_noise_2dv(straight[k]) * 22.0 * ending
-		while absf(aside) > 0.5 and (_roughest(soft, straight[k], straight[k] + side * aside * 1.4) > 0.30 or _in_the_way(straight[k] + side * aside, 8.0)):
+		while absf(aside) > 0.5 and _roughest(soft, straight[k], straight[k] + side * aside * 1.4) > 0.30:
 			aside *= 0.7
 		path[k] = straight[k] + side * aside
 	for i in 3:
@@ -792,13 +1047,8 @@ func _track(soft: PackedFloat32Array, tracks: PackedFloat32Array, worn: Dictiona
 	_mark(tracks, path)
 	print("CANYON track %.0f m, steepest %.1f degrees" % [_length(path), _steepest(path)])
 
-# Whether what stands in the yard is that near a point of the map.
-func _in_the_way(at: Vector2, near: float) -> bool:
-	return RCRiver.site == "yard" and RCYard.in_the_way(at - Vector2.ONE * SIZE / 2.0, near)
-
 ## Marks how far everything near a track is from it.
-func _mark(tracks: PackedFloat32Array, path: PackedVector2Array) -> void:
-	var reach := int(TRACK_REACH)
+func _mark(tracks: PackedFloat32Array, path: PackedVector2Array, reach := int(TRACK_REACH)) -> void:
 	for k in path.size() - 1:
 		var from := path[k]
 		var to := path[k + 1]

@@ -9,12 +9,14 @@ const float MIST_THICK = 0.0016; // the same, down at the water
 const float MIST_HEIGHT = 9.0; // metres up to where it's a third of that
 const float MIST_FROM = 17.0; // RCRiver.WATER
 
+uniform float thick = 1.0; // how much of all that there is on this map: RCArena.DAY
+
 // Looking from eye to at, both in the world. Patchy is about 1, and more where the mist's thicker.
 vec4 haze(vec3 at, vec3 eye, float patchy) {
 	float a = max(eye.y - MIST_FROM, 0.0) / MIST_HEIGHT;
 	float b = max(at.y - MIST_FROM, 0.0) / MIST_HEIGHT;
 	float mist = abs(b - a) < 0.01 ? exp(-a) : (exp(-a) - exp(-b)) / (b - a); // on average, all the way there
-	float away = distance(at, eye);
+	float away = distance(at, eye) * thick;
 	float hazy = 1.0 - exp(-away * HAZE_THICK);
 	return vec4(HAZE_COLOR, 1.0 - (1.0 - hazy) * exp(-away * MIST_THICK * mist * patchy));
 }

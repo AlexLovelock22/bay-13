@@ -54,10 +54,10 @@ var _solid := StaticBody3D.new()
 var _crate_look: BoxMesh
 const SUN := Vector3(-48, 150, 0) # which way it points, in degrees. The canyon's shade is worked out for this (tools/build_canyon.gd)
 ## The daylight on each map with a sky: how strong the sun is and how soft its shadows, the light from all round, and how much of the
-## sun the clouds take as they pass over.
+## sun the clouds take as they pass over, and how much haze there is (maps/haze.gdshaderinc).
 const DAY := {
-	"river": [1.2, 1.8, Color(0.80, 0.86, 0.92), 0.55, 0.7], # through thin cloud
-	"yard": [2.1, 1.0, Color(0.68, 0.80, 1.0), 0.32, 0.3], # clearer, so the wreck's torn metal casts proper shadows
+	"river": [1.2, 1.8, Color(0.80, 0.86, 0.92), 0.55, 0.7, 1.0], # through thin cloud
+	"yard": [2.1, 1.0, Color(0.68, 0.80, 1.0), 0.32, 0.3, 0.45], # clearer, so the wreck's torn metal casts proper shadows
 }
 var sun := DirectionalLight3D.new()
 
@@ -92,18 +92,25 @@ func _ready() -> void:
 		var mesh := _stone("boulder_%d" % i)
 		_boulders.append(mesh)
 		_boulder_points[mesh] = mesh.create_convex_shape().points
+	if map == "yard": # ledges of rock too, in its banks
+		for named in RCRiver.LEDGES:
+			var scene: Node = load("res://rocks/%s.glb" % named).instantiate()
+			var mesh: Mesh = scene.find_children("*", "MeshInstance3D", true, false)[0].mesh
+			scene.free()
+			_boulders.append(mesh)
+			_boulder_points[mesh] = mesh.create_convex_shape().points
 	if map != "test":
 		RCRiver.build(self, _solid, fx.draws)
 		RCFoam.find(self, _solid)
-		_set_clouds(DAY[map][4])
+		_set_air(DAY[map][4], DAY[map][5])
 		if RCRiver.water_look: # the river works out its own light
 			var round_about: Color = (DAY[map][2] as Color).srgb_to_linear() * DAY[map][3]
 			RCRiver.water_look.set_shader_parameter("ambient", Vector3(round_about.r, round_about.g, round_about.b))
 	else:
 		_build_test()
 
-# Tells everything here that the clouds shade how dark they are.
-func _set_clouds(dark: float) -> void:
+# Tells everything here how dark the clouds that shade it are, and how thick the haze is.
+func _set_air(dark: float, haze: float) -> void:
 	for node: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):
 		var looks: Array[Material] = [node.material_override]
 		var mesh: Mesh = node.mesh if node is MeshInstance3D else node.multimesh.mesh if node is MultiMeshInstance3D and node.multimesh else null
@@ -113,6 +120,7 @@ func _set_clouds(dark: float) -> void:
 		for look in looks:
 			if look is ShaderMaterial:
 				look.set_shader_parameter("cloud_dark", dark)
+				look.set_shader_parameter("thick", haze)
 
 ## RC26's test ground, grown.
 func _build_test() -> void:

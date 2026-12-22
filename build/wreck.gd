@@ -23,7 +23,7 @@ const SCRAP := "res://maps/wreck/wreck_scrap.glb"
 const SCRAP_HIT := "res://maps/scrap.json"
 const BROKEN_OFF := { "Stern": ENGINE, "Bell": ENGINE, "Bow": BOW, "CraneLeg": CRANE, "CraneTower": CRANE, "CraneSpan": CRANE, "CraneEnd": CRANE, "CraneTrolley": CRANE, "CraneLoad": CRANE, "CraneMend": CRANE,
 	"CargoCrate": CARGO, "CargoLong": CARGO, "CargoTank": CARGO, "CargoMachine": CARGO, "CargoStack": CARGO, "CargoBurst": CARGO,
-	"ScrapSlab": SCRAP, "ScrapCurl": SCRAP, "ScrapCorner": SCRAP, "ScrapGirder": SCRAP, "ScrapRib": SCRAP, "ScrapDuct": SCRAP, "ScrapMound": SCRAP, "ScrapPlates": SCRAP } # what's in those
+	"ScrapSlab": SCRAP, "ScrapCurl": SCRAP, "ScrapCorner": SCRAP, "ScrapGirder": SCRAP, "ScrapRib": SCRAP, "ScrapDuct": SCRAP, "ScrapMound": SCRAP, "ScrapPlates": SCRAP, "ScrapBits": SCRAP } # what's in those
 const HULL := ["Inside", "Mount", "Peel", "Fins", "Torn"] # what's in the first; the rest is in the other
 const LAMPS := {
 	"RED": { "color": Color(1.0, 0.10, 0.04), "power": 5.0, "beats": 0.6 },

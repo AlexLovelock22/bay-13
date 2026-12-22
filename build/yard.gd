@@ -30,6 +30,40 @@ const EDGE := [Vector2(0, -238), Vector2(190, -238), Vector2(232, -226), Vector2
 const ROAD := [Vector2(204, -30), Vector2(214, -52), Vector2(228, -64), Vector2(250, -84), Vector2(268, -114), Vector2(269, -150), Vector2(250, -180), Vector2(214, -190),
 	Vector2(170, -174), Vector2(146, -185), Vector2(134, -185)]
 
+## The other dirt roads, from place to place. The right side's: the left's are the same. tools/build_canyon.gd rounds their corners off.
+const ROADS := [
+	ROAD,
+	[Vector2(228, 0), Vector2(213, -12), Vector2(198, -22), Vector2(176, -24), Vector2(158, -17), Vector2(142, -6), Vector2(126, 0)], # out of the base to the ship,
+	[Vector2(228, 0), Vector2(213, 12), Vector2(198, 20), Vector2(176, 21), Vector2(160, 33), Vector2(142, 34), Vector2(130, 14), Vector2(126, 0)], # and the other way round
+	[Vector2(198, 20), Vector2(214, 24), Vector2(224, 42), Vector2(230, 64), Vector2(231, 86), Vector2(224, 114), Vector2(210, 142), Vector2(186, 158), Vector2(164, 153), Vector2(146, 144), Vector2(126, 141), Vector2(98, 141)], # by the fuel to the low bridge
+	[Vector2(142, 34), Vector2(142, 60), Vector2(124, 86), Vector2(110, 108), Vector2(106, 126), Vector2(98, 141)], # past the engines to it
+	[Vector2(198, -22), Vector2(174, -36), Vector2(146, -39), Vector2(126, -41), Vector2(112, -54), Vector2(110, -92)], # the cutting yard, and up to the shelf
+]
+## Where it's worn bare by all that goes on there: from, to, how far round that, and how bare.
+const WORN := [
+	[Vector2(214, -14), Vector2(214, 14), 20.0, 0.62], [Vector2(178, 0), Vector2(134, 0), 24.0, 0.60], [Vector2(130, -14), Vector2(130, 14), 15.0, 1.0], # the base, and from there to the ship
+	[Vector2(178, -58), Vector2(136, -58), 19.0, 0.72], [Vector2(110, -56), Vector2(110, -90), 9.0, 0.7], [Vector2(134, -98), Vector2(134, -98), 12.0, 0.8],
+	[Vector2(206, 76), Vector2(206, 76), 19.0, 0.95], [Vector2(172, 60), Vector2(172, 60), 16.0, 0.9], [Vector2(195, 46), Vector2(195, 38), 16.0, 0.7], [Vector2(124, 47), Vector2(140, 60), 15.0, 0.7],
+	[Vector2(62, 66), Vector2(86, 82), 34.0, 0.85], [Vector2(122, 122), Vector2(106, 140), 15.0, 0.8], [Vector2(112, 156), Vector2(150, 168), 15.0, 0.85],
+	[Vector2(146, -212), Vector2(172, -210), 27.0, 0.85], [Vector2(194, -206), Vector2(194, -206), 13.0, 0.85], [Vector2(150, -152), Vector2(150, -152), 13.0, 0.6],
+]
+
+## How bare the ground is there, and how strewn with rubble: 0 to 1. `uneven`: metres its edge is out by.
+static func worn(spot: Vector2, uneven := 0.0) -> Vector2:
+	var at := Vector2(absf(spot.x), spot.y)
+	var bare := 0.0
+	for one: Array in WORN:
+		var off := at.distance_to(Geometry2D.get_closest_point_to_segment(at, one[0], one[1])) + uneven
+		bare = maxf(bare, one[3] * (1.0 - smoothstep(one[2] * 0.6, one[2] * 1.2, off)))
+	var stony := 0.0
+	for one: Array in HEAPS + (BIG_HEAP if spot.x < 0.0 else []):
+		var off := at.distance_to(one[1]) + uneven * 0.4
+		stony = maxf(stony, 0.75 * (1.0 - smoothstep(6.0 * one[3], 9.0 * one[3] + 3.0, off)))
+	return Vector2(maxf(bare, stony), stony)
+
+## Nor any ledges of rock here, where there'd be no way round: between the fuel and the river road, and by the scrap at the shelf's foot and by the river.
+const NO_LEDGES := [Rect2(196, 80, 60, 66), Rect2(100, -122, 52, 60), Rect2(100, 58, 44, 46)]
+
 ## No boulders here. The right side's.
 const CLEAR := [
 	Rect2(0, -38, 132, 76), # the wreck
@@ -38,6 +72,7 @@ const CLEAR := [
 	Rect2(101, -96, 18, 50), # the way up to the shelf
 	Rect2(136, 82, 70, 70), # the hill
 	Rect2(24, -72, 62, 24), Rect2(24, 166, 62, 28), # the ways out of the river
+	Rect2(118, -96, 18, 28), # between the shelf and the scrap at its foot
 	Rect2(70, -103, 34, 19), # the gangway's end
 ]
 
@@ -74,7 +109,7 @@ const LANES := { "pass_n": "middle", "pass_s": "middle", "mouth": "middle", "hol
 const STANDS := { "hold_door": FLOOR, "hold": FLOOR, "hold_gap": FLOOR, "deck_end": FLOOR, "deck": FLOOR, "north_bridge": 76.2, "south_bridge": 28.3 }
 
 ## What stands about in the yard, from build/props.gd: where, turned how much, its colour, and how many high. Each lot belongs to a place.
-## The dirt tracks go round it, and boulders keep clear: "Update yard.bat" after moving any.
+## The roads go round it, and boulders keep clear: "Update yard.bat" after moving any.
 const PROPS := [
 	# The depot, in front of each base: it hides who's starting, with wide ways out between.
 	["Container", Vector2(184, 0), 1.57, RCProps.RUST, 1], ["Container", Vector2(195, -43), 1.52, RCProps.OCHRE, 2], ["ContainerOpen", Vector2(195, 43), 1.57, RCProps.BLUE, 1],
@@ -96,9 +131,12 @@ const CAMP := [
 const TAKES_UP := { "Container": Vector2(21, 9.9), "ContainerOpen": Vector2(29, 9.9), "Tank": Vector2(18.3, 7.7) } # the rest are 4 m or so
 
 ## The scrap, from tools/make_scrap.py: which of RCWreck.HEAPS, where, turned how much, and how big.
-const HEAPS := [["high", Vector2(176, -61), 0.4, 1.0], ["low", Vector2(172, 60), 1.1, 0.95], ["flat", Vector2(134, -98), 0.2, 0.8], ["low", Vector2(142, 152), 3.6, 0.95], ["high", Vector2(194, -206), 2.2, 0.9]]
+const HEAPS := [["high", Vector2(176, -61), 0.4, 1.0], ["low", Vector2(172, 60), 1.1, 0.95], ["flat", Vector2(134, -98), 0.2, 0.8], ["low", Vector2(150, 169), 3.6, 0.95], ["high", Vector2(194, -206), 2.2, 0.9]]
 ## Cut plates, stacked by where they're taken off the ship.
 const PLATES := [[Vector2(156, 0), 1.45], [Vector2(148, 21), 1.75], [Vector2(160, -52), 0.5], [Vector2(122, 120), 1.2]]
+## Offcuts lying about round them.
+const BITS := [Vector2(166, -50), Vector2(187, -69), Vector2(150, -46), Vector2(134, -50), Vector2(136, -20), Vector2(137, 21), Vector2(163, 8), Vector2(108, 66), Vector2(106, 96), Vector2(182, 67), Vector2(161, 52),
+	Vector2(139, 164), Vector2(161, 177), Vector2(128, 113), Vector2(183, -213), Vector2(180, -197), Vector2(143, -99)]
 ## The big one, on the left bank, as big as the engines on the right.
 const BIG_HEAP := [["high", Vector2(84, 83), 0.3, 3.1], ["low", Vector2(71, 90), 2.4, 1.9], ["high", Vector2(98, 90), 4.2, 1.7], ["flat", Vector2(77, 71), 1.0, 1.7]]
 
@@ -108,6 +146,13 @@ const BIG_ROCKS := [
 	Vector3(240, 104, 7), Vector3(186, 97, 6), Vector3(190, 138, 8), # by the hill
 	Vector3(166, 178, 8), Vector3(92, 182, 6), # the river road
 	Vector3(118, -152, 8), Vector3(196, -160, 6), Vector3(92, -112, 4), # the clifftop, and the ledge
+]
+
+## The trees there's something to bump into of, pines up on the clifftop and broad ones below: where, and how high. More grow past the edge (tools/build_canyon.gd).
+const TREES := [
+	Vector3(174, 108, 16), Vector3(180, 116, 13), Vector3(168, 119, 14), # on the hill
+	Vector3(205, -142, 15), Vector3(211, -135, 12), Vector3(176, -142, 14), # the clifftop, inside the road's bend
+	Vector3(243, -196, 15), Vector3(200, 166, 14), Vector3(90, 200, 14), # at its edges
 ]
 
 ## Whether any of what's in all those lists is that near.
@@ -134,6 +179,8 @@ static func room_for(spot: Vector2, size: float) -> bool:
 	for area: Rect2 in CLEAR:
 		if area.grow(size * 1.2).has_point(Vector2(-at.x, at.y)):
 			return false
+	if size > 0.7 and worn(spot).x > 0.4: # nor where people work
+		return false
 	if in_the_way(spot, 1.0 + size * 1.2):
 		return false
 	for one: Array in HEAPS + BIG_HEAP: # with a way round each, for robots
@@ -149,6 +196,11 @@ static func build(arena: RCArena) -> void:
 	for side: float in [-1, 1]:
 		_wreck(arena, side)
 		_cover(arena, side)
+		for tree: Vector3 in TREES:
+			var trunk := CylinderShape3D.new()
+			trunk.radius = tree.z * 0.03
+			trunk.height = tree.z * 0.6
+			RCRobot.add_shape(arena._solid, trunk, Transform3D(Basis(), Vector3(tree.x * side, RCRiver.ground(tree.x * side, tree.y) + tree.z * 0.27, tree.y)))
 		for i in EDGE.size() - 1:
 			var from := Vector3(EDGE[i].x * side, 0, EDGE[i].y)
 			var to := Vector3(EDGE[i + 1].x * side, 0, EDGE[i + 1].y)
@@ -283,6 +335,12 @@ static func _cover(arena: RCArena, side: float) -> void:
 		_heap(arena, side, at[0], at[1], at[2], at[3])
 	for at: Array in PLATES:
 		RCWreck.scrap(arena, "ScrapPlates", _put(side, at[0], at[1], 4.0))
+
+	for k in BITS.size():
+		var at: Vector2 = BITS[k]
+		var lie := func(dx: float, dz: float) -> float: return RCRiver.ground(at.x * side + dx, at.y + dz)
+		var up := Vector3(lie.call(-3, 0) - lie.call(3, 0), 6.0, lie.call(0, -3) - lie.call(0, 3)).normalized()
+		RCWreck.scrap(arena, "ScrapBits", Transform3D(Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, k * 2.4 * side), Vector3(at.x * side, lie.call(0, 0), at.y)), 0.85 + 0.1 * (k % 4))
 
 # A heap, or what's in the first of them, sunk to the lowest ground under it.
 static func _heap(arena: RCArena, side: float, kind: String, at: Vector2, turn: float, size: float) -> void:

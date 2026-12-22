@@ -213,7 +213,7 @@ func _set_sky(day: bool) -> void:
 	environment.fog_light_color = HAZE
 	environment.fog_light_energy = 1.0
 	environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL # as maps/haze.gdshaderinc
-	environment.fog_density = 0.00042
+	environment.fog_density = 0.00042 * (RCArena.DAY[arena.map][5] if day else 1.0)
 	environment.fog_sun_scatter = 0.0
 	environment.fog_sky_affect = 0.0
 	# The canyon's contact shading is baked in, and robots there have RCRobot.shade_ground() instead: the real thing's slow.
