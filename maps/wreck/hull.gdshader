@@ -4,6 +4,7 @@ shader_type spatial;
 // along the sides, over whatever lies flush with the plating: what stands out or is sunk in came later, or lost its paint.
 
 #include "res://maps/haze.gdshaderinc"
+#include "res://maps/sun.gdshaderinc"
 #include "res://maps/wreck/hull.gdshaderinc"
 
 uniform float dusty : hint_range(0.0, 1.0) = 0.5;
@@ -72,6 +73,12 @@ void fragment() {
 	color = mix(color, color * vec3(0.52, 0.47, 0.42), grime * 0.6);
 	color *= mix(1.0, nook, 0.6);
 
+	// Earth lies on what's flat and at the ground, like the feet of the engine's stands, which were baked sunk in it and came out black.
+	float earth = (1.0 - smoothstep(1.6, 3.0, up)) * smoothstep(0.6, 0.9, way.y) * step(aboard.x, -500.0) * smoothstep(0.15, 0.55, splash + patchy * 0.4);
+	color = mix(color, vec3(0.215, 0.165, 0.112) * (0.65 + detail.b * 0.7), earth * 0.8);
+	orm.r = mix(orm.r, max(orm.r, 0.8), earth);
+	nook = mix(nook, max(nook, 0.8), earth);
+
 	ALBEDO = color;
 	AO = orm.r * nook;
 	AO_LIGHT_AFFECT = 0.25;
@@ -79,7 +86,7 @@ void fragment() {
 	METALLIC = orm.b * (1.0 - max(dust, mud)) * (1.0 - bare);
 	NORMAL_MAP = vec3(texture(normal_map, UV).rg + (detail.rg - 0.5) * grain, 1.0);
 	FOG = haze(world, CAMERA_POSITION_WORLD, 1.0);
-	clouded = under_clouds(noise, world, TIME);
+	clouded = under_clouds(noise, world, TIME) * under_sun(world) * under_land(world);
 	open = orm.r * nook;
 }
 

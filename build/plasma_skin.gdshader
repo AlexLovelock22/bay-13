@@ -1,16 +1,2 @@
 shader_type spatial;
-// The weapons' baked paint. The colour texture's alpha says where the robot's paint colour shows.
-
-uniform sampler2D color_map : source_color, filter_linear_mipmap_anisotropic;
-uniform sampler2D orm_map : hint_default_white, filter_linear_mipmap_anisotropic; // shade, roughness, metal
-uniform sampler2D normal_map : hint_normal, filter_linear_mipmap_anisotropic;
-
-void fragment() {
-	vec4 skin = texture(color_map, UV);
-	vec3 orm = texture(orm_map, UV).rgb;
-	ALBEDO = skin.rgb * mix(vec3(1.0), COLOR.rgb, skin.a) * mix(0.6, 1.0, orm.r);
-	AO = orm.r;
-	ROUGHNESS = orm.g;
-	METALLIC = orm.b;
-	NORMAL_MAP = texture(normal_map, UV).rgb;
-}
+#include "res://build/plasma_skin.gdshaderinc"

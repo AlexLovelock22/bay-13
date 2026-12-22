@@ -7,6 +7,7 @@ render_mode skip_vertex_transform;
 // overall, and where the sun gets to, were worked out when the map was built, so they're the same from any distance. So was the
 // widest of the noise (patterns), and from FAR on all of the ground is one picture (whole), and only the rock's worked out.
 #include "res://maps/haze.gdshaderinc"
+#include "res://maps/sun.gdshaderinc"
 
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap_anisotropic; // tools/make_ground_noise.py: clouds, blobs, cracks, speckle
 uniform sampler2D grass_look : source_color, repeat_enable, filter_linear_mipmap_anisotropic; // its alpha is how high it is
@@ -257,10 +258,12 @@ void fragment() {
 	ALBEDO *= mix(1.0, 0.35, pool);
 	ROUGHNESS = mix(mix(0.95, 0.5, max(wet, smoothstep(0.1, 0.5, wheels.a) * 0.6)), mix(0.04, 0.16, lush), pool);
 	SPECULAR = mix(0.15, mix(0.5, 0.26, lush), pool);
-	AO = bake.a;
+	float shut = shut_in(at.xz); // under bushes, and at the foot of rocks and whatever stands here
+	ALBEDO *= 1.0 - 0.42 * shut;
+	AO = bake.a * (1.0 - 0.55 * shut);
 	NORMAL = normalize((VIEW_MATRIX * vec4(n + bumps, 0.0)).xyz);
 	FOG = haze(at, CAMERA_POSITION_WORLD, mist_patchy(texture(noise, mist_at(at, TIME)).r));
-	sunlit = smoothstep(-1.2, 1.2, at.y + 0.4 - bake.b) * under_clouds(noise, at, TIME);
+	sunlit = smoothstep(-1.2, 1.2, at.y + 0.4 - bake.b) * under_clouds(noise, at, TIME) * under_sun(at);
 }
 
 void light() {

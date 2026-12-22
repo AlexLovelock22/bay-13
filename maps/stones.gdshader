@@ -3,6 +3,7 @@ render_mode skip_vertex_transform;
 // Loose stones over the yard's dirt (build/grass.gd), stood on the ground here as maps/grass.gdshader stands its blades, half sunk
 // in it. They're all one or two shapes, but each is turned over its own way and squashed by its own amount, so no two look it.
 #include "res://maps/haze.gdshaderinc"
+#include "res://maps/sun.gdshaderinc"
 #include "res://maps/stones.gdshaderinc"
 uniform sampler2D stone : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D bumps : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -62,7 +63,7 @@ void fragment() {
 	SPECULAR = 0.15;
 	AO = ground.y;
 	NORMAL = normalize(mat3(VIEW_MATRIX) * n);
-	clouded = under_clouds(noise, at, TIME);
+	clouded = under_clouds(noise, at, TIME) * under_sun(at);
 	FOG = haze(at, CAMERA_POSITION_WORLD, mist_patchy(texture(noise, mist_at(at, TIME)).r));
 }
 

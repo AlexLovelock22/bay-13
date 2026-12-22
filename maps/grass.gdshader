@@ -4,6 +4,7 @@ render_mode skip_vertex_transform, cull_disabled;
 // maps/canyon.gdshader paints grass, in the same colour and the same light, so the two run into each other. Taller and thicker in
 // some places than others, short along the edges of what's bare, with flowers here and there, and gusts run over it.
 #include "res://maps/haze.gdshaderinc"
+#include "res://maps/sun.gdshaderinc"
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform sampler2D heights : repeat_disable, filter_linear;
 uniform sampler2D cover : repeat_disable, filter_linear_mipmap; // these four are the ground's own
@@ -79,7 +80,7 @@ void fragment() {
 	SPECULAR = 0.15;
 	AO = ground.y * mix(0.6, 1.0, high);
 	NORMAL = normalize(mat3(VIEW_MATRIX) * out_of); // the same from behind
-	clouded = under_clouds(noise, at, TIME);
+	clouded = under_clouds(noise, at, TIME) * under_sun(at);
 	FOG = haze(at, CAMERA_POSITION_WORLD, mist_patchy(texture(noise, mist_at(at, TIME)).r));
 }
 

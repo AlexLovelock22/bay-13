@@ -2,6 +2,7 @@ shader_type spatial;
 // The boulders on the river map: tools/make_rocks.py's, in the canyon's colours and shade (maps/canyon.gdshader), with moss on
 // top and soil round the foot.
 #include "res://maps/haze.gdshaderinc"
+#include "res://maps/sun.gdshaderinc"
 uniform sampler2D shape : filter_linear_mipmap_anisotropic; // which way the stone really faces, and how open it is
 uniform sampler2D stone : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D bumps : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -71,7 +72,7 @@ void fragment() {
 	vec3 bz = bump(p.xy);
 	vec3 local = normalize(vec3(0.0, bx.y, bx.x) * w.x + vec3(by.x, 0.0, by.y) * w.y + vec3(bz.x, bz.y, 0.0) * w.z + n * (hewn ? 1.8 : 1.3));
 	NORMAL = normalize(mat3(VIEW_MATRIX) * (turned * local));
-	clouded = under_clouds(noise, at, TIME);
+	clouded = under_clouds(noise, at, TIME) * under_sun(at);
 	FOG = haze(at, CAMERA_POSITION_WORLD, mist_patchy(texture(noise, mist_at(at, TIME)).r));
 }
 

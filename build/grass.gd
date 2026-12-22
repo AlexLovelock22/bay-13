@@ -13,13 +13,17 @@ const CARPETS := [
 	[32.0, 560, 5, 0.34, false, Vector2(128, 152), Vector2(230, 290)],
 ]
 ## And of loose stones: metres across a tile, stones on it, how finely they're shaped, how far off it comes in, how far off it
-## goes, their smallest and biggest, and a number for where they lie: the first two are the same stones, up close and further off.
+## goes, their smallest and biggest, and a number for where they lie: those with the same one are the same stones, plainer further off.
 const STONES := [
-	[16.0, 1200, 2, Vector2(-2, -1), Vector2(30, 30.01), Vector2(0.17, 0.85), 21],
-	[16.0, 1200, 1, Vector2(30, 30.01), Vector2(70, 100), Vector2(0.17, 0.85), 21],
+	[16.0, 1200, 2, Vector2(-2, -1), Vector2(16, 16.01), Vector2(0.17, 0.85), 21],
+	[16.0, 1200, 1, Vector2(16, 16.01), Vector2(42, 42.01), Vector2(0.17, 0.85), 21],
+	[16.0, 1200, 0, Vector2(42, 42.01), Vector2(70, 100), Vector2(0.17, 0.85), 21],
 	[32.0, 1100, 0, Vector2(70, 100), Vector2(150, 200), Vector2(0.20, 0.90), 22],
-	[16.0, 2600, 1, Vector2(-2, -1), Vector2(28, 44), Vector2(0.05, 0.16), 23],
+	[16.0, 2600, 1, Vector2(-2, -1), Vector2(12, 12.01), Vector2(0.05, 0.16), 23],
+	[16.0, 2600, 0, Vector2(12, 12.01), Vector2(28, 44), Vector2(0.05, 0.16), 23],
 ]
+## For the setting: how much of it there is, and how far off it goes, as shares of all that.
+const DETAIL := [Vector2(0.45, 0.55), Vector2(0.72, 0.78), Vector2(1, 1)]
 const OVER := Vector2(304, 272) # how far it goes either side of the middle: a bit past RCYard.EDGE
 
 static func build(arena: RCArena, ground_look: ShaderMaterial, heights: PackedFloat32Array, across: int) -> void:
@@ -37,7 +41,7 @@ static func build(arena: RCArena, ground_look: ShaderMaterial, heights: PackedFl
 		look.set_shader_parameter("stone", load("res://rocks/rock_color.png"))
 		look.set_shader_parameter("bumps", load("res://rocks/rock_normal.png"))
 		look.set_shader_parameter("sizes", carpet[5])
-		look.set_shader_parameter("close", carpet[4].x < 60.0)
+		look.set_shader_parameter("close", carpet[3].x < 30.0)
 		var mesh := _stone(carpet[2])
 		if carpet[4].x > 60.0 or carpet[5].y < 0.5: # those too far off or too small have no shade
 			_lay(arena, dice, heights, across, [look], mesh, carpet[0], carpet[1], carpet[3], carpet[4])
@@ -48,6 +52,24 @@ static func build(arena: RCArena, ground_look: ShaderMaterial, heights: PackedFl
 		var sun := Basis.from_euler(RCArena.SUN * PI / 180.0).z # towards it
 		shade.set_shader_parameter("sunward", Vector2(sun.x, sun.z).normalized())
 		_lay(arena, dice, heights, across, [look, shade], mesh, carpet[0], carpet[1], carpet[3], carpet[4])
+
+## How thick and how far it's laid: 0 to 2.
+static func set_detail(arena: RCArena, level: int) -> void:
+	var share: Vector2 = DETAIL[level]
+	for node: Node in arena.get_tree().get_nodes_in_group("carpet"):
+		if node.get_parent() != arena:
+			continue
+		var many := (node as MultiMeshInstance3D).multimesh
+		var comes: Vector2 = many.get_meta("comes") * (share.y if many.get_meta("comes").x > 0.0 else 1.0)
+		var goes: Vector2 = many.get_meta("goes") * share.y
+		if many.visible_instance_count != int(many.instance_count * share.x): # once for all its tiles
+			many.visible_instance_count = int(many.instance_count * share.x)
+			for i in many.mesh.get_surface_count():
+				(many.mesh.surface_get_material(i) as ShaderMaterial).set_shader_parameter("comes", comes)
+				(many.mesh.surface_get_material(i) as ShaderMaterial).set_shader_parameter("goes", goes)
+		var reach: float = node.get_meta("reach")
+		node.visibility_range_end = goes.y + reach
+		node.visibility_range_begin = maxf(comes.x - 12.0 - reach, 0.0)
 
 static func _look(shader: String, ground_look: ShaderMaterial, tops: Texture2D) -> ShaderMaterial:
 	var look := ShaderMaterial.new()
@@ -67,11 +89,19 @@ static func _lay(arena: RCArena, dice: RandomNumberGenerator, heights: PackedFlo
 	many.transform_format = MultiMesh.TRANSFORM_3D
 	many.mesh = mesh
 	many.instance_count = count
+	many.set_meta("goes", goes)
+	many.set_meta("comes", comes)
 	var rows := ceili(sqrt(count))
+	var order := range(count) # mixed up, so leaving the last ones out thins it evenly
+	for i in range(count - 1, 0, -1):
+		var other := dice.randi() % (i + 1)
+		var was: int = order[i]
+		order[i] = order[other]
+		order[other] = was
 	for i in count: # evenly, but not in rows
 		var spot := Vector2(i % rows + dice.randf(), i * rows / count + dice.randf()) / rows - Vector2.ONE * 0.5
 		var turned := Basis(Vector3.UP, dice.randf() * TAU).scaled(Vector3.ONE * dice.randf_range(0.85, 1.2))
-		many.set_instance_transform(i, Transform3D(turned, Vector3(spot.x, 0, spot.y) * wide))
+		many.set_instance_transform(order[i], Transform3D(turned, Vector3(spot.x, 0, spot.y) * wide))
 	for j in range(-ceili(OVER.y / wide), ceili(OVER.y / wide)):
 		for i in range(-ceili(OVER.x / wide), ceili(OVER.x / wide)):
 			var corner := Vector2(i, j) * wide
@@ -91,7 +121,10 @@ static func _lay(arena: RCArena, dice: RandomNumberGenerator, heights: PackedFlo
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 			# This goes by the middle of the tile, up and down too, and the shader by each clump, on the level.
+			node.set_meta("reach", wide * 0.71 + (high - low) / 2.0)
 			node.visibility_range_end = goes.y + wide * 0.71 + (high - low) / 2.0
+			node.visibility_range_begin = maxf(comes.x - 12.0 - wide * 0.71, 0.0) # the shaders vary it by up to 12 m
+			node.add_to_group("carpet")
 			arena.add_child(node)
 
 # A stone about 1 m across: a ball with pieces struck off it, its edges worn. Whatever `fine` is, they're the same pieces.

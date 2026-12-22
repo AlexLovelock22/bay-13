@@ -4,6 +4,8 @@ shader_type spatial;
 
 #include "res://maps/bridge/bend.gdshaderinc"
 #include "res://maps/haze.gdshaderinc"
+#include "res://maps/sun.gdshaderinc"
+#include "res://maps/sunlight.gdshaderinc"
 
 uniform sampler2D detail_map : hint_default_white, filter_linear_mipmap, repeat_enable;
 
@@ -63,5 +65,6 @@ void fragment() {
 	ALBEDO = mix(steel, vec3(0.16, 0.135, 0.10) * (0.8 + grain.g * 0.4), dirt * 0.85 * (1.0 - h * 0.4));
 	METALLIC = mix(0.55, 0.1, dirt);
 	ROUGHNESS = mix(0.6, 0.38, h) + dirt * 0.3 - scuff * 0.1;
+	sunned = under_sun(world) * under_land(world);
 	FOG = haze(world, CAMERA_POSITION_WORLD, 1.0);
 }

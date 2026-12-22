@@ -42,6 +42,8 @@ echo  Building...
 "%GODOT%" --headless --path . -s tools/build_canyon.gd -- "%HEIGHTS%" "%ROCK%" "%TALL%" "%WATER%" "%SMOOTH%" 2>nul | findstr /b "CANYON" > "%TEMP%\bay13_map.txt"
 type "%TEMP%\bay13_map.txt"
 findstr /c:"CANYON scene OK" "%TEMP%\bay13_map.txt" >nul || goto failed
+echo  Baking its shadows...
+call "Bake shadows.bat" river
 >"%LAST%" echo %TALL% %WATER% %SMOOTH%
 echo.
 echo  Done: %TALL% m tall, water at %WATER%, smoothness %SMOOTH%. Restart the game and press Shift+T.

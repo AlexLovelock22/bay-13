@@ -3,6 +3,8 @@ shader_type spatial;
 // fine grain, and dirtied by where they stand, so no two look the same.
 
 #include "res://maps/haze.gdshaderinc"
+#include "res://maps/sun.gdshaderinc"
+#include "res://maps/sunlight.gdshaderinc"
 
 uniform sampler2D color_map : source_color, filter_linear_mipmap_anisotropic; // its alpha is how much paint's left
 uniform sampler2D orm_map : hint_default_white, filter_linear_mipmap;
@@ -48,5 +50,6 @@ void fragment() {
 	ROUGHNESS = mix(orm.g + (0.5 - detail.b) * 0.3 * grain, 0.88, dust);
 	METALLIC = orm.b * (1.0 - dust);
 	NORMAL_MAP = vec3(texture(normal_map, UV).rg + (detail.rg - 0.5) * grain * 0.7, 1.0);
+	sunned = under_sun(world) * under_land(world);
 	FOG = haze(world, CAMERA_POSITION_WORLD, 1.0);
 }

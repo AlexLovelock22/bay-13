@@ -67,6 +67,7 @@ static var slim := false
 static var _slimmed := {} # those that slim.glb has
 static var _live: Array[WeakRef] = [] # everything that's drawing with them
 static var _nano_glow: StandardMaterial3D
+static var _paints: Array[ShaderMaterial] = []
 static var _hover_glow: StandardMaterial3D
 static var _hover_plasma: ShaderMaterial
 static var _nozzle_glow: StandardMaterial3D
@@ -131,6 +132,16 @@ static func _skin(color: Texture2D, orm: Texture2D, normal: Texture2D) -> Shader
 	m.set_shader_parameter("normal_map", normal)
 	return m
 
+## Has every robot's paint go by a map's baked shade (build/sun.gd), or by none, indoors.
+static func light(arena: RCArena) -> void:
+	_load_meshes()
+	for paint in _paints:
+		var named := paint.shader.resource_path.get_file().trim_suffix(".gdshader").trim_suffix("_outdoors")
+		var outdoors := arena != null and not arena.sunlight.is_empty()
+		paint.shader = load("res://build/%s%s.gdshader" % [named, "_outdoors" if outdoors else ""])
+		if outdoors:
+			RCSun.light(paint, arena)
+
 static func _load_meshes() -> void:
 	if meshes:
 		return
@@ -167,6 +178,9 @@ static func _load_meshes() -> void:
 	by_slot.STRUT = by_slot.HULL
 	by_slot.CHASSIS = by_slot.HULL
 	by_slot.PISTON = by_slot.METAL
+	for slot: String in by_slot: # what robots are painted with
+		if by_slot[slot] is ShaderMaterial and not slot in ["PLASMA", "GUNSKIN"]:
+			_paints.append(by_slot[slot])
 	by_slot.GUNSKIN.shader = preload("res://build/held_skin.gdshader")
 	var glows := {}
 	for piece: String in ["BuildGun", "BuildClaw"]:

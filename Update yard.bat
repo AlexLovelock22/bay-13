@@ -9,6 +9,8 @@ if not exist builds mkdir builds
 "%GODOT%" --headless --path . -s tools/build_canyon.gd -- builds/yard_height_2048.r16 builds/yard_rockmask_2048.png 140 20 10 yard 2>nul | findstr /b "CANYON" > "%TEMP%\bay13_yard.txt"
 type "%TEMP%\bay13_yard.txt"
 findstr /c:"CANYON scene OK" "%TEMP%\bay13_yard.txt" >nul || goto failed
+echo Baking its shadows...
+call "Bake shadows.bat" yard
 echo Done. Restart the game and press Shift+Y.
 if "%~1"=="" pause
 exit /b 0

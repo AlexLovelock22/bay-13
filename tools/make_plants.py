@@ -328,6 +328,10 @@ def grass(i):
         a = k * math.pi / 5 * 2 + r.uniform(-.2, .2)
         c, s = math.cos(a), math.sin(a)
         p.card(7 if i and k % 2 else 6, (c * .12, -.05, s * .12), (c * .22, 1, s * .22), (-c, .1, -s), .95, r.uniform(.75, 1.0), (0, -1.2, 0), .12)
+    for k in range(4):                                                    # and its middle, or it's bald from above
+        a = k * math.pi / 2 + .5 + r.uniform(-.3, .3)
+        c, s = math.cos(a), math.sin(a)
+        p.card(6, (-c * .10, -.05, -s * .10), (c * .42, 1, s * .42), (-c, .3, -s), .80, r.uniform(.55, .8), (0, -1.2, 0), .22)
     return p
 
 

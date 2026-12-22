@@ -2,6 +2,7 @@ shader_type spatial;
 // The earth thrown up along the wreck's sides (RCWreck._bank): the ground's own gravel and dirt, in its light, with a little grass
 // getting back in further out. COLOR.r is how far out it is: 0 at the hull, 1 at its edge.
 #include "res://maps/haze.gdshaderinc"
+#include "res://maps/sun.gdshaderinc"
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform sampler2D gravel_look : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D gravel_bumps : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -28,7 +29,7 @@ void fragment() {
 	NORMAL = normalize(mat3(VIEW_MATRIX) * normalize(n + vec3(bump.x, 0.0, bump.y) * 0.9));
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.15;
-	clouded = under_clouds(noise, at, TIME);
+	clouded = under_clouds(noise, at, TIME) * under_sun(at) * under_land(at);
 	FOG = haze(at, CAMERA_POSITION_WORLD, 1.0);
 }
 

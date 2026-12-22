@@ -546,6 +546,7 @@ static func _plants(arena: RCArena, ground_look: ShaderMaterial) -> void:
 		var look := ShaderMaterial.new()
 		look.shader = load("res://maps/plants.gdshader")
 		look.set_shader_parameter("look", load("res://maps/plants/plants.png"))
+		look.set_shader_parameter("sun_slack", 0.8) # the sun gets a way in among its leaves
 		for same: String in ["noise", "baked", "middle", "size"]:
 			look.set_shader_parameter(same, ground_look.get_shader_parameter(same))
 		if named.begins_with("Pine") or named.begins_with("Broad"):

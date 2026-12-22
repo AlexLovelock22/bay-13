@@ -62,6 +62,9 @@ const DAY := {
 	"yard": [3.1, 2.0, Color(0.88, 0.93, 1.0), 0.46, 0.3, 0.45, 1.0, Color(1.0, 0.92, 0.80)], # a bright haze: warm in the sun, and soft but proper shadows
 }
 var sun := DirectionalLight3D.new()
+var sunlight := {} # for shaders: its baked shadows (build/sun.gd), if it has any
+var sunlit: Array[ShaderMaterial] = [] # what's drawn in them
+var baking := false # they're being made
 
 func _init(tuning: RCTuning, stage: RCStage, on := "test") -> void:
 	tune = tuning
@@ -109,10 +112,16 @@ func _ready() -> void:
 		if RCRiver.water_look: # the river works out its own light
 			var round_about: Color = (DAY[map][2] as Color).srgb_to_linear() * DAY[map][3]
 			RCRiver.water_look.set_shader_parameter("ambient", Vector3(round_about.r, round_about.g, round_about.b))
+		if fx.draws and not baking:
+			RCSun.use(self, map)
 	else:
 		_build_test()
 	if fx is RCEffects:
 		fx.colours = RCColours.new(self)
+
+## What the ground's drawn with, on a map with real ground.
+func ground_look() -> ShaderMaterial:
+	return (find_child("Canyon", false, false).get_child(0) as MeshInstance3D).mesh.surface_get_material(0)
 
 # Tells everything here how dark the clouds that shade it are, how thick the haze is, and how veiled the sky.
 func _set_air(dark: float, haze: float, veil: float) -> void:
@@ -376,6 +385,11 @@ func open(practice := true) -> void:
 	if map != "test":
 		RCRiver.use(map)
 	set_shadows()
+	if fx.draws:
+		RCModels.light(self)
+		for look in sunlit: # some are shared with the other map
+			RCSun.light(look, self)
+		RCGrass.set_detail(self, RCSettings.value("ground"))
 	if not practice:
 		return
 	entries.assign(_practice)

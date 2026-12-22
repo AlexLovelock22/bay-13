@@ -3,6 +3,7 @@ render_mode cull_disabled;
 // The scrub, grass and pines (tools/make_plants.py), in the canyon's shade (maps/canyon.gdshader). Each plant's its own colour, from
 // green to dried out, goes darker towards its foot, and moves in the wind.
 #include "res://maps/haze.gdshaderinc"
+#include "res://maps/sun.gdshaderinc"
 uniform sampler2D look : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform sampler2D baked : repeat_disable, filter_linear_mipmap;
@@ -45,7 +46,7 @@ void fragment() {
 	SPECULAR = 0.12;
 	AO = ground.y;
 	NORMAL = normalize(mat3(VIEW_MATRIX) * out_of);
-	clouded = under_clouds(noise, at, TIME);
+	clouded = under_clouds(noise, at, TIME) * under_sun(at);
 	FOG = haze(at, CAMERA_POSITION_WORLD, mist_patchy(texture(noise, mist_at(at, TIME)).r));
 }
 

@@ -102,6 +102,8 @@ func start(online: RCClient = null, alone_on := "test") -> void:
 	arena = _arenas[map]
 	_fx = arena.fx
 	_set_sky(map != "test")
+	if map != "test":
+		RCHangarStore.put_away($"../Hangar")
 	client = online
 	arena.hurts = client == null
 	arena.open(client == null)
@@ -148,6 +150,8 @@ func stop() -> void:
 	_fx.me = null
 	arena.close()
 	_set_sky(false)
+	RCHangarStore.fetch()
+	RCModels.light(null)
 	for node in _hidden:
 		node.show()
 	_hidden.clear()
@@ -224,6 +228,7 @@ func _set_sky(day: bool) -> void:
 	environment.fog_sky_affect = 0.0
 	# The canyon's contact shading is baked in, and robots there have RCRobot.shade_ground() instead: the real thing's slow.
 	environment.ssao_enabled = not day and RCSettings.value("contact")
+	get_viewport().positional_shadow_atlas_size = RCSettings.lamp_shadows(day)
 	get_viewport().use_occlusion_culling = false # the canyon's Hider: costs more than it saves until there are trees and grass to hide
 
 func _sky_photo() -> Texture2D:

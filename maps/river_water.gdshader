@@ -5,6 +5,7 @@ render_mode ambient_light_disabled, depth_draw_never, shadows_disabled;
 // looked up in a small map of how high the land is, so nothing is drawn twice. Robots don't show in it, but they leave wakes
 // and their hoverblades and thrusters ruffle it: RCArena tells it where they are.
 #include "res://maps/haze.gdshaderinc"
+#include "res://maps/sun.gdshaderinc"
 #include "res://maps/waves.gdshaderinc"
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap_anisotropic; // tools/make_ground_noise.py
 uniform sampler2D waves : repeat_enable, filter_linear_mipmap_anisotropic; // tools/make_waves.py
@@ -196,7 +197,7 @@ void fragment() {
 	ROUGHNESS = 0.1 + foam * 0.8;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	FOG = haze(at, CAMERA_POSITION_WORLD, mist_patchy(texture(noise, mist_at(at, TIME)).r));
-	sunlit = smoothstep(-1.2, 1.2, at.y + 0.4 - texture(baked, on_map).b) * under_clouds(noise, at, TIME);
+	sunlit = smoothstep(-1.2, 1.2, at.y + 0.4 - texture(baked, on_map).b) * under_clouds(noise, at, TIME) * under_sun(at);
 }
 
 void light() {

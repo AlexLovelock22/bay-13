@@ -24,6 +24,7 @@ const ROWS := {
 		["vsync", "VSync", OFF_ON, false, "Stops the picture tearing, but holds the frame rate to your monitor's."],
 		["fps_limit", "FPS limit", [["60", 60], ["120", 120], ["144", 144], ["240", 240], ["None", 0]], 0, "Keeps the graphics card cooler and quieter."],
 		["scale", "Render resolution", [["50%", 0.5], ["67%", 0.67], ["75%", 0.75], ["85%", 0.85], ["100%", 1.0]], 1.0, "Draws the world smaller and enlarges it. Lower is much faster, and softer. Menus stay sharp."],
+		["ground", "Grass and stones", [["Low", 0], ["Medium", 1], ["High", 2]], 2, "How thick they are on the breaker's yard's ground, and how far off you see them."],
 		["smoothing", "Anti-aliasing", [["Off", 0], ["FXAA", 1], ["MSAA 2x", 2], ["MSAA 4x", 4]], 2, "Smooths jagged edges. Both MSAA choices use FXAA as well."],
 	],
 	"ROBOTS": [
@@ -62,11 +63,11 @@ const ROWS := {
 		["hints", "Key hints, building", [["Off", "off"], ["A few", "few"], ["All", "all"]], "few", "The keys along the bottom of the screen in the bay. They're always all on the Controls tab."],
 	],
 }
-## What each preset sets. The display settings other than anti-aliasing are left alone.
+## What each preset sets. The display settings other than anti-aliasing and the grass are left alone.
 const PRESETS := {
-	"Low": { slim = true, smoothing = 1, contact = false, glow = true, shadows = 1, reflections = 0.0, shafts = false, mist = false, dust = false, space = false, asteroids = true },
-	"Medium": { slim = false, smoothing = 1, contact = false, glow = true, shadows = 1, reflections = 0.25, shafts = true, mist = false, dust = true, space = false, asteroids = true },
-	"High": { slim = false, smoothing = 2, contact = true, glow = true, shadows = 2, reflections = 0.5, shafts = true, mist = true, dust = true, space = true, asteroids = true },
+	"Low": { ground = 0, slim = true, smoothing = 1, contact = false, glow = true, shadows = 1, reflections = 0.0, shafts = false, mist = false, dust = false, space = false, asteroids = true },
+	"Medium": { ground = 1, slim = false, smoothing = 1, contact = false, glow = true, shadows = 1, reflections = 0.25, shafts = true, mist = false, dust = true, space = false, asteroids = true },
+	"High": { ground = 2, slim = false, smoothing = 2, contact = true, glow = true, shadows = 2, reflections = 0.5, shafts = true, mist = true, dust = true, space = true, asteroids = true },
 }
 const TIP := "Point at a setting to see what it does."
 const SLIDER_TIP := "Right click a slider to put it back where it started."
@@ -107,6 +108,10 @@ static func _load() -> void:
 				continue
 			var known: bool = row[2].any(func(choice: Array) -> bool: return typeof(choice[1]) == typeof(kept) and choice[1] == kept)
 			_values[row[0]] = kept if known else row[3]
+
+## How big the picture for lamps' shadows is. There are none out on the maps, and it's big.
+static func lamp_shadows(outdoors: bool) -> int:
+	return 0 if outdoors else 8192 if value("shadows") == 2 else 4096
 
 ## What a setting's at, in the words the menu uses.
 static func said(row: Array) -> String:
@@ -187,13 +192,15 @@ func apply() -> void:
 	environment.glow_enabled = value("glow")
 	if main.has_node("RobotLight"):
 		main.get_node("RobotLight").shadow_enabled = value("shadows") > 0
-	view.positional_shadow_atlas_size = 8192 if value("shadows") == 2 else 4096
+	view.positional_shadow_atlas_size = lamp_shadows(drive and drive.active and drive.arena.map != "test")
 	# A lamp's shadow takes two places side by side. In a quarter with only one it doesn't fit, and it's drawn again every frame.
 	view.positional_shadow_atlas_quad_0 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4
 	view.positional_shadow_atlas_quad_1 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4
 	RenderingServer.directional_shadow_atlas_set_size(4096 if value("shadows") == 2 else 2048, true)
 	if main.has_node("Drive") and main.get_node("Drive").arena:
 		main.get_node("Drive").arena.set_shadows()
+		if main.get_node("Drive").active:
+			RCGrass.set_detail(main.get_node("Drive").arena, value("ground"))
 	if main.has_node("Pad"):
 		main.get_node("Pad").set_quality(value("reflections"))
 	for child in main.get_children():
