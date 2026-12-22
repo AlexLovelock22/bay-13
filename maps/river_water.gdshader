@@ -69,6 +69,8 @@ void vertex() { // the waves lift and lower it, near enough to see them
 void fragment() {
 	vec2 on_map = (at.xz - middle + size * 0.5 + 0.5) / size;
 	vec4 here = texture(river, on_map);
+	vec2 past_edge = max(abs(on_map - 0.5) - 0.497, 0.0); // past the map's edge it's deep, and runs south: its banks hide the rest
+	here = mix(here, vec4(0.62, 0.0, 0.5, 0.75), smoothstep(0.0, 0.003, max(past_edge.x, past_edge.y)));
 	float deep = here.r * 8.0 - 1.0 + (at.y - MIST_FROM); // metres (tools/build_canyon.gd's RIVER_DEPTHS), with the wave here
 	vec2 run = here.ba * 2.0 - 1.0;
 	run *= smoothstep(0.02, 0.06, length(run)); // 0.5 isn't quite nothing

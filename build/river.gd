@@ -13,7 +13,7 @@ extends RefCounted
 ## capitals here are the current one's.
 const SITES := {
 	"river": { "place": Vector3(0, 0, 2560), "file": "canyon", "extent": 424.0, "base": Vector2(280, -5) },
-	"yard": { "place": Vector3(0, 0, -2560), "file": "yard", "extent": 262.0, "base": Vector2(212, 0) }, # the wreck: build/yard.gd
+	"yard": { "place": Vector3(0, 0, -2560), "file": "yard", "extent": 286.0, "base": Vector2(212, 0) }, # the wreck: build/yard.gd
 }
 static var site := "river"
 static var _kept := {} # what's been loaded or made for the others
@@ -166,13 +166,20 @@ static func _canyon() -> bool:
 static func ground(x: float, z: float) -> float:
 	if _canyon():
 		var edge := Vector2(clampf(x, -GROUND_END, GROUND_END), clampf(z, -GROUND_END, GROUND_END))
+		var past := Vector2(x, z).distance_to(edge) # past its edge, mountains rising from it
+		var valley := 1.0 # and none in the way of the yard's river, whose gorge goes on from the edge
+		if site == "yard" and z < -GROUND_END:
+			var off := x - _course(z)
+			valley = maxf(smoothstep(130.0, 520.0 + (-z - GROUND_END) * 0.45, absf(off)), smoothstep(2200.0, 5200.0, -z)) # wider further off
+			edge.x = clampf(lerpf(off + _course(-GROUND_END), x, smoothstep(180.0, 480.0, absf(off))), -GROUND_END, GROUND_END)
 		var a := edge + Vector2.ONE * GROUND_SIZE / 2.0
 		var k := int(a.y) * GROUND_SIZE + int(a.x)
 		var over := a - a.floor()
 		var here := lerpf(lerpf(_ground_heights[k], _ground_heights[k + 1], over.x),
 			lerpf(_ground_heights[k + GROUND_SIZE], _ground_heights[k + GROUND_SIZE + 1], over.x), over.y)
-		var past := Vector2(x, z).distance_to(edge) # past its edge, mountains rising from it
-		return here if past == 0.0 else here + _mountains(x, z, past)
+		if site == "yard" and z < -GROUND_END: # the gorge comes to an end before the water does
+			here = lerpf(here, maxf(here, 80.0), smoothstep(1700.0, 2500.0, -z))
+		return here if past == 0.0 else here + _mountains(x, z, past) * valley
 	_source()
 	var u := (x + EXTENT) / STEP
 	var v := (z + EXTENT) / STEP
@@ -185,6 +192,16 @@ static func ground(x: float, z: float) -> float:
 	if beyond > 0.0: # mountains all round, that you can't get to
 		height = maxf(height, 62.5) + _mountains(x, z, beyond)
 	return height
+
+## The yard's river, past the north edge of its ground: how far east its middle is, for how far north (tools/shape_yard.py has
+## it up to there).
+const COURSE: Array[Vector2] = [Vector2(510, 48), Vector2(700, -4), Vector2(1000, -50), Vector2(1500, -90), Vector2(2600, -170)]
+
+static func _course(z: float) -> float:
+	for i in range(1, COURSE.size()):
+		if -z < COURSE[i].x:
+			return lerpf(COURSE[i - 1].y, COURSE[i].y, smoothstep(COURSE[i - 1].x, COURSE[i].x, -z))
+	return COURSE[-1].y
 
 # How high the land round the map rises above its edge, that far past it: low hills, then ranges of mountains from about
 # a kilometre out, their ridges and peaks taller further off.
@@ -229,6 +246,8 @@ static func _mountains(x: float, z: float, past: float) -> float:
 	var mesas := smoothstep(-0.1, 0.3, _massifs.get_noise_2d(x * 2.0 - 900.0, z * 2.0))
 	var hills := lerpf(rise, maxf(stepped, 0.0), mesas * (1.0 - smoothstep(700.0, 1400.0, past))) # into the mountains' slopes
 	var massif := clampf(_massifs.get_noise_2d(x, z) * 0.8 + 0.6, 0.0, 1.0)
+	if site == "yard": # lower, so the mountains show over them
+		hills *= 0.5
 	return hills + massif * massif * (0.3 + 0.7 * ridges) * smoothstep(900.0, 2600.0, past) * 1300.0
 
 ## How high you'd be driving there: on a bridge, or the ground.
@@ -538,7 +557,7 @@ static func _water_grid() -> ArrayMesh:
 
 const MOUNTAINS_AROUND := 2560 # points round the mountains' mesh
 const MOUNTAINS_OUT := 256 # and out from the map's edge
-const MOUNTAINS_VERSION := 5 # change it when their shape changes, so the copy kept on disk is made again
+const MOUNTAINS_VERSION := 9 # change it when their shape changes, so the copy kept on disk is made again
 const HILL_STEP := 34.0 # metres from one flat top to the next one up, round the map
 const MOUNTAINS_REACH := 6000.0 # metres from the middle
 

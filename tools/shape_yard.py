@@ -2,16 +2,17 @@
 Writes a raw 16 bit heightmap and a rock mask like World Machine's, for tools/build_canyon.gd. "Update yard.bat" runs both.
   python shape_yard.py folder
 Metres: x east, z south, the river's surface at 17. Where robots drive is the same on both sides, only the cliffs' edges differ.
-What stands on it, and where, is in build/yard.gd: they have to agree."""
+What stands on it, and where, is in build/yard.gd: they have to agree.
+It follows art/concepts/yard.png: "Concept view.bat" looks at it from where that was drawn."""
 import sys
 import zlib, struct
 import numpy as np
 
 SIZE = 2048                     # points, half a metre apart
-TALL, WATERLINE, DEEPEST = 110.0, 0.20, 6.0      # as given to build_canyon.gd
+TALL, WATERLINE, DEEPEST = 140.0, 0.20, 6.0      # as given to build_canyon.gd
 WATER = 17.0
-SOUTH, YARD, LEDGE, TOP = 24.0, 28.0, 43.0, 57.0  # the levels: the south bank, the yards, half way up the north cliff, and its top
-EXTENT = 262.0                                   # as RCRiver.SITES has it: how far out robots can go
+SOUTH, YARD, LEDGE, TOP = 24.0, 28.0, 43.0, 74.0  # the levels: the south bank, the yards, the shelf by the wreck, and the clifftop
+EXTENT = 262.0                                   # where the higher ground round it all begins to climb again
 rng = np.random.default_rng(8)
 
 
@@ -57,9 +58,12 @@ def cliff(d, wide, rubbly=1.0):
 layers_rubble = layers(13, 3)
 axis = (np.arange(SIZE) + 0.5) / 2 - SIZE / 4
 x, z = np.meshgrid(axis, axis)
-beyond = np.maximum(np.abs(z) - EXTENT + 6, 0)    # past the map the river winds away out of sight, through a narrowing gorge
+beyond = np.maximum(np.abs(z) - EXTENT + 6, 0)    # past the map's south end the river winds away out of sight, through a narrowing gorge
 wind = 55 * np.sin(beyond / 34) * smooth(0, 60, beyond) * (1 - smooth(110, 190, beyond)) + 150 * smooth(90, 230, beyond)
-x_river = x - wind * np.sign(z)
+# To the north it swings east and back, in a wide gorge, and goes on to the mountains: RCRiver.COURSE carries on from here.
+course = np.interp(-z, [100, 150, 200, 300, 400, 512], [0, 12, 34, 74, 70, 48])
+course = np.convolve(np.pad(course[:, 0], 60, "edge"), np.ones(121) / 121, "valid")[:, None]
+x_river = np.where(z > 0, x - wind, x - course)
 ax = np.abs(x)
 rolling = layers(48, 3)
 
@@ -69,10 +73,25 @@ def sway(along, apart, much, start):
     return much * (np.sin(along / apart + start) + 0.5 * np.sin(along / apart * 2.3 + start * 2))
 
 
-# The yards, falling to the south bank; and to the north the ledge, and the clifftop.
+def nearest(*sides):
+    """How far inside all of these, with the corners between them rounded off."""
+    return -8 * np.log(sum(np.exp(-np.clip(d, -200, 200) / 8) for d in sides))
+
+
+# The yards, falling to the south bank.
 land = YARD + (SOUTH - YARD) * smooth(48, 108, z) + rolling * 0.5
-land = land + (LEDGE + rolling * 0.3 - land) * cliff(-84 - z + sway(ax, 27, 3.5, 0.6), 5)
-land = land + (TOP + rolling * 0.8 - land) * cliff(-113 - z + sway(ax, 31, 4.0, 2.6), 5)
+# A shelf by the wreck, that a gangway goes from to its roof.
+shelf_in = nearest(-84 - z, 122 - ax, ax - 66)
+land = land + (LEDGE + rolling * 0.3 - land) * cliff(shelf_in + sway(ax, 27, 2.0, 0.6), 5)
+# The clifftop, one sheer drop to the yards and to the gorge. It comes further forward to the sides, and most on the right.
+front = np.interp(ax, [90, 150, 222, 262], [-138, -132, -96, -84])
+front = front + 16 * smooth(118, 140, x) * (1 - smooth(176, 190, x))
+gorge = 84 + 14 * smooth(-215, -330, z) + 5 * smooth(-150, -200, z) * np.sign(x)
+bold = 1.0 + 0.9 * smooth(-60, -90, z)            # big buttresses, and deep clefts between
+upper, lower = upper * bold, lower * bold
+clifftop = nearest(front - z + sway(ax, 31, 3.0, 2.6), np.abs(x_river) - gorge)
+back = smooth(-170, -330, z)
+land = land + (TOP + rolling * 1.2 + 9 * back - land) * cliff(clifftop, 5)
 
 def outside(along, wide, long, corner):
     """How far outside a box with round corners, this far from the middle to its sides and its end. Less than 0 inside it."""
@@ -80,30 +99,52 @@ def outside(along, wide, long, corner):
     return np.hypot(np.maximum(qx, 0), np.maximum(qz, 0)) + np.minimum(np.maximum(qx, qz), 0) - corner
 
 
-# Higher ground all round, so the edges aren't bare walls. Its corners are round, or they'd be a long way from anything. The
-# invisible walls, EDGE in build/yard.gd, are a little way behind.
+# Higher ground all round, so the edges aren't bare walls: as high as the clifftop beside the yards, and lower to the south. Its
+# corners are round, or they'd be a long way from anything. The invisible walls, EDGE in build/yard.gd, are a little way behind.
 north = outside(-z, 250 - 22 * smooth(70, 140, -z), 228, 90)
 south = outside(z, 250, 200 + 35 * (1 - smooth(72, 112, ax)), 110)
 bends = sway(z - ax * 0.8, 37, 4, 2.0)
-rim = np.where(z < 0, cliff(north + bends, 7) * np.where(z < -150, smooth(62, 82, np.abs(x_river)), 1), cliff(south + bends, 7))
 far = np.maximum(np.maximum(ax, np.abs(z)) - EXTENT - 5, 0)
-hills = 13 + layers(90, 3) * 7 + 13 * cliff(far - 70 + layers(70, 2) * 45, 12) + 12 * cliff(far - 150 + layers(80, 2) * 50, 12)
-land = land + rim * hills
+round_about = TOP - 4 - 27 * smooth(55, 150, z) + layers(90, 3) * 5 + 12 * cliff(far - 70 + layers(70, 2) * 45, 12) + 8 * cliff(far - 150 + layers(80, 2) * 50, 12)
+rim = np.where(z < 0, cliff(north + bends, 7) * np.where(z < -150, smooth(100, 130, np.abs(x_river)), 1), cliff(south + bends, 7))
+over = np.maximum(round_about, land + np.where(z < -100, 9 + layers(60, 2) * 4, 13))
+land = land + rim * (over - land)
 
-# In front of each base, a rocky outcrop, so nobody shoots from one to the other.
-out = np.hypot(ax - 155, (z + 1) / 1.35)
-land = land + 10.0 * cliff(17.0 - out + lower * -0.5, 5)
+# The mountain on the left: behind the base, to the gap the road up goes through. The corner south of it is as on the right.
+FOOT = [(-262, 120), (-247, 70), (-246, -34), (-256, -62), (-290, -84), (-420, -110), (-420, 260), (-310, 190)]
+
+
+def inside(points):
+    """How far inside a shape everything is. Less than 0 outside it."""
+    near, within = np.full(x.shape, 1e9), np.zeros(x.shape, bool)
+    for (ax0, az0), (ax1, az1) in zip(points, points[1:] + points[:1]):
+        t = np.clip(((x - ax0) * (ax1 - ax0) + (z - az0) * (az1 - az0)) / ((ax1 - ax0) ** 2 + (az1 - az0) ** 2), 0, 1)
+        near = np.minimum(near, np.hypot(x - ax0 - t * (ax1 - ax0), z - az0 - t * (az1 - az0)))
+        if az0 != az1:
+            within ^= ((az0 > z) != (az1 > z)) & (x < ax0 + (z - az0) * (ax1 - ax0) / (az1 - az0))
+    return np.where(within, near, -near)
+
+
+mountain = np.interp(z, [-60, 60, 120, 200], [70, 67, 60, 48]) + rolling * 1.5 + 5 * smooth(-270, -330, x)
+land = land + (np.maximum(mountain, land) - land) * cliff(inside(FOOT) + sway(x + z, 23, 2.0, 1.1), 5)
+
+# South of each base, a hill: an even slope up from the outer corner, to a rocky edge that looks out over the middle.
+up = (166 - ax) * 0.75 + (110 - z) * 0.66         # how far up it, from its middle
+across = (ax - 166) * 0.66 - (z - 110) * 0.75
+hill = 25 + 14 * np.clip((up + 44) / 62, 0, 1) + rolling * 0.4
+land = land + np.maximum(hill - land, 0) * cliff(nearest(26 - up, 28 - np.abs(across), up + 60), 5)
 
 # The river, in a gorge.
-half = 44 + 5 * smooth(75, 135, z) + sway(z, 29, 3, 0.9) * smooth(26, 60, np.abs(z)) + 2 * smooth(-75, -115, z)
-half = half + (17 - half) * smooth(60, 200, beyond)
+half = 44 - 4 * smooth(40, 90, z) + 4 * smooth(140, 175, z) + sway(z, 29, 3, 0.9) * smooth(26, 60, np.abs(z)) + 6 * smooth(-110, -250, z)
+half = half - 13 * smooth(62, 88, z) * (1 - smooth(106, 124, z)) * (x > 0)        # the spit the engines are on
+half = half + (17 - half) * smooth(60, 200, beyond) * (z > 0)
 from_edge = np.abs(x_river) - half - 1.5
 low = smooth(-76, -50, z)                         # from the yards south its cliffs are low: one sheer face, or they'd be smoothed away
 bank = cliff(from_edge, 6, 0.0) * (1 - low) + np.clip((from_edge + lower) / 1.6 + 0.5, 0, 1) * low
 bed = 11.5 + rolling * 0.8
 # Beaches along the foot of its cliffs, wide in some places and none in others. What's this near the water is painted as sand.
 from_foot = from_edge + lower + 3 - 2.2 * low                 # less than 0 out in the river
-beach = np.clip(5.5 + layers(30, 2) * 8, -6, 12) * (1 - smooth(0, 60, beyond))   # how wide it is, in metres
+beach = np.clip(5.5 + layers(30, 2) * 8, -6, 12) * (1 - smooth(0, 60, beyond)) * (1 - 0.8 * low)   # how wide it is, in metres
 shelf = WATER + np.minimum((beach + from_foot) * 0.17, 1.5 - 0.6 * low)
 shelf = np.where(shelf < WATER, WATER + (shelf - WATER) * 2.2, shelf)             # steeper once it's under water
 bed = np.maximum(bed, shelf)
@@ -119,10 +160,36 @@ def ramp(land, along, aside, a, b, low_y, high_y, half_wide, shoulder):
     return land + (want - land) * much
 
 
-land = ramp(land, z, ax - 212, -40, -102, YARD, LEDGE, 10, 7)     # from each base up to the ledge
-land = ramp(land, z, ax - 150, -102, -160, LEDGE, TOP, 10, 7)      # and from there to the top
-land = ramp(land, z, ax - 110, -52, -90, YARD, LEDGE, 6.5, 5)     # the short, steep ways up, nearer the wreck
-land = ramp(land, z, ax - 95, -100, -134, LEDGE, TOP, 6.5, 5)
+
+
+def road(land, points, low_y, high_y, wide_from, wide_to, shoulder):
+    """An even climb along a bending line, on the right and mirrored on the left, narrowing as it goes."""
+    line = np.array(points, float)
+    for i in range(4):                            # its corners rounded off
+        a, b = line[:-1], line[1:]
+        line = np.concatenate([line[:1], np.stack([a * 0.75 + b * 0.25, a * 0.25 + b * 0.75], 1).reshape(-1, 2), line[-1:]])
+    lengths = np.hypot(*np.diff(line, axis=0).T)
+    so_far = np.concatenate([[0], np.cumsum(lengths)])
+    here = (ax > line[:, 0].min() - 40) & (ax < line[:, 0].max() + 40) & (z > line[:, 1].min() - 40) & (z < line[:, 1].max() + 40)
+    px, pz, near, along = ax[here], z[here], np.full(here.sum(), 1e9), np.zeros(here.sum())
+    for i in range(len(lengths)):
+        d = (line[i + 1] - line[i]) / lengths[i]
+        t = np.clip((px - line[i, 0]) * d[0] + (pz - line[i, 1]) * d[1], 0, lengths[i])
+        far = np.hypot(px - line[i, 0] - t * d[0], pz - line[i, 1] - t * d[1])
+        along = np.where(far < near, so_far[i] + t, along)
+        near = np.minimum(near, far)
+    t = along / so_far[-1]
+    want = low_y + (high_y - low_y) * (t * 0.7 + smooth(0, 1, t) * 0.3)
+    much = 1 - smooth(0, shoulder, near - (wide_from + (wide_to - wide_from) * smooth(0, 0.6, t)) + upper[here] * 0.4)
+    land = land.copy()
+    land[here] += (want - land[here]) * much
+    print("SHAPED a road up %.0f m long, %.1f degrees" % (so_far[-1], np.degrees(np.arctan((high_y - low_y) / so_far[-1]))))
+    return land
+
+
+# From behind each base, in between the mountain and the clifftop, and round the back onto it. ROAD in build/yard.gd goes along it.
+land = road(land, [(214, -52), (228, -64), (250, -84), (268, -114), (269, -150), (250, -180), (214, -190)], YARD, TOP, 15, 10, 7)
+land = ramp(land, z, ax - 110, -52, -90, YARD, LEDGE, 6.5, 5)     # the short, steep way up to the shelf
 land = ramp(land, ax, z + 60, 29, 82, 14.5, YARD, 8, 7)           # out of the river, north of the wreck
 land = ramp(land, ax, z - 180, 29, 80, 14.5, SOUTH, 10, 9)        # and south of the south bridge
 
@@ -133,6 +200,7 @@ def level(land, d, y):
 
 
 land = level(land, np.hypot(np.maximum(np.abs(ax - 212) - 20, 0), np.maximum(np.abs(z) - 30, 0)), YARD)       # the bases
+land = level(land, np.hypot(np.maximum(np.abs(ax - 154) - 28, 0), np.maximum(np.abs(z + 210) - 18, 0)), TOP)       # under the bow, and what matches it
 wreck = np.hypot(np.maximum(np.abs(ax - 93) - 34, 0), np.maximum(np.abs(z) - 34, 0))                          # under the wreck's ends
 land = np.where(bank > 0.97, level(land, wreck, YARD), land)
 steep = np.hypot(*np.gradient(land, 0.5))

@@ -1,8 +1,9 @@
 class_name RCYard
 ## The breaker's yard: a dead space freighter lying across the river, being cut up, under a gantry crane. The wreck's
 ## made of build/wreck.gd's pieces; the rest is still a block-out, in plain boxes. Three ways from base to base: the north bridge between the clifftops, through the wreck's
-## hold (or over its roof, or along the river under it), and the low south bridge. Half way up the north cliff there's a ledge,
-## with a gangway from it to the wreck's roof. The ground's from tools/shape_yard.py, which has to agree with where things are
+## hold (or over its roof, or along the river under it), and the low south bridge. Under the north cliff there's a ledge,
+## with a gangway from it to the wreck's roof. South of each base is a hill,
+## sloping up from the outer corner. A long road goes from behind each base, up between the cliffs and round onto the clifftop. The ground's from tools/shape_yard.py, which has to agree with where things are
 ## here. Everything is in metres, x east, y up, z south, and the same on both sides, but for what it's dressed up as. Only the
 ## right side's listed: x is mirrored for the left.
 
@@ -11,34 +12,40 @@ const DECK := 37.5 # the side decks in it
 const ROOF := 50.0
 const BELLY := 23.0 # its underside, over the river
 const LEDGE := 43.0
+const CLIFFTOP := 74.0
 const CUT := 17.0 # how far from the middle each half of the wreck starts
 const MOUTH := 105.0 # and ends
 const HALF := 25.0 # half its width
 
 const LINES := [ # as RCBridges.LINES
-	[Vector2(-68, -148), Vector2(68, -148), -10.0], # north, high up
-	[Vector2(-66, 132), Vector2(66, 132), 9.0], # south, low down
+	[Vector2(-80, -185), Vector2(134, -185), -6.0], # north, high up
+	[Vector2(-80, 132), Vector2(80, 132), 9.0], # south, low down
 ]
 
 ## The invisible walls, from the north round to the south: just behind the cliffs round the edge, whose corners are round.
-const EDGE := [Vector2(0, -238), Vector2(138, -238), Vector2(176, -230), Vector2(208, -209), Vector2(229, -177), Vector2(238, -138), Vector2(259, -70),
+const EDGE := [Vector2(0, -238), Vector2(190, -238), Vector2(232, -226), Vector2(262, -206), Vector2(279, -180), Vector2(283, -150), Vector2(283, -108), Vector2(272, -78), Vector2(259, -56),
 	Vector2(259, 90), Vector2(250, 136), Vector2(224, 174), Vector2(186, 200), Vector2(140, 210), Vector2(112, 212), Vector2(78, 245), Vector2(0, 245)]
+
+## The road from behind each base, up between the cliffs and round onto the clifftop: tools/shape_yard.py's, with a dirt track on it.
+const ROAD := [Vector2(204, -30), Vector2(214, -52), Vector2(228, -64), Vector2(250, -84), Vector2(268, -114), Vector2(269, -150), Vector2(250, -180), Vector2(214, -190),
+	Vector2(170, -174), Vector2(146, -185), Vector2(134, -185)]
 
 ## No boulders here. The right side's.
 const CLEAR := [
 	Rect2(0, -38, 132, 76), # the wreck
-	Rect2(76, 60, 48, 46), # the engines
-	Rect2(74, -217, 94, 60), # the bow
-	Rect2(198, -108, 28, 80), Rect2(136, -164, 28, 72), Rect2(101, -96, 18, 50), Rect2(86, -140, 18, 46), # the ways up
+	Rect2(30, 44, 80, 78), # the engines
+	Rect2(122, -238, 66, 52), # the bow
+	Rect2(101, -96, 18, 50), # the way up to the shelf
+	Rect2(136, 82, 70, 70), # the hill
 	Rect2(24, -72, 62, 24), Rect2(24, 166, 62, 28), # the ways out of the river
 	Rect2(70, -103, 34, 19), # the gangway's end
 ]
 
 const PATHS := { # as RCRiver.PATHS
 	"base": [Vector2(-212, 0), ["yard_n", "yard_s", "climb"]],
-	"yard_n": [Vector2(-168, -30), ["base", "pass_n", "steep"]],
-	"yard_s": [Vector2(-168, 31), ["base", "pass_s", "bank"]],
-	"pass_n": [Vector2(-139, -36), ["yard_n", "mouth", "steep"]],
+	"yard_n": [Vector2(-168, -30), ["base", "pass_n"]],
+	"yard_s": [Vector2(-168, 31), ["base", "pass_s", "round"]],
+	"pass_n": [Vector2(-139, -36), ["yard_n", "mouth"]],
 	"pass_s": [Vector2(-139, 35), ["yard_s", "mouth"]],
 	"mouth": [Vector2(-125, 0), ["pass_n", "pass_s", "hold_door"]],
 	"hold_door": [Vector2(-100, 13), ["mouth", "hold"]],
@@ -46,25 +53,25 @@ const PATHS := { # as RCRiver.PATHS
 	"hold_gap": [Vector2(-49, -10), ["hold", "deck_end"]],
 	"deck_end": [Vector2(-25, 0), ["hold_gap", "deck"]],
 	"deck": [Vector2(0, -3), ["deck_end", "+deck_end"]],
-	"climb": [Vector2(-212, -40), ["base", "ledge_out"]],
-	"ledge_out": [Vector2(-211, -103), ["climb", "ledge"]],
-	"ledge": [Vector2(-151, -98), ["ledge_out", "ledge_in", "top"]],
-	"steep": [Vector2(-110, -50), ["yard_n", "pass_n", "ledge_in"]],
-	"ledge_in": [Vector2(-109, -97), ["steep", "ledge", "steep_too"]],
-	"steep_too": [Vector2(-95, -99), ["ledge_in", "steep_top"]],
-	"steep_top": [Vector2(-95, -138), ["steep_too", "north_end"]],
-	"top": [Vector2(-150, -160), ["ledge", "north_end"]],
-	"north_end": [Vector2(-92, -146), ["top", "steep_top", "north_bridge"]],
-	"north_bridge": [Vector2(0, -158), ["north_end", "+north_end"]],
-	"bank": [Vector2(-146, 104), ["yard_s", "south_end"]],
-	"south_end": [Vector2(-92, 125), ["bank", "south_bridge"]],
+	"climb": [Vector2(-211, -48), ["base", "gap"]],
+	"gap": [Vector2(-241, -76), ["climb", "bend"]],
+	"bend": [Vector2(-263, -110), ["gap", "half_way"]],
+	"half_way": [Vector2(-266, -147), ["bend", "bend_too"]],
+	"bend_too": [Vector2(-248, -177), ["half_way", "climbed"]],
+	"climbed": [Vector2(-214, -188), ["bend_too", "top"]],
+	"top": [Vector2(-168, -172), ["climbed", "north_end"]],
+	"north_end": [Vector2(-145, -185), ["top", "north_bridge"]],
+	"north_bridge": [Vector2(0, -191), ["north_end", "+north_end"]],
+	"round": [Vector2(-140, 60), ["yard_s", "bank"]],
+	"bank": [Vector2(-115, 92), ["round", "south_end"]],
+	"south_end": [Vector2(-98, 130), ["bank", "south_bridge"]],
 	"south_bridge": [Vector2(0, 141), ["south_end", "+south_end"]],
 }
 const LANES := { "pass_n": "middle", "pass_s": "middle", "mouth": "middle", "hold_door": "middle", "hold": "middle", "hold_gap": "middle", "deck_end": "middle", "deck": "middle",
-	"climb": "top", "ledge_out": "top", "ledge": "top", "steep": "top", "ledge_in": "top", "steep_too": "top", "steep_top": "top", "top": "top", "north_end": "top", "north_bridge": "top",
-	"bank": "bottom", "south_end": "bottom", "south_bridge": "bottom" }
+	"climb": "top", "gap": "top", "bend": "top", "half_way": "top", "bend_too": "top", "climbed": "top", "top": "top", "north_end": "top", "north_bridge": "top",
+	"round": "bottom", "bank": "bottom", "south_end": "bottom", "south_bridge": "bottom" }
 ## How high the places that aren't on the ground are.
-const STANDS := { "hold_door": FLOOR, "hold": FLOOR, "hold_gap": FLOOR, "deck_end": FLOOR, "deck": FLOOR, "north_bridge": 58.2, "south_bridge": 28.0 }
+const STANDS := { "hold_door": FLOOR, "hold": FLOOR, "hold_gap": FLOOR, "deck_end": FLOOR, "deck": FLOOR, "north_bridge": 76.2, "south_bridge": 28.3 }
 
 ## Whether a boulder of that size can be there: not in the way of what's built, or of where bots drive.
 static func room_for(spot: Vector2, size: float) -> bool:
@@ -111,17 +118,17 @@ static func build(arena: RCArena) -> void:
 	# The crane, standing in the river, with a plate of the roof hanging from it.
 	for side: float in [-1, 1]:
 		for z: float in [-58, 58]:
-			_box(arena, side, Vector3(8, 6, z - 2.5), Vector3(13, 98, z + 2.5), crane)
+			_box(arena, side, Vector3(8, 6, z - 2.5), Vector3(13, 80, z + 2.5), crane)
 			_box(arena, side, Vector3(6, 6, z - 4.5), Vector3(15, 19.5, z + 4.5), scrap)
-		_box(arena, side, Vector3(8.5, 98, -72), Vector3(12.5, 104, 72), crane)
+		_box(arena, side, Vector3(8.5, 80, -72), Vector3(12.5, 86, 72), crane)
 	for z: float in [-58, 0, 58]:
-		_box(arena, 1, Vector3(-8.5, 99, z - 2), Vector3(8.5, 103, z + 2), crane)
+		_box(arena, 1, Vector3(-8.5, 81, z - 2), Vector3(8.5, 85, z + 2), crane)
 	for z: float in [-58, 58]:
-		for y: float in [38, 68]:
+		for y: float in [36, 58]:
 			_box(arena, 1, Vector3(-8, y, z - 1), Vector3(8, y + 2.5, z + 1), crane)
-	arena.block(Vector3(0, 72, 0), Vector3(26, 1.2, 17), hull, true, 0.35, 0.12)
+	arena.block(Vector3(0, 64, 0), Vector3(26, 1.2, 17), hull, true, 0.35, 0.12)
 	for x: float in [-8, 8]:
-		_box(arena, 1, Vector3(x - 0.25, 72, -0.25), Vector3(x + 0.25, 99, 0.25), crane)
+		_box(arena, 1, Vector3(x - 0.25, 64, -0.25), Vector3(x + 0.25, 81, 0.25), crane)
 
 # Half of the wreck, of the pieces build/wreck.gd puts together: seven slices from its mouth in, and a torn end over the river. In
 # the hold two walls stop it being seen or shot straight through, and there's a way up: a ramp along the north side to the side
@@ -198,23 +205,22 @@ static func _cover(arena: RCArena, side: float, hull: Material, scrap: Material)
 	var green := RCModels.lit(Color(0.25, 0.29, 0.22), 0.1, 0.8)
 	var pale := RCModels.lit(Color(0.45, 0.43, 0.38), 0.1, 0.8)
 	if side < 0.0:
-		# The bow, on the clifftop, looking out over the end of the north bridge.
-		RCWreck.bow(arena, Transform3D(Basis(Vector3.UP, PI - 0.2), Vector3(-97, 57.4, -180)), 1.5)
-		_stand(arena, side, Vector2(100, 78), Vector3(42, 9, 28), scrap)
-		_stand(arena, side, Vector2(104, 76), Vector3(22, 17, 17), rust)
+		# The bow, on the clifftop, its cut end towards the north bridge.
+		RCWreck.bow(arena, Transform3D(Basis(Vector3.UP, -0.3), Vector3(-178, CLIFFTOP, -220)), 1.5)
+		_stand(arena, side, Vector2(84, 84), Vector3(42, 9, 28), scrap)
+		_stand(arena, side, Vector2(88, 82), Vector3(22, 17, 17), rust)
 	else:
-		_stand(arena, side, Vector2(122, -187), Vector3(48, 11, 36), scrap)
-		_stand(arena, side, Vector2(119, -185), Vector3(28, 24, 22), rust)
-		# The engines, their bells over the way to the bridge. The ground falls away that way, and they lean with it.
-		RCWreck.engines(arena, Transform3D(Basis(Vector3.RIGHT, 0.061) * Basis(Vector3.UP, -PI / 2.0), Vector3(100, 27.0, 64)))
+		_stand(arena, side, Vector2(154, -212), Vector3(48, 11, 34), scrap)
+		_stand(arena, side, Vector2(151, -210), Vector3(28, 24, 22), rust)
+		# The engines, on the spit, their bells turned to the bridge's end. The ground falls away that way, and they lean with it.
+		RCWreck.engines(arena, Transform3D(Basis(Vector3.RIGHT, 0.061) * Basis(Vector3.UP, -0.93), Vector3(57, 27.0, 66)))
 	# In front of the base: tall enough to hide it from the clifftop.
 	_stand(arena, side, Vector2(184, 0), Vector3(4, 9.5, 28), pale)
-	_stand(arena, side, Vector2(195, -31), Vector3(4, 10.5, 28), pale)
-	_stand(arena, side, Vector2(195, 31), Vector3(4, 7, 26), pale)
-	_stand(arena, side, Vector2(151, -87), Vector3(26, 2.6, 2.6), pale) # on the ledge's edge, below the way down from the top
-	for at: Array in [[Vector2(140, -58), 0.3], [Vector2(124, 46), 1.3], [Vector2(178, 88), -0.5], [Vector2(118, 164), 0.2], [Vector2(173, -197), 1.3]]:
+	_stand(arena, side, Vector2(195, -36), Vector3(4, 10.5, 28), pale)
+	_stand(arena, side, Vector2(195, 36), Vector3(4, 7, 26), pale)
+	for at: Array in [[Vector2(140, -58), 0.3], [Vector2(124, 46), 1.3], [Vector2(198, 78), -0.5], [Vector2(110, 158), 0.2], [Vector2(150, -153), 0.2], [Vector2(162, -106), 0.9]]:
 		_containers(arena, side, at[0], at[1], [rust, green, pale])
-	for at: Array in [[Vector2(178, -62), 0.4, 1.0], [Vector2(185, 65), 1.1, 0.9], [Vector2(184, -91), 0.3, 0.6], [Vector2(206, 126), 0.0, 1.2], [Vector2(150, 142), 0.8, 1.0], [Vector2(130, -108), 0.2, 0.7], [Vector2(182, -176), 0.9, 1.1], [Vector2(74, -118), 0.5, 0.6], [Vector2(107, 147), 0.7, 0.8]]:
+	for at: Array in [[Vector2(178, -62), 0.4, 1.0], [Vector2(176, 60), 1.1, 0.9], [Vector2(178, -96), 0.3, 0.6], [Vector2(228, 88), 0.0, 1.0], [Vector2(142, 150), 0.8, 0.9], [Vector2(137, -98), 0.2, 0.7], [Vector2(192, -202), 0.9, 0.9], [Vector2(92, -114), 0.5, 0.6], [Vector2(116, 150), 0.7, 0.8]]:
 		_scrap_pile(arena, side, at[0], at[1], at[2], [scrap, rust, hull])
 
 # Containers, 12 m long, stood about as they were left, some two high.

@@ -334,6 +334,18 @@ func _cover(soft: PackedFloat32Array, around: PackedFloat32Array) -> Image:
 	var worn := {}
 	for route in 2: # the second keeps well away from the first
 		_track(soft, tracks, worn)
+	if RCRiver.site == "yard": # and up the road to the clifftop, on both sides
+		for side: float in [-1, 1]:
+			var road := PackedVector2Array()
+			for at: Vector2 in RCYard.ROAD:
+				road.append(Vector2(at.x * side, at.y) + Vector2.ONE * SIZE / 2.0)
+			for i in 3: # its corners rounded off
+				var bent := PackedVector2Array([road[0]])
+				for k in road.size() - 1:
+					bent.append_array([road[k].lerp(road[k + 1], 0.25), road[k].lerp(road[k + 1], 0.75)])
+				bent.append(road[-1])
+				road = bent
+			_mark(tracks, road)
 	var patches := FastNoiseLite.new()
 	patches.frequency = 0.018
 	patches.fractal_octaves = 5
@@ -762,6 +774,11 @@ func _track(soft: PackedFloat32Array, tracks: PackedFloat32Array, worn: Dictiona
 		var was := path.duplicate()
 		for k in range(1, path.size() - 1):
 			path[k] = (was[k - 1] + was[k] * 2.0 + was[k + 1]) / 4.0
+	_mark(tracks, path)
+	print("CANYON track %.0f m, steepest %.1f degrees" % [_length(path), _steepest(path)])
+
+## Marks how far everything near a track is from it.
+func _mark(tracks: PackedFloat32Array, path: PackedVector2Array) -> void:
 	var reach := int(TRACK_REACH)
 	for k in path.size() - 1:
 		var from := path[k]
@@ -772,7 +789,6 @@ func _track(soft: PackedFloat32Array, tracks: PackedFloat32Array, worn: Dictiona
 					var at := Vector2(x, y)
 					var far := at.distance_to(Geometry2D.get_closest_point_to_segment(at, from, to))
 					tracks[y * SIZE + x] = minf(tracks[y * SIZE + x], far)
-	print("CANYON track %.0f m, steepest %.1f degrees" % [_length(path), _steepest(path)])
 
 ## The steepest it gets on the way from one point to another.
 func _roughest(soft: PackedFloat32Array, from: Vector2, to: Vector2) -> float:
