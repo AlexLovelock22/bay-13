@@ -662,6 +662,19 @@ func _clear_roads() -> void:
 			one[1] += _ground_at(spot) - _bare[clampi(int(spot.y + SIZE / 2.0), 0, SIZE - 1) * SIZE + clampi(int(spot.x + SIZE / 2.0), 0, SIZE - 1)]
 			kept.append_array(one)
 	print("CANYON rocks ", kept.size() / RCRiver.ROCK_NUMBERS, ", and ", (_rocks.size() - kept.size()) / RCRiver.ROCK_NUMBERS, " taken off the bridges")
+	if RCRiver.site == "yard": # and the big ones, half buried
+		var turns := RandomNumberGenerator.new()
+		turns.seed = 9
+		for big: Vector3 in RCYard.BIG_ROCKS:
+			var kind := turns.randi() % 6
+			var turn := turns.randf() * TAU
+			for side: float in [-1, 1]:
+				var spot := Vector2(big.x * side, big.y)
+				var size := big.z / 2.4
+				var lowest := INF
+				for angle in 8:
+					lowest = minf(lowest, _ground_at(spot + Vector2.from_angle(angle * TAU / 8.0) * size))
+				kept.append_array([spot.x, lowest + size * 0.45, spot.y, turn * side, 0.08, 0.06 * side, size, kind])
 	_rocks = kept
 	var file := FileAccess.open(RCRiver.ROCKS, FileAccess.WRITE)
 	file.store_buffer(_rocks.to_byte_array())
@@ -739,6 +752,8 @@ func _track(soft: PackedFloat32Array, tracks: PackedFloat32Array, worn: Dictiona
 			var weight := 1.0 + pow(steep / 0.16, 2.0) * 1.5
 			if _heights[k] < RCRiver.WATER + 0.3:
 				weight += 1.5
+			if _in_the_way(Vector2(i, j) * STRIDE, 8.5):
+				grid.set_point_solid(Vector2i(i, j))
 			grid.set_point_weight_scale(Vector2i(i, j), minf(weight, 200.0) + worn.get(Vector2i(i, j), 0.0))
 	var middle := SIZE / 2.0
 	var ends: Array[Vector2i] = []
@@ -767,7 +782,7 @@ func _track(soft: PackedFloat32Array, tracks: PackedFloat32Array, worn: Dictiona
 		var side := (straight[k + 2] - straight[k - 2]).normalized().orthogonal()
 		var ending := minf(minf(k, path.size() - 1 - k) / 8.0, 1.0)
 		var aside := bends.get_noise_2dv(straight[k]) * 22.0 * ending
-		while absf(aside) > 0.5 and _roughest(soft, straight[k], straight[k] + side * aside * 1.4) > 0.30:
+		while absf(aside) > 0.5 and (_roughest(soft, straight[k], straight[k] + side * aside * 1.4) > 0.30 or _in_the_way(straight[k] + side * aside, 8.0)):
 			aside *= 0.7
 		path[k] = straight[k] + side * aside
 	for i in 3:
@@ -776,6 +791,10 @@ func _track(soft: PackedFloat32Array, tracks: PackedFloat32Array, worn: Dictiona
 			path[k] = (was[k - 1] + was[k] * 2.0 + was[k + 1]) / 4.0
 	_mark(tracks, path)
 	print("CANYON track %.0f m, steepest %.1f degrees" % [_length(path), _steepest(path)])
+
+# Whether what stands in the yard is that near a point of the map.
+func _in_the_way(at: Vector2, near: float) -> bool:
+	return RCRiver.site == "yard" and RCYard.in_the_way(at - Vector2.ONE * SIZE / 2.0, near)
 
 ## Marks how far everything near a track is from it.
 func _mark(tracks: PackedFloat32Array, path: PackedVector2Array) -> void:

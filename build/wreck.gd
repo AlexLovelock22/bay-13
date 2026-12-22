@@ -19,8 +19,11 @@ const ENGINE := "res://maps/wreck/wreck_engine.glb"
 const BOW := "res://maps/wreck/wreck_bow.glb"
 const CRANE := "res://maps/wreck/wreck_crane.glb"
 const CARGO := "res://maps/wreck/wreck_cargo.glb"
+const SCRAP := "res://maps/wreck/wreck_scrap.glb"
+const SCRAP_HIT := "res://maps/scrap.json"
 const BROKEN_OFF := { "Stern": ENGINE, "Bell": ENGINE, "Bow": BOW, "CraneLeg": CRANE, "CraneTower": CRANE, "CraneSpan": CRANE, "CraneEnd": CRANE, "CraneTrolley": CRANE, "CraneLoad": CRANE, "CraneMend": CRANE,
-	"CargoCrate": CARGO, "CargoLong": CARGO, "CargoTank": CARGO, "CargoMachine": CARGO, "CargoStack": CARGO, "CargoBurst": CARGO } # what's in those
+	"CargoCrate": CARGO, "CargoLong": CARGO, "CargoTank": CARGO, "CargoMachine": CARGO, "CargoStack": CARGO, "CargoBurst": CARGO,
+	"ScrapSlab": SCRAP, "ScrapCurl": SCRAP, "ScrapCorner": SCRAP, "ScrapGirder": SCRAP, "ScrapRib": SCRAP, "ScrapDuct": SCRAP, "ScrapMound": SCRAP, "ScrapPlates": SCRAP } # what's in those
 const HULL := ["Inside", "Mount", "Peel", "Fins", "Torn"] # what's in the first; the rest is in the other
 const LAMPS := {
 	"RED": { "color": Color(1.0, 0.10, 0.04), "power": 5.0, "beats": 0.6 },
@@ -144,6 +147,36 @@ static func cargo(arena: RCArena, piece: String, at: Transform3D, outside := fal
 		for i in 8:
 			round.append(Vector2(1.88, 0) + Vector2.from_angle(TAU * (i + 0.5) / 8.0) * 1.68)
 		_wrapped(arena, at, round, -2.5, 2.5, false)
+
+## A piece of scrap, made by tools/make_scrap.py, which says what there is to hit of each. `size`: how much bigger it is, scaled point by
+## point as the bow is.
+static var _hits := {}
+static func scrap(arena: RCArena, piece: String, at: Transform3D, size := 1.0) -> void:
+	if arena.fx.draws:
+		var node := _mesh(arena, piece, at.scaled_local(Vector3.ONE * size), false)
+		node.set_instance_shader_parameter("along", Vector2(-2000, 1)) # further off than the end frame: it gets a bit muddy
+	if _hits.is_empty():
+		_hits = JSON.parse_string(FileAccess.get_file_as_string(SCRAP_HIT))
+	for numbers: Array in _hits[piece]:
+		var points := PackedVector3Array()
+		for k in range(0, numbers.size(), 3):
+			points.append(Vector3(numbers[k], numbers[k + 1], numbers[k + 2]) * size)
+		_hull(arena, at, points, false)
+
+## Heaps of it. Each piece: which, where its foot is (x, z) and how high, which way it goes from there (0 is east, 90 south) and how steeply
+## up, in degrees, how far it's rolled over, and how big. They lean on the mounds, and on each other.
+const HEAPS := {
+	"high": [["ScrapMound", Vector3(0, 0, 0), 0, 0, 0, 1.0], ["ScrapSlab", Vector3(-6.6, 0.3, 1.2), 8, 27, 6, 1.0], ["ScrapCurl", Vector3(4.4, 0.7, 2.2), 200, 14, -8, 1.0],
+		["ScrapGirder", Vector3(3.0, 0.2, -5.4), 118, 24, 10, 1.0], ["ScrapRib", Vector3(1.8, 1.2, -1.6), 160, 6, 12, 0.85], ["ScrapDuct", Vector3(5.8, -0.1, -4.6), 58, 6, 0, 0.8]],
+	"low": [["ScrapMound", Vector3(0, 0, 0), 20, 0, 0, 0.9], ["ScrapCorner", Vector3(3.9, 0.3, -0.6), 168, 10, -7, 0.85], ["ScrapSlab", Vector3(-0.6, 0.0, 6.2), -72, 24, -5, 0.8],
+		["ScrapGirder", Vector3(-6.4, 0.1, -2.2), 20, 17, 0, 0.95], ["ScrapCurl", Vector3(-1.4, 0.6, -3.4), 95, 8, 10, 0.75]],
+	"flat": [["ScrapMound", Vector3(0, 0, 0), 60, 0, 0, 0.75], ["ScrapSlab", Vector3(-4.6, 0.3, -1.6), 20, 20, 4, 0.8], ["ScrapDuct", Vector3(4.6, -0.1, 0.8), 105, 3, 0, 0.75],
+		["ScrapGirder", Vector3(3.4, 0.1, 3.4), -150, 16, 0, 0.8]],
+}
+static func heap(arena: RCArena, kind: String, at: Transform3D, size := 1.0) -> void:
+	for one: Array in HEAPS[kind]:
+		var turned := Basis(Vector3.UP, -deg_to_rad(one[2])) * Basis(Vector3.BACK, deg_to_rad(one[3])) * Basis(Vector3.RIGHT, deg_to_rad(one[4]))
+		scrap(arena, one[0], at * Transform3D(turned, one[1] * size), one[5] * size)
 
 ## Trestles, one on another, from the ground (or `floor`) up to `top`, holding up something that goes along x.
 static func trestle(arena: RCArena, top: Vector3, wide := 1.0, floor := -INF) -> void:
@@ -475,7 +508,7 @@ static func _load_piece(piece: String, space: bool) -> ArrayMesh:
 	var kit: Node = load(KIT if piece in HULL else BROKEN_OFF.get(piece, PARTS)).instantiate()
 	var mesh: ArrayMesh = (kit.find_child(piece, true, false) as MeshInstance3D).mesh.duplicate()
 	kit.free()
-	var painted: String = "crane" if BROKEN_OFF.get(piece) == CRANE else "cargo" if BROKEN_OFF.get(piece) == CARGO else piece.to_lower() if piece in HULL or piece in WHOLE_SIDES or piece in BROKEN_OFF or piece == "Frame" else "parts"
+	var painted: String = "crane" if BROKEN_OFF.get(piece) == CRANE else "cargo" if BROKEN_OFF.get(piece) == CARGO else "scrap" if BROKEN_OFF.get(piece) == SCRAP else piece.to_lower() if piece in HULL or piece in WHOLE_SIDES or piece in BROKEN_OFF or piece == "Frame" else "parts"
 	for i in mesh.get_surface_count():
 		var was := mesh.surface_get_material(i)
 		var kind := was.resource_name.to_upper() if was else ""

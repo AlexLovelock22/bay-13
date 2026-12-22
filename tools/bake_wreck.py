@@ -6,6 +6,7 @@
     blender -b art/wreck_bow.blend --python tools/bake_wreck.py
     blender -b art/wreck_crane.blend --python tools/bake_wreck.py
     blender -b art/wreck_cargo.blend --python tools/bake_wreck.py
+    blender -b art/wreck_scrap.blend --python tools/bake_wreck.py
 
 Faded ochre over a pale undercoat and red primer, left out for decades: it's flaking off in layers, with rust along the plates' edges, and
 bare burnt metal where it's torn (the "tear" make_wreck.py leaves on the mesh). maps/wreck/hull.gdshader weathers each one a bit
@@ -18,7 +19,7 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "maps", "wreck")
 os.makedirs(OUT, exist_ok=True)
-SIZES = {"Inside": 4096, "Holed": 4096, "Frame": 4096, "Door": 4096, "Open": 4096, "Cargo": 4096, "Bell": 3072}
+SIZES = {"Inside": 4096, "Holed": 4096, "Frame": 4096, "Door": 4096, "Open": 4096, "Cargo": 4096, "Scrap": 4096, "Bell": 3072}
 RUSTY = 1.45                                                              # more is rustier
 LOOKS = {                                                                 # colour, colour where it's blotchy, roughness, metalness
     "OCHRE": ((.37, .225, .075), (.28, .165, .062), .68, 0), "PALE": ((.36, .275, .155), (.27, .20, .115), .68, 0), "GREY": ((.23, .24, .24), (.155, .16, .16), .55, .2),
@@ -31,7 +32,7 @@ LOOKS = {                                                                 # colo
     "SLATE": ((.105, .150, .190), (.070, .100, .128), .62, .05), "BONE": ((.40, .37, .305), (.30, .27, .215), .64, 0), "IRON": ((.068, .076, .084), (.044, .048, .053), .58, .35),
     "CANVAS": ((.120, .118, .062), (.080, .078, .043), .92, 0), "STRAP": ((.105, .082, .045), (.070, .055, .032), .88, 0)}
 SCORCH = [(0, (.165, .15, .135)), (.10, (.20, .150, .085)), (.22, (.165, .080, .045)), (.34, (.095, .055, .085)), (.46, (.070, .088, .125)), (.60, (.125, .118, .115)), (.82, (.085, .072, .062)), (1, (.030, .026, .024))]   # an engine's bell, from its throat to its mouth
-names = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [n for n in ("Inside", "Mount", "Peel", "Fins", "Torn", "Door", "Holed", "Frame", "Parts", "Stern", "Bell", "Bow", "Crane", "Cargo") if n in bpy.data.objects]
+names = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [n for n in ("Inside", "Mount", "Peel", "Fins", "Torn", "Door", "Holed", "Frame", "Parts", "Stern", "Bell", "Bow", "Crane", "Cargo", "Scrap") if n in bpy.data.objects]
 
 
 def paint(m):

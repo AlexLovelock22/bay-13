@@ -96,8 +96,6 @@ func start(online: RCClient = null, alone_on := "test") -> void:
 		add_child(made)
 		_arenas[map] = made
 	arena = _arenas[map]
-	if map == "yard":
-		RCProps.review(arena, online == null) # to look over: not part of the map, so the server doesn't have them
 	_fx = arena.fx
 	_set_sky(map != "test")
 	client = online

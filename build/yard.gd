@@ -1,6 +1,6 @@
 class_name RCYard
 ## The breaker's yard: a dead space freighter lying across the river, being cut up, under a gantry crane. The wreck's
-## made of build/wreck.gd's pieces, and so are the crane and the cargo; the containers and scrap are still a block-out, in plain boxes. Three ways from base to base: the north bridge between the clifftops, through the wreck's
+## made of build/wreck.gd's pieces, and so are the crane, the cargo and the scrap. Three ways from base to base: the north bridge between the clifftops, through the wreck's
 ## hold (or over its roof, or along the river under it), and the low south bridge. Under the north cliff there's a ledge,
 ## with a gangway from it to the wreck's roof. South of each base is a hill,
 ## sloping up from the outer corner. A long road goes from behind each base, up between the cliffs and round onto the clifftop. The ground's from tools/shape_yard.py, which has to agree with where things are
@@ -73,11 +73,71 @@ const LANES := { "pass_n": "middle", "pass_s": "middle", "mouth": "middle", "hol
 ## How high the places that aren't on the ground are.
 const STANDS := { "hold_door": FLOOR, "hold": FLOOR, "hold_gap": FLOOR, "deck_end": FLOOR, "deck": FLOOR, "north_bridge": 76.2, "south_bridge": 28.3 }
 
+## What stands about in the yard, from build/props.gd: where, turned how much, its colour, and how many high. Each lot belongs to a place.
+## The dirt tracks go round it, and boulders keep clear: "Update yard.bat" after moving any.
+const PROPS := [
+	# The depot, in front of each base: it hides who's starting, with wide ways out between.
+	["Container", Vector2(184, 0), 1.57, RCProps.RUST, 1], ["Container", Vector2(195, -43), 1.52, RCProps.OCHRE, 2], ["ContainerOpen", Vector2(195, 43), 1.57, RCProps.BLUE, 1],
+	["DrumPallet", Vector2(175.5, -5), 0.3, RCProps.PALE, 1], ["DrumSpill", Vector2(186, 52), 0.8, RCProps.PALE, 1],
+	# The cutting yard, between that and the ship.
+	["Container", Vector2(144, -60), 0.30, RCProps.BLUE, 1], ["Container", Vector2(124, 47), 1.31, RCProps.RUST, 1],
+	# The fuel point, at the hill's foot.
+	["Tank", Vector2(203, 76), -0.49, RCProps.PALE, 1], ["DrumPallet", Vector2(190, 84), 0.5, RCProps.PALE, 1], ["DrumSpill", Vector2(215.5, 70), 2.0, RCProps.PALE, 1],
+	["Drum", Vector2(192.5, 80.5), 0.0, RCProps.OLIVE, 1], ["DrumBeaten", Vector2(187, 81.5), 2.0, RCProps.RUST, 1],
+	# On the way to the low bridge, and to the high one.
+	["Container", Vector2(112, 158), 0.17, RCProps.OCHRE, 1], ["Container", Vector2(150, -152), 0.21, RCProps.OLIVE, 1],
+]
+## The breakers' camp, on the right clifftop only: as big as the bow on the left.
+const CAMP := [
+	["Container", Vector2(143, -223), 0.03, RCProps.RUST, 2], ["Container", Vector2(166.5, -222), -0.04, RCProps.BLUE, 1],
+	["ContainerOpen", Vector2(146, -204.8), -1.57, RCProps.OLIVE, 1], ["Container", Vector2(167, -204), 0.35, RCProps.OCHRE, 1],
+	["DrumPallet", Vector2(155, -197), 0.7, RCProps.PALE, 1],
+]
+const TAKES_UP := { "Container": Vector2(21, 9.9), "ContainerOpen": Vector2(29, 9.9), "Tank": Vector2(18.3, 7.7) } # the rest are 4 m or so
+
+## The scrap, from tools/make_scrap.py: which of RCWreck.HEAPS, where, turned how much, and how big.
+const HEAPS := [["high", Vector2(176, -61), 0.4, 1.0], ["low", Vector2(172, 60), 1.1, 0.95], ["flat", Vector2(134, -98), 0.2, 0.8], ["low", Vector2(142, 152), 3.6, 0.95], ["high", Vector2(194, -206), 2.2, 0.9]]
+## Cut plates, stacked by where they're taken off the ship.
+const PLATES := [[Vector2(156, 0), 1.45], [Vector2(148, 21), 1.75], [Vector2(160, -52), 0.5], [Vector2(122, 120), 1.2]]
+## The big one, on the left bank, as big as the engines on the right.
+const BIG_HEAP := [["high", Vector2(84, 83), 0.3, 3.1], ["low", Vector2(71, 90), 2.4, 1.9], ["high", Vector2(98, 90), 4.2, 1.7], ["flat", Vector2(77, 71), 1.0, 1.7]]
+
+## Boulders bigger than the ones strewn about: where, and how many metres across. tools/build_canyon.gd puts them in with the rest.
+const BIG_ROCKS := [
+	Vector3(160, -88, 9), Vector3(150, -93, 5), Vector3(186, -86, 7), # fallen from the cliff
+	Vector3(240, 104, 7), Vector3(186, 97, 6), Vector3(190, 138, 8), # by the hill
+	Vector3(166, 178, 8), Vector3(92, 182, 6), # the river road
+	Vector3(118, -152, 8), Vector3(196, -160, 6), Vector3(92, -112, 4), # the clifftop, and the ledge
+]
+
+## Whether any of what's in all those lists is that near.
+static func in_the_way(spot: Vector2, near: float) -> bool:
+	var at := Vector2(absf(spot.x), spot.y)
+	for one: Array in PROPS + CAMP:
+		var off := (at - (one[1] as Vector2)).rotated(one[2]).abs() - (TAKES_UP.get(one[0], Vector2(4, 4)) as Vector2) / 2.0
+		if off.max(Vector2.ZERO).length() < near:
+			return true
+	for one: Array in HEAPS + BIG_HEAP:
+		if at.distance_to(one[1]) < near + 7.0 * one[3]:
+			return true
+	for one: Array in PLATES:
+		if at.distance_to(one[0]) < near + 4.5:
+			return true
+	for rock: Vector3 in BIG_ROCKS:
+		if at.distance_to(Vector2(rock.x, rock.y)) < near + rock.z / 2.0:
+			return true
+	return false
+
 ## Whether a boulder of that size can be there: not in the way of what's built, or of where bots drive.
 static func room_for(spot: Vector2, size: float) -> bool:
 	var at := Vector2(-absf(spot.x), spot.y)
 	for area: Rect2 in CLEAR:
 		if area.grow(size * 1.2).has_point(Vector2(-at.x, at.y)):
+			return false
+	if in_the_way(spot, 1.0 + size * 1.2):
+		return false
+	for one: Array in HEAPS + BIG_HEAP: # with a way round each, for robots
+		if size > 0.9 and Vector2(absf(spot.x), spot.y).distance_to(one[1]) < 7.0 * one[3] + 9.0 + size * 1.2:
 			return false
 	for named: String in PATHS:
 		for next: String in PATHS[named][1]:
@@ -86,11 +146,9 @@ static func room_for(spot: Vector2, size: float) -> bool:
 	return true
 
 static func build(arena: RCArena) -> void:
-	var hull := RCModels.lit(Color(0.42, 0.33, 0.17), 0.1, 0.8)
-	var scrap := RCModels.lit(Color(0.33, 0.31, 0.29), 0.1, 0.85)
 	for side: float in [-1, 1]:
 		_wreck(arena, side)
-		_cover(arena, side, hull, scrap)
+		_cover(arena, side)
 		for i in EDGE.size() - 1:
 			var from := Vector3(EDGE[i].x * side, 0, EDGE[i].y)
 			var to := Vector3(EDGE[i + 1].x * side, 0, EDGE[i + 1].y)
@@ -209,44 +267,42 @@ static func _cargo(arena: RCArena, side: float) -> void:
 		for one: Array in CARRIED_OUT[piece]:
 			RCWreck.cargo(arena, piece, Transform3D(Basis(Vector3.UP, one[1] * side), Vector3(one[0].x * side, _lowest(side, one[0], 2.4) - 0.05, one[0].y)), true)
 
-# Something as big in each place on both sides: the bow and the engines on one, stacks of scrap and containers on the other.
-static func _cover(arena: RCArena, side: float, hull: Material, scrap: Material) -> void:
-	var rust := RCModels.lit(Color(0.33, 0.21, 0.14), 0.15, 0.85)
-	var green := RCModels.lit(Color(0.25, 0.29, 0.22), 0.1, 0.8)
-	var pale := RCModels.lit(Color(0.45, 0.43, 0.38), 0.1, 0.8)
+# Something as big in each place on both sides: the bow and a big heap of scrap on one, containers and the engines on the other.
+static func _cover(arena: RCArena, side: float) -> void:
 	if side < 0.0:
 		# The bow, on the clifftop, its cut end towards the north bridge.
 		RCWreck.bow(arena, Transform3D(Basis(Vector3.UP, -0.3), Vector3(-178, CLIFFTOP, -220)), 1.5)
-		_stand(arena, side, Vector2(84, 84), Vector3(42, 9, 28), scrap)
-		_stand(arena, side, Vector2(88, 82), Vector3(22, 17, 17), rust)
+		for one: Array in BIG_HEAP:
+			_heap(arena, side, one[0], one[1], one[2], one[3])
 	else:
-		_stand(arena, side, Vector2(154, -212), Vector3(48, 11, 34), scrap)
-		_stand(arena, side, Vector2(151, -210), Vector3(28, 24, 22), rust)
+		_props(arena, side, CAMP)
 		# The engines, on the spit, their bells turned to the bridge's end. The ground falls away that way, and they lean with it.
 		RCWreck.engines(arena, Transform3D(Basis(Vector3.RIGHT, 0.061) * Basis(Vector3.UP, -0.93), Vector3(57, 27.0, 66)))
-	# In front of the base: tall enough to hide it from the clifftop.
-	_stand(arena, side, Vector2(184, 0), Vector3(4, 9.5, 28), pale)
-	_stand(arena, side, Vector2(195, -36), Vector3(4, 10.5, 28), pale)
-	_stand(arena, side, Vector2(195, 36), Vector3(4, 7, 26), pale)
-	for at: Array in [[Vector2(140, -58), 0.3], [Vector2(124, 46), 1.3], [Vector2(198, 78), -0.5], [Vector2(110, 158), 0.2], [Vector2(150, -153), 0.2], [Vector2(162, -106), 0.9]]:
-		_containers(arena, side, at[0], at[1], [rust, green, pale])
-	for at: Array in [[Vector2(178, -62), 0.4, 1.0], [Vector2(176, 60), 1.1, 0.9], [Vector2(178, -96), 0.3, 0.6], [Vector2(228, 88), 0.0, 1.0], [Vector2(142, 150), 0.8, 0.9], [Vector2(137, -98), 0.2, 0.7], [Vector2(192, -202), 0.9, 0.9], [Vector2(92, -114), 0.5, 0.6], [Vector2(116, 150), 0.7, 0.8]]:
-		_scrap_pile(arena, side, at[0], at[1], at[2], [scrap, rust, hull])
+	_props(arena, side, PROPS)
+	for at: Array in HEAPS:
+		_heap(arena, side, at[0], at[1], at[2], at[3])
+	for at: Array in PLATES:
+		RCWreck.scrap(arena, "ScrapPlates", _put(side, at[0], at[1], 4.0))
 
-# Containers, 12 m long, stood about as they were left, some two high.
-static func _containers(arena: RCArena, side: float, at: Vector2, turn: float, looks: Array) -> void:
-	for one: Array in [[Vector2(0, 0), 0.0, 0], [Vector2(1.5, 3.4), 0.06, 0], [Vector2(0.8, 1.6), -0.10, 1], [Vector2(9.6, -4.6), 1.35, 0]]:
-		var spot: Vector2 = at + (one[0] as Vector2).rotated(-turn)
-		var y: float = _lowest(side, spot, 5.0) + 1.45 + 2.9 * one[2]
-		arena.block(Vector3(spot.x * side, y, spot.y), Vector3(12, 2.9, 2.8), looks[hash(one[0]) % 3 if one[2] == 0 else 1], true, (turn + one[1]) * side)
+# A heap, or what's in the first of them, sunk to the lowest ground under it.
+static func _heap(arena: RCArena, side: float, kind: String, at: Vector2, turn: float, size: float) -> void:
+	RCWreck.heap(arena, kind, _put(side, at, turn, 5.0 * size), size)
 
-# A heap of cut plates and beams: a low mound to drive round, or up its flatter side.
-static func _scrap_pile(arena: RCArena, side: float, at: Vector2, turn: float, size: float, looks: Array) -> void:
-	for one: Array in [[Vector2(0, 0), Vector3(9, 2.6, 7), 0.0, 0.0, 0], [Vector2(1.5, 0.5), Vector3(6, 4.6, 4.5), 0.5, 0.0, 1], [Vector2(-5, 1), Vector3(8, 0.7, 5), 0.15, 0.30, 2],
-			[Vector2(4.5, -3), Vector3(7, 1.8, 3), 0.9, 0.12, 0], [Vector2(2, 4.6), Vector3(10, 1.0, 1.0), -0.35, 0.16, 1]]:
-		var spot: Vector2 = at + (one[0] as Vector2).rotated(-turn) * size
-		var block: Vector3 = one[1] * size
-		arena.block(Vector3(spot.x * side, _lowest(side, at, 5.0 * size) + block.y / 2.0 + (block.x * 0.5 * sin(one[3]) if one[3] else 0.0), spot.y), block, looks[one[4]], true, (turn + one[2]) * side, one[3] * side)
+static func _put(side: float, at: Vector2, turn: float, reach: float) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, turn if side > 0.0 else PI - turn), Vector3(at.x * side, _lowest(side, at, reach), at.y))
+
+# Each on the lowest ground under it, so none hangs in the air. What's open faces the same way north or south on both sides.
+static func _props(arena: RCArena, side: float, lot: Array) -> void:
+	for one: Array in lot:
+		var at: Vector2 = one[1]
+		var half: Vector2 = (TAKES_UP.get(one[0], Vector2(3, 3)) as Vector2) / 2.0
+		var low := INF
+		for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1), Vector2.ZERO]:
+			var spot := at + (corner * half).rotated(-one[2])
+			low = minf(low, RCRiver.ground(spot.x * side, spot.y))
+		var turn: float = one[2] if side > 0.0 else PI - one[2]
+		for i: int in one[4]: # what's on top isn't quite straight, and is another colour
+			RCProps.put(arena, one[0], Transform3D(Basis(Vector3.UP, turn - 0.07 * i), Vector3(at.x * side, low - 0.05 + RCProps.STACK * i, at.y)), one[3] if i == 0 else RCProps.RUST if one[3] != RCProps.RUST else RCProps.OCHRE)
 
 static func _lowest(side: float, at: Vector2, reach: float) -> float:
 	var low := RCRiver.ground(at.x * side, at.y)
@@ -255,34 +311,3 @@ static func _lowest(side: float, at: Vector2, reach: float) -> float:
 		low = minf(low, RCRiver.ground(spot.x * side, spot.y))
 	return low
 
-# A box between two corners, on the right side, or mirrored on the left.
-static func _box(arena: RCArena, side: float, from: Vector3, to: Vector3, look: Material) -> void:
-	var middle := (from + to) / 2.0
-	arena.block(Vector3(middle.x * side, middle.y, middle.z), to - from, look)
-
-# A box standing on the ground, sunk in as far as the lowest ground under it.
-static func _stand(arena: RCArena, side: float, at: Vector2, size: Vector3, look: Material) -> void:
-	var low := INF
-	var high := -INF
-	for i in 5:
-		for j in 5:
-			var here := RCRiver.ground((at.x + size.x * (i / 4.0 - 0.5)) * side, at.y + size.z * (j / 4.0 - 0.5))
-			low = minf(low, here)
-			high = maxf(high, here)
-	_box(arena, side, Vector3(at.x - size.x / 2.0, low - 0.5, at.y - size.z / 2.0), Vector3(at.x + size.x / 2.0, high + size.y, at.y + size.z / 2.0), look)
-
-# Something to drive up along x, between two points on its top (x, height).
-static func _slope(arena: RCArena, side: float, from: Vector2, to: Vector2, z: float, wide: float, look: Material) -> void:
-	if from.x > to.x:
-		var swap := from
-		from = to
-		to = swap
-	var along := to - from
-	var middle := (from + to) / 2.0 + Vector2(along.y, -along.x).normalized() * 0.4
-	arena.block(Vector3(middle.x * side, middle.y, z), Vector3(along.length() + 0.3, 0.8, wide), look, true, 0.0, along.angle() * side)
-
-# The same along z, between two points on its top (z, height), from north to south.
-static func _across(arena: RCArena, side: float, x: float, wide: float, from: Vector2, to: Vector2, look: Material) -> void:
-	var along := to - from
-	var middle := (from + to) / 2.0 + Vector2(along.y, -along.x).normalized() * 0.4
-	arena.block(Vector3(x * side, middle.y, middle.x), Vector3(along.length() + 0.3, 0.8, wide), look, true, -PI / 2.0, along.angle())

@@ -56,7 +56,8 @@ void fragment() {
 	// Mud up its sides from the ground, splashed and soaked in.
 	float up = world.y - textureLod(tops, (world.xz - middle + size * 0.5 + 0.5) / size, 0.0).r;
 	float splash = texture(wear_map, on / 6.3).r * 0.6 + texture(wear_map, on / 1.7).g * 0.4;
-	float outside = max(step(23.8, abs(aboard.z)), step(aboard.x, -500.0)); // the end frame's put far off, to say so
+	float outside = max(step(23.8, abs(aboard.z)), step(aboard.x, -500.0)); // the end frame's put far off, to say so,
+	outside *= 1.0 - 0.7 * step(aboard.x, -1500.0); // and scrap further: it's not lain there as long
 	float mud = (1.0 - smoothstep(-0.2, 1.0, up / 4.2 + (splash - 0.5) * 1.1)) * outside;
 	color = mix(color, vec3(0.135, 0.100, 0.066) * (0.65 + detail.b * 0.7), mud * 0.88);
 	color *= 1.0 - 0.28 * (1.0 - smoothstep(0.0, 6.5, up)) * outside;

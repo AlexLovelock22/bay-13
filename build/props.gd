@@ -53,27 +53,6 @@ static func put(arena: RCArena, what: String, where: Transform3D, paint := PALE)
 		arena.add_child(show_one(what, where, paint))
 	add_solid(arena._solid, what, where)
 
-## One of everything, around where you start in the yard, to look over. ONLY FOR REVIEW: build/drive.gd calls it, and both can go.
-## They're put away in a match.
-static func review(arena: RCArena, on: bool) -> void:
-	if not arena.has_meta("review"):
-		if not on:
-			return
-		var had := arena.get_children() + arena._solid.get_children()
-		_put_review(arena)
-		arena.set_meta("review", (arena.get_children() + arena._solid.get_children()).filter(func(node: Node) -> bool: return not node in had))
-	for node: Node3D in arena.get_meta("review"):
-		node.visible = on
-		if node is CollisionShape3D:
-			node.disabled = not on
-
-static func _put_review(arena: RCArena) -> void:
-	for one: Array in [["Container", Vector2(-203, -27.5), PI / 2.0 + 0.03, RUST, 0.0], ["Container", Vector2(-202.8, -27), PI / 2.0 - 0.05, OCHRE, STACK], ["ContainerOpen", Vector2(-223, 28), PI / 2.0 - 0.08, BLUE, 0.0],
-			["Tank", Vector2(-203, 26.5), -PI / 2.0 + 0.06, PALE, 0.0], ["DrumPallet", Vector2(-191.5, -4.5), 0.3, PALE, 0.0], ["DrumSpill", Vector2(-192, 4), 0.8, PALE, 0.0],
-			["Drum", Vector2(-192.5, -8.2), 0.0, OLIVE, 0.0], ["DrumBeaten", Vector2(-190.7, -8.8), 2.0, RUST, 0.0]]:
-		var at: Vector2 = one[1]
-		put(arena, one[0], Transform3D(Basis(Vector3.UP, one[2]), Vector3(at.x, RCRiver.ground(at.x, at.y) + one[4], at.y)), one[3])
-
 ## Only how it looks.
 static func show_one(what: String, where: Transform3D, paint := PALE) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
