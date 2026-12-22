@@ -109,9 +109,9 @@ def leafy(i, seed, dead=False):
                         branch(x, y, way + side * r.uniform(.45, .95), long * r.uniform(.38, .58), level + 1)
             if level > 0 and (not dead or r.random() < .10):
                 for side in (-1, 1):
-                    for _ in range(1 if r.random() < .45 else 2):
-                        a = way + side * r.uniform(.3, 1.3)
-                        long_ = r.uniform(.075, .135)
+                    for _ in range(1 if dead and r.random() < .45 else 2 if dead else r.randint(3, 5)):
+                        a = way + side * r.uniform(.2, 1.5)
+                        long_ = r.uniform(.075, .135) if dead else r.uniform(.040, .078)
                         if inside(x + math.cos(a) * long_, y + math.sin(a) * long_):
                             p.leaf(x, y, a, long_, long_ * r.uniform(.28, .40), r.choice(OLD if dead or r.random() < .04 else LEAF), r.uniform(.02, .35))
         if len(points) > 1:

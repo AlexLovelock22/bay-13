@@ -510,7 +510,7 @@ static func _rocks(arena: RCArena, solid: StaticBody3D, ground_look: ShaderMater
 		if kind < 6:
 			look.set_shader_parameter("shape", load("res://rocks/boulder_%d_shape.png" % kind))
 		look.set_shader_parameter("hewn", kind >= 6)
-		look.set_shader_parameter("stone", load("res://rocks/rock_color.png"))
+		look.set_shader_parameter("stone", load("res://rocks/rock_color.png" if kind < 6 else "res://maps/textures/rock_look.webp"))
 		look.set_shader_parameter("bumps", load("res://rocks/rock_normal.png"))
 		for same: String in ["noise", "baked", "middle", "size"]:
 			look.set_shader_parameter(same, ground_look.get_shader_parameter(same))
@@ -616,7 +616,8 @@ static func _water_grid() -> ArrayMesh:
 
 const MOUNTAINS_AROUND := 2560 # points round the mountains' mesh
 const MOUNTAINS_OUT := 256 # and out from the map's edge
-const MOUNTAINS_VERSION := 9 # change it when their shape changes, so the copy kept on disk is made again
+const MOUNTAINS_VERSION := 10 # change it when their shape changes, so the copy kept on disk is made again
+const SHAPED := 768 # points across the mountains' shape, as tools/make_mountains.py left it
 const HILL_STEP := 34.0 # metres from one flat top to the next one up, round the map
 const MOUNTAINS_REACH := 6000.0 # metres from the middle
 
@@ -624,18 +625,20 @@ const MOUNTAINS_REACH := 6000.0 # metres from the middle
 # together near the map and further apart away from it.
 # It takes a few seconds to work out, so it's kept in user:// for next time.
 static func _far(arena: RCArena, inside: float) -> void:
-	var check := [MOUNTAINS_VERSION, MOUNTAINS_AROUND, MOUNTAINS_OUT, inside]
+	var shaped := "res://maps/%s.mountains" % site # tools/make_mountains.py
+	var check := [MOUNTAINS_VERSION, MOUNTAINS_AROUND, MOUNTAINS_OUT, inside, FileAccess.get_md5(shaped)]
 	for i in 64: # the ground's edge, in case the map's been made again
 		var turn := TAU * i / 64.0
 		check.append(snappedf(ground(cos(turn) * inside, sin(turn) * inside), 0.01))
 	var kept := "user://mountains_%x.res" % hash(check)
 	var mesh: ArrayMesh = load(kept) if ResourceLoader.exists(kept) else null
 	if not mesh:
-		mesh = _mountain_mesh(inside)
+		mesh = _mountain_mesh(inside, FileAccess.get_file_as_bytes(shaped).decompress(SHAPED * SHAPED * 2, FileAccess.COMPRESSION_DEFLATE) if FileAccess.file_exists(shaped) else PackedByteArray())
 		ResourceSaver.save(mesh, kept)
 	var look := ShaderMaterial.new()
 	look.shader = load("res://maps/far_hills.gdshader")
 	look.set_shader_parameter("noise", load("res://maps/textures/ground_noise.png"))
+	look.set_shader_parameter("shaped", load("res://maps/textures/%s_mountains.png" % site))
 	look.set_shader_parameter("rock_look", load("res://maps/textures/rock_look.webp"))
 	look.set_shader_parameter("grass_look", load("res://maps/textures/grass_look.webp"))
 	look.set_shader_parameter("lush", 1.0 if site == "yard" else 0.0)
@@ -646,7 +649,18 @@ static func _far(arena: RCArena, inside: float) -> void:
 	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	arena.add_child(node)
 
-static func _mountain_mesh(inside: float) -> ArrayMesh:
+# How much higher or lower the slopes there are than ground() has them, once they've stood and been rained on: `shaped` is whole
+# metres, SHAPED x SHAPED of them out to MOUNTAINS_REACH.
+static func _worn_by(shaped: PackedByteArray, x: float, z: float) -> float:
+	if shaped.size() != SHAPED * SHAPED * 2:
+		return 0.0
+	var u := clampf((x / MOUNTAINS_REACH + 1.0) * SHAPED / 2.0 - 0.5, 0.0, SHAPED - 1.001)
+	var v := clampf((z / MOUNTAINS_REACH + 1.0) * SHAPED / 2.0 - 0.5, 0.0, SHAPED - 1.001)
+	var k := (int(v) * SHAPED + int(u)) * 2
+	return lerpf(lerpf(shaped.decode_s16(k), shaped.decode_s16(k + 2), u - int(u)),
+		lerpf(shaped.decode_s16(k + SHAPED * 2), shaped.decode_s16(k + SHAPED * 2 + 2), u - int(u)), v - int(v))
+
+static func _mountain_mesh(inside: float, shaped: PackedByteArray) -> ArrayMesh:
 	var points := PackedVector3Array()
 	points.resize(MOUNTAINS_AROUND * MOUNTAINS_OUT)
 	for a in MOUNTAINS_AROUND:
@@ -656,7 +670,7 @@ static func _mountain_mesh(inside: float) -> ArrayMesh:
 		for k in MOUNTAINS_OUT:
 			var out := (exp(2.4 * k / (MOUNTAINS_OUT - 1.0)) - 1.0) / (exp(2.4) - 1.0)
 			var p := way * lerpf(edge, MOUNTAINS_REACH, out)
-			points[k * MOUNTAINS_AROUND + a] = Vector3(p.x, ground(p.x, p.y) - (30.0 if k == 0 else 0.0), p.y) # tucked under the ground's edge
+			points[k * MOUNTAINS_AROUND + a] = Vector3(p.x, ground(p.x, p.y) + _worn_by(shaped, p.x, p.y) - (30.0 if k == 0 else 0.0), p.y) # tucked under the ground's edge
 	var order := PackedInt32Array()
 	for k in MOUNTAINS_OUT - 1:
 		for a in MOUNTAINS_AROUND:

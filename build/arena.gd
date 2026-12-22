@@ -55,10 +55,11 @@ var _solid := StaticBody3D.new()
 var _crate_look: BoxMesh
 const SUN := Vector3(-48, 150, 0) # which way it points, in degrees. The canyon's shade is worked out for this (tools/build_canyon.gd)
 ## The daylight on each map with a sky: how strong the sun is and how soft its shadows, the light from all round, and how much of the
-## sun the clouds take as they pass over, and how much haze there is (maps/haze.gdshaderinc).
+## sun the clouds take as they pass over, and how much haze there is, how much of the sky's veiled in thin cloud (maps/haze.gdshaderinc), and
+## the sun's colour.
 const DAY := {
-	"river": [1.2, 1.8, Color(0.80, 0.86, 0.92), 0.55, 0.7, 1.0], # through thin cloud
-	"yard": [2.1, 1.0, Color(0.68, 0.80, 1.0), 0.32, 0.3, 0.45], # clearer, so the wreck's torn metal casts proper shadows
+	"river": [1.2, 1.8, Color(0.80, 0.86, 0.92), 0.55, 0.7, 1.0, 0.0, Color(1.0, 0.95, 0.87)], # through thin cloud
+	"yard": [3.1, 2.0, Color(0.88, 0.93, 1.0), 0.46, 0.3, 0.45, 1.0, Color(1.0, 0.92, 0.80)], # a bright haze: warm in the sun, and soft but proper shadows
 }
 var sun := DirectionalLight3D.new()
 
@@ -85,6 +86,7 @@ func _ready() -> void:
 	if DAY.has(map):
 		sun.light_energy = DAY[map][0]
 		sun.shadow_blur = DAY[map][1]
+		sun.light_color = DAY[map][7]
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
 	set_shadows()
@@ -103,7 +105,7 @@ func _ready() -> void:
 	if map != "test":
 		RCRiver.build(self, _solid, fx.draws)
 		RCFoam.find(self, _solid)
-		_set_air(DAY[map][4], DAY[map][5])
+		_set_air(DAY[map][4], DAY[map][5], DAY[map][6])
 		if RCRiver.water_look: # the river works out its own light
 			var round_about: Color = (DAY[map][2] as Color).srgb_to_linear() * DAY[map][3]
 			RCRiver.water_look.set_shader_parameter("ambient", Vector3(round_about.r, round_about.g, round_about.b))
@@ -112,8 +114,8 @@ func _ready() -> void:
 	if fx is RCEffects:
 		fx.colours = RCColours.new(self)
 
-# Tells everything here how dark the clouds that shade it are, and how thick the haze is.
-func _set_air(dark: float, haze: float) -> void:
+# Tells everything here how dark the clouds that shade it are, how thick the haze is, and how veiled the sky.
+func _set_air(dark: float, haze: float, veil: float) -> void:
 	for node: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):
 		var looks: Array[Material] = [node.material_override]
 		var mesh: Mesh = node.mesh if node is MeshInstance3D else node.multimesh.mesh if node is MultiMeshInstance3D and node.multimesh else null
@@ -124,6 +126,7 @@ func _set_air(dark: float, haze: float) -> void:
 			if look is ShaderMaterial:
 				look.set_shader_parameter("cloud_dark", dark)
 				look.set_shader_parameter("thick", haze)
+				look.set_shader_parameter("veil", veil)
 
 ## RC26's test ground, grown.
 func _build_test() -> void:

@@ -37,6 +37,7 @@ void vertex() {
 void fragment() {
 	vec4 leaf = texture(look, UV);
 	float grey = dot(leaf.rgb, vec3(0.33));
+	leaf.rgb *= mix(0.62, 1.35, smoothstep(0.02, 0.16, grey)); // more between one leaf and the next
 	ALBEDO = mix(leaf.rgb, vec3(grey), 0.48) * tint * mix(shut, 1.0, smoothstep(0.0, 0.7, high)) * mix(0.6, 1.0, ground.y);
 	ALPHA = leaf.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.42;

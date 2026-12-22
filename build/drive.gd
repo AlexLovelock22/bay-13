@@ -26,6 +26,7 @@ var sky_speed := 100.0 # m/s: the wheel changes it, and it's kept for next time
 var _was_flying := Vector3.ZERO # the camera's speed, acceleration and braking, for building
 var _arenas := {} # the test area and the yard, each made the first time it's needed
 const HAZE := Color(0.66, 0.73, 0.80) # over the river map, at the horizon. maps/haze.gdshaderinc has it too, and how thick it is
+const VEILED := Color(0.82, 0.85, 0.875) # and where the sky's veiled: RCArena.DAY
 var _was_ambient := 0.0
 var _was_ambient_color := Color.WHITE
 var _was_far := 0.0
@@ -202,6 +203,7 @@ func _set_sky(day: bool) -> void:
 		var look := ShaderMaterial.new() # a photo of a cloudy sky
 		look.shader = load("res://maps/river_sky.gdshader")
 		look.set_shader_parameter("photo", _sky_photo())
+		look.set_shader_parameter("noise", load("res://maps/textures/ground_noise.png"))
 		_daylight.sky_material = look
 		_daylight.process_mode = Sky.PROCESS_MODE_QUALITY
 		_daylight.radiance_size = Sky.RADIANCE_SIZE_32
@@ -212,7 +214,9 @@ func _set_sky(day: bool) -> void:
 	environment.ambient_light_energy = RCArena.DAY[arena.map][3] if day else _was_ambient
 	environment.ambient_light_color = RCArena.DAY[arena.map][2] if day else _was_ambient_color
 	environment.fog_enabled = day
-	environment.fog_light_color = HAZE
+	var veil: float = RCArena.DAY[arena.map][6] if day else 0.0
+	(_daylight.sky_material as ShaderMaterial).set_shader_parameter("veil", veil)
+	environment.fog_light_color = VEILED if veil > 0.5 else HAZE
 	environment.fog_light_energy = 1.0
 	environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL # as maps/haze.gdshaderinc
 	environment.fog_density = 0.00042 * (RCArena.DAY[arena.map][5] if day else 1.0)

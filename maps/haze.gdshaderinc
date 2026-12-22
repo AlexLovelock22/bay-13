@@ -3,7 +3,8 @@
 // What's drawn with it writes FOG = haze(...). Everything else, such as robots, only gets the haze: build/drive.gd's fog,
 // Godot's exponential fog with the same thickness and colour.
 
-const vec3 HAZE_COLOR = vec3(0.392, 0.491, 0.604); // drive.gd's HAZE, as light
+uniform float veil = 0.0; // how much of the sky there's thin, bright cloud over, on this map: RCArena.DAY
+#define HAZE_COLOR mix(vec3(0.392, 0.491, 0.604), vec3(0.640, 0.690, 0.740), veil) // drive.gd's HAZE and VEILED, as light
 const float HAZE_THICK = 0.00042; // per metre: 30% of the way to the haze's colour across the map, 72% at 3 km
 const float MIST_THICK = 0.0016; // the same, down at the water
 const float MIST_HEIGHT = 9.0; // metres up to where it's a third of that
@@ -41,7 +42,15 @@ vec3 photo_sky(sampler2D photo, vec3 way, float lod) {
 	float around = atan(way.x, -way.z) - atan(TO_SUN.x, -TO_SUN.z);
 	vec2 uv = vec2(fract(around / TAU + PHOTO_SUN), min(acos(clamp(way.y, -1.0, 1.0)) / PI / PHOTO_DOWN, 0.999));
 	vec3 colour = textureLod(photo, uv, lod).rgb * PHOTO_BRIGHTNESS;
-	return mix(HAZE_COLOR, colour, smoothstep(-0.01, 0.03, way.y));
+	if (veil > 0.0) { // all but the thickest cloud goes to a pale glow, the blue only a tint in it
+		float blue = clamp((colour.b - colour.r) / max(colour.b, 0.01) * 1.5, 0.0, 1.0);
+		float bright = dot(colour, vec3(0.33));
+		vec3 cloud = mix(vec3(0.74, 0.77, 0.81), vec3(1.70, 1.66, 1.58), smoothstep(0.25, 1.1, bright));
+		vec3 pale = mix(cloud, vec3(0.66, 0.84, 1.06) * mix(1.12, 0.92, clamp(way.y, 0.0, 1.0)), blue);
+		pale += vec3(1.0, 0.93, 0.82) * pow(max(dot(way, TO_SUN), 0.0), 10.0) * 0.7;
+		colour = mix(colour, pale, veil);
+	}
+	return mix(HAZE_COLOR, colour, smoothstep(-0.01, mix(0.03, 0.16, veil), way.y));
 }
 
 // The clouds that shade the ground (they're not the photo's, which can't be seen to drift over; the ground, rocks and water are shaded by them). They're a layer from

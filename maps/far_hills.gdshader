@@ -1,15 +1,17 @@
 shader_type spatial;
 // The hills and mountains round the river map (RCRiver._far). Grass on the flatter ground, mottled and drying in patches,
-// the map's own rock on the cliffs and steep slopes, with cracks running down it, and a little snow on the highest peaks.
-// Lit by the sun, and fading into the haze further off.
+// the map's own rock on the cliffs and steep slopes, and snow lying on the peaks where it can. Lit by the sun, in each other's
+// shade, and fading into the haze further off.
 #include "res://maps/haze.gdshaderinc"
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap; // tools/make_ground_noise.py
 uniform sampler2D rock_look : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D grass_look : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D shaped : repeat_disable, filter_linear_mipmap_anisotropic; // tools/make_mountains.py: which way they face, x and z, how much sun they get, and snow
 uniform float lush = 0.0; // as maps/canyon.gdshader's
 varying vec3 at;
 varying vec3 local;
 varying vec3 up_way;
+varying float sunny;
 
 void vertex() {
 	local = VERTEX;
@@ -18,7 +20,12 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 n = normalize(up_way);
+	// Their shape's finer in the picture than in the mesh, but the hills by the map aren't in it.
+	vec4 shape = texture(shaped, local.xz / 12000.0 + 0.5);
+	vec2 lie = shape.rg * 2.0 - 1.0;
+	float mountain = smoothstep(420.0, 1100.0, length(max(abs(local.xz) - 510.0, 0.0)));
+	vec3 n = normalize(mix(normalize(up_way), vec3(lie.x, sqrt(max(1.0 - dot(lie, lie), 0.01)), lie.y), mountain));
+	sunny = mix(1.0, shape.b, mountain);
 	float steep = 1.0 - n.y;
 	float away = distance(at, CAMERA_POSITION_WORLD);
 	float blotch = texture(noise, local.xz / 900.0).r;
@@ -35,14 +42,27 @@ void fragment() {
 	vec3 rock = texture(rock_look, side * 0.05).rgb;
 	float crack = texture(noise, side * vec2(0.011, 0.0052)).b;
 	rock *= mix(0.4, 0.78, smoothstep(0.0, 0.3, crack));
-	rock = mix(rock, vec3(0.120, 0.115, 0.102), smoothstep(800.0, 2500.0, away)); // its colour, far off
+	float beds = texture(noise, vec2(local.y * 0.0042 + blotch * 0.25, 0.37 + (local.x + local.z) * 0.00006)).r; // it lies in layers
+	vec3 distant = mix(vec3(0.125, 0.122, 0.116), vec3(0.215, 0.205, 0.188), beds * 0.6 + patch * 0.4) * (0.8 + fine * 0.4);
+	rock = mix(rock, distant, smoothstep(700.0, 1500.0, away)); // its colour, far off
 
-	float rocky = smoothstep(0.22, 0.40, steep + (patch - 0.5) * 0.18 + (fine - 0.5) * 0.10);
+	float rocky = smoothstep(0.17, 0.32, steep + (patch - 0.5) * 0.16 + (fine - 0.5) * 0.08 + smoothstep(220.0, 480.0, local.y) * 0.16);
 	vec3 colour = mix(grass, rock, rocky);
-	float snow = smoothstep(720.0, 900.0, local.y + (blotch - 0.5) * 260.0) * (1.0 - smoothstep(0.30, 0.55, steep + (fine - 0.5) * 0.2));
-	colour = mix(colour, vec3(0.70, 0.73, 0.76), snow);
+	float snow = smoothstep(0.30, 0.62, shape.a + (fine - 0.5) * 0.45 + (patch - 0.5) * 0.25) * mountain;
+	colour = mix(colour, vec3(0.72, 0.75, 0.79), snow);
 	ALBEDO = colour;
-	ROUGHNESS = mix(0.95, 0.7, snow);
+	ROUGHNESS = 0.95;
+	SPECULAR = 0.2;
+	NORMAL = normalize(mat3(VIEW_MATRIX) * n);
 	vec4 air = haze(at, CAMERA_POSITION_WORLD, 1.0);
 	FOG = vec4(air.rgb, air.a * 0.8); // a little clearer than it should be, so their shapes show
+}
+
+void light() { // as the canyon's
+	float shade = LIGHT_IS_DIRECTIONAL ? sunny : ATTENUATION;
+	float facing = dot(NORMAL, LIGHT);
+	DIFFUSE_LIGHT += clamp(facing, 0.0, 1.0) * shade * LIGHT_COLOR / PI;
+	if (LIGHT_IS_DIRECTIONAL) {
+		DIFFUSE_LIGHT += (0.6 - 0.4 * facing) * (1.0 - shade * clamp(facing, 0.0, 1.0)) * 0.16 * LIGHT_COLOR / PI;
+	}
 }

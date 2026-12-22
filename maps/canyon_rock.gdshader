@@ -43,12 +43,16 @@ void fragment() {
 	float open = hewn ? 0.25 + 0.75 * opened : carved.a;
 	vec3 w = pow(abs(n), vec3(5.0));
 	w /= w.x + w.y + w.z;
-	vec3 p = grain * 0.31;
+	vec3 p = grain * (hewn ? 0.17 : 0.31);
 	float near = dot(texture(stone, p.zy).rgb * w.x + texture(stone, p.xz).rgb * w.y + texture(stone, p.xy).rgb * w.z, vec3(0.33));
 	vec4 stains = texture(noise, at.xz * 0.047 + at.y * vec2(0.031, 0.023));
 	float up = (turned * n).y;
+	if (hewn) { // seen close to, so its stains and moss have ragged edges
+		vec4 fine = texture(noise, at.xz * 0.37 + at.y * 0.21);
+		stains += (fine.a - 0.5) * 0.55 + (near - 0.2) * 1.1;
+	}
 	vec3 color = mix(vec3(0.11, 0.11, 0.108), vec3(0.42, 0.40, 0.365), clamp(near * 1.9 + stains.a * 0.25 - 0.1, 0.0, 1.0));
-	color = mix(color, color * vec3(1.3, 0.85, 0.6), smoothstep(0.75, 0.95, stains.r) * 0.5); // rust
+	color = mix(color, color * vec3(1.3, 0.85, 0.6), smoothstep(0.75, 0.95, stains.r) * (hewn ? 0.22 : 0.5)); // rust
 	color = mix(color * 0.85, color * 1.18, smoothstep(0.25, 0.9, up)); // paler where the weather gets at it
 	color = mix(color, vec3(0.085, 0.082, 0.032) * (0.6 + near), smoothstep(0.62, 0.95, up + (stains.g - 0.5) * 0.7) * 0.55); // moss
 	color = mix(color, vec3(0.19, 0.14, 0.095) * (0.5 + near), (1.0 - smoothstep(0.0, 0.7, at.y - foot + (stains.a - 0.5) * 0.8)) * 0.6); // soil

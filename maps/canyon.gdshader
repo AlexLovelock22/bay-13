@@ -255,8 +255,8 @@ void fragment() {
 	float wet = 1.0 - smoothstep(0.1, 0.9, at.y - water + (light - 0.12) * 2.0); // along the waterline
 	ALBEDO = mix(grass.rgb, rock.rgb, is_rock) * mix(0.55, 1.0, bake.a) * mix(1.0, 0.55, wet);
 	ALBEDO *= mix(1.0, 0.35, pool);
-	ROUGHNESS = mix(mix(0.95, 0.5, max(wet, smoothstep(0.1, 0.5, wheels.a) * 0.6)), 0.04, pool);
-	SPECULAR = mix(0.15, 0.5, pool);
+	ROUGHNESS = mix(mix(0.95, 0.5, max(wet, smoothstep(0.1, 0.5, wheels.a) * 0.6)), mix(0.04, 0.16, lush), pool);
+	SPECULAR = mix(0.15, mix(0.5, 0.26, lush), pool);
 	AO = bake.a;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n + bumps, 0.0)).xyz);
 	FOG = haze(at, CAMERA_POSITION_WORLD, mist_patchy(texture(noise, mist_at(at, TIME)).r));
