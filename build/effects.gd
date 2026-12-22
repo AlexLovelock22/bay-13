@@ -12,6 +12,11 @@ const HOSTILE := Color(1.0, 0.11, 0.05) # enemies' shots
 ## How bright glowing things are next to RC26's colours.
 const GLOW := 4.0
 
+## Where effects can be. Look somewhere that's all outside this and Godot doesn't draw them, so it has to cover every map: the first
+## is measured from the arena, and the second from the middle of the world, which the yard is 2560 m from.
+const AROUND := AABB(Vector3(-500, -150, -500), Vector3(1000, 600, 1000))
+const EVERYWHERE := AABB(Vector3.ONE * -8000, Vector3.ONE * 16000)
+
 var _sparks := _system(1536, 9.0, 2.0, true, true, Vector3(0.025, 0.09, 0.025), true)
 var _motes := _system(1024, 0.0, 0.0, false, false, Vector3.ONE, true)
 var _chips := _system(3072, 9.8, 0.3, true, false, Vector3.ONE, false)
@@ -94,7 +99,7 @@ func _system(amount: int, gravity: float, drag: float, bounce: bool, along_path:
 	p.fixed_fps = 0
 	p.local_coords = false
 	p.emitting = false
-	p.visibility_aabb = AABB(Vector3(-200, -20, -200), Vector3(400, 80, 400))
+	p.visibility_aabb = AROUND
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.layers = RCBuilder.ROBOT_LAYER
 	add_child(p)
@@ -107,7 +112,7 @@ func _layer(mesh: Mesh, long_way: bool, shader: Shader = preload("res://build/st
 	multi.mesh = mesh
 	multi.instance_count = most
 	multi.visible_instance_count = 0
-	multi.custom_aabb = AABB(Vector3.ONE * -2000, Vector3.ONE * 4000)
+	multi.custom_aabb = EVERYWHERE
 	var node := MultiMeshInstance3D.new()
 	node.top_level = true # its pieces are placed in the world
 	node.multimesh = multi

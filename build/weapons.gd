@@ -41,6 +41,7 @@ var _plasma_wait := 0.0
 var _rail_wait := 0.0
 var _rail_reload := 0.0 # seconds left
 var _was_firing := false
+var _smothered := 0.0 # seconds left to say so, after firing with every gun blocked by the robot itself
 var next_gun: RCRobot.Weapon = null # the rail gun that would fire now
 var _rail_clicked := false # a click that hasn't been answered yet
 var _next_laser := 0
@@ -156,7 +157,7 @@ func charge() -> float:
 	return 1.0 - clampf(_plasma_wait / tune.plasma_refire, 0.0, 1.0)
 
 func can_reach() -> bool:
-	return _robot.weapons.any(func(w: RCRobot.Weapon) -> bool: return w.in_arc)
+	return _smothered <= 0.0 and _robot.weapons.any(func(w: RCRobot.Weapon) -> bool: return w.in_arc)
 
 ## Every frame, once the robot and camera have moved. Aims where the middle of the view points.
 func update(delta: float, controls: RCControls) -> void:
@@ -168,6 +169,7 @@ func update(delta: float, controls: RCControls) -> void:
 	_fly(delta)
 	_laser_wait = maxf(_laser_wait - delta, -delta if firing else 0.0)
 	_plasma_wait = maxf(_plasma_wait - delta, 0.0)
+	_smothered = maxf(_smothered - delta, 0.0)
 	if _reload_sound and _plasma_wait <= 0.0:
 		_reload_sound = false
 		_sound_on_robot("plasma_reloaded")
@@ -254,12 +256,20 @@ func _seen_from(weapon: RCRobot.Weapon, muzzle: Vector3) -> Vector3:
 func _fire_laser() -> void:
 	if _laser_wait > 0.0:
 		return
-	var ready := _robot.weapons.filter(func(w: RCRobot.Weapon) -> bool: return w.in_arc)
-	var active := mini(ready.size(), MAX_LASERS)
+	var ready := [] # [gun, its muzzle] each
+	var boxed_in := [] # the same, for those with the robot itself in the way: they sit it out if any others can fire
+	for weapon in _robot.weapons:
+		if weapon.in_arc and ready.size() < MAX_LASERS:
+			var its_muzzle := _muzzle(weapon)
+			(boxed_in if its_muzzle.blocked else ready).append([weapon, its_muzzle])
+	if not ready:
+		ready = boxed_in.slice(0, MAX_LASERS)
+		_smothered = tune.laser_refire
+	var active := ready.size()
 	if active == 0:
 		return
-	var gun: RCRobot.Weapon = ready[_next_laser % active]
-	var muzzle := _muzzle(gun)
+	var gun: RCRobot.Weapon = ready[_next_laser % active][0]
+	var muzzle: Dictionary = ready[_next_laser % active][1]
 	_next_laser = (_next_laser + 1) % active
 	_laser_wait += tune.laser_refire / active # carries the remainder over, so the rate doesn't depend on the frame rate
 	var dir := RCStage.cone(muzzle.dir, tune.laser_spread)
@@ -267,8 +277,8 @@ func _fire_laser() -> void:
 	if muzzle.blocked and (not struck or muzzle.blocked.distance <= struck.distance):
 		struck = { position = muzzle.blocked.position, normal = muzzle.blocked.normal, block = muzzle.blocked.block } # no robot, so it does nothing
 	var to: Vector3 = struck.position if struck else muzzle.from + dir * REACH
-	fx.bolt(_seen_from(gun, muzzle.from), to, struck, fx.hostile(_robot))
-	if gun.info.get("twin", false):
+	fx.bolt(muzzle.from if muzzle.blocked else _seen_from(gun, muzzle.from), to, struck, fx.hostile(_robot))
+	if gun.info.get("twin", false) and not muzzle.blocked:
 		_second_bolts.append({ gun = gun, to = to, wait = TWIN_GAP })
 	fx.shake(_robot, 0.25)
 	fx.sound("laser_fire", 5, muzzle.from, 0.45, 4.0, 40.0, 0.04, 6)
