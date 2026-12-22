@@ -108,6 +108,8 @@ func _ready() -> void:
 			RCRiver.water_look.set_shader_parameter("ambient", Vector3(round_about.r, round_about.g, round_about.b))
 	else:
 		_build_test()
+	if fx is RCEffects:
+		fx.colours = RCColours.new(self)
 
 # Tells everything here how dark the clouds that shade it are, and how thick the haze is.
 func _set_air(dark: float, haze: float) -> void:

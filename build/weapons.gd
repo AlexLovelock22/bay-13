@@ -265,7 +265,7 @@ func _fire_laser() -> void:
 	var dir := RCStage.cone(muzzle.dir, tune.laser_spread)
 	var struck := arena.trace(muzzle.from, dir, REACH, _robot)
 	if muzzle.blocked and (not struck or muzzle.blocked.distance <= struck.distance):
-		struck = { position = muzzle.blocked.position, normal = muzzle.blocked.normal }
+		struck = { position = muzzle.blocked.position, normal = muzzle.blocked.normal, block = muzzle.blocked.block } # no robot, so it does nothing
 	var to: Vector3 = struck.position if struck else muzzle.from + dir * REACH
 	fx.bolt(_seen_from(gun, muzzle.from), to, struck, fx.hostile(_robot))
 	if gun.info.get("twin", false):

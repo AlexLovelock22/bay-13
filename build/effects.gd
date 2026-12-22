@@ -18,7 +18,8 @@ var _chips := _system(3072, 9.8, 0.3, true, false, Vector3.ONE, false)
 var _hover_sparks := _system(1024, 0.0, 0.0, false, false, Vector3.ONE, true)
 var _dust := _system(1024, -0.6, 3.0, false, false, Vector3.ONE, false)
 var _spray := _system(1536, 9.8, 0.8, false, false, Vector3.ONE, false)
-var _steam := _vapour_system()
+var _steam := _puff_system(512, -0.5, 1.6, preload("res://build/vapour.gdshader"))
+var _puffs := _puff_system(1536, 0.5, 5.0, preload("res://build/impact.gdshader"))
 var _bolts := _layer(_streak_mesh(), true)
 var _balls := _layer(_ball_mesh(), false)
 var _beams := _layer(_beam_mesh(), true)
@@ -36,6 +37,7 @@ var _lights: Array[OmniLight3D] = []
 var _flashes: Array[Dictionary] = []
 var _next_light := 0
 var volume := 1.0 # of everything sound() plays
+var colours: RCColours # what colour everything here is
 var _crackles := [] # this frame's: each a muzzle, or null, and a colour
 var _sighted := false
 var _last := {} # sound -> which version played last
@@ -58,10 +60,10 @@ func make_light() -> OmniLight3D:
 	add_child(light)
 	return light
 
-func _vapour_system() -> GPUParticles3D:
-	var system := _system(512, -0.5, 1.6, false, false, Vector3.ONE, false)
+func _puff_system(amount: int, gravity: float, drag: float, shader: Shader) -> GPUParticles3D:
+	var system := _system(amount, gravity, drag, false, false, Vector3.ONE, false)
 	var look := ShaderMaterial.new()
-	look.shader = preload("res://build/vapour.gdshader")
+	look.shader = shader
 	look.set_shader_parameter("noise_map", preload("res://hangar/cloud_noise.png"))
 	var puff := QuadMesh.new()
 	puff.material = look
@@ -335,15 +337,40 @@ func rail(from: Vector3, to: Vector3, hit: Dictionary, color: Color) -> void:
 		flash(to, color, 6.0, 8.0, 0.2)
 		ball(to, color * GLOW, Vector3.ONE * 0.3, Vector3.ONE * 1.1, 0.12)
 
-func _land(hit: Dictionary) -> void:
-	if hit.get("robot"): # white-hot, with metal chips and a brighter flash, so hits read clearly
-		sparks(hit.position, hit.normal, Color(1.0, 0.9, 0.6), 12, 10.0, 75.0)
-		sparks(hit.position, hit.normal, Color(1.0, 0.45, 0.1), 6, 6.0, 50.0)
-		debris(hit.position + hit.normal * 0.05, Color(0.38, 0.40, 0.43), 3, 4.5)
-		flash(hit.position, Color(1.0, 0.8, 0.5), 2.5, 4.5, 0.1)
-	else:
-		sparks(hit.position, hit.normal, Color(1.0, 0.5, 0.15), 6, 7.0, 70.0)
-		flash(hit.position, Color(1.0, 0.12, 0.06), 1.0, 3.0, 0.08)
+# A laser shot getting there: sparks the colour of the shot, and dust the colour of what it hit.
+func _land(bolt_: Dictionary) -> void:
+	var hit: Dictionary = bolt_.hit
+	var at: Vector3 = hit.position
+	var out: Vector3 = hit.normal
+	var hot: Color = bolt_.color
+	var deep := colours.depth(at) if colours else -INF
+	if deep > 0.0 and bolt_.dir.y < -0.01: # it went into the river: only the water's thrown up
+		var meets: Vector3 = at + bolt_.dir * deep / bolt_.dir.y
+		for i in 5:
+			spray(meets, Vector3.UP * randf_range(2.0, 5.0), 0.09)
+		spray(meets, Vector3.UP * 1.5, 0.12, true)
+		return
+	var on_robot: bool = hit.get("block") != null
+	var far := clampf(at.distance_to(ear()) / 22.0, 1.0, 2.6) # bigger further off, or you'd never see it
+	var pale := hot.lerp(Color.WHITE, 0.55)
+	ball(at + out * 0.03, pale * GLOW, Vector3.ONE * 0.26 * far, Vector3.ONE * 0.06, 0.07)
+	sparks(at, out, hot, 9 if on_robot else 6, 9.0, 70.0)
+	sparks(at, out, pale, 4 if on_robot else 2, 6.0, 45.0)
+	flash(at + out * 0.2, pale, 2.2 if on_robot else 1.2, 4.0, 0.09)
+	var color := colours.of(hit) if colours else Color(0.3, 0.3, 0.3)
+	puff(at, out, color, far)
+	for i in 3 if on_robot else 2:
+		_send(_chips, at + out * 0.05, cone(out, 60.0) * randf_range(2.0, 5.0), color, randf_range(0.4, 0.8), randf_range(6.0, 14.0), randf_range(0.03, 0.06) * far, 0.3)
+
+## A quick puff of dust knocked off something: a jet straight out of it, and a skirt along it.
+func puff(where: Vector3, out: Vector3, color: Color, size := 1.0) -> void:
+	var grey := color.get_luminance()
+	var powder := Color(grey, grey, grey).lerp(color, 1.2).clamp(Color(0.02, 0.02, 0.02), Color.WHITE) * 1.25 # stronger than it is, or it's lost in the haze
+	for i in 5:
+		_send(_puffs, where + out * 0.10 * size, cone(out, 24.0) * randf_range(2.0, 9.0) * size, powder * randf_range(0.85, 1.15), randf_range(0.4, 0.9), 0.0, randf_range(0.16, 0.26) * size, randf_range(3.0, 4.4))
+	for i in 4:
+		var along := scatter(1.0).slide(out).normalized()
+		_send(_puffs, where + out * 0.12 * size, (along + out * 0.5) * randf_range(1.5, 4.0) * size, powder * randf_range(0.8, 1.05), randf_range(0.35, 0.7), 0.0, randf_range(0.14, 0.20) * size, randf_range(3.0, 4.0))
 
 func clear() -> void:
 	_live_bolts.clear()
@@ -359,7 +386,7 @@ func clear() -> void:
 	_live_shells.clear()
 	_live_bursts.clear()
 	_clouds.clear()
-	for system: GPUParticles3D in [_sparks, _motes, _chips, _hover_sparks, _dust, _steam]:
+	for system: GPUParticles3D in [_sparks, _motes, _chips, _hover_sparks, _dust, _steam, _puffs]:
 		system.restart()
 		system.emitting = false
 
@@ -382,7 +409,7 @@ func _process(delta: float) -> void:
 		b.age += delta
 		var flown: float = b.age * BOLT_SPEED
 		if b.hit and was < b.length and flown >= b.length:
-			_land(b.hit)
+			_land(b)
 		if flown - BOLT_LENGTH >= b.length:
 			_live_bolts.remove_at(i)
 	_bolts.visible_instance_count = _live_bolts.size()

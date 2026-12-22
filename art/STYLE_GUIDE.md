@@ -231,5 +231,7 @@ slice has one thing to look at (a torn-off mount, a missing plate, a radiator) a
   stands out from her yellow. Where each goes is `CARGO` in `build/yard.gd`: run `tools/note_wreck.gd` after moving any.
 - Pieces are baked one by one, so the shade where parts meet the hull is a 3D texture, `maps/wreck/nooks.png`. After moving anything in
   `_wreck` in `build/yard.gd`, run `tools/note_wreck.gd` and `tools/shade_wreck.py`, or the old shade stays behind.
+- After baking new pictures for it or the props, or adding a piece, run `tools/note_colours.gd` (12 seconds): it's how the dust that shots
+  knock off things knows its colour.
 - Bots drive fast and swing wide in the hold: no legs near its middle lane, and nothing low to get wedged under.
 - 4K-6K textures, 7-16 mm per pixel.
