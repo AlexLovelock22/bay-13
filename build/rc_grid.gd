@@ -5,6 +5,7 @@ enum Part { PILOT, CUBE, WHEEL, HOVER, LASER, PLASMA, WEDGE, CORNER, INNER_CORNE
 
 const CELL := 0.5
 const MAX_CPU := 1511
+const TIERS := 5
 const MAX_BLOCKS := 1600
 const PILOT_CELL := Vector3i(0, 0, 1) # where the seat starts, and what left and right are mirrored across
 const PILOT_COLOR := 0
@@ -100,6 +101,10 @@ static func takes(block: Block, cell: Vector3i, dir: Vector3i) -> bool:
 
 static func is_thruster(type: int) -> bool:
 	return THRUSTERS.has(type)
+
+## How big a robot is, from 1 to TIERS, by its CPU. It's only for show.
+static func tier(cpu: int) -> int:
+	return clampi(ceili(float(cpu) * TIERS / MAX_CPU), 1, TIERS)
 
 static func is_weapon(type: int) -> bool:
 	return type == Part.LASER or type == Part.PLASMA or type == Part.RAIL or type == Part.NANO

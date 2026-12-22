@@ -5,10 +5,15 @@ extends Node
 
 const PATIENCE := 12.0 # seconds before giving up on getting in
 const TRY_AGAIN := 1.5
+const BLAME := 0.15 # seconds to wait before saying who hurt you: others are shown a little in the past, so their shots land here late
 const SILENCE := 5.0 # seconds without a word before the server's taken to be gone
 
 signal begun ## You're in: team, place and design are set.
 signal queued(position: int) ## There's no room yet. 0: there is now, so set design to the robot to bring, and call come_in().
+signal destroyed(number: int, by: int) ## By is -1 if it was nobody.
+signal hurt(share: float, from: RCRobot) ## You lost this much of your robot, 0 to 1, to whoever that was. Null if it can't be told.
+signal round_begun
+signal round_over
 signal ended(why: String) ## It couldn't get in, or it's over. Why is empty if you left yourself.
 
 var named := ""
@@ -19,7 +24,6 @@ var place := Transform3D()
 var inside := false
 var mine: RCArena.Entry
 var arena: RCArena: set = _set_arena
-var feed := Label.new() # who destroyed whom
 var waiting := false # in the queue
 var turned := false # put on the other side, so facing the other way: whoever moves the camera sets it back
 var hud := RCMatchHud.new(self)
@@ -30,7 +34,9 @@ var limit := 0
 var score := Vector2i.ZERO
 var table := PackedInt32Array() # four for each player: who, kills, deaths, health given
 var _number := -1
-var _news: Array[Array] = [] # [text, seconds left]
+var _whole_round := 0.0 # seconds in this one, if you were here when it began
+var _hurts: Array[Array] = [] # [when, how much] each, until it's known who did it
+var _strikes: Array[Array] = [] # [when, whose shot] each, those that landed on you
 var _link := RCLink.new()
 var _peer: ENetMultiplayerPeer
 var _address := ""
@@ -101,12 +107,10 @@ func come_in() -> void:
 	_link.say_hello.rpc_id(1, RCLink.VERSION, named, RCLink.pack(design), password)
 
 func _process(delta: float) -> void:
-	if _news:
-		for item in _news:
-			item[1] -= delta
-		if _news[0][1] <= 0.0:
-			_news.pop_front()
-			_show_news()
+	while _hurts and _time_now() - _hurts[0][0] > BLAME:
+		var blow: Array = _hurts.pop_front()
+		if mine and mine.robot:
+			hurt.emit(blow[1], _who_hurt_you())
 	left = maxf(left - delta, 0.0)
 	if inside:
 		_quiet += minf(delta, 0.1) # however long this computer stalls, that's not the server's doing
@@ -131,14 +135,9 @@ func leave(why := "") -> void:
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	_link.get_parent().remove_child(_link)
 	_link.queue_free()
-	feed.queue_free()
 	hud.queue_free()
 	ended.emit(why)
 	queue_free()
-
-## What to show about it at the top of the screen.
-func status() -> String:
-	return "%d in the match    Ping %d ms" % [robots(), ping()]
 
 func robots() -> int:
 	return _others.size() + 1
@@ -170,6 +169,10 @@ func _set_arena(to: RCArena) -> void:
 	arena = to
 	arena.spawned.connect(_on_spawned)
 	arena.claimed.connect(_on_claimed)
+	arena.struck_you.connect(func(shooter: RCRobot) -> void:
+		_strikes.append([_time_now(), shooter])
+		if _strikes.size() > 40:
+			_strikes.pop_front())
 	for other: Dictionary in _others.values():
 		_bring_in(other)
 
@@ -206,11 +209,40 @@ func is_alive(number: int) -> bool:
 	return entry != null and entry.robot != null
 
 func _on_match(is_over: bool, time_left: float, to_win: int, by_team: Vector2i, rows: PackedInt32Array) -> void:
+	var began := not is_over and (over or not limit)
+	var ends := is_over and not over and limit > 0
 	over = is_over
 	left = time_left
 	limit = to_win
 	score = by_team
 	table = rows
+	if began:
+		var whole := ceilf(time_left / 60.0) * 60.0 # a round's a number of minutes, so this says if it's only just begun
+		_whole_round = whole if whole - time_left < RCServer.HOLD and score == Vector2i.ZERO else 0.0
+		round_begun.emit()
+	elif ends:
+		round_over.emit()
+
+## Seconds until the round starts: nobody can move or shoot before that. 0 once it has.
+func until_start() -> float:
+	return clampf(left - (_whole_round - RCServer.HOLD), 0.0, RCServer.HOLD) if _whole_round and not over else 0.0
+
+func is_held() -> bool:
+	return until_start() > 0.0
+
+## Every robot there is right now: [number, team, robot] each.
+func everyone() -> Array[Array]:
+	var list: Array[Array] = []
+	if mine and mine.robot:
+		list.append([_number, team, mine.robot])
+	for number: int in _others:
+		var entry := _entry(number)
+		if entry and entry.robot:
+			list.append([number, _others[number].team, entry.robot])
+	return list
+
+func team_of(number: int) -> int:
+	return team if number == _number else _others.get(number, {}).get("team", -1)
 
 func _on_side_changed(number: int, to: int, start: Transform3D) -> void:
 	if number == _number:
@@ -302,16 +334,40 @@ func _on_claimed(type: int, from: Vector3, dir: Vector3, struck: Dictionary) -> 
 func _on_parts_changed(number: int, changes: PackedInt32Array) -> void:
 	var entry := _entry(number)
 	if entry and entry.robot:
+		var before := entry.robot.wholeness()
 		RCNano.show_mended(entry.robot, entry.robot.hear_changes(changes))
+		if number == _number and entry.robot.wholeness() < before:
+			_hurts.append([_time_now(), before - entry.robot.wholeness()])
 
 func _on_destroyed(number: int, by: int) -> void:
 	var entry := _entry(number)
 	if entry and entry.robot:
 		entry.robot.hear_destroyed()
-	_news.append(["%s destroyed %s" % [called(by), called(number)] if by >= 0 and called(by) else "%s was destroyed" % called(number), 6.0])
-	if _news.size() > 5:
-		_news.pop_front()
-	_show_news()
+	if number == _number:
+		_hurts.clear()
+		_strikes.clear()
+	destroyed.emit(number, by)
+
+# The server only says what you lost, so this works out whose shot it was: one that's just been seen to land on you, or else
+# whoever's shooting most nearly your way.
+func _who_hurt_you() -> RCRobot:
+	var now := _time_now()
+	for i in range(_strikes.size() - 1, -1, -1):
+		if now - _strikes[i][0] < BLAME * 3.0 and is_instance_valid(_strikes[i][1]):
+			return _strikes[i][1]
+	var who: RCRobot
+	var nearest := 0.25 # radians
+	for other: Dictionary in _others.values():
+		var entry: RCArena.Entry = other.get("entry")
+		if entry and entry.robot and other.team != team and entry.controls.firing:
+			var off := (-entry.controls.view.basis.z).angle_to(mine.robot.middle() - entry.controls.view.origin)
+			if off < nearest:
+				nearest = off
+				who = entry.robot
+	return who
+
+static func _time_now() -> float:
+	return Time.get_ticks_msec() / 1000.0
 
 func _on_back(number: int, epoch: int) -> void:
 	var entry := _entry(number)
@@ -324,18 +380,6 @@ func _on_back(number: int, epoch: int) -> void:
 		_others[number].stale = (epoch - 1) & 255
 	if not entry.robot:
 		arena.respawn(entry)
-
-func _show_news() -> void:
-	feed.text = "\n".join(_news.map(func(item: Array) -> String: return item[0]))
-
-func _ready() -> void:
-	feed.add_theme_font_size_override("font_size", 20)
-	feed.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
-	feed.add_theme_constant_override("outline_size", 5)
-	feed.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 24)
-	feed.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 # The server didn't believe where we said we were.
 func _on_put_back(epoch: int, to: Transform3D) -> void:

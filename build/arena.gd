@@ -38,6 +38,7 @@ class Entry:
 	var follow: RCFollow # if it's driven on another computer: what we hear about it
 
 signal spawned(entry: Entry)
+signal struck_you(shooter: RCRobot) # someone else's shot landed on you, as it looks from here
 signal claimed(type: int, from: Vector3, dir: Vector3, struck: Dictionary) # your shot hit something, but the server decides what that does
 
 var tune: RCTuning
@@ -554,6 +555,8 @@ func land(type: int, shooter: RCRobot, from: Vector3, dir: Vector3, struck: Dict
 	if not hurts:
 		if shooter == fx.me:
 			claimed.emit(type, from, dir, struck)
+		elif fx.me and (struck.get("robot") == fx.me or type == Part.PLASMA and struck.position.distance_to(fx.me.middle()) < tune.plasma_radius + fx.me.extent):
+			struck_you.emit(shooter)
 		return -1
 	if type == Part.PLASMA:
 		return blast(struck.position, shooter)

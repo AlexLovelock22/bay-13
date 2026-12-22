@@ -38,6 +38,7 @@ var _mine: RCArena.Entry
 @onready var _camera: Camera3D = $"../Camera"
 var _crosshair := RCCrosshair.new()
 var sights := CanvasLayer.new()
+var _status := RCStatus.new()
 var _probe := PhysicsShapeQueryParameters3D.new()
 var _firing := false
 var _second := false # right click held
@@ -70,6 +71,8 @@ func _ready() -> void:
 	_crosshair.drive = self
 	_crosshair.hide()
 	sights.add_child(_crosshair)
+	_status.drive = self
+	sights.add_child(_status)
 	# Several guns and hits at once add up to more than full volume.
 	if AudioServer.get_bus_effect_count(0) == 0:
 		AudioServer.add_bus_effect(0, AudioEffectHardLimiter.new())
@@ -106,7 +109,6 @@ func start(online: RCClient = null, alone_on := "test") -> void:
 		_mine = arena.join(client.design, client.team, client.place, controls)
 		client.mine = _mine
 		client.arena = arena
-		sights.add_child(client.feed)
 		sights.add_child(client.hud)
 	else:
 		_mine = arena.join(_builder.design.connected(), RCArena.YOURS, spawn() if map == "test" else RCArena.start_of(RCArena.YOURS, 0), controls)
@@ -234,6 +236,10 @@ func _set_running(on: bool) -> void:
 	set_process(on)
 	set_physics_process(on)
 
+## What the one you're driving is called.
+func robot_name() -> String:
+	return _builder.robot_name()
+
 func spawn() -> Transform3D:
 	return Transform3D(Basis(), RCArena.PLACE)
 
@@ -286,16 +292,13 @@ func _physics_process(delta: float) -> void:
 	controls.throttle = RCKeys.axis("ahead", "back")
 	controls.steer = RCKeys.axis("right", "left")
 	controls.climb = RCKeys.axis("higher", "lower_down")
-	if sky or client and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: # nothing stops while a menu's open, so don't drive from behind it
+	if sky or client and (client.is_held() or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED): # nothing stops while a menu's open, so don't drive from behind it
 		controls.throttle = 0.0
 		controls.steer = 0.0
 		controls.climb = 0.0
 	if client:
 		client.step(delta, robot, controls)
 	arena.step(delta)
-
-func speed_kmh() -> float:
-	return robot.body.linear_velocity.length() * 3.6 if robot else 0.0
 
 func _process(delta: float) -> void:
 	var looking := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
@@ -318,8 +321,9 @@ func _process(delta: float) -> void:
 		controls.flip = false
 		_camera._turn(0, 0)
 	controls.view = _camera.global_transform
-	controls.firing = _firing
-	controls.second = _second
+	var held := client != null and client.is_held()
+	controls.firing = _firing and not held
+	controls.second = _second and not held
 	arena.act(delta)
 	_shake_camera(delta)
 

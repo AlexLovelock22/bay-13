@@ -13,6 +13,7 @@ const TEAM := 6 # the most on each side, bots included
 const MOST_PLAYERS := TEAM * 2 # people. server.cfg can ask for fewer
 const MOST_WAITING := 20
 const RESULT := 12.0 # seconds between one round and the next
+const HOLD := 5.0 # seconds at the start of a round before anyone can move or shoot. Each game holds its own player (net/client.gd)
 const TELL_EVERY := 1.0 # seconds
 const TOP_SPEED := 60.0 # m/s: faster than anything can go, falling included
 const LAG := 1.0 # seconds of that they can make up for at once after a bad moment on the line
@@ -491,7 +492,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_keep_time(delta)
 	for player in players:
-		if player.bot:
+		if player.bot and (_over or _left <= _minutes * 60.0 - HOLD):
 			player.bot.step(delta)
 		_ready_guns(player, delta)
 		player.allowance = minf(player.allowance + TOP_SPEED * delta, TOP_SPEED * LAG)

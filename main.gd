@@ -55,7 +55,6 @@ func _process(delta: float) -> void:
 		_count_in = 0.5
 		_triangles = "Triangles: %.2fM drawn, shadows included    %.2fM in robots at full detail" % [Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, RCModels.triangles() / 1e6]
 	var size := get_window().size
-	$UI/Info.offset_top = 10.0 + ($Drive.client.hud.list_bottom() if $Drive.active and $Drive.client else 0.0) # under the list of players
 	var text := "%d FPS at %d x %d    %s: hide all this    %s: %s models    %s: fullscreen    " % [Engine.get_frames_per_second(), size.x, size.y, RCKeys.says("hide"), RCKeys.says("slim"), "slim" if RCModels.slim else "full", RCKeys.says("fullscreen")]
 	text += "Esc: settings and controls" if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else "Click to carry on"
 	text += "\n" + _triangles
@@ -63,8 +62,9 @@ func _process(delta: float) -> void:
 		text = ""
 	if $Drive.active:
 		if $Drive.client:
-			text += "    " + $Drive.client.status() + "    %s: scores" % RCKeys.says("scores")
-		text += "\n%d km/h" % $Drive.speed_kmh()
+			$UI/Info.text = "" # net/match_hud.gd says all that's needed
+			return
+		text += "\n"
 		var robot: RCRobot = $Drive.robot
 		if $Drive.sky:
 			$UI/Info.text = text + "\nLooking from the sky    %s: fly    %s / %s: up / down    %s / %s: fly faster / slower (%d m/s)    %s: back to your robot" % [
@@ -80,5 +80,5 @@ func _process(delta: float) -> void:
 		var climbs: bool = robot.hovers or robot.thrusters.any(func(t: RCRobot.Thruster) -> bool: return absf(t.push.y) > 0.5)
 		text += RCKeys.fill("\n%s: drive    " % RCKeys.say_all(["ahead", "left", "back", "right"]) + ("{^higher} / {lower_down}: higher / lower    " if climbs else "")
 			+ ("{^fire}: fire    {^second}: zoom    {^reload}: reload    " if $Drive.weapons.has_rails() else "{^fire}: heal one ally or hurt an enemy    {^second}: heal all in range    " if $Drive.weapons.has_nano() else "{^fire}: fire    {^second}: zoom    " if robot.weapons else "")
-			+ "{^flip}: flip upright\n{^closer} / {further}: camera distance    " + ("" if $Drive.client else "{^sky}: look from the sky    ") + "{^leave}: back to building")
+			+ "{^flip}: flip upright\n{^closer} / {further}: camera distance    {^sky}: look from the sky    {^leave}: back to building")
 	$UI/Info.text = text

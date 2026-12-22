@@ -91,6 +91,35 @@ static func area(shape: PackedVector2Array) -> float:
 		twice += shape[i].cross(shape[(i + 1) % shape.size()])
 	return absf(twice) / 2.0
 
+# --- On the match screen, which is drawn rather than made of controls ---
+
+static var _plates := {}
+
+## A dark plate with two corners cut off.
+static func plate(on: CanvasItem, rect: Rect2, back := Color(RECESS, 0.66), border := Color(EDGE, 0.55), cut := 10) -> void:
+	var key := [back, border, cut]
+	if not _plates.has(key):
+		_plates[key] = box(back, border, 0, cut)
+	on.draw_style_box(_plates[key], rect)
+
+## Lettering with a dark edge, to be read over anything. It's at the left, middle or right of where it's put.
+static func say(on: CanvasItem, what: String, at: Vector2, size: int, color: Color, side := HORIZONTAL_ALIGNMENT_CENTER, weight := 600, width := 100) -> void:
+	var with := font(weight, width)
+	if side != HORIZONTAL_ALIGNMENT_LEFT:
+		at.x -= with.get_string_size(what, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x * (0.5 if side == HORIZONTAL_ALIGNMENT_CENTER else 1.0)
+	on.draw_string_outline(with, at, what, HORIZONTAL_ALIGNMENT_LEFT, -1, size, clampi(size / 5, 3, 6), Color(0, 0, 0, 0.5 * color.a))
+	on.draw_string(with, at, what, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
+
+## The same row of lamps as build/gauge.gd. Backwards fills it from the right.
+static func lamps(on: CanvasItem, rect: Rect2, count: int, share: float, color: Color, backwards := false) -> void:
+	var step := rect.size.x / count
+	var lean := rect.size.y * 0.35
+	var gap := minf(3.0, step * 0.3)
+	for i in count:
+		var lit := clampf(share * count - (count - 1 - i if backwards else i), 0.0, 1.0)
+		var a := rect.position + Vector2(i * step, 0)
+		on.draw_colored_polygon(PackedVector2Array([a + Vector2(lean, 0), a + Vector2(lean + step - gap, 0), a + Vector2(step - gap, rect.size.y), a + Vector2(0, rect.size.y)]), Color(0.14, 0.165, 0.19, 0.85 * color.a).lerp(color, lit))
+
 const CAP_SIZE := 10
 
 static func cap_width(key: String) -> float:

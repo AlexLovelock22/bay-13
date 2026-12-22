@@ -940,9 +940,16 @@ func shade_ground() -> void:
 
 ## Something to show over it wherever it goes.
 func add_label(label: Node3D) -> void:
-	var middle_ := _bounds.get_center()
-	label.position = Vector3(middle_.x, _bounds.end.y + 1.0, middle_.z)
+	label.position = _over()
 	_drawn.add_child(label)
+
+## Where that is in the world.
+func label_place() -> Vector3:
+	return at * _over()
+
+func _over() -> Vector3:
+	var middle_ := _bounds.get_center()
+	return Vector3(middle_.x, _bounds.end.y + 1.0, middle_.z)
 
 ## Where you look from through the guns' sights, from the seat: just clear of the top of the robot.
 func lookout() -> Vector3:
