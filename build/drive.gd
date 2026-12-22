@@ -24,7 +24,7 @@ var _fx: RCEffects
 var sky := false # looking round from the sky, with the robot left where it is. Only on your own
 var sky_speed := 100.0 # m/s: the wheel changes it, and it's kept for next time
 var _was_flying := Vector3.ZERO # the camera's speed, acceleration and braking, for building
-var _arenas := {} # the test area and the river map, each made the first time it's needed
+var _arenas := {} # the test area and the yard, each made the first time it's needed
 const HAZE := Color(0.66, 0.73, 0.80) # over the river map, at the horizon. maps/haze.gdshaderinc has it too, and how thick it is
 var _was_ambient := 0.0
 var _was_ambient_color := Color.WHITE
@@ -77,7 +77,7 @@ func _ready() -> void:
 
 # --- Coming and going ---
 
-## In the test area, or in a match on a server, which is on the river map. On your own there or in the yard, by name.
+## In the test area, or in a match on a server, which is on RCModes.MAP. On your own there too, by name.
 func start(online: RCClient = null, alone_on := "test") -> void:
 	if active or not _builder.has_seat():
 		return
@@ -87,17 +87,17 @@ func start(online: RCClient = null, alone_on := "test") -> void:
 		if node is Node3D and node.visible and not node in [self, _builder, _camera, $"../Lightmap"]:
 			node.hide()
 			_hidden.append(node)
-	var map := "river" if online else alone_on
+	var map := RCModes.MAP if online else alone_on
 	if not _arenas.has(map):
 		var fx := RCEffects.new()
 		fx.shaken.connect(shake)
 		var made := RCArena.new(tune, fx, map)
 		made.spawned.connect(_on_spawned)
 		add_child(made)
-		if map == "yard":
-			RCProps.review(made) # to look over: not part of the map
 		_arenas[map] = made
 	arena = _arenas[map]
+	if map == "yard":
+		RCProps.review(arena, online == null) # to look over: not part of the map, so the server doesn't have them
 	_fx = arena.fx
 	_set_sky(map != "test")
 	client = online
@@ -242,13 +242,13 @@ func spawn() -> Transform3D:
 # --- Controls ---
 
 func _input(event: InputEvent) -> void: # which key is which is in build/keys.gd
-	if not event.is_pressed() or event.is_echo() or not (event is InputEventKey or event is InputEventMouseButton):
+	if not event.is_pressed() or event.is_echo() or not (event is InputEventKey or event is InputEventMouseButton) or get_parent()._settings.is_typing():
 		return
 	var looking := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if event is InputEventMouseButton and not looking: # the click that brings the mouse back doesn't shoot
 		return
 	if not active:
-		var to := "yard" if RCKeys.is_it(event, "yard") else "river" if RCKeys.is_it(event, "river") else "test" if RCKeys.is_it(event, "test_area") else ""
+		var to := "yard" if RCKeys.is_it(event, "yard") else "test" if RCKeys.is_it(event, "test_area") else ""
 		if not to or _camera.held and ($"../Lobby".is_open() or $"../Garage".is_open()):
 			return
 		start(null, to)

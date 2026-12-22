@@ -193,7 +193,8 @@ static func _load_meshes() -> void:
 	full = _dressed(preload("res://parts/parts.glb"), by_slot, glows)
 	full["ThrusterFlame"] = _flame_mesh()
 	for piece: String in BLOCKS:
-		full[piece] = _with_far(full[piece])
+		if full[piece] is ArrayMesh: # the packaged server has none of the models
+			full[piece] = _with_far(full[piece])
 	if ResourceLoader.exists(SLIM):
 		_slimmed = _dressed(load(SLIM), by_slot, glows)
 	meshes = full.duplicate()

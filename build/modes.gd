@@ -1,0 +1,24 @@
+class_name RCModes
+extends RefCounted
+## The kinds of match there are, as the BATTLE screen shows them (build/mode_cards.gd). The pictures are of the real maps, in menus/modes.
+
+const MAP := "yard" ## Where they're all played: one of RCRiver.SITES. A game and its server have to agree, so RCLink.VERSION goes up with it.
+
+## `ready` is whether a server can run it yet: only then can it be played.
+const LIST: Array[Dictionary] = [
+	{ key = "deathmatch", name = "TEAM DEATHMATCH", tag = "PLAY NOW", ready = true, pictures = 2,
+		facts = ["6 V 6", "FIRST TO 50", "15 MINUTES", "BREAKER'S YARD"],
+		about = "Destroy the other team's robots. The first side to 50 wins, or whoever's ahead when the time runs out." },
+	{ key = "arena", name = "BATTLE ARENA", tag = "IN THE WORKS", ready = false, pictures = 2,
+		facts = ["6 V 6", "TWO BASES", "BREAKER'S YARD"],
+		about = "Take the ground between the two bases and hold it, then break into the enemy's and destroy their reactor." },
+	{ key = "soon", name = "COMING SOON", tag = "LOCKED", ready = false, pictures = 1,
+		facts = [], about = "Something else is being built behind this door." },
+]
+
+static var _pictures := {}
+
+static func pictures(mode: Dictionary) -> Array:
+	if not _pictures.has(mode.key):
+		_pictures[mode.key] = range(1, mode.pictures + 1).map(func(i: int) -> Texture2D: return load("res://menus/modes/%s_%d.webp" % [mode.key, i]))
+	return _pictures[mode.key]

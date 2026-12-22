@@ -33,7 +33,7 @@ const LIST := {
 		redo = ["Redo", BUILDING, KEY_MASK_CTRL | KEY_Y, KEY_MASK_CTRL | KEY_MASK_SHIFT | KEY_Z],
 	},
 	"OPEN": {
-		inventory = ["Inventory", BUILDING, KEY_Q], garage = ["Garage", BUILDING, KEY_G], forge = ["Forge", BUILDING, KEY_F], blueprints = ["Blueprints", BUILDING, KEY_B], delete = ["Delete robot", BUILDING, KEY_DELETE],
+		inventory = ["Inventory", BUILDING, KEY_Q], garage = ["Garage", BUILDING, KEY_G], edit = ["Edit robot", BUILDING, KEY_E], forge = ["Forge", BUILDING, KEY_F], blueprints = ["Blueprints", BUILDING, KEY_B], delete = ["Delete robot", BUILDING, KEY_DELETE],
 		test_robot = ["Test robot", BUILDING, KEY_F2],
 	},
 	"DRIVING": {
@@ -51,7 +51,7 @@ const LIST := {
 		leave = ["Back to the bay", DRIVING, KEY_T],
 	},
 	"GO TO": {
-		test_area = ["Test area", BUILDING, KEY_T], river = ["River map", BUILDING, KEY_MASK_SHIFT | KEY_T], yard = ["Yard", BUILDING, KEY_MASK_SHIFT | KEY_Y],
+		test_area = ["Test area", BUILDING, KEY_T], yard = ["Breaker's yard", BUILDING, KEY_MASK_SHIFT | KEY_Y],
 		multiplayer = ["Multiplayer", BUILDING, KEY_N],
 	},
 }

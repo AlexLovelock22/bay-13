@@ -22,6 +22,7 @@ const HELPER_LAYER := 1 << 12 # ghosts and outlines: not in the pad's reflection
 
 var active := false
 var bare := false # F1: just the robot, with no UI, ghosts or outlines, and clicks change nothing
+var locked := false # the tutorial (build/tutorial.gd) is showing them round: look, but don't touch
 var home := false # the garage (build/garage_menu.gd) is open: just the robot, as with F1
 var robot := Node3D.new()  # everything the robot is drawn with; hidden while driving, which draws its own
 var models: RCModels
@@ -314,7 +315,7 @@ func show_inventory(on: bool) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _input(event: InputEvent) -> void:
-	if bare or home or _camera.held and not _hud.inventory.is_open(): # another menu is open
+	if bare or home or locked or _camera.held and not _hud.inventory.is_open(): # another menu is open
 		return
 	var open := _hud.inventory.is_open()
 	if active and not event.is_echo() and (RCKeys.is_it(event, "inventory") and (event is InputEventKey or not open) or open and event.is_pressed() and event is InputEventKey and event.keycode == KEY_ESCAPE):
@@ -562,7 +563,7 @@ func _pick() -> void:
 
 func _keep_sliding(delta: float) -> void:
 	var way := Vector2i.ZERO
-	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not bare and not _camera.held and not RCKeys.chording():
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not bare and not locked and not _camera.held and not RCKeys.chording():
 		for one: String in SLIDES:
 			if RCKeys.held(one):
 				way += SLIDES[one]

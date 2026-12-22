@@ -13,10 +13,12 @@ const TABS := {
 	"Graphics": ["DISPLAY", "ROBOTS", "LIGHTING", "ATMOSPHERE"],
 	"Audio": ["VOLUME", "WHEN YOU'RE AWAY"],
 	"Mouse and view": ["MOUSE", "VIEW"],
+	"Player": ["WHO YOU ARE"],
 	"Controls": [],
 }
 ## Section -> rows of: key, name, choices (name, value) or a slider's range, what it starts as, what it does.
 const ROWS := {
+	"WHO YOU ARE": [], # your name, which isn't kept with these: _add_name()
 	"DISPLAY": [
 		["fullscreen", "Fullscreen", OFF_ON, false, "Fills the whole screen, and runs a good deal faster than a window. {^fullscreen} does the same."],
 		["vsync", "VSync", OFF_ON, false, "Stops the picture tearing, but holds the frame rate to your monitor's."],
@@ -87,6 +89,7 @@ var _tab_buttons := {}
 var _pages := {} # tab -> what's on it
 var _tab := "Graphics"
 var _away := false
+var _named := LineEdit.new()
 
 static func value(key: String) -> Variant:
 	if not _values:
@@ -204,6 +207,7 @@ func is_open() -> bool:
 
 func open() -> void:
 	_root.show()
+	_named.text = RCPlayer.named()
 	_mark()
 	_show_tab(_tab)
 	$"../Camera".held = true
@@ -211,6 +215,7 @@ func open() -> void:
 	get_tree().paused = has_node("../Drive") and $"../Drive".active and not $"../Drive".client
 
 func close() -> void:
+	_named.release_focus()
 	_save() # in case a slider's still being dragged
 	_root.hide()
 	_keys.hide()
@@ -219,7 +224,15 @@ func close() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	get_tree().paused = false
 
+func _show_tutorial() -> void:
+	if $"../Drive".active:
+		_about.text = "Go back to the bay first: the tutorial starts from the garage."
+		return
+	close()
+	$"../Tutorial".start()
+
 func _show_tab(tab: String) -> void:
+	_named.release_focus()
 	_tab = tab
 	for one: String in _tab_buttons:
 		_paint(_tab_buttons[one], one == tab)
@@ -238,7 +251,7 @@ func _show_tab(tab: String) -> void:
 	_panel.arrive()
 
 func _tip() -> void:
-	_about.text = TIP if _tab == "Graphics" else TIP + " " + SLIDER_TIP
+	_about.text = TIP if _tab in ["Graphics", "Player"] else TIP + " " + SLIDER_TIP
 
 func _input(event: InputEvent) -> void:
 	var key := event as InputEventKey
@@ -253,7 +266,7 @@ func _input(event: InputEvent) -> void:
 			return
 		else:
 			open()
-	elif not is_open() or RCKeys.is_it(key, "fullscreen") or not key.pressed:
+	elif is_typing() or not is_open() or RCKeys.is_it(key, "fullscreen") or not key.pressed:
 		return
 	get_viewport().set_input_as_handled() # nothing gets built or driven from behind the menu
 
@@ -283,7 +296,7 @@ func _build() -> void:
 
 	for tab: String in TABS:
 		var button := _button(_tabs, tab, _show_tab.bind(tab))
-		button.custom_minimum_size = Vector2(190, 40)
+		button.custom_minimum_size = Vector2(172, 40)
 		button.add_theme_font_size_override("font_size", 18)
 		_tab_buttons[tab] = button
 		if TABS[tab]:
@@ -300,6 +313,7 @@ func _build() -> void:
 	for tab: String in _pages:
 		for section: String in TABS[tab]:
 			_add_section(_pages[tab], section)
+	_add_name(_pages["Player"])
 	rows.add_child(HSeparator.new())
 	_about.custom_minimum_size = Vector2(760, 46)
 	_about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -309,16 +323,35 @@ func _build() -> void:
 	bottom.alignment = BoxContainer.ALIGNMENT_END
 	rows.add_child(bottom)
 	var reports := "Shows a file of how the game has run here: your hardware, settings, frame rates and any errors. It isn't sent anywhere."
-	for button: Button in [_button(bottom, "Reports", func() -> void: $"../Report".show_file()), _button(bottom, "Quit game", func() -> void: get_tree().quit()), _button(bottom, "Back  (Esc)", close)]:
-		button.custom_minimum_size.x = 190
+	for button: Button in [_button(bottom, "Tutorial", _show_tutorial), _button(bottom, "Reports", func() -> void: $"../Report".show_file()), _button(bottom, "Quit game", func() -> void: get_tree().quit()), _button(bottom, "Back  (Esc)", close)]:
+		button.custom_minimum_size.x = 184
 		_paint(button, false)
-	bottom.get_child(0).mouse_entered.connect(func() -> void: _about.text = reports)
+	bottom.get_child(0).mouse_entered.connect(func() -> void: _about.text = "Shows you round the garage again: unlocking parts, printing them, and getting in and out of build mode.")
+	bottom.get_child(1).mouse_entered.connect(func() -> void: _about.text = reports)
 	_root.add_child(_keys)
 	_keys.left.connect(close)
 	_root.add_child(_tabs) # over the pages
 	_panel.resized.connect(_centre)
 	_tabs.resized.connect(_centre)
 	get_viewport().size_changed.connect(_centre)
+
+## Other players see it. It's all there is to say who you are until the game's on Steam (build/player.gd).
+func _add_name(into: Container) -> void:
+	_named.max_length = RCLink.NAME_LENGTH
+	RCLobby.style_field(_named)
+	_row(into, "Your name", "What everyone else in a match sees. It changes the next time you join one.").add_child(_named)
+	_named.focus_exited.connect(_keep_name)
+	_named.text_submitted.connect(func(_text: String) -> void: _named.release_focus())
+
+func _keep_name() -> void:
+	var to := _named.text.strip_edges()
+	if to:
+		RCPlayer.set_named(to)
+	_named.text = RCPlayer.named()
+
+## Their name is being typed, so the keys are letters.
+func is_typing() -> bool:
+	return is_open() and _named.has_focus()
 
 func _add_section(into: Container, section: String) -> void:
 	var heading := RCInventory._text(15, RCInventory.ACCENT)
@@ -369,7 +402,7 @@ func _row(into: Container, named: String, about: String) -> HBoxContainer:
 	row.add_child(label)
 	return row
 
-static func _button(into: Container, named: String, pressed: Callable) -> Button:
+static func _button(into: Control, named: String, pressed: Callable) -> Button:
 	var button := Button.new()
 	button.text = named
 	button.focus_mode = Control.FOCUS_NONE

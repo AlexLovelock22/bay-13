@@ -27,8 +27,8 @@ Extract all
 run the .exe
 
 Build a robot, then press N
-Name: anything
 Click PLAY
+Your name is in the settings (Esc), under Player
 
 It's team deathmatch, 6 against 6, first to 50 kills. Bots fill the gaps.
 If it's full you go in a queue, and can keep building while you wait.

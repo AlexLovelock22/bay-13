@@ -11,6 +11,7 @@ Build a robot out of blocks, wheels, hoverblades and guns, then take it out and 
 ## Controls
 
 These are what they start as. Esc, then Controls, shows them on a picture of your keyboard, and lets you change them.
+The first time the game opens, a short tutorial shows you round. Esc, then Tutorial, starts it again.
 Volumes, mouse sensitivity and field of view are on Esc too.
 
 | Building | |
@@ -25,13 +26,13 @@ Volumes, mouse sensitivity and field of view are on Esc too.
 | Ctrl+Z / Ctrl+Y | undo / redo |
 | F2 | swap to the test robot and back |
 | T | drive it in the test area, and back |
-| Shift+T | drive round the river map (the match map) on your own |
-| Shift+Y | drive round the breaker's yard, a new map that's still a block-out, on your own |
+| Shift+Y | drive round the breaker's yard (the match map, still partly a block-out) on your own |
 | V | while driving on your own: look from the sky, fly round with WASD, Space and Shift, the wheel for how fast, V again to go back |
 | G | the garage: up to 40 saved robots, and where the game starts |
+| E | in the garage: build on the robot that's out |
 | B | blueprints: unlock new parts with tech points |
 | F | the Forge: print parts with bolts, as many as you want to fit, or salvage spare ones for half back. Plain blocks are free |
-| N | multiplayer |
+| N | battle: pick a mode and play |
 
 | Driving | |
 |---|---|
@@ -47,11 +48,11 @@ F1 hides the interface and F11 is fullscreen.
 
 ## Multiplayer
 
-Press N while building, then PLAY. It's team deathmatch, 6 against 6: first to 50 kills, or whoever's ahead after 15 minutes.
+Press N while building, pick a mode and press PLAY. Team deathmatch is the only one you can play so far (`build/modes.gd`), in the breaker's yard: 6 against 6, first to 50 kills, or whoever's ahead after 15 minutes.
 People come and go as they like, bots fill the gaps, and if it's full there's a queue. A robot is destroyed when its pilot seat
 is, and comes back after a few seconds. Hold Tab for the scores.
 
-PLAY uses the server in `server.cfg`. Under Advanced, you can join any other, or start one on your own computer, which closes by
+PLAY uses the server in `server.cfg`. Under Advanced, which isn't in the packaged game, you can join any other, or start one on your own computer, which closes by
 itself once everyone has gone; others join with your address, if UDP port 8442 is let through to you. `server.bat` runs one on its own.
 
 The server decides what every shot does.

@@ -25,8 +25,11 @@ func _ready() -> void:
 	var report := RCReport.new()
 	report.name = "Report"
 	add_child(report)
-	add_child(_settings) # last, so it hears the keys first
+	var tutorial := RCTutorial.new()
+	tutorial.name = "Tutorial"
 	garage.open(true)
+	add_child(tutorial) # it hears the keys before the garage and the bay do
+	add_child(_settings) # last, so it hears the keys first
 
 func _exit_tree() -> void:
 	get_tree().paused = false

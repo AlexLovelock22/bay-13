@@ -8,13 +8,14 @@ const ALL := [
 	[[["place"], "Place, hold to repeat"], [["remove"], "Remove"], [["copy"], "Copy"], [["turn"], "Turn"], [["mirror"], "Mirror"], [["raise", "lower"], "Raise / lower"],
 		[["slide_ahead", "slide_back", "slide_left", "slide_right"], "Move robot"], [["centre"], "Centre"], [["undo", "redo"], "Undo / redo"]],
 	[[["fly_ahead", "fly_left", "fly_back", "fly_right"], "Move"], [["fly_up", "fly_down"], "Up / down"], [["inventory"], "Inventory"], [["garage"], "Garage"], [["delete"], "Delete robot"],
-		[["test_robot"], "Test robot"], [["test_area"], "Test area"], [["river"], "River map"], [["multiplayer"], "Multiplayer"]],
+		[["test_robot"], "Test robot"], [["test_area"], "Test area"], [["yard"], "Breaker's yard"], [["multiplayer"], "Multiplayer"]],
 ]
 const TALL := 18.0
 const APART := 26.0
 const SIZE := 12
 const CAP_SIZE := 11
 
+var only := [] ## Rows to show in place of those, whatever the settings say.
 var _down := {} # key -> how far down it is, 0 to 1
 var _widths: Array[float] = []
 var _rows: Array[Array] = [] # as above, but with the keys
@@ -28,8 +29,8 @@ func _init() -> void:
 func _lay_out() -> void:
 	_version = RCKeys.version
 	_many = RCSettings.value("hints")
-	visible = _many != "off"
-	var rows: Array = ALL if _many == "all" else FEW
+	visible = _many != "off" or not only.is_empty()
+	var rows: Array = only if only else ALL if _many == "all" else FEW
 	_down.clear()
 	_widths.clear()
 	_rows.clear()

@@ -1,25 +1,36 @@
 class_name RCLobby
 extends CanvasLayer
-## The multiplayer menu, on N while building. Play joins the match on the server in server.cfg, or its queue, where you can
-## go on building until there's room. Under Advanced are joining any other server, and starting one on this computer.
+## The BATTLE screen, on N while building: pick a mode (build/modes.gd) and play it. That joins the match on the server in
+## server.cfg, or its queue, where you can go on building until there's room. While the game's being made there's also Advanced,
+## for joining any other server and starting one on this computer.
 
 const FILE := "user://multiplayer.cfg"
 const BOTS: Array[int] = [0, 3, 6] # each side made up to this many
 
+static var in_the_making := OS.is_debug_build() ## Not in the game that tools/package.py makes: Advanced isn't there.
 static var _server := -1 # the one we started: its process id
 
 var _root := Control.new()
-var _panel := RCPlate.new()
-var _name := LineEdit.new()
+var _back := ColorRect.new() # the chosen mode's picture, out of focus
+var _shown := "" # whose that is
+var _fade := 1.0
+var _page := Control.new() # everything, laid out as if the screen were 1080 high
+var _title := RCUi.Title.new("BATTLE")
+var _cards := RCModeCards.new()
+var _play := RCPlayButton.new()
+var _leave: Button
+var _robot := RCUi.text(26, Color.WHITE, 700)
+var _robot_about := RCUi.text(16, RCInventory.QUIET, 600)
+var _robot_kind := TextureRect.new()
+var _panel := RCPlate.new() # Advanced: only in the game as it's being made
+var _more: Button
 var _address := LineEdit.new()
 var _password := LineEdit.new()
 var _usual: ConfigFile # what server.cfg says
-var _says := RCInventory._text(16, RCInventory.QUIET)
+var _says := RCUi.text(18, Color(0.84, 0.88, 0.91))
 var _bots := 6
 var _bot_buttons: Array[Button] = []
 var _go: Array[Button] = []
-var _play: Button
-var _advanced := VBoxContainer.new()
 var _line := RCInventory._text(20, RCInventory.ACCENT) # shown over everything while in the queue
 var _client: RCClient
 
@@ -30,50 +41,10 @@ func _ready() -> void:
 	add_child(_root)
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.hide()
-	_root.add_child(_panel)
-	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 12)
-	_panel.add_child(rows)
-	var title := RCUi.Title.new("MULTIPLAYER")
-	title.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	rows.add_child(title)
-	_name.max_length = RCLink.NAME_LENGTH
-	_field(rows, "Your name", _name)
-	_play = RCSettings._button(rows, "PLAY", _on_play)
-	_play.custom_minimum_size = Vector2(640, 72)
-	RCSettings._paint(_play, true)
-	_play.add_theme_font_size_override("font_size", 32)
-	_says.custom_minimum_size = Vector2(640, 46)
-	_says.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	rows.add_child(_says)
-	_advanced.add_theme_constant_override("separation", 12)
-	_advanced.hide()
-	rows.add_child(_advanced)
-	_field(_advanced, "Server address", _address)
-	_password.max_length = RCLink.PASSWORD_LENGTH
-	_password.secret = true
-	_field(_advanced, "Password, if it has one", _password)
-	var row := _row(_advanced, "Bots make up each side to, if you start one")
-	for count in BOTS:
-		_bot_buttons.append(RCSettings._button(row, str(count) if count else "None", func() -> void:
-			_bots = count
-			_mark()))
-	var others := HBoxContainer.new()
-	others.add_theme_constant_override("separation", 8)
-	others.alignment = BoxContainer.ALIGNMENT_END
-	_advanced.add_child(others)
-	_go.append(RCSettings._button(others, "Join that server", _join))
-	_go.append(RCSettings._button(others, "Start one here and join", _host))
-	var bottom := HBoxContainer.new()
-	bottom.add_theme_constant_override("separation", 8)
-	bottom.alignment = BoxContainer.ALIGNMENT_END
-	rows.add_child(bottom)
-	var more := RCSettings._button(bottom, "Advanced", func() -> void:
-		_advanced.visible = not _advanced.visible
-		_panel.reset_size())
-	for button: Button in _go + [more, RCSettings._button(bottom, "Back  (Esc)", close)]:
-		button.custom_minimum_size.x = 190
-		RCSettings._paint(button, false)
+	_make_back()
+	_make_page()
+	if in_the_making:
+		_make_advanced()
 	_line.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 	_line.add_theme_constant_override("outline_size", 6)
 	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -82,19 +53,91 @@ func _ready() -> void:
 	_line.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_line.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_line.offset_top = 150 # under the tabs at home
-	_name.text_submitted.connect(func(_text: String) -> void: _on_play())
-	for field: LineEdit in [_address, _password]:
-		field.text_submitted.connect(func(_text: String) -> void: _join())
 	var file := ConfigFile.new()
 	file.load(FILE)
-	_name.text = RCPlayer.named()
 	_usual = RCLink.config()
 	_address.text = file.get_value("multiplayer", "address", "127.0.0.1")
 	_password.text = file.get_value("multiplayer", "password", "")
 	_bots = file.get_value("multiplayer", "fill", 6)
 	_mark()
-	_panel.resized.connect(_centre)
-	get_viewport().size_changed.connect(_centre)
+	_set_busy(false)
+	get_viewport().size_changed.connect(_place)
+
+func _make_back() -> void:
+	var look := ShaderMaterial.new()
+	look.shader = preload("res://build/mode_card.gdshader")
+	for one: Array in [["lean", 0.0], ["blur", 5.0], ["lit", 0.55], ["zoom", 1.15]]:
+		look.set_shader_parameter(one[0], one[1])
+	_back.material = look
+	_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_back)
+	_back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var shade := ColorRect.new()
+	shade.color = Color(0.010, 0.016, 0.022, 0.66)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+func _make_page() -> void:
+	_root.add_child(_page)
+	_page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_page.add_child(_title)
+	_leave = RCSettings._button(_page, "Back  (Esc)", close)
+	RCSettings._paint(_leave, false)
+	_page.add_child(_cards)
+	_cards.chosen.connect(func(_mode: int) -> void: _tell())
+	_cards.played.connect(_on_play)
+	_page.add_child(_play)
+	_play.pressed.connect(_on_play)
+	_says.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_says.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_says.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_page.add_child(_says)
+	_robot_kind.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_robot_kind.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_robot_kind.modulate = RCUi.CYAN
+	for piece: Control in [_robot_kind, _robot, _robot_about]:
+		piece.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_page.add_child(piece)
+
+## Joining any server, or starting one here: for trying things out, so it isn't in the game that's sent to people.
+func _make_advanced() -> void:
+	_page.add_child(_panel)
+	_panel.hide()
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 12)
+	_panel.add_child(rows)
+	_field(rows, "Server address", _address)
+	_password.max_length = RCLink.PASSWORD_LENGTH
+	_password.secret = true
+	_field(rows, "Password, if it has one", _password)
+	var row := _row(rows, "Bots make up each side to, if you start one")
+	for count in BOTS:
+		_bot_buttons.append(RCSettings._button(row, str(count) if count else "None", func() -> void:
+			_bots = count
+			_mark()))
+	var others := HBoxContainer.new()
+	others.add_theme_constant_override("separation", 8)
+	others.alignment = BoxContainer.ALIGNMENT_END
+	rows.add_child(others)
+	_go.append(RCSettings._button(others, "Join that server", _join))
+	_go.append(RCSettings._button(others, "Start one here and join", _host))
+	_more = RCSettings._button(_page, "Advanced", func() -> void: _show_advanced(not _panel.visible))
+	for button: Button in _go + [_more]:
+		button.custom_minimum_size.x = 190
+		RCSettings._paint(button, false)
+	for field: LineEdit in [_address, _password]:
+		field.text_submitted.connect(func(_text: String) -> void: _join())
+	_panel.resized.connect(_place)
+
+func _show_advanced(on: bool) -> void:
+	for field: LineEdit in [_address, _password]:
+		field.release_focus()
+	_panel.visible = on
+	if on:
+		_panel.reset_size()
+		_place()
+		_panel.arrive()
 
 func _row(into: Container, named: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
@@ -106,32 +149,87 @@ func _row(into: Container, named: String) -> HBoxContainer:
 	row.add_child(label)
 	return row
 
-func _field(into: Container, named: String, field: LineEdit) -> void:
+static func style_field(field: LineEdit) -> void:
 	field.custom_minimum_size.x = 320
 	field.add_theme_font_override("font", RCUi.font(500))
 	field.add_theme_font_size_override("font_size", 17)
+
+func _field(into: Container, named: String, field: LineEdit) -> void:
+	style_field(field)
 	_row(into, named).add_child(field)
 
 func _mark() -> void:
-	for i in BOTS.size():
+	for i in _bot_buttons.size():
 		RCSettings._paint(_bot_buttons[i], BOTS[i] == _bots)
 
-func _centre() -> void:
+func _place() -> void:
 	var view := _root.get_viewport_rect().size
-	_panel.scale = Vector2.ONE * minf(view.y / 1080.0, view.x / (_panel.size.x + 40.0))
-	_panel.position = (view - _panel.size * _panel.scale) / 2.0
+	var by := minf(view.y / 1080.0, view.x / 1500.0)
+	var wide := view.x / by
+	var tall := view.y / by
+	_page.scale = Vector2.ONE * by
+	_page.size = Vector2(wide, tall)
+	_title.position = Vector2(48, 34)
+	_leave.size = Vector2(170, 40)
+	_leave.position = Vector2(wide - 48 - 170, 40)
+	_cards.position = Vector2(48, 112)
+	_cards.size = Vector2(wide - 96, tall - 112 - 196)
+	_play.size = _play.custom_minimum_size
+	_play.position = Vector2(wide - 48 - _play.size.x, tall - 154)
+	_says.size = Vector2(500, 100)
+	_says.position = Vector2(_play.position.x - 28 - _says.size.x, tall - 145)
+	_robot_kind.size = Vector2(46, 46)
+	_robot_kind.position = Vector2(52, tall - 120)
+	_robot.position = Vector2(116, tall - 128)
+	_robot_about.position = Vector2(116, tall - 92)
+	if _more:
+		_more.size = Vector2(190, 32)
+		_more.position = Vector2(wide - 48 - 170 - 200, 44)
+		_panel.position = Vector2(wide - 48 - _panel.size.x, 96)
 
 func is_open() -> bool:
 	return _root.visible
 
 func open() -> void:
 	_root.show()
-	_centre()
-	_panel.arrive()
+	_place()
+	if _more:
+		_show_advanced(false)
+	_cards.arrive()
+	RCSound.menu("open")
 	$"../Camera".held = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	if not waiting():
-		_says.text = "Team deathmatch, 6 against 6. Bots fill any gaps, and you can leave whenever you like."
+	_tell()
+
+func _mode() -> Dictionary:
+	return RCModes.LIST[_cards.at]
+
+## What's chosen, and what you'd be bringing.
+func _tell() -> void:
+	var design: RCDesign = $"../Builder".design
+	_robot.text = RCGarage.name_of(RCGarage.current())
+	_robot_about.text = "%d / %d CPU    %d parts" % [design.cpu, RCGrid.MAX_CPU, design.blocks.size()] if design.seat else "It needs a pilot seat before it can fight"
+	_robot_about.add_theme_color_override("font_color", RCInventory.QUIET if design.seat else RCUi.RED)
+	_robot_kind.texture = RCMatchHud.CLASSES.get(design.weapon_type())
+	var x := 116.0 if _robot_kind.texture else 52.0
+	_robot.position.x = x
+	_robot_about.position.x = x
+	if not _client:
+		_says.text = "Bots fill any gaps, and you can leave whenever you like." if _mode().ready else "This one isn't ready to play yet."
+	_set_busy(_client != null)
+
+func _process(delta: float) -> void:
+	if not is_open():
+		return
+	var look: ShaderMaterial = _back.material
+	look.set_shader_parameter("size", _back.size)
+	if _shown != _mode().key: # the last one's fades into this one's
+		look.set_shader_parameter("one", RCModes.pictures(_mode())[0] if not _shown else look.get_shader_parameter("two"))
+		look.set_shader_parameter("two", RCModes.pictures(_mode())[0])
+		_shown = _mode().key
+		_fade = 0.0
+	_fade = minf(_fade + delta / 0.5, 1.0)
+	look.set_shader_parameter("blend", _fade)
 
 func waiting() -> bool:
 	return _client and _client.waiting
@@ -155,9 +253,25 @@ func _input(event: InputEvent) -> void:
 	if not event.is_pressed() or event.is_echo():
 		return
 	if is_open():
-		if event is InputEventKey and event.keycode == KEY_ESCAPE:
-			close()
-			get_viewport().set_input_as_handled()
+		var key := event as InputEventKey
+		if not key or $".."._settings.is_open():
+			return
+		if key.keycode == KEY_ESCAPE:
+			if _more and _panel.visible:
+				_show_advanced(false)
+			else:
+				close()
+		elif _more and (_address.has_focus() or _password.has_focus()):
+			return
+		elif key.keycode == KEY_LEFT or RCKeys.is_it(key, "fly_left"):
+			_cards.pick(_cards.at - 1)
+		elif key.keycode == KEY_RIGHT or RCKeys.is_it(key, "fly_right"):
+			_cards.pick(_cards.at + 1)
+		elif key.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+			_on_play()
+		else:
+			return
+		get_viewport().set_input_as_handled()
 	elif RCKeys.is_it(event, "multiplayer") and not _drive.active and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		open()
 		get_viewport().set_input_as_handled()
@@ -168,10 +282,13 @@ func _on_play() -> void:
 	if _client:
 		var leaving := _client
 		leaving.leave()
+	elif not _mode().ready:
+		_cards.refuse()
+		RCSound.menu("no")
 	elif _usual.has_section_key("join", "address"):
 		_connect_to(str(_usual.get_value("join", "address")), str(_usual.get_value("join", "password", "")))
 	else:
-		_says.text = "There's no server.cfg next to the game to say which server to play on. Use Advanced instead."
+		_says.text = "There's no server.cfg next to the game to say which server to play on." + (" Use Advanced instead." if _more else "")
 
 # There's no room, or there is now.
 func _on_queued(position: int) -> void:
@@ -209,7 +326,6 @@ func _connect_to(address: String, password: String) -> void:
 		_says.text = "Your robot needs a pilot seat first."
 		return
 	var file := ConfigFile.new()
-	RCPlayer.set_named(_name.text)
 	for setting: Array in [["address", _address.text], ["password", _password.text], ["fill", _bots]]:
 		file.set_value("multiplayer", setting[0], setting[1])
 	file.save(FILE)
@@ -221,10 +337,13 @@ func _connect_to(address: String, password: String) -> void:
 	add_child(_client)
 	_client.password = password
 	_client.queued.connect(_on_queued)
-	_client.go(address, _name.text, builder.design.connected())
+	_client.go(address, RCPlayer.named(), builder.design.connected())
 
 func _set_busy(on: bool) -> void:
-	_play.text = "LEAVE THE QUEUE" if waiting() else "CANCEL" if on else "PLAY"
+	_play.busy = on
+	_play.ready_ = _mode().ready
+	_play.says = "LEAVE THE QUEUE" if waiting() else "CANCEL" if on else "PLAY" if _mode().ready else "NOT READY YET"
+	_play.under = "" if on or not _mode().ready else "ENTER"
 	for button in _go:
 		button.disabled = on
 
@@ -251,5 +370,7 @@ func _on_ended(why: String) -> void:
 		$"../Builder".say(why)
 	elif is_open():
 		_says.text = why
+		if not why:
+			_tell()
 	elif why:
 		$"../Builder".say(why)

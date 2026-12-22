@@ -168,7 +168,7 @@ func _make_info() -> void:
 	rows.add_child(_wrong)
 	_build = RCSettings._button(rows, "BUILD", _go_build)
 	_build.draw.connect(func() -> void: # its key, after the name
-		RCUi.key_cap(_build, RCKeys.says("garage").to_upper(), Vector2(_build.size.x / 2.0 + 40.0, _build.size.y / 2.0), Color(1, 1, 1, 0.75)))
+		RCUi.key_cap(_build, RCKeys.says("edit").to_upper(), Vector2(_build.size.x / 2.0 + 40.0, _build.size.y / 2.0), Color(1, 1, 1, 0.75)))
 	_build.custom_minimum_size.y = 46
 	_build.add_theme_font_size_override("font_size", 19)
 	RCSettings._paint(_build, true)
@@ -348,7 +348,7 @@ func _input(event: InputEvent) -> void:
 		_step(1)
 	elif key.echo:
 		pass
-	elif RCKeys.is_it(key, "garage") or key.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+	elif RCKeys.is_it(key, "edit") or key.keycode in [KEY_ENTER, KEY_KP_ENTER]:
 		_go_build()
 	elif RCKeys.is_it(key, "inventory"):
 		_go_inventory()
@@ -357,7 +357,7 @@ func _input(event: InputEvent) -> void:
 	elif RCKeys.is_it(key, "delete"):
 		_on_delete()
 	else:
-		for one: Array in [["yard", "yard"], ["river", "river"], ["test_area", "test"]]:
+		for one: Array in [["yard", "yard"], ["test_area", "test"]]:
 			if RCKeys.is_it(key, one[0]):
 				_go_drive(one[1])
 				return
