@@ -244,6 +244,78 @@ func disconnected() -> Array[Block]:
 			loose.append(block)
 	return loose
 
+## The same, just after losing some parts, if nothing was loose before: far quicker with a big robot. It looks from what was
+## next to each of them back towards the seat, and usually gets to something that's still held within a few steps.
+func cut_off(gone: Array[Block]) -> Array[Block]:
+	var loose: Array[Block] = []
+	if not seat:
+		return loose
+	var held := {}
+	for joint: Array in _joints(seat):
+		for other: Block in covered.get(joint[0] + joint[1], []):
+			if other != seat and _joined(seat, other, joint[0] + joint[1], joint[1]):
+				held[other] = true
+	var fallen := {}
+	var hanging := {} # parts that hold nothing else, and might have lost what held them
+	for lost in gone:
+		for joint: Array in _joints(lost):
+			for other: Block in covered.get(joint[0] + joint[1], []):
+				if other == seat or held.has(other) or fallen.has(other):
+					continue
+				if not RCGrid.is_structural(other.type) and not RCGrid.is_rod(other.type):
+					hanging[other] = true
+				else:
+					_find_seat(other, held, fallen, hanging)
+	for part: Block in hanging:
+		if not held.has(part) and not _is_held(part, fallen):
+			fallen[part] = true
+	if fallen:
+		for block: Block in blocks.values():
+			if fallen.has(block):
+				loose.append(block)
+	return loose
+
+# Everything it passes is held if it gets to something that is, and has fallen if it doesn't.
+func _find_seat(from: Block, held: Dictionary, fallen: Dictionary, hanging: Dictionary) -> void:
+	var seen := { from: true }
+	var near: Array[Block] = [from] # got closer to the seat
+	var other_ways: Array[Block] = []
+	var ends := {}
+	while near or other_ways:
+		var block: Block = near.pop_back() if near else other_ways.pop_back()
+		var far := block.cell.distance_squared_to(seat.cell)
+		for joint: Array in _joints(block):
+			var dir: Vector3i = joint[1]
+			var next: Vector3i = joint[0] + dir
+			for other: Block in covered.get(next, []):
+				if other == seat or seen.has(other) or not _joined(block, other, next, dir):
+					continue
+				if not RCGrid.is_structural(other.type) and not RCGrid.is_rod(other.type):
+					ends[other] = true
+					continue
+				seen[other] = true
+				if held.has(other):
+					held.merge(seen)
+					return
+				if other.cell.distance_squared_to(seat.cell) < far:
+					near.append(other)
+				else:
+					other_ways.append(other)
+		if held.has(block):
+			held.merge(seen)
+			return
+	fallen.merge(seen)
+	hanging.merge(ends)
+
+func _is_held(part: Block, fallen: Dictionary) -> bool:
+	for joint: Array in _joints(part):
+		var there: Vector3i = joint[0] + joint[1]
+		for other: Block in covered.get(there, []):
+			if other != seat and not fallen.has(other) and (RCGrid.is_structural(other.type) or RCGrid.is_rod(other.type)):
+				if (not RCGrid.is_rod(other.type) or RCGrid.takes(other, there, -joint[1])) and _joined(other, part, joint[0], -joint[1]):
+					return true
+	return false
+
 ## Where a part might hold on to others: [cell, which way] each.
 static func _joints(block: Block) -> Array:
 	if RCGrid.is_rod(block.type):
@@ -305,16 +377,27 @@ func raycast(from: Vector3, dir: Vector3, reach: float, solid := false) -> Dicti
 	var c := Vector3i((from + dir * (t + 1e-4)).round()).clamp(_low(), _high())
 	var best := {}
 	var tested := {}
+	# Where it leaves this cell by each side: only the one it crosses changes from cell to cell.
+	var way := Vector3i(dir.sign())
+	var out_x := (c.x + 0.5 * way.x - from.x) / dir.x if absf(dir.x) > 1e-6 else INF
+	var out_y := (c.y + 0.5 * way.y - from.y) / dir.y if absf(dir.y) > 1e-6 else INF
+	var out_z := (c.z + 0.5 * way.z - from.z) / dir.z if absf(dir.z) > 1e-6 else INF
 	while t < reach:
-		var exit := INF
-		var axis := 0
-		for i in 3:
-			if absf(dir[i]) > 1e-6:
-				var at := (c[i] + 0.5 * signf(dir[i]) - from[i]) / dir[i]
-				if at < exit:
-					exit = at
-					axis = i
-		for block: Block in covered.get(c, []):
+		var exit := minf(minf(out_x, out_y), out_z)
+		var here: Variant = covered.get(c)
+		if here == null:
+			t = exit
+			if out_x == exit:
+				c.x += way.x
+				out_x = (c.x + 0.5 * way.x - from.x) / dir.x
+			elif out_y == exit:
+				c.y += way.y
+				out_y = (c.y + 0.5 * way.y - from.y) / dir.y
+			else:
+				c.z += way.z
+				out_z = (c.z + 0.5 * way.z - from.z) / dir.z
+			continue
+		for block: Block in here:
 			if tested.has(block):
 				continue
 			tested[block] = true
@@ -326,7 +409,15 @@ func raycast(from: Vector3, dir: Vector3, reach: float, solid := false) -> Dicti
 		if best and best.distance <= exit + 1e-4:
 			break
 		t = exit
-		c[axis] += int(signf(dir[axis]))
+		if out_x == exit:
+			c.x += way.x
+			out_x = (c.x + 0.5 * way.x - from.x) / dir.x
+		elif out_y == exit:
+			c.y += way.y
+			out_y = (c.y + 0.5 * way.y - from.y) / dir.y
+		else:
+			c.z += way.z
+			out_z = (c.z + 0.5 * way.z - from.z) / dir.z
 	return best if best and best.distance <= reach else {}
 
 ## A copy without the parts that aren't connected, which is what gets driven.

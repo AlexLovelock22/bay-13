@@ -11,6 +11,8 @@ const TWIN_GAP := 0.035 # seconds between a twin gun's two barrels
 const LASER_PUSH := 25.0 # N s
 const RAIL_PUSH := 400.0
 const FORGIVE := deg_to_rad(3.0) # a gun this close to on target shoots straight at it
+const HEARD := 1.0 / 120.0 # seconds between the physics steps that move others' robots and say where they're looking
+const PICK := 1.0 / 120.0 # seconds between picking which rail gun is next
 const PLASMA := Color(0.3, 0.45, 1.0)
 const RAIL := Color(0.08, 0.65, 1.0)
 
@@ -46,6 +48,9 @@ var _second_bolts: Array[Dictionary] = []
 var _shells: Array[Shell] = []
 var _last_impact := -1.0
 var _reload_sound := false
+var _unaimed := 0.0 # seconds since it last aimed (RCRobot.gap)
+var _untraced := INF # and since it last looked what it's aiming at
+var _unpicked := 0.0 # and since it last picked which rail gun is next
 
 func _init(robot: RCRobot, in_arena: RCArena) -> void:
 	_robot = robot
@@ -115,9 +120,26 @@ func _next_rail() -> RCRobot.Weapon:
 			best = weapon
 	return next_gun if best and before <= least + FORGIVE else best
 
+# Whether it would fire this frame, with the trigger held.
+func _shot_due() -> bool:
+	match _robot.weapons[0].block.type:
+		RCGrid.Part.LASER: return _laser_wait <= 0.0
+		RCGrid.Part.PLASMA: return _plasma_wait <= 0.0
+		RCGrid.Part.RAIL: return _rail_clicked and _rail_wait <= 0.0
+	return true
+
+# Now and then is enough, unless the one it picked can't fire any more or it's needed now: it's slow, with a big robot.
+func _pick_rail(delta: float, now: bool) -> void:
+	_unpicked += delta
+	if reloading():
+		next_gun = null
+	elif now or _unpicked >= PICK or next_gun and not (next_gun.loaded and next_gun.in_arc):
+		_unpicked = 0.0
+		next_gun = _next_rail()
+
 # What shows which rail guns have their shot, and where the next one would land.
 func _show_rails(delta: float) -> void:
-	next_gun = null if reloading() else _next_rail()
+	_pick_rail(0.0, false)
 	var muzzles := _robot.weapons.map(func(w: RCRobot.Weapon) -> Variant:
 		return (_robot.at * _robot.gun(w)).translated_local(w.info.muzzle + Vector3(0, 0, 0.03)) if w.loaded and not reloading() and not _robot.unseen else null)
 	fx.crackle(muzzles, _tint(RAIL), delta)
@@ -161,20 +183,32 @@ func update(delta: float, controls: RCControls) -> void:
 		nano.end()
 		next_gun = null
 		return
+	_unaimed += delta
+	_untraced += delta
+	var due := firing and _shot_due()
+	if _robot.led and not due and not has_nano() and _unaimed < _robot.gap: # too far off, or out of view, to tell
+		_fire_second_barrels(delta)
+		if has_rails():
+			_show_rails(delta)
+		return
+	var since := _unaimed
+	_unaimed = 0.0
 	var looking := -view.basis.z
-	var seen := arena.trace(view.origin, looking, REACH, _robot)
 	_view = view
-	target = seen.get("robot")
-	aim_point = seen.position if seen else view.origin + looking * REACH
+	var seen := {}
+	if not _robot.led or due or has_nano() or _untraced >= HEARD: # where others look only changes that often
+		_untraced = 0.0
+		seen = arena.trace(view.origin, looking, REACH, _robot)
+		target = seen.get("robot")
+		aim_point = seen.position if seen else view.origin + looking * REACH
 	if has_nano():
 		nano.update(delta, seen, view, aim_point, firing, controls.second)
 		_robot._draw_weapons()
 		return
-	for weapon in _robot.weapons:
-		_robot.aim(weapon, aim_point, delta)
+	_robot.aim_all(_robot.weapons, aim_point, since)
 	_robot._draw_weapons()
 	if has_rails():
-		next_gun = null if reloading() else _next_rail()
+		_pick_rail(delta, _rail_clicked)
 	_fire_second_barrels(delta)
 	if firing:
 		if _robot.weapons[0].block.type == RCGrid.Part.LASER:

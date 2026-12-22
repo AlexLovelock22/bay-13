@@ -42,6 +42,8 @@ const HOVER_PIVOT := Vector3(0, 0, 0.06)
 ## Too small for anyone to miss their shadows, on a robot that moves.
 const NO_SHADOW := ["WheelPlate", "WheelKnuckle", "WheelArmUpper", "WheelArmLower", "WheelShockBody", "WheelShockRod", "WheelSpring", "WheelShaft",
 	"PlasmaMount", "PlasmaBase", "HoverRotor", "LegStrutRod", "LegAnkle", "ThrusterPetal", "ThrusterFlame", "NanoFan"]
+const BEVEL := 0.05 # metres: corners nearer than this are the two sides of one bevel (_with_far)
+const FAR_BLOCK := 0.1 # how wrong Godot should think the simpler blocks are, in metres: on others' robots they take over at about 35 m
 const BLOCKS := ["Cube", "Wedge", "Corner", "InnerCorner"] # these wear by where they are
 
 ## A twin gun's other muzzle is the mirror image of the one given.
@@ -88,6 +90,8 @@ var detail := 1.0: # lower goes over to simpler models nearer by
 			node.lod_bias = to
 var _own := false
 var _nodes: Array[MultiMeshInstance3D] = []
+var _order := {} # block model -> the blocks it's showing, in order
+var _places := {} # and each one's place in that
 var _multi := {} # model name -> MultiMesh, made when first needed
 var _bounds := AABB()
 
@@ -188,6 +192,8 @@ static func _load_meshes() -> void:
 	glows["NanoFan"] = _nano_glow
 	full = _dressed(preload("res://parts/parts.glb"), by_slot, glows)
 	full["ThrusterFlame"] = _flame_mesh()
+	for piece: String in BLOCKS:
+		full[piece] = _with_far(full[piece])
 	if ResourceLoader.exists(SLIM):
 		_slimmed = _dressed(load(SLIM), by_slot, glows)
 	meshes = full.duplicate()
@@ -239,6 +245,88 @@ static func _dressed(file: PackedScene, by_slot: Dictionary, glows: Dictionary) 
 		found[String(node.name)] = mesh
 	models.free()
 	return found
+
+## A block with a simpler version of itself for far off, which importing can't make: its faces don't share corners. Each big flat
+## face becomes one polygon between its own outermost corners, so it's textured and lit the same, and the bevels single strips.
+static func _with_far(block: ArrayMesh) -> ArrayMesh:
+	var arrays := block.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var faces := {} # which way it faces -> [its area, its corners]
+	for i in range(0, index.size(), 3):
+		var cross := (points[index[i + 2]] - points[index[i]]).cross(points[index[i + 1]] - points[index[i]])
+		if cross.length_squared() < 1e-16:
+			continue
+		var way := cross.normalized()
+		var key := way
+		for known: Vector3 in faces:
+			if known.angle_to(way) < 0.15:
+				key = known
+		if not faces.has(key):
+			faces[key] = [0.0, {}]
+		faces[key][0] += cross.length() / 2.0
+		for k in 3:
+			faces[key][1][index[i + k]] = true
+	var far := PackedInt32Array()
+	var add := func(a: int, b: int, c: int) -> void:
+		var out := (points[c] - points[a]).cross(points[b] - points[a])
+		if out.length_squared() < 1e-16:
+			return
+		far.append_array([a, b, c] if out.dot(normals[a] + normals[b] + normals[c]) > 0.0 else [a, c, b])
+	var rims: Array[PackedInt32Array] = []
+	for way: Vector3 in faces:
+		if faces[way][0] < 0.05: # square metres: a bevel
+			continue
+		var turn := Quaternion(way, Vector3.BACK) if way.dot(Vector3.BACK) > -0.99 else Quaternion(Vector3.RIGHT, PI)
+		var flat := PackedVector2Array()
+		var whose := {}
+		for i: int in faces[way][1]:
+			var p := turn * points[i]
+			flat.append(Vector2(p.x, p.y))
+			whose[flat[-1]] = i
+		var rim := PackedInt32Array()
+		for p in Geometry2D.convex_hull(flat):
+			var i: int = whose[p]
+			if not rim or points[i].distance_to(points[rim[0]]) > BEVEL and points[i].distance_to(points[rim[-1]]) > BEVEL:
+				rim.append(i)
+		for i in range(rim.size() - 1, -1, -1): # halfway along a straight edge
+			var before := points[rim[i - 1]]
+			var after := points[rim[(i + 1) % rim.size()]]
+			if points[rim[i]].distance_to(Geometry3D.get_closest_point_to_segment(points[rim[i]], before, after)) < 0.002:
+				rim.remove_at(i)
+		rims.append(rim)
+		for i in range(2, rim.size()):
+			add.call(rim[0], rim[i - 1], rim[i])
+	var corners: Array[PackedInt32Array] = [] # those of different faces that meet
+	for a in rims.size():
+		for i in rims[a].size():
+			var p := rims[a][i]
+			var next := rims[a][(i + 1) % rims[a].size()]
+			for b in range(a + 1, rims.size()):
+				var p_beside := _nearest(points, rims[b], p)
+				var next_beside := _nearest(points, rims[b], next)
+				if p_beside >= 0 and next_beside >= 0 and p_beside != next_beside:
+					add.call(p, next, next_beside)
+					add.call(p, next_beside, p_beside)
+			var with := corners.filter(func(c: PackedInt32Array) -> bool: return points[c[0]].distance_to(points[p]) < BEVEL)
+			if with:
+				corners[corners.find(with[0])].append(p)
+			else:
+				corners.append(PackedInt32Array([p]))
+	for corner in corners:
+		for i in range(2, corner.size()):
+			add.call(corner[0], corner[i - 1], corner[i])
+	var made := ArrayMesh.new()
+	made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], { FAR_BLOCK: far }, block.surface_get_format(0) & Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+	made.surface_set_material(0, block.surface_get_material(0))
+	return made
+
+static func _nearest(points: PackedVector3Array, among: PackedInt32Array, to: int) -> int:
+	for i in among:
+		if points[i].distance_to(points[to]) < BEVEL:
+			return i
+	return -1
 
 ## Three open tubes, one inside the other, that the shader shapes into a flame.
 static func _flame_mesh() -> ArrayMesh:
@@ -383,10 +471,57 @@ static func _pieces(type: int, driving: bool) -> Array:
 
 ## Shows a robot. Each part is drawn in the order it's in the design, so whatever moves them can find them.
 func draw(design: RCDesign, driving: bool) -> void:
+	_order.clear()
+	_places.clear()
+	_draw_parts(design, driving, design.blocks.values())
+
+## After a robot that's driving has lost parts or grown them back: only the blocks that were changed, and those next to them, which
+## may show now. Others are all of its parts that aren't blocks, in the order they're in the design.
+func redraw(design: RCDesign, altered: Array, others: Array) -> void:
+	var look := {}
+	for block: Block in altered:
+		look[block] = true
+		for dir in RCGrid.DIRS:
+			var beside: Block = design.blocks.get(block.cell + dir)
+			if beside:
+				look[beside] = true
+	for block: Block in look:
+		if not RCGrid.is_structural(block.type) or block.type == Part.PILOT:
+			continue
+		var model: String = PIECES[block.type][0]
+		var shows: bool = design.blocks.get(block.cell) == block and not design.is_buried(block)
+		if shows == _places.has(block):
+			continue
+		var made := multi(model)
+		var order: Array = _order.get_or_add(model, [])
+		if shows:
+			if order.size() >= made.instance_count: # making room for more empties it
+				draw(design, true)
+				return
+			order.append(block)
+			made.visible_instance_count = order.size()
+			_place_block(made, order.size() - 1, block)
+		else: # the last one takes its place
+			var i: int = _places[block]
+			var last: Block = order.pop_back()
+			_places.erase(block)
+			made.visible_instance_count = order.size()
+			if last != block:
+				order[i] = last
+				_place_block(made, i, last)
+	_draw_parts(design, true, others, true)
+
+func _place_block(made: MultiMesh, i: int, block: Block) -> void:
+	_places[block] = i
+	made.set_instance_transform(i, RCGrid.model_transform(block))
+	made.set_instance_color(i, RCGrid.PALETTE[block.color])
+	made.set_instance_custom_data(i, Color(block.cell.x, block.cell.y, block.cell.z))
+
+func _draw_parts(design: RCDesign, driving: bool, parts: Array, but_blocks := false) -> void:
 	var transforms := {}
 	var colors := {}
 	var places := {}
-	for block: Block in design.blocks.values():
+	for block: Block in parts:
 		if design.is_buried(block):
 			continue
 		var at := RCGrid.model_transform(block)
@@ -403,8 +538,10 @@ func draw(design: RCDesign, driving: bool) -> void:
 				places[model].append(Color(0, 0, 0, 0))
 			if model in BLOCKS:
 				places[model].append(Color(block.cell.x, block.cell.y, block.cell.z))
+				_places[block] = transforms[model].size() - 1
+				_order.get_or_add(model, []).append(block)
 	for model: String in transforms:
 		fill(multi(model), transforms[model], colors[model], places[model])
 	for model: String in _multi:
-		if not transforms.has(model):
+		if not transforms.has(model) and not (but_blocks and model in BLOCKS):
 			_multi[model].visible_instance_count = 0

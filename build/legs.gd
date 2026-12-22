@@ -621,16 +621,20 @@ func _hang(leg: Leg, delta: float, at: Transform3D, velocity: Vector3) -> void:
 
 # --- Drawing: the joints are bent so the ankle reaches its foot ---
 
+const PARTS: Array[String] = ["LegMount", "LegShoulder", "LegThigh", "LegShin", "LegAnkle", "LegFoot", "LegStrutBody", "LegStrutRod"]
+
 func draw(models: RCModels, at: Transform3D, fraction: float) -> void:
+	if not legs:
+		return
+	var drawn: Array[RID] = []
+	for part in PARTS:
+		drawn.append(models.multi(part).get_rid())
 	for i in legs.size():
 		var leg := legs[i]
-		var place := at * leg.root
-		var pose := bend(place.affine_inverse(), leg.was.lerp(leg.foot, fraction), leg.sole, leg.heading)
-		for piece: String in pose:
-			models.multi(piece).set_instance_transform(i, leg.root * pose[piece])
+		_bend(drawn, i, leg.root, (at * leg.root).affine_inverse(), leg.was.lerp(leg.foot, fraction), leg.sole, leg.heading)
 
-## Where each of a leg's pieces goes, in its own space, for its sole to be at a point in the world.
-static func bend(to_leg: Transform3D, foot: Vector3, sole: Vector3, heading: Vector3) -> Dictionary:
+# Puts each of a leg's pieces where it goes for its sole to be at a point in the world.
+static func _bend(drawn: Array[RID], i: int, root: Transform3D, to_leg: Transform3D, foot: Vector3, sole: Vector3, heading: Vector3) -> void:
 	var ankle := to_leg * (foot + sole * ANKLE)
 	# Joint 0 swings it round to face the ankle.
 	var swing := clampf(atan2(ankle.x, ankle.z - YAW_OUT), -1.2, 1.2)
@@ -650,16 +654,15 @@ static func bend(to_leg: Transform3D, foot: Vector3, sole: Vector3, heading: Vec
 	var inward := to_leg.basis.orthonormalized()
 	var ankle_at := yaw * Vector3(0, end.y, end.x)
 	var flat_up := (inward * sole).normalized()
-	return {
-		LegMount = Transform3D(),
-		LegShoulder = yaw,
-		LegThigh = yaw * _pitched(hip, thigh),
-		LegShin = yaw * _pitched(knee, shin),
-		LegAnkle = Transform3D(_facing(flat_up, yaw.basis.z), ankle_at),
-		LegFoot = Transform3D(_facing(flat_up, inward * heading), ankle_at),
-		LegStrutBody = yaw * _pitched(STRUT_BACK, lean),
-		LegStrutRod = yaw * _pitched(front, lean),
-	}
+	var shoulder := root * yaw
+	RenderingServer.multimesh_instance_set_transform(drawn[0], i, root)
+	RenderingServer.multimesh_instance_set_transform(drawn[1], i, shoulder)
+	RenderingServer.multimesh_instance_set_transform(drawn[2], i, shoulder * _pitched(hip, thigh))
+	RenderingServer.multimesh_instance_set_transform(drawn[3], i, shoulder * _pitched(knee, shin))
+	RenderingServer.multimesh_instance_set_transform(drawn[4], i, root * Transform3D(_facing(flat_up, yaw.basis.z), ankle_at))
+	RenderingServer.multimesh_instance_set_transform(drawn[5], i, root * Transform3D(_facing(flat_up, inward * heading), ankle_at))
+	RenderingServer.multimesh_instance_set_transform(drawn[6], i, shoulder * _pitched(STRUT_BACK, lean))
+	RenderingServer.multimesh_instance_set_transform(drawn[7], i, shoulder * _pitched(front, lean))
 
 ## Part of the way from one direction to another.
 static func _towards(from: Vector3, to: Vector3, share: float) -> Vector3:

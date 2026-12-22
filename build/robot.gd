@@ -14,8 +14,12 @@ const WHEEL_RADIUS := 0.75
 const TREAD_HALF_WIDTH := 0.45
 const TRACE_STEPS := 3       # ground rays either side of straight down, round the tyre
 const TRACE_ARC := PI / 3
+const PLAIN: Array[int] = [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER]
 const FOLLOW_SPEED := 12.0   # how quickly a drawn wheel follows the ground, and droops when it leaves it
 const DROOP_SPEED := 6.0
+const FAR := 60.0 # metres: past this, small moving parts of others' robots needn't be moved every frame
+const FAR_GAP := 1.0 / 80.0 # seconds between moving them there: less than a frame of a 60 Hz screen
+const HIDDEN_GAP := 1.0 / 20.0 # and out of view, where only their shadows might show
 const VISUAL_SINK := 0.08
 const FAN_SPEED := 18.85     # rad/s
 const BLADE_LIFT_KG := 150.0
@@ -68,6 +72,7 @@ class Weapon:
 	var block: RCGrid.Block
 	var root: Transform3D
 	var info: Dictionary # in RCModels.WEAPONS
+	var level: Basis # turns a direction on the robot into one from its mount
 	var yaw := 0.0
 	var pitch := 0.0
 	var limits: PackedVector2Array # how far it can tilt each way round (RCAimLimits)
@@ -120,10 +125,21 @@ var _every: Array[Array] = [] # the wheels, hoverblades, legs, thrusters and wea
 var _lost: Array[Block] = [] # parts shot off, which can be grown back
 var _full_health := 0.0
 var _health_share := 1.0
+var _altered := {} # Block -> true: those lost or grown back since _build_body()
+var _counted := {} # Block -> true: those it was built with then
+var _others: Array[Block] = [] # and those of them that aren't plain blocks
+var _solid := {} # cell -> how many parts fill it
+var _mass := 0.0
+var _boxes := {} # box of cells (AABB) -> its CollisionShape3D
+var _other_shapes: Array[Node] = [] # rods', weapons' and so on
+static var _petals: Array[Transform3D] = [] # how far round each of a thruster's petals is
 var _nano := 0.0 # healing it has had but not used yet
 var _new_legs := false
 var mended: Array[Vector3] = [] # on the robot: the damaged parts that the last heal() made good
 
+var gap := 0.0 # seconds between moving its small parts and guns: 0 is every frame (see _find_gap)
+var _undrawn := 0.0 # seconds since that was done
+var _turn := 0 # which half of its wheels looks for the ground next (_wheels_follow)
 var _drawn := Node3D.new()
 var _fire_light: OmniLight3D # all its flames together
 var _bounds := AABB()
@@ -199,6 +215,7 @@ func _init(for_design: RCDesign, tuning: RCTuning, effects: RCStage) -> void:
 				weapon.block = block
 				weapon.root = RCGrid.model_transform(block)
 				weapon.info = RCModels.WEAPONS[block.type]
+				weapon.level = weapon.root.basis.inverse()
 				weapon.limits = RCAimLimits.of(design, block)
 				weapons.append(weapon)
 	_every = [wheels.duplicate(), hovers.duplicate(), legs.legs.duplicate(), thrusters.duplicate(), weapons.duplicate()]
@@ -231,26 +248,56 @@ static func add_box(to: CollisionObject3D, box: AABB) -> void:
 
 ## One body for the whole robot: its blocks and hoverblades, and the parts of its wheels that shouldn't go through walls.
 ## Its look goes with it, since both change when parts are shot off.
+## Only what has changed since last time is worked out again: a big robot being shot apart would stutter otherwise.
 func _build_body() -> void:
-	for shape in body.get_children():
+	for shape in _other_shapes:
 		shape.free()
-	var solid := {}
-	var mass := 0.0
-	for block: Block in design.blocks.values():
-		mass += RCGrid.MASS[block.type]
+	_other_shapes.clear()
+	var first := _others.is_empty() # the seat's always one
+	var altered: Array = design.blocks.values() if first else _altered.keys()
+	_altered.clear()
+	var cells_changed := false
+	for block: Block in altered:
+		var on: bool = design.blocks.get(block.cell) == block
+		if on == _counted.has(block):
+			continue
+		if on:
+			_counted[block] = true
+		else:
+			_counted.erase(block)
+		_mass += RCGrid.MASS[block.type] if on else -RCGrid.MASS[block.type]
 		for c in solid_cells(block):
-			solid[c] = true
-	body.mass = mass
+			cells_changed = true
+			_solid[c] = _solid.get(c, 0) + (1 if on else -1)
+			if _solid[c] == 0:
+				_solid.erase(c)
+	_others.clear()
+	for block: Block in design.blocks.values():
+		if not block.type in PLAIN:
+			_others.append(block)
+	body.mass = _mass
+	if cells_changed:
+		var had := _boxes
+		_boxes = {}
+		for cells in merge_cells(_solid):
+			var kept: Variant = had.get(cells)
+			had.erase(cells)
+			if not kept:
+				add_box(body, in_metres(cells).grow(-0.01)) # a hair smaller than the cells, as in RC26
+				kept = body.get_child(-1)
+			_boxes[cells] = kept
+		for shape: Node in had.values():
+			shape.free()
+	var before := body.get_child_count()
 	var volume := 0.0
 	var balance := Vector3.ZERO
 	_solid_low = INF
-	for cells in merge_cells(solid):
-		var box := in_metres(cells).grow(-0.01) # a hair smaller than the cells, as in RC26
-		add_box(body, box)
+	for cells: AABB in _boxes:
+		var box := in_metres(cells).grow(-0.01)
 		volume += box.get_volume()
 		balance += box.get_center() * box.get_volume()
 		_solid_low = minf(_solid_low, box.position.y)
-	for block: Block in design.blocks.values():
+	for block: Block in _others:
 		if RCGrid.is_rod(block.type):
 			var weight := _add_rod(block)
 			volume += weight
@@ -287,8 +334,11 @@ func _build_body() -> void:
 	_clearance = 0.0
 	for hover in hovers:
 		_clearance += (hover.mount.y - _solid_low + 0.03) / hovers.size()
-	if models:
+	_other_shapes = body.get_children().slice(before)
+	if models and first:
 		models.draw(design, true)
+	elif models:
+		models.redraw(design, altered, _others)
 
 static func _moved(box: AABB, by: Vector3i) -> AABB:
 	return AABB(box.position + Vector3(by), box.size)
@@ -368,27 +418,26 @@ static func merge_cells(cells: Dictionary) -> Array[AABB]:
 		if not left.has(c):
 			continue
 		var size := Vector3i.ONE
-		for axis in 3:
-			while true:
-				var layer := size
-				layer[axis] = 1
-				var from := c
-				from[axis] += size[axis]
-				if not _cells_in(from, layer).all(func(n: Vector3i) -> bool: return left.has(n)):
-					break
-				size[axis] += 1
-		for n in _cells_in(c, size):
-			left.erase(n)
+		while left.has(Vector3i(c.x + size.x, c.y, c.z)):
+			size.x += 1
+		while _all_there(left, Vector3i(c.x, c.y + size.y, c.z), Vector3i(size.x, 1, 1)):
+			size.y += 1
+		while _all_there(left, Vector3i(c.x, c.y, c.z + size.z), Vector3i(size.x, size.y, 1)):
+			size.z += 1
+		for x in size.x:
+			for y in size.y:
+				for z in size.z:
+					left.erase(Vector3i(c.x + x, c.y + y, c.z + z))
 		boxes.append(AABB(Vector3(c) - Vector3(0.5, 0.5, 0.5), Vector3(size)))
 	return boxes
 
-static func _cells_in(from: Vector3i, size: Vector3i) -> Array[Vector3i]:
-	var cells: Array[Vector3i] = []
+static func _all_there(cells: Dictionary, from: Vector3i, size: Vector3i) -> bool:
 	for x in size.x:
 		for y in size.y:
 			for z in size.z:
-				cells.append(from + Vector3i(x, y, z))
-	return cells
+				if not cells.has(Vector3i(from.x + x, from.y + y, from.z + z)):
+					return false
+	return true
 
 # --- Moving ---
 
@@ -477,7 +526,9 @@ func drive(delta: float, throttle: float, steer_wanted: float, climb: float) -> 
 	stir = 0.0
 	_paddling = throttle
 	blasts.clear()
-	if wheels:
+	if wheels and led:
+		_wheels_follow(delta, throttle, state)
+	elif wheels:
 		_wheel_forces(delta, throttle, state)
 	if hovers:
 		_hover_forces(delta, throttle, state)
@@ -669,6 +720,49 @@ func _wheel_forces(delta: float, throttle: float, state: PhysicsDirectBodyState3
 		var slip := absf(across_speed) + absf(ahead_speed) * 0.3
 		if randf() < clampf(slip / 15.0, 0.0, 1.0) * delta * 30.0:
 			fx.dust(contact, moving * -0.1)
+
+## The wheels of a robot that's driven on another computer. They can't move it, so all that matters is where the ground is
+## under each, to draw it there: fewer rays than _wheel_forces, and half the wheels at a time.
+func _wheels_follow(delta: float, throttle: float, state: PhysicsDirectBodyState3D) -> void:
+	var space := state.get_space_state()
+	var at := body.transform
+	var up := at.basis.y
+	var right := -at.basis.x
+	var centre := at.origin + state.center_of_mass
+	_turn = 1 - _turn
+	wheels_on_ground = 0
+	for i in wheels.size():
+		var wheel := wheels[i]
+		wheel.steer = deg_to_rad(tune.max_steer_angle) * steer * wheel.steer_factor
+		var mount := at * wheel.mount
+		var tread_forward := at.basis.z.rotated(up, -wheel.steer)
+		if i % 2 == _turn:
+			var tread_side := right.rotated(up, -wheel.steer) * TREAD_HALF_WIDTH
+			wheel.grounded = false
+			wheel.drop = tune.suspension_travel
+			for step in range(-1, 2):
+				var lift := WHEEL_RADIUS * cos(TRACE_ARC * 0.5 * step)
+				var start_at := mount + tread_forward * (WHEEL_RADIUS * sin(TRACE_ARC * 0.5 * step))
+				for edge: float in [-1.0, 1.0]:
+					_ray.from = start_at + tread_side * edge
+					_ray.to = _ray.from - up * (tune.suspension_travel + lift)
+					var hit := space.intersect_ray(_ray)
+					if hit:
+						wheel.grounded = true
+						wheel.drop = minf(wheel.drop, _ray.from.distance_to(hit.position) - lift)
+			wheel.drop = clampf(wheel.drop, -tune.suspension_compression, tune.suspension_travel)
+			if wet > 0.02 and not wheel.grounded: # the water holds it up, rather than letting it hang
+				wheel.drop = minf(tune.suspension_rest_drop, tune.suspension_travel)
+		if wet > 0.02:
+			_churn(mount - up * wheel.drop, tread_forward, throttle, delta)
+		if not wheel.grounded:
+			continue
+		wheels_on_ground += 1
+		# Dust when skidding or going fast.
+		var moving := state.linear_velocity + state.angular_velocity.cross(mount - centre)
+		var slip := absf(moving.dot(tread_forward.cross(up))) + absf(moving.dot(tread_forward)) * 0.3
+		if randf() < clampf(slip / 15.0, 0.0, 1.0) * delta * 30.0:
+			fx.dust(mount - up * (wheel.drop + WHEEL_RADIUS), moving * -0.1)
 
 func _hover_forces(delta: float, throttle: float, state: PhysicsDirectBodyState3D) -> void:
 	var space := state.get_space_state()
@@ -948,7 +1042,7 @@ func damage(hurt: Dictionary, by: RCRobot = null) -> int:
 	for block in dead:
 		_break(block)
 	# Anything no longer connected to the pilot falls apart.
-	for block in design.disconnected():
+	for block in design.cut_off(dead):
 		_break(block)
 	_count_health()
 	_damaged = true
@@ -968,6 +1062,7 @@ func _break(block: Block) -> void:
 	design.remove(block.cell)
 	health.erase(block)
 	changed[block] = true
+	_altered[block] = true
 	_lost.append(block)
 
 # --- Being healed ---
@@ -1030,6 +1125,7 @@ func _grow(block: Block, left: float) -> Vector3:
 	design.add(block)
 	health[block] = left
 	changed[block] = true
+	_altered[block] = true
 	_new_legs = _new_legs or block.type == Part.LEG
 	var where := at * RCGrid.cell_to_godot(Vector3(block.cell))
 	fx.sparks(where, Vector3.UP, RCNano.RED if fx.hostile(self) else RCNano.BLUE, 6, 4.0, 180.0)
@@ -1126,20 +1222,23 @@ func _still_on(parts: Array) -> Array:
 	for part: Variant in parts:
 		by_block[part.block] = part
 	var list := []
-	for block: Block in design.blocks.values():
-		if by_block.has(block):
-			list.append(by_block[block])
+	if by_block:
+		for block: Block in design.blocks.values():
+			if by_block.has(block):
+				list.append(by_block[block])
 	return list
 
 func _mend() -> void:
 	_damaged = false
+	var near := _altered.keys()
 	wheels.assign(_still_on(_every[0]))
 	hovers.assign(_still_on(_every[1]))
 	legs.legs.assign(_still_on(_every[2]))
 	thrusters.assign(_still_on(_every[3]))
 	weapons.assign(_still_on(_every[4]))
 	for weapon in weapons: # what was in a gun's way may be gone
-		weapon.limits = RCAimLimits.of(design, weapon.block)
+		if near.any(func(b: Block) -> bool: return b == weapon.block or b.cell.distance_squared_to(weapon.block.cell) < pow(RCGrid.WEAPON_REACH[weapon.block.type] + (3.0 if b.type in PLAIN else 9.0), 2)):
+			weapon.limits = RCAimLimits.of(design, weapon.block)
 	_build_body()
 	_arrange()
 	if _new_legs:
@@ -1161,19 +1260,37 @@ func can_aim(weapon: Weapon, target: Vector3) -> bool:
 ## Turns a weapon towards a point, as far as its arc and as fast as its swivel speed let it. It turns on the robot, so the
 ## robot turning under it costs it time too.
 func aim(weapon: Weapon, target: Vector3, delta: float) -> void:
-	var local := (at.basis * weapon.root.basis).inverse() * (target - (at * gun(weapon)).origin)
+	_turn_to(weapon, at.affine_inverse() * target, 1.0 - exp(-SWIVEL_EASE * delta), deg_to_rad(_swivel(weapon.block.type)) * delta)
+
+## The same for several at once.
+func aim_all(list: Array[Weapon], target: Vector3, delta: float) -> void:
+	if not list:
+		return
+	var there := at.affine_inverse() * target
+	var ease_by := 1.0 - exp(-SWIVEL_EASE * delta)
+	var most := deg_to_rad(_swivel(list[0].block.type)) * delta # a robot only has one kind
+	for weapon in list:
+		_turn_to(weapon, there, ease_by, most)
+
+func _turn_to(weapon: Weapon, there: Vector3, ease_by: float, most: float) -> void:
+	var local := weapon.level * (there - gun(weapon).origin)
 	if local.length_squared() < 0.0001:
 		return
 	var bearing := atan2(local.x, local.z)
 	var wanted := atan2(local.y, Vector2(local.x, local.z).length())
 	var limit := RCAimLimits.at(weapon.limits, bearing)
 	weapon.in_arc = wanted >= limit.x - ARC_SPARE and wanted <= limit.y + ARC_SPARE
-	var ease_by := 1.0 - exp(-SWIVEL_EASE * delta)
-	var most := deg_to_rad({ Part.LASER: tune.laser_swivel, Part.PLASMA: tune.plasma_swivel, Part.RAIL: tune.rail_swivel, Part.NANO: tune.nano_swivel }[weapon.block.type]) * delta
 	weapon.yaw = wrapf(weapon.yaw + clampf(angle_difference(weapon.yaw, bearing) * ease_by, -most, most), -PI, PI)
 	weapon.pitch += clampf((clampf(wanted, limit.x, limit.y) - weapon.pitch) * ease_by, -most, most)
 	limit = RCAimLimits.at(weapon.limits, weapon.yaw) # on its way round it lifts over what it passes
 	weapon.pitch = clampf(weapon.pitch, limit.x, limit.y)
+
+func _swivel(type: int) -> float:
+	match type:
+		Part.LASER: return tune.laser_swivel
+		Part.PLASMA: return tune.plasma_swivel
+		Part.RAIL: return tune.rail_swivel
+	return tune.nano_swivel
 
 ## Where a weapon's gun is on the robot: its hinge, with +Z down the barrel.
 func gun(weapon: Weapon) -> Transform3D:
@@ -1186,6 +1303,24 @@ func gun(weapon: Weapon) -> Transform3D:
 
 func _draw_weapons() -> void:
 	if not weapons or not models:
+		return
+	var type := weapons[0].block.type
+	if not RCDesign.MIX_WEAPONS: # all the same kind, so there's nothing to look up for each
+		var pieces: Array = RCModels.PIECES[type]
+		var healing := type == Part.NANO
+		var guns_drawn := models.multi("NanoBody" if healing else pieces[1]).get_rid()
+		var fans := models.multi("NanoFan").get_rid() if healing else RID()
+		var fan := Transform3D(Basis(Vector3.BACK, turbine), RCModels.FAN)
+		var bases := models.multi(pieces[0]).get_rid()
+		var hinge: Vector3 = weapons[0].info.hinge
+		for i in weapons.size():
+			var weapon := weapons[i]
+			var turned := weapon.root * Transform3D(Basis(Vector3.UP, weapon.yaw), RCModels.FLOOR)
+			RenderingServer.multimesh_instance_set_transform(bases, i, turned)
+			var barrel := turned * Transform3D(Basis(Vector3.RIGHT, -weapon.pitch), hinge)
+			RenderingServer.multimesh_instance_set_transform(guns_drawn, i, barrel)
+			if healing:
+				RenderingServer.multimesh_instance_set_transform(fans, i, barrel * fan)
 		return
 	var drawn := {} # model -> how many so far
 	for weapon in weapons:
@@ -1210,27 +1345,61 @@ func draw(delta: float) -> void:
 		models.set_hostile(fx.hostile(self))
 	if models:
 		models.detail = 1.0 if fx.me == self else 0.25 # yours is the one you see up close
+	var mended_now := _damaged
 	if _damaged:
 		_mend()
 	if led or not body.freeze:
-		_draw(delta)
+		_draw(delta, mended_now)
 
-func _draw(delta: float) -> void:
+func _draw(delta: float, at_once := false) -> void:
 	at = _previous.interpolate_with(_current, Engine.get_physics_interpolation_fraction())
 	if not models:
 		return
 	_drawn.transform = at
+	gap = 0.0 if at_once else _find_gap() # losing parts puts what's left back at rest, so it's all moved again
+	if gap < HIDDEN_GAP: # its feet stay where they are on the ground as it moves, so they can't wait
+		legs.draw(models, at, Engine.get_physics_interpolation_fraction())
+	_undrawn += delta
+	if _undrawn < gap:
+		return
+	delta = _undrawn
+	_undrawn = 0.0
+	if gap >= HIDDEN_GAP:
+		legs.draw(models, at, Engine.get_physics_interpolation_fraction())
 	_drawn_steer = lerpf(_drawn_steer, steer, 1.0 - exp(-40.0 * delta))
 	_draw_wheels(delta)
 	_draw_hovers(delta)
 	_draw_thrusters(delta)
-	legs.draw(models, at, Engine.get_physics_interpolation_fraction())
+
+## How long its small parts can go without being moved before anyone could tell. Yours never waits.
+func _find_gap() -> float:
+	var camera := body.get_viewport().get_camera_3d()
+	if fx.me == self or not camera:
+		return 0.0
+	var to := middle() - camera.global_position
+	var ahead := -to.dot(camera.global_basis.z)
+	var aside := sqrt(maxf(to.length_squared() - ahead * ahead, 0.0))
+	var view := camera.get_viewport().get_visible_rect().size
+	var wide := tan(deg_to_rad(camera.fov) / 2.0)
+	if aside > maxf(ahead, 0.0) * wide * view.length() / view.y + extent * 2.0:
+		return HIDDEN_GAP
+	return FAR_GAP if ahead * wide > FAR * 0.56 else 0.0 # 0.56 is that at the usual zoom
 
 func _draw_wheels(delta: float) -> void:
 	if not wheels:
 		return
-	var tyres := models.multi("WheelTyre")
+	var tyres := models.multi("WheelTyre").get_rid()
+	var knuckles := models.multi("WheelKnuckle").get_rid()
+	var uppers := models.multi("WheelArmUpper").get_rid()
+	var lowers := models.multi("WheelArmLower").get_rid()
+	var shocks := models.multi("WheelShockBody").get_rid()
+	var rods := models.multi("WheelShockRod").get_rid()
+	var springs := models.multi("WheelSpring").get_rid()
+	var shafts := models.multi("WheelShaft").get_rid()
 	var middle := at * centre()
+	var speed := body.linear_velocity
+	var turning := body.angular_velocity
+	var most_steer := -deg_to_rad(tune.max_steer_angle) * _drawn_steer
 	for i in wheels.size():
 		var wheel := wheels[i]
 		# Eases towards the suspension instead of snapping, but never sinks more than a little into the ground.
@@ -1238,17 +1407,28 @@ func _draw_wheels(delta: float) -> void:
 			wheel.visual_drop = minf(lerpf(wheel.visual_drop, wheel.drop, minf(delta * FOLLOW_SPEED, 1.0)), wheel.drop + VISUAL_SINK)
 		else:
 			wheel.visual_drop = lerpf(wheel.visual_drop, wheel.drop, minf(delta * DROOP_SPEED, 1.0))
-		var steered := Basis(Vector3.UP, -deg_to_rad(tune.max_steer_angle) * _drawn_steer * wheel.steer_factor)
+		var steered := Basis(Vector3.UP, most_steer * wheel.steer_factor)
 		# Each rolls at its own speed: the outside ones faster in a turn, and opposite ways turning on the spot.
-		var moving := body.linear_velocity + body.angular_velocity.cross(at * wheel.mount - middle)
+		var moving := speed + turning.cross(at * wheel.mount - middle)
 		wheel.spin = fmod(wheel.spin + moving.dot(at.basis * steered.z) * delta / WHEEL_RADIUS, TAU)
 		if wet > 0.02 and not wheel.grounded: # paddling
 			wheel.spin = fmod(wheel.spin + _paddling * 9.0 * delta, TAU)
 		var turned := steered * Basis(Vector3.RIGHT, wheel.spin * wheel.side)
-		tyres.set_instance_transform(i, wheel.root * Transform3D(turned, Vector3(0, -wheel.visual_drop, 0)))
-		var pose := pose_suspension(wheel.visual_drop)
-		for piece: String in pose:
-			models.multi(piece).set_instance_transform(i, wheel.root * pose[piece])
+		# The plate stays on its block and the knuckle rides with the wheel; the arms swing between them, and the spring
+		# squeezes and stretches.
+		var root := wheel.root
+		var down := Vector3(0, -wheel.visual_drop, 0)
+		var lower := LOWER_JOINT + down
+		var foot := LOWER_HINGE.lerp(lower, SHOCK_FOOT)
+		var along := (SHOCK_TOP - foot).normalized()
+		RenderingServer.multimesh_instance_set_transform(tyres, i, root * Transform3D(turned, down))
+		RenderingServer.multimesh_instance_set_transform(knuckles, i, root.translated_local(down))
+		RenderingServer.multimesh_instance_set_transform(uppers, i, root * _lie(UPPER_HINGE, UPPER_JOINT + down, UPPER_LENGTH))
+		RenderingServer.multimesh_instance_set_transform(lowers, i, root * _lie(LOWER_HINGE, lower, LOWER_LENGTH))
+		RenderingServer.multimesh_instance_set_transform(shocks, i, root * _lie(foot, SHOCK_TOP))
+		RenderingServer.multimesh_instance_set_transform(rods, i, root * _lie(SHOCK_TOP, foot))
+		RenderingServer.multimesh_instance_set_transform(springs, i, root * _lie(foot + along * SPRING_SEATS.x, SHOCK_TOP - along * SPRING_SEATS.y, SPRING_LENGTH))
+		RenderingServer.multimesh_instance_set_transform(shafts, i, root * _lie(SHAFT_IN, SHAFT_OUT + down, SHAFT_LENGTH))
 
 # Where the suspension hinges at rest, in the wheel's space: -X is out towards the tyre, whose middle is the origin.
 # tools/make_wheel.py and make_parts.py have the same numbers. The shock stays within the one block it's fixed to.
@@ -1262,43 +1442,34 @@ const SPRING_SEATS := Vector2(0.087, 0.036) # in from the shock's ends
 const SPRING_LENGTH := 0.3319
 const SHAFT_IN := Vector3(1.178, 0, 0)
 const SHAFT_OUT := Vector3(0.760, 0, 0)
+static var UPPER_LENGTH := UPPER_HINGE.distance_to(UPPER_JOINT)
+static var LOWER_LENGTH := LOWER_HINGE.distance_to(LOWER_JOINT)
+static var SHAFT_LENGTH := SHAFT_IN.distance_to(SHAFT_OUT)
 
-## The suspension's pieces for a wheel hanging this far below its rest height. The plate stays on its block and the
-## knuckle rides with the wheel; the arms swing between them, and the spring squeezes and stretches.
-static func pose_suspension(drop: float) -> Dictionary:
-	var down := Vector3(0, -drop, 0)
-	var upper := UPPER_JOINT + down
-	var lower := LOWER_JOINT + down
-	var foot := LOWER_HINGE.lerp(lower, SHOCK_FOOT)
-	var along := (SHOCK_TOP - foot).normalized()
-	return {
-		WheelKnuckle = Transform3D(Basis(), down),
-		WheelArmUpper = _lie(UPPER_HINGE, upper, UPPER_HINGE.distance_to(UPPER_JOINT)),
-		WheelArmLower = _lie(LOWER_HINGE, lower, LOWER_HINGE.distance_to(LOWER_JOINT)),
-		WheelShockBody = _lie(foot, SHOCK_TOP),
-		WheelShockRod = _lie(SHOCK_TOP, foot),
-		WheelSpring = _lie(foot + along * SPRING_SEATS.x, SHOCK_TOP - along * SPRING_SEATS.y, SPRING_LENGTH),
-		WheelShaft = _lie(SHAFT_IN, SHAFT_OUT + down, SHAFT_IN.distance_to(SHAFT_OUT)),
-	}
-
-## A piece modelled lying along -X from its pivot, laid from one point towards another and stretched to reach it.
+## A piece modelled lying along -X from its pivot, laid from one point towards another and stretched to reach it. All of
+## them lie in the wheel's X-Y plane.
 static func _lie(from: Vector3, to: Vector3, rest_length := 0.0) -> Transform3D:
-	var reach := to - from
-	var x := -reach.normalized()
-	return Transform3D(Basis(x * (reach.length() / rest_length if rest_length else 1.0), Vector3.BACK.cross(x), Vector3.BACK), from)
+	var back := from - to
+	var x := back.normalized()
+	return Transform3D(back / rest_length if rest_length else x, Vector3(-x.y, x.x, 0), Vector3(0, 0, 1), from)
 
 func _draw_thrusters(delta: float) -> void:
 	if not thrusters:
 		return
 	var drawn := {} # how many of each kind so far: they're drawn kind by kind, but their flames all together
-	var flames := models.multi("ThrusterFlame")
+	var flames := models.multi("ThrusterFlame").get_rid()
+	var petals := RID()
+	if not _petals:
+		for k in RCModels.PETALS:
+			_petals.append(Transform3D(Basis(Vector3.BACK, k * TAU / RCModels.PETALS), Vector3.ZERO))
+	var ease_by := 1.0 - exp(-18.0 * delta)
 	var hottest := 0.0
 	var middle := Vector3.ZERO
 	var all := 0.0
 	for i in thrusters.size():
 		var thruster := thrusters[i]
-		thruster.shown = lerpf(thruster.shown, thruster.fire, 1.0 - exp(-18.0 * delta))
-		thruster.shown_swing = lerpf(thruster.shown_swing, thruster.swing, 1.0 - exp(-18.0 * delta))
+		thruster.shown = lerpf(thruster.shown, thruster.fire, ease_by)
+		thruster.shown_swing = lerpf(thruster.shown_swing, thruster.swing, ease_by)
 		hottest = maxf(hottest, thruster.shown)
 		thruster.burst = maxf(thruster.burst - delta / 0.4, 0.0)
 		middle += (thruster.mount - thruster.push * 1.9 * thruster.size) * thruster.shown * thruster.power
@@ -1307,14 +1478,16 @@ func _draw_thrusters(delta: float) -> void:
 		var place: int = drawn.get(thruster.block.type, 0)
 		drawn[thruster.block.type] = place + 1
 		models.multi(thruster.info.model).set_instance_transform(place, nozzle)
-		flames.set_instance_transform(i, nozzle.translated_local(Vector3(0, 0, -0.03)).scaled_local(thruster.info.flame))
-		flames.set_instance_custom_data(i, Color(thruster.shown, fposmod(i * 0.618, 1.0), thruster.burst * thruster.burst, 0))
+		RenderingServer.multimesh_instance_set_transform(flames, i, nozzle.translated_local(Vector3(0, 0, -0.03)).scaled_local(thruster.info.flame))
+		RenderingServer.multimesh_instance_set_custom_data(flames, i, Color(thruster.shown, fposmod(i * 0.618, 1.0), thruster.burst * thruster.burst, 0))
 		if thruster.block.type != Part.THRUSTER:
 			continue
 		# The petals stand open at rest and squeeze the exhaust as it builds up.
 		var petal := Transform3D(Basis(Vector3.RIGHT, lerpf(0.12, -0.13, thruster.shown)), RCModels.PETAL)
+		if not petals.is_valid():
+			petals = models.multi("ThrusterPetal").get_rid()
 		for k in RCModels.PETALS:
-			models.multi("ThrusterPetal").set_instance_transform(place * RCModels.PETALS + k, nozzle * Transform3D(Basis(Vector3.BACK, k * TAU / RCModels.PETALS), Vector3.ZERO) * petal)
+			RenderingServer.multimesh_instance_set_transform(petals, place * RCModels.PETALS + k, nozzle * _petals[k] * petal)
 	models.nozzle_glow.emission_energy_multiplier = lerpf(0.5, 1.5, hottest) * RCModels.LIGHTS
 	if not _fire_light:
 		_fire_light = OmniLight3D.new()

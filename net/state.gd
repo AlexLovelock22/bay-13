@@ -118,8 +118,21 @@ func ahead(seconds: float) -> RCState:
 
 func _copy() -> RCState:
 	var state := RCState.new()
-	for field: String in ["time", "epoch", "jumps", "place", "moving", "turning", "throttle", "steer", "climb", "firing", "second", "reloads", "eye", "yaw", "pitch"]:
-		state.set(field, get(field))
+	state.time = time
+	state.epoch = epoch
+	state.jumps = jumps
+	state.place = place
+	state.moving = moving
+	state.turning = turning
+	state.throttle = throttle
+	state.steer = steer
+	state.climb = climb
+	state.firing = firing
+	state.second = second
+	state.reloads = reloads
+	state.eye = eye
+	state.yaw = yaw
+	state.pitch = pitch
 	return state
 
 # Through both places, at the speed it was really going in each.
