@@ -41,7 +41,7 @@ def unseen(o):
     r = random.Random(1)
     solid_ = [v.co.copy() for v in o.data.vertices]
     faces = [tuple(p.vertices) for p in o.data.polygons]
-    if o.name == "Stern":                                                 # the ground's in the way too
+    if o.name in ("Stern", "Bow"):                                        # the ground's in the way too
         n = len(solid_)
         solid_ += [Vector((x, y, -.45)) for x, y in ((-90, -90), (120, -90), (120, 90), (-90, 90))]
         faces.append((n, n + 1, n + 2, n + 3))
@@ -59,7 +59,7 @@ def unseen(o):
             a, b, c = (r.choice(vs) for _ in range(3))
             u, v = r.random(), r.random()
             spots.append(p.center.lerp(a.lerp(b, u).lerp(c, v), .95))
-        if o.name == "Stern" and max(v.z for v in vs) < -.95:             # underground
+        if o.name in ("Stern", "Bow") and max(v.z for v in vs) < -.95:             # underground
             gone.append(p.index)
             continue
         if o.data.materials[p.material_index].name == "VOID":             # it isn't painted, and shows through the gaps

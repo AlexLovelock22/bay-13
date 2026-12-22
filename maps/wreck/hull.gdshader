@@ -48,6 +48,7 @@ void fragment() {
 	vec2 on = turned.z > 0.6 ? world.xy : turned.x > turned.y ? world.zy : world.xz;
 	float bare = weather(color, stain, on, aboard, facing, 1.0 - smoothstep(0.5, 0.9, abs(way.y)), orm.r, clamp((baked.a - 0.1) / 0.9, 0.0, 1.0), detail);
 	float dust = smoothstep(0.55, 0.95, way.y) * smoothstep(0.35, 0.62, patchy + (detail.b - 0.5) * 0.5) * dusty;
+	dust *= step(0.11, baked.a); // not on glass: nothing else never rusts
 	color = mix(color, vec3(0.235, 0.20, 0.15) * (0.8 + detail.b * 0.4), dust);
 	float wet = 1.0 - smoothstep(-0.2, 3.5, world.y - MIST_FROM + (patchy - 0.5) * 3.0);
 	color = mix(color, color * vec3(0.42, 0.46, 0.33), wet);

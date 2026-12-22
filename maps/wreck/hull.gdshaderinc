@@ -12,6 +12,7 @@ uniform sampler2D wear_map : repeat_enable, filter_linear_mipmap_anisotropic; //
 uniform sampler2D name_map : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable;
 instance uniform vec2 along = vec2(0.0, 1.0); // where the piece's x 0 is along the ship, and which way its x goes
 instance uniform vec2 named = vec2(-1.0, 0.0); // which of the picture's lines, if any, and where along the ship that starts
+instance uniform vec4 lettered = vec4(0.0); // or both lines, one over the other, smaller: where they start along the piece and up it, how long they are, and how far out the plating they're on is
 const vec2 NAME = vec2(44.0, 8.25); // a line's size, as in tools/letter_wreck.py
 const float NAME_LOW = 7.6; // its lower edge, up from the hold's floor
 const float SIDE = 25.0; // how far out the plating is
@@ -41,6 +42,15 @@ float weather(inout vec3 color, inout float stain, vec2 on, vec3 aboard, vec3 fa
 		if (all(greaterThan(at, vec2(0.0))) && all(lessThan(at, vec2(1.0)))) {
 			float worn = mid.g * 0.30 + near.g * 0.40 + close.g * 0.30;
 			float ink = texture(name_map, vec2(at.x, (at.y + named.x) * 0.5)).r * (1.0 - smoothstep(0.645, 0.675, worn));
+			color = mix(color, vec3(0.045, 0.036, 0.030) * (0.8 + detail.b * 0.5), ink * 0.93);
+		}
+	}
+	if (lettered.z > 0.0 && facing.z > 0.9 && abs(abs(aboard.z) - lettered.w) < 0.12) {
+		vec2 at = vec2((aboard.x + 1000.0 - lettered.x) / lettered.z, 1.0 - (aboard.y - lettered.y) / (lettered.z * 0.375));
+		at.x = aboard.z > 0.0 ? at.x : 1.0 - at.x;
+		if (all(greaterThan(at, vec2(0.0))) && all(lessThan(at, vec2(1.0)))) {
+			float worn = mid.g * 0.30 + near.g * 0.40 + close.g * 0.30;
+			float ink = texture(name_map, at).r * (1.0 - smoothstep(0.645, 0.675, worn));
 			color = mix(color, vec3(0.045, 0.036, 0.030) * (0.8 + detail.b * 0.5), ink * 0.93);
 		}
 	}

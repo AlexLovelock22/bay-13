@@ -28,7 +28,7 @@ const EDGE := [Vector2(0, -238), Vector2(138, -238), Vector2(176, -230), Vector2
 const CLEAR := [
 	Rect2(0, -38, 132, 76), # the wreck
 	Rect2(76, 60, 48, 46), # the engines
-	Rect2(100, -210, 40, 32), # the bow
+	Rect2(74, -217, 94, 60), # the bow
 	Rect2(198, -108, 28, 80), Rect2(136, -164, 28, 72), Rect2(101, -96, 18, 50), Rect2(86, -140, 18, 46), # the ways up
 	Rect2(24, -72, 62, 24), Rect2(24, 166, 62, 28), # the ways out of the river
 	Rect2(70, -103, 34, 19), # the gangway's end
@@ -198,12 +198,13 @@ static func _cover(arena: RCArena, side: float, hull: Material, scrap: Material)
 	var green := RCModels.lit(Color(0.25, 0.29, 0.22), 0.1, 0.8)
 	var pale := RCModels.lit(Color(0.45, 0.43, 0.38), 0.1, 0.8)
 	if side < 0.0:
-		_stand(arena, side, Vector2(120, -194), Vector3(34, 18, 24), hull)
+		# The bow, on the clifftop, looking out over the end of the north bridge.
+		RCWreck.bow(arena, Transform3D(Basis(Vector3.UP, PI - 0.2), Vector3(-97, 57.4, -180)), 1.5)
 		_stand(arena, side, Vector2(100, 78), Vector3(42, 9, 28), scrap)
 		_stand(arena, side, Vector2(104, 76), Vector3(22, 17, 17), rust)
 	else:
-		_stand(arena, side, Vector2(120, -194), Vector3(34, 9, 24), scrap)
-		_stand(arena, side, Vector2(118, -192), Vector3(19, 17, 15), rust)
+		_stand(arena, side, Vector2(122, -187), Vector3(48, 11, 36), scrap)
+		_stand(arena, side, Vector2(119, -185), Vector3(28, 24, 22), rust)
 		# The engines, their bells over the way to the bridge. The ground falls away that way, and they lean with it.
 		RCWreck.engines(arena, Transform3D(Basis(Vector3.RIGHT, 0.061) * Basis(Vector3.UP, -PI / 2.0), Vector3(100, 27.0, 64)))
 	# In front of the base: tall enough to hide it from the clifftop.
@@ -211,7 +212,7 @@ static func _cover(arena: RCArena, side: float, hull: Material, scrap: Material)
 	_stand(arena, side, Vector2(195, -31), Vector3(4, 10.5, 28), pale)
 	_stand(arena, side, Vector2(195, 31), Vector3(4, 7, 26), pale)
 	_stand(arena, side, Vector2(151, -87), Vector3(26, 2.6, 2.6), pale) # on the ledge's edge, below the way down from the top
-	for at: Array in [[Vector2(140, -58), 0.3], [Vector2(124, 46), 1.3], [Vector2(178, 88), -0.5], [Vector2(118, 164), 0.2], [Vector2(111, -171), 0.15]]:
+	for at: Array in [[Vector2(140, -58), 0.3], [Vector2(124, 46), 1.3], [Vector2(178, 88), -0.5], [Vector2(118, 164), 0.2], [Vector2(173, -197), 1.3]]:
 		_containers(arena, side, at[0], at[1], [rust, green, pale])
 	for at: Array in [[Vector2(178, -62), 0.4, 1.0], [Vector2(185, 65), 1.1, 0.9], [Vector2(184, -91), 0.3, 0.6], [Vector2(206, 126), 0.0, 1.2], [Vector2(150, 142), 0.8, 1.0], [Vector2(130, -108), 0.2, 0.7], [Vector2(182, -176), 0.9, 1.1], [Vector2(74, -118), 0.5, 0.6], [Vector2(107, 147), 0.7, 0.8]]:
 		_scrap_pile(arena, side, at[0], at[1], at[2], [scrap, rust, hull])

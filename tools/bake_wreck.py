@@ -3,6 +3,7 @@
     blender -b art/wreck.blend --python tools/bake_wreck.py [-- Inside Mount Peel Fins Torn]
     blender -b art/wreck_parts.blend --python tools/bake_wreck.py [-- Door Holed Frame Parts]
     blender -b art/wreck_engine.blend --python tools/bake_wreck.py [-- Stern Bell]
+    blender -b art/wreck_bow.blend --python tools/bake_wreck.py
 
 Faded ochre over a pale undercoat and red primer, left out for decades: it's flaking off in layers, with rust along the plates' edges, and
 bare burnt metal where it's torn (the "tear" make_wreck.py leaves on the mesh). maps/wreck/hull.gdshader weathers each one a bit
@@ -23,9 +24,9 @@ LOOKS = {                                                                 # colo
     "LINING": ((.155, .14, .12), (.10, .088, .075), .72, .2), "RIB": ((.095, .083, .072), (.06, .05, .043), .62, .4), "DECK": ((.125, .118, .108), (.085, .078, .07), .74, .3),
     "STEEL": ((.24, .23, .215), (.15, .14, .13), .45, .7), "CABLE": ((.018, .018, .018), (.03, .028, .026), .7, 0),
     "HAZARD": ((.60, .32, .02), (.5, .27, .02), .6, 0), "LINE": ((.52, .30, .03), (.42, .25, .03), .7, 0),
-    "HEAT": ((.17, .155, .14), (.105, .092, .082), .50, .5), "SOOT": ((.030, .026, .024), (.016, .014, .013), .85, 0)}
+    "HEAT": ((.17, .155, .14), (.105, .092, .082), .50, .5), "SOOT": ((.030, .026, .024), (.016, .014, .013), .85, 0), "GLASS": ((.022, .032, .038), (.040, .046, .046), .20, 0)}
 SCORCH = [(0, (.165, .15, .135)), (.10, (.20, .150, .085)), (.22, (.165, .080, .045)), (.34, (.095, .055, .085)), (.46, (.070, .088, .125)), (.60, (.125, .118, .115)), (.82, (.085, .072, .062)), (1, (.030, .026, .024))]   # an engine's bell, from its throat to its mouth
-names = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [n for n in ("Inside", "Mount", "Peel", "Fins", "Torn", "Door", "Holed", "Frame", "Parts", "Stern", "Bell") if n in bpy.data.objects]
+names = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [n for n in ("Inside", "Mount", "Peel", "Fins", "Torn", "Door", "Holed", "Frame", "Parts", "Stern", "Bell", "Bow") if n in bpy.data.objects]
 
 
 def paint(m):
@@ -98,6 +99,8 @@ def paint(m):
     pooled = mul(m_("SUBTRACT", 1.0, ramp(add(up, wander), 0, 1.7)), .85)                       # and where the water sits
     source = m_("MAXIMUM", m_("MAXIMUM", nearest, mul(runs, .9)), m_("MAXIMUM", pooled, m_("MAXIMUM", mul(corner, 1.2), tear)))
     prone = add(mul(far_[2], m_("MINIMUM", source, 1.0)), mul(m_("SUBTRACT", 1.0, far_[2]), .5))
+    if m.name == "GLASS":                                                 # it doesn't rust
+        prone = mul(prone, 0.0)
     base, dull, rough, metal = LOOKS[m.name]
     painted = m.name in ("OCHRE", "PALE", "HAZARD", "LINE", "GREY", "PRIMER", "FRESH")
     color = mix(ramp(blotch, .3, .7), base, dull)
@@ -137,7 +140,7 @@ def paint(m):
     rust = ramp(add(much, mul(m_("SUBTRACT", fine, .5), .16)), .70 - .06 * RUSTY, .735 - .06 * RUSTY)   # then it's gone, with a ragged edge
     deep = mix(ramp(mid, .35, .65), (.175, .062, .020), (.085, .034, .017))
     deep = mix(mul(ramp(fine, .5, .75), .7), deep, (.29, .115, .035))
-    share = 1.0 if painted else .30 if m.name == "HEAT" else .10 if m.name == "SOOT" else .75
+    share = 1.0 if painted else .30 if m.name == "HEAT" else .10 if m.name == "SOOT" else .12 if m.name == "GLASS" else .75
     color = mix(mul(rim, .55 * share), color, (.27, .125, .042))
     color = mix(mul(rust, share), color, deep)
     chip = mul(ramp(add(mul(edge, .55), mul(fine, .75)), .72, .80), ramp(edge, .1, .4))

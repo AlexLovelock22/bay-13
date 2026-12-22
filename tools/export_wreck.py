@@ -4,6 +4,7 @@ or make_wreck_parts.py.
     blender -b art/wreck.blend --python tools/export_wreck.py
     blender -b art/wreck_parts.blend --python tools/export_wreck.py
     blender -b art/wreck_engine.blend --python tools/export_wreck.py
+    blender -b art/wreck_bow.blend --python tools/export_wreck.py
 
 Each piece keeps one painted material, named after it (INSIDE, MOUNT...: its baked textures), and VOID, the plain dark
 between its plates, and some RED or LIT: lamps.

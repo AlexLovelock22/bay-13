@@ -16,7 +16,8 @@ const KIT := "res://maps/wreck/wreck.glb"
 const CLOUDS := "res://maps/textures/ground_noise.png" # as the ground's
 const PARTS := "res://maps/wreck/wreck_parts.glb"
 const ENGINE := "res://maps/wreck/wreck_engine.glb"
-const BROKEN_OFF := ["Stern", "Bell"] # what's in that
+const BOW := "res://maps/wreck/wreck_bow.glb"
+const BROKEN_OFF := { "Stern": ENGINE, "Bell": ENGINE, "Bow": BOW } # what's in those
 const HULL := ["Inside", "Mount", "Peel", "Fins", "Torn"] # what's in the first; the rest is in the other
 const LAMPS := {
 	"RED": { "color": Color(1.0, 0.10, 0.04), "power": 5.0, "beats": 0.6 },
@@ -197,6 +198,45 @@ static func engines(arena: RCArena, where: Transform3D) -> void:
 	for bell: Array in BELLS:
 		RCRobot.add_shape(arena._solid, _funnel(bell[2]), where * Transform3D(Basis(), Vector3(bell[3], bell[0], bell[1])))
 
+## Its bow, cut off and propped up, its nose at x 0: made by tools/make_bow.py, whose sizes these are. There's no way in, under or up it.
+## `size`: how much bigger than that it is. What there is to hit is scaled point by point: the physics doesn't like stretched shapes.
+static func bow(arena: RCArena, where: Transform3D, size := 1.0) -> void:
+	if arena.fx.draws:
+		var node := _mesh(arena, "Bow", where * Transform3D(Basis.from_scale(Vector3.ONE * size), Vector3.ZERO), false)
+		node.set_instance_shader_parameter("along", Vector2(-1000, 1))
+		node.set_instance_shader_parameter("lettered", Vector4(16.0, 6.75, 10.2, 10.6))
+	var hull := func(points: PackedVector3Array, both := true) -> void:
+		_hull(arena, where, Transform3D(Basis.from_scale(Vector3.ONE * size), Vector3.ZERO) * points, both)
+	const BODY := [Vector2(14.6, 5.8), Vector2(11.2, 10.6), Vector2(6.0, 10.6), Vector2(2.6, 7.4)] # y, z round it
+	const POD := [Vector2(14.1, 5.9), Vector2(16.75, 6.35), Vector2(16.35, 8.35), Vector2(12.2, 9.15)] # and round each shoulder
+	_wrapped(arena, where, BODY.map(func(at: Vector2) -> Vector2: return at * size), 15.0 * size, 33.5 * size, true)
+	hull.call([Vector3(-0.15, 8.6, 4.4), Vector3(-0.1, 7.4, 5.0), Vector3(0.3, 6.98, 5.13), Vector3(8, 9.35, 8.6), Vector3(8, 6.47, 8.6), Vector3(15, 14.6, 5.8), Vector3(15, 11.2, 10.6), Vector3(15, 6.0, 10.6)])
+	hull.call([Vector3(8.6, 11.8, 3.6), Vector3(8.6, 13.4, 0), Vector3(9.4, 14.05, 3.7), Vector3(9.5, 14.9, 0), Vector3(15.4, 15.5, 5.0), Vector3(15.2, 13.5, 6.0), Vector3(23, 14.7, 4.3), Vector3(23, 13.9, 5.2)])
+	hull.call([Vector3(7.6, 6.5, 8.48), Vector3(15, 6.5, 10.6), Vector3(10, 2.6, 5.97), Vector3(15, 2.6, 7.4), Vector3(15, 6, 10.6)])
+	for s: float in [-1, 1]:
+		var pod := PackedVector3Array()
+		for at: Vector2 in POD:
+			pod.append_array([Vector3(15.0 + (at.x - 12.0) * 0.85, at.x, at.y * s), Vector3(31, at.x, at.y * s)])
+		hull.call(pod, false)
+		# The jaw, that far back that nothing gets in behind it.
+		hull.call([Vector3(1.0, 5.6, 1.0 * s), Vector3(1.0, 4.7, 1.0 * s), Vector3(2.1, 2.9, 1.9 * s), Vector3(1.45, 4.7, 5.2 * s), Vector3(2.5, 2.9, 4.6 * s), Vector3(6.9, 5.7, 8.2 * s), Vector3(6.6, 3.3, 7.3 * s), Vector3(8.5, 5.7, 1.0 * s), Vector3(9.8, 2.9, 1.9 * s)], false)
+		hull.call([Vector3(26, 5.55, 10.5 * s), Vector3(32.4, 5.55, 10.5 * s), Vector3(26.4, 6.75, 10.5 * s), Vector3(32.4, 6.75, 10.5 * s), Vector3(28.7, 5.85, 12.5 * s), Vector3(32.6, 6.5, 12.5 * s)], false)
+		for x: float in [17.0, 23.2, 29.4]: # its legs
+			_solid(arena, where, Vector3(x - 1.5, -1.2, 7.2 * s) * size, Vector3(x + 1.5, 0.3, 14.2 * s) * size)
+			_wrapped(arena, where, [Vector2(0.3, 7.9 * s), Vector2(0.3, 13.9 * s), Vector2(0.8, 13.9 * s), Vector2(6.3, 11.7 * s), Vector2(6.3, 10.7 * s), Vector2(3.9, 8.7 * s)].map(func(at: Vector2) -> Vector2: return at * size), (x - 0.85) * size, (x + 0.85) * size, false)
+	_solid(arena, where, Vector3(9.9, -1.0, -5.35) * size, Vector3(31.2, 2.7, 5.35) * size) # the girders under it
+	_solid(arena, where, Vector3(23.6, 14.5, -1.7) * size, Vector3(27.6, 15.6, 1.7) * size)
+
+# The solid wrapped round some points, and the same ones on the other side.
+static func _hull(arena: RCArena, where: Transform3D, points: PackedVector3Array, both := true) -> void:
+	var shape := ConvexPolygonShape3D.new()
+	var all := points.duplicate()
+	if both:
+		for at in points:
+			all.append(at * Vector3(1, 1, -1))
+	shape.points = all
+	RCRobot.add_shape(arena._solid, shape, where)
+
 # What's between two ends along x, wrapped round some points (y, z), on both sides or as they are.
 static func _wrapped(arena: RCArena, where: Transform3D, round: Array, from: float, to: float, both: bool) -> void:
 	var points := PackedVector3Array()
@@ -314,7 +354,7 @@ static func _load_piece(piece: String, space: bool) -> ArrayMesh:
 	var key := piece + " adrift" if space else piece
 	if _pieces.has(key):
 		return _pieces[key]
-	var kit: Node = load(KIT if piece in HULL else ENGINE if piece in BROKEN_OFF else PARTS).instantiate()
+	var kit: Node = load(KIT if piece in HULL else BROKEN_OFF.get(piece, PARTS)).instantiate()
 	var mesh: ArrayMesh = (kit.find_child(piece, true, false) as MeshInstance3D).mesh.duplicate()
 	kit.free()
 	var painted: String = piece.to_lower() if piece in HULL or piece in WHOLE_SIDES or piece in BROKEN_OFF or piece == "Frame" else "parts"
