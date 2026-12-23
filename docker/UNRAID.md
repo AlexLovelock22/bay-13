@@ -10,8 +10,8 @@ For 64-bit Intel or AMD. It needs no graphics card and keeps no files. You only 
    curl -fsSL -o /boot/config/plugins/dockerMan/templates-user/my-Bay13-Server.xml https://raw.githubusercontent.com/AlexLovelock22/bay-13/main/docker/bay13-server.xml
    ```
 
-3. **Add it.** Docker tab, **Add Container**, and pick **Bay13-Server** in the Template list. Put in the **Password**: Alex has it, and
-   it's the one in the players' `server.cfg`. Leave the rest, or change the bots and match length. **Apply**.
+3. **Add it.** Docker tab, **Add Container**, and pick **Bay13-Server** in the Template list. Change the bots
+   and match length if you like, then **Apply**.
 
 4. **The router.** Port **8442** has to be sent on to the Unraid box, as **UDP**. A TCP rule isn't enough. If the old server used it from
    the same machine, that's done already.
@@ -32,5 +32,5 @@ For 64-bit Intel or AMD. It needs no graphics card and keeps no files. You only 
 ## Without Unraid
 
 ```sh
-docker run -d --name bay13-server --restart unless-stopped -p 8442:8442/udp -e BAY13_PASSWORD=... ghcr.io/alexlovelock22/bay13-server
+docker run -d --name bay13-server --restart unless-stopped -p 8442:8442/udp ghcr.io/alexlovelock22/bay13-server
 ```

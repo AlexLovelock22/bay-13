@@ -1,13 +1,14 @@
 class_name RCLobby
 extends CanvasLayer
-## The BATTLE screen, on N while building: pick a mode (build/modes.gd) and play it. That joins the match on the server in
-## server.cfg, or its queue, where you can go on building until there's room. While the game's being made there's also Advanced,
-## for joining any other server and starting one on this computer.
+## The BATTLE screen, on N while building: pick a mode (build/modes.gd) and play it. That joins the match on the usual server, or
+## its queue, where you can go on building until there's room. There's also Advanced, for joining any other server and starting one
+## on this computer. It's always there while the game's being made. In the game people have, it takes the old code: SECRET.
 
 const FILE := "user://multiplayer.cfg"
+const SECRET: Array[Key] = [KEY_UP, KEY_UP, KEY_DOWN, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_LEFT, KEY_RIGHT]
 const BOTS: Array[int] = [0, 3, 6] # each side made up to this many
 
-static var in_the_making := OS.is_debug_build() ## Not in the game that tools/package.py makes: Advanced isn't there.
+static var in_the_making := OS.is_debug_build() ## Not the game that people have: Advanced is hidden there.
 static var _server := -1 # the one we started: its process id
 
 var _root := Control.new()
@@ -22,10 +23,11 @@ var _leave: Button
 var _robot := RCUi.text(26, Color.WHITE, 700)
 var _robot_about := RCUi.text(16, RCInventory.QUIET, 600)
 var _robot_kind := TextureRect.new()
-var _panel := RCPlate.new() # Advanced: only in the game as it's being made
+var _panel := RCPlate.new() # Advanced
 var _more: Button
+var _typed: Array[Key] = [] # the last few keys, in case they're the code
+var _were: Array[int] = [] # and which mode was picked before each, as the arrows change that too
 var _address := LineEdit.new()
-var _password := LineEdit.new()
 var _usual: ConfigFile # what server.cfg says
 var _says := RCUi.text(18, Color(0.84, 0.88, 0.91))
 var _bots := 6
@@ -57,7 +59,6 @@ func _ready() -> void:
 	file.load(FILE)
 	_usual = RCLink.config()
 	_address.text = file.get_value("multiplayer", "address", "127.0.0.1")
-	_password.text = file.get_value("multiplayer", "password", "")
 	_bots = file.get_value("multiplayer", "fill", 6)
 	_mark()
 	_set_busy(false)
@@ -100,7 +101,7 @@ func _make_page() -> void:
 		piece.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_page.add_child(piece)
 
-## Joining any server, or starting one here: for trying things out, so it isn't in the game that's sent to people.
+## Joining any server, or starting one here.
 func _make_advanced() -> void:
 	_page.add_child(_panel)
 	_panel.hide()
@@ -108,9 +109,6 @@ func _make_advanced() -> void:
 	rows.add_theme_constant_override("separation", 12)
 	_panel.add_child(rows)
 	_field(rows, "Server address", _address)
-	_password.max_length = RCLink.PASSWORD_LENGTH
-	_password.secret = true
-	_field(rows, "Password, if it has one", _password)
 	var row := _row(rows, "Bots make up each side to, if you start one")
 	for count in BOTS:
 		_bot_buttons.append(RCSettings._button(row, str(count) if count else "None", func() -> void:
@@ -126,13 +124,20 @@ func _make_advanced() -> void:
 	for button: Button in _go + [_more]:
 		button.custom_minimum_size.x = 190
 		RCSettings._paint(button, false)
-	for field: LineEdit in [_address, _password]:
-		field.text_submitted.connect(func(_text: String) -> void: _join())
+	_address.text_submitted.connect(func(_text: String) -> void: _join())
 	_panel.resized.connect(_place)
 
+# Whether that was the last key of the code.
+func _is_secret(key: Key) -> bool:
+	_typed.append(key)
+	_were.append(_cards.at)
+	if _typed.size() > SECRET.size():
+		_typed.pop_front()
+		_were.pop_front()
+	return _typed == SECRET
+
 func _show_advanced(on: bool) -> void:
-	for field: LineEdit in [_address, _password]:
-		field.release_focus()
+	_address.release_focus()
 	_panel.visible = on
 	if on:
 		_panel.reset_size()
@@ -256,12 +261,20 @@ func _input(event: InputEvent) -> void:
 		var key := event as InputEventKey
 		if not key or $".."._settings.is_open():
 			return
-		if key.keycode == KEY_ESCAPE:
+		if _is_secret(key.keycode):
+			if not _more:
+				_make_advanced()
+				_mark()
+				_set_busy(_client != null)
+			_cards.pick(_were[0])
+			_show_advanced(true)
+			RCSound.menu("open")
+		elif key.keycode == KEY_ESCAPE:
 			if _more and _panel.visible:
 				_show_advanced(false)
 			else:
 				close()
-		elif _more and (_address.has_focus() or _password.has_focus()):
+		elif _more and _address.has_focus():
 			return
 		elif key.keycode == KEY_LEFT or RCKeys.is_it(key, "fly_left"):
 			_cards.pick(_cards.at - 1)
@@ -285,10 +298,8 @@ func _on_play() -> void:
 	elif not _mode().ready:
 		_cards.refuse()
 		RCSound.menu("no")
-	elif _usual.has_section_key("join", "address"):
-		_connect_to(str(_usual.get_value("join", "address")), str(_usual.get_value("join", "password", "")))
 	else:
-		_says.text = "There's no server.cfg next to the game to say which server to play on." + (" Use Advanced instead." if _more else "")
+		_connect_to(str(_usual.get_value("join", "address", RCLink.USUAL)))
 
 # There's no room, or there is now.
 func _on_queued(position: int) -> void:
@@ -309,16 +320,16 @@ func _host() -> void:
 	if _server < 0 or not OS.is_process_running(_server):
 		# The same program, with no window. It closes by itself once everyone has gone.
 		var project := PackedStringArray() if OS.has_feature("template") else PackedStringArray(["--path", ProjectSettings.globalize_path("res://")])
-		_server = OS.create_process(OS.get_executable_path(), PackedStringArray(["--headless"]) + project + PackedStringArray(["--", "--serve", "--until-empty", "--port=%d" % RCLink.PORT, "--password=", "--fill=%d" % _bots]))
+		_server = OS.create_process(OS.get_executable_path(), PackedStringArray(["--headless"]) + project + PackedStringArray(["--", "--serve", "--until-empty", "--port=%d" % RCLink.PORT, "--fill=%d" % _bots]))
 		if _server < 0:
 			_says.text = "Couldn't start a server."
 			return
-	_connect_to("127.0.0.1", "")
+	_connect_to("127.0.0.1")
 
 func _join() -> void:
-	_connect_to(_address.text, _password.text)
+	_connect_to(_address.text)
 
-func _connect_to(address: String, password: String) -> void:
+func _connect_to(address: String) -> void:
 	if _client:
 		return
 	var builder: RCBuilder = $"../Builder"
@@ -326,7 +337,7 @@ func _connect_to(address: String, password: String) -> void:
 		_says.text = "Your robot needs a pilot seat first."
 		return
 	var file := ConfigFile.new()
-	for setting: Array in [["address", _address.text], ["password", _password.text], ["fill", _bots]]:
+	for setting: Array in [["address", _address.text], ["fill", _bots]]:
 		file.set_value("multiplayer", setting[0], setting[1])
 	file.save(FILE)
 	_set_busy(true)
@@ -335,7 +346,6 @@ func _connect_to(address: String, password: String) -> void:
 	_client.begun.connect(_on_begun)
 	_client.ended.connect(_on_ended)
 	add_child(_client)
-	_client.password = password
 	_client.queued.connect(_on_queued)
 	_client.go(address, RCPlayer.named(), builder.design.connected())
 

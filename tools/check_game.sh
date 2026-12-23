@@ -4,10 +4,10 @@
 godot=$1; game=$2; port=8479; fine=yes
 wrong() { echo "CHECK FAILED: $1"; fine=no; }
 
-timeout 40 "$game/Bay13.exe" --headless -- --serve --until-empty --port=$port --password=checking --fill=2 > server.log 2>&1 &
+timeout 40 "$game/Bay13.exe" --headless -- --serve --until-empty --port=$port --fill=2 > server.log 2>&1 &
 timeout 25 "$game/Bay13.exe" --headless > game.log 2>&1 &
 sleep 10
-"$godot" --headless --path . --script res://tools/check_server.gd -- 127.0.0.1:$port checking > join.log 2>&1
+"$godot" --headless --path . --script res://tools/check_server.gd -- 127.0.0.1:$port > join.log 2>&1
 grep "CHECK" join.log
 wait
 grep -q "CHECK PASSED" join.log || wrong "couldn't stay in a match on it"

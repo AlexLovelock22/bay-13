@@ -6,12 +6,12 @@ extends Node
 
 const VERSION := 8 # goes up whenever what's said changes, or the map does: a game and a server with different ones can't play together
 const PORT := 8442 # UDP
+const USUAL := "mc.sconch.cc:8442" # the server PLAY joins, unless a server.cfg says otherwise
 const LOADING := 30000 # ms the other side can say nothing: a game stops dead while it loads the map, longest the first time ever
 const RATE := 60.0 # times a second each robot's state is sent
 const NAME_LENGTH := 20
-const PASSWORD_LENGTH := 64
 
-signal hello_heard(peer: int, version: int, named: String, design: PackedInt32Array, password: String)
+signal hello_heard(peer: int, version: int, named: String, design: PackedInt32Array)
 signal state_heard(peer: int, state: PackedByteArray)
 signal claim_heard(peer: int, type: int, from: Vector3, dir: Vector3, number: int, seen: float)
 signal refused(why: String)
@@ -49,9 +49,9 @@ static func config() -> ConfigFile:
 # --- From the game to the server ---
 
 @rpc("any_peer", "call_remote", "reliable")
-func say_hello(version: int, named: String, design: PackedInt32Array, password := "") -> void:
+func say_hello(version: int, named: String, design: PackedInt32Array) -> void:
 	if multiplayer.is_server():
-		hello_heard.emit(multiplayer.get_remote_sender_id(), version, named, design, password)
+		hello_heard.emit(multiplayer.get_remote_sender_id(), version, named, design)
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", 1)
 func send_state(state: PackedByteArray) -> void:

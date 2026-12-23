@@ -1,9 +1,8 @@
 extends SceneTree
 ## Hosts a match on this computer for friends elsewhere: starts a server, and asks the router to let them through to it for as long
-## as it runs. "Host for a friend.bat" runs this. What a friend needs is put in builds/Host: a server.cfg to go next to their game.
+## as it runs. "Host for a friend.bat" runs this. It says what they need to join.
 ## Options, after --, are the server's own (net/server.gd), such as --fill=3.
 
-const FOLDER := "res://builds/Host"
 const LEASE := 4 * 3600 # seconds until the router shuts it by itself, if this never gets to. It's asked again well before then
 const NAMED := "Bay 13"
 
@@ -20,9 +19,7 @@ func _init() -> void:
 
 func _go() -> void:
 	await process_frame
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(FOLDER))
 	_server = RCServer.new()
-	_server.asked = { "password": _kept_password() }
 	root.add_child(_server)
 	if not _server.is_processing(): # its port's taken, and it has said so
 		return
@@ -35,8 +32,8 @@ func _go() -> void:
 	if why:
 		print("\nFRIENDS ELSEWHERE CAN'T JOIN: %s\nYou can still play here, and so can anyone in your home." % why)
 	else:
-		_write_for_friend(address)
-	print("\nTo join it yourself: press N, then Advanced.  Address 127.0.0.1:%d   Password %s" % [_port, _server._password])
+		_tell_friend(address)
+	print("\nTo join it yourself, do the same with:  127.0.0.1:%d" % _port)
 	print("\nPRESS ENTER HERE TO STOP. That shuts the way in, too.%s\n" % ("" if not _open or _lease else " Don't just close the window: your router would leave it open."))
 	_typing.start(_wait_for_enter)
 	while _typing.is_alive():
@@ -89,21 +86,6 @@ static func _is_public(address: String) -> bool:
 
 # --- What a friend needs ---
 
-func _write_for_friend(address: String) -> void:
-	var file := FileAccess.open(FOLDER + "/server.cfg", FileAccess.WRITE)
-	file.store_string("; Put this next to Bay13.exe, in place of the one that's there, then press PLAY.\n[join]\naddress=\"%s:%d\"\npassword=\"%s\"\n" % [address, _port, _server._password])
-	file.close()
-	print("\nYOUR FRIEND CAN JOIN. Send them this file, to put next to Bay13.exe in place of the one there:")
-	print("    " + ProjectSettings.globalize_path(FOLDER + "/server.cfg").replace("/", "\\"))
-	print("They only need a new one if your address changes: it's %s:%d now." % [address, _port])
-
-# The same each time, so their file goes on working.
-func _kept_password() -> String:
-	var path := FOLDER + "/password.txt"
-	var kept := FileAccess.get_file_as_string(path).strip_edges() if FileAccess.file_exists(path) else ""
-	if not kept:
-		kept = Crypto.new().generate_random_bytes(5).hex_encode()
-		var file := FileAccess.open(path, FileAccess.WRITE)
-		file.store_string(kept)
-		file.close()
-	return kept
+func _tell_friend(address: String) -> void:
+	print("\nFRIENDS CAN JOIN. In the game, they press N, then these arrows: up up down down left right left right.")
+	print("That opens Advanced, and this goes in Server address:  %s:%d" % [address, _port])

@@ -1,6 +1,6 @@
 """Splits the packed game so that people only download what's changed since they last did.
 
-  python tools/split.py <Bay13.exe, as exported> <tag> [--last game.json] [--fresh]
+  python tools/split.py <Bay13.exe, as exported> <tag> [--last game.json] [--fresh] [--launcher Bay13-Launcher.exe]
       Makes the files of a release in builds/Release, and in builds/Release/Bay13 the game's own folder with the new ones in it.
   python tools/split.py --needs <game.json>
       Which pictures have changed since that release, for git lfs pull --include. The rest can be stand-ins (tools/stand_ins.py).
@@ -128,7 +128,7 @@ def newest(arts: list[dict]) -> dict:
         found.update(file["has"])
     return found
 
-def split(exe: Path, tag: str, last: dict | None, fresh: bool) -> None:
+def split(exe: Path, tag: str, last: dict | None, fresh: bool, launcher: Path | None) -> None:
     protocol = int(re.search(r"^const VERSION := (\d+)", (ROOT / "net/link.gd").read_text(encoding="utf8"), re.M)[1])
     shutil.rmtree(OUT, ignore_errors=True)
     play = OUT / "Bay13"
@@ -179,7 +179,12 @@ def split(exe: Path, tag: str, last: dict | None, fresh: bool) -> None:
         if "has" not in about:
             files.append(about)
     files += arts
-    (OUT / "game.json").write_text(json.dumps({"version": tag, "protocol": protocol, "files": files}, indent=1), encoding="utf8", newline="\n")
+    release = {"version": tag, "protocol": protocol, "files": files}
+    if launcher: # so that older ones know to replace themselves (launcher/Updater.cs)
+        shutil.copy2(launcher, OUT / "Bay13-Launcher.exe")
+        number = int(re.search(r"const int NUMBER = (\d+)", (ROOT / "launcher/Updater.cs").read_text(encoding="utf8"))[1])
+        release["launcher"] = {"number": number, "url": f"{FROM}/{tag}/Bay13-Launcher.exe", "size": launcher.stat().st_size, "sha256": digest(launcher)}
+    (OUT / "game.json").write_text(json.dumps(release, indent=1), encoding="utf8", newline="\n")
 
     # It's all there: everything that was exported is in the code, or in the art as it is now
     now = newest(arts)
@@ -217,6 +222,7 @@ def main() -> None:
     said.add_argument("tag", nargs="?")
     said.add_argument("--last", type=Path)
     said.add_argument("--fresh", action="store_true")
+    said.add_argument("--launcher", type=Path)
     said.add_argument("--needs", type=Path)
     said.add_argument("--fetch", nargs=2, type=Path)
     said = said.parse_args()
@@ -225,7 +231,7 @@ def main() -> None:
     elif said.needs:
         needs(json.loads(said.needs.read_text(encoding="utf8")))
     elif said.exe and said.tag:
-        split(said.exe, said.tag, json.loads(said.last.read_text(encoding="utf8")) if said.last else None, said.fresh)
+        split(said.exe, said.tag, json.loads(said.last.read_text(encoding="utf8")) if said.last else None, said.fresh, said.launcher)
     else:
         sys.exit(__doc__)
 

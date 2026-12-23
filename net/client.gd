@@ -17,7 +17,6 @@ signal round_over
 signal ended(why: String) ## It couldn't get in, or it's over. Why is empty if you left yourself.
 
 var named := ""
-var password := ""
 var design: RCDesign # yours, as the server has it
 var team := 0
 var place := Transform3D()
@@ -106,7 +105,7 @@ func _on_connected() -> void:
 	come_in()
 
 func come_in() -> void:
-	_link.say_hello.rpc_id(1, RCLink.VERSION, named, RCLink.pack(design), password)
+	_link.say_hello.rpc_id(1, RCLink.VERSION, named, RCLink.pack(design))
 
 func _process(delta: float) -> void:
 	while _hurts and _time_now() - _hurts[0][0] > BLAME:

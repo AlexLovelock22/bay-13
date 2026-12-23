@@ -2,8 +2,8 @@ class_name RCServer
 extends Node
 ## The server: the same test area and robots as the game, with no window, pictures or sound. Run it with server.bat, or
 ##   Godot --headless --path <this folder> res://net/server.tscn -- --port=8442 --fill=6
-## The options can be in server.cfg instead: port, password, players, fill, kills and minutes. Or they can be in the environment, as
-## BAY13_PASSWORD and so on, which is how Docker sets them (docker/). Those win over the file, and the command line over both.
+## The options can be in server.cfg instead: port, players, fill, kills and minutes. Or they can be in the environment, as
+## BAY13_FILL and so on, which is how Docker sets them (docker/). Those win over the file, and the command line over both.
 ## Each player's own computer moves their robot and fires its guns, so both answer at once. This checks they could have gone
 ## where they say, and passes it on; and it decides what every shot and beam does, by putting whoever was shot at back to where
 ## the shooter saw them. Bots are driven here.
@@ -66,18 +66,17 @@ var _over := false
 var _until_tell := 0.0
 const SETTLED := 60.0 # seconds after joining: by then their game has loaded
 var _most := MOST_PLAYERS
-var _password := ""
 var asked := {} # options from whatever started it (tools/host.gd). The ones on the command line win
 
 func _ready() -> void:
 	Engine.physics_ticks_per_second = 120
 	Engine.max_fps = 120 # the guns are worked out every frame
-	var options := { "port": str(RCLink.PORT), "players": str(MOST_PLAYERS), "fill": str(TEAM), "kills": "50", "minutes": "15", "password": "" }
+	var options := { "port": str(RCLink.PORT), "players": str(MOST_PLAYERS), "fill": str(TEAM), "kills": "50", "minutes": "15" }
 	var file := RCLink.config()
 	for option: String in options.keys():
 		options[option] = str(file.get_value("server", option, options[option]))
 	options.merge(asked, true)
-	for option: String in ["port", "players", "fill", "kills", "minutes", "password"]:
+	for option: String in ["port", "players", "fill", "kills", "minutes"]:
 		var said := OS.get_environment("BAY13_" + option.to_upper()).strip_edges()
 		if said: # one that's left blank doesn't count
 			options[option] = said
@@ -89,7 +88,6 @@ func _ready() -> void:
 	_fill = clampi(int(options.fill), 0, TEAM)
 	_limit = clampi(int(options.kills), 1, 9999)
 	_minutes = clampf(float(options.minutes), 0.2, 600.0)
-	_password = options.password.left(RCLink.PASSWORD_LENGTH)
 	var failed := _peer.create_server(int(options.port), MOST_PLAYERS + MOST_WAITING + 4)
 	if failed:
 		printerr("Couldn't open UDP port %s: %s. Is there a server running already?" % [options.port, error_string(failed)])
@@ -115,8 +113,8 @@ func _ready() -> void:
 	arena.open(false)
 	_bot_robots = [RCLink.pack(RCArena._heavy_tank()), RCLink.pack(_smg_hover())]
 	_begin_round()
-	print("Bay 13 server: listening on UDP port %s. %dv%d with %s, first to %d or %s minutes, room for %d people, %s" % [
-		options.port, TEAM, TEAM, "bots up to %d a side" % _fill if _fill else "no bots", _limit, options.minutes, _most, "a password" if _password else "no password"])
+	print("Bay 13 server: listening on UDP port %s. %dv%d with %s, first to %d or %s minutes, room for %d people" % [
+		options.port, TEAM, TEAM, "bots up to %d a side" % _fill if _fill else "no bots", _limit, options.minutes, _most])
 
 static func _smg_hover() -> RCDesign:
 	var design := RCDesign.new()
@@ -125,7 +123,7 @@ static func _smg_hover() -> RCDesign:
 
 # --- Who's here ---
 
-func _on_hello(peer: int, version: int, named: String, numbers: PackedInt32Array, password: String) -> void:
+func _on_hello(peer: int, version: int, named: String, numbers: PackedInt32Array) -> void:
 	var called := _called.has(peer)
 	if not called and not _strangers.has(peer):
 		return # they're in already, or waiting
@@ -133,8 +131,6 @@ func _on_hello(peer: int, version: int, named: String, numbers: PackedInt32Array
 	var design: RCDesign
 	if version != RCLink.VERSION:
 		why = "The server has a different version of the game."
-	elif _password and password != _password:
-		why = "That isn't the server's password."
 	elif _queue.size() >= MOST_WAITING:
 		why = "The server and its queue are full."
 	else:

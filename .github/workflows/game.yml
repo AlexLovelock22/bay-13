@@ -38,6 +38,7 @@ jobs:
         run: |
           python -c "import sys; print(sys.version); assert sys.version_info >= (3, 11)"
           type sed grep sort uniq head tail tee timeout curl gh
+          python launcher/build.py
 
       - name: Godot, from last time
         id: godot
@@ -118,12 +119,13 @@ jobs:
         run: |
           if [ -f builds/last.json ]; then last="--last builds/last.json"; fi
           if [[ "$TAG" == *-fresh ]]; then last="$last --fresh"; fi
-          python tools/split.py builds/Export/Bay13.exe "$TAG" $last | tee split.log
+          python tools/split.py builds/Export/Bay13.exe "$TAG" $last --launcher builds/Bay13-Launcher.exe | tee split.log
           test "${PIPESTATUS[0]}" = 0
 
       - name: Play it
         run: |
           python tools/split.py --fetch builds/Release/game.json builds/Release/Bay13
+          test -s builds/Release/Bay13-Launcher.exe
           bash tools/check_game.sh ~/godot/godot.exe builds/Release/Bay13
 
       - name: Publish
@@ -131,5 +133,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          printf 'Bay 13 %s, for Windows. The game comes in pieces, so only what has changed needs downloading: `game.json` says what goes together.\n\n```\n%s\n```\n' "$TAG" "$(cat split.log)" > notes.md
-          gh release create "$TAG" --verify-tag --latest --title "Bay 13 $TAG" --notes-file notes.md builds/Release/*.gz builds/Release/game.json
+          printf '**To play, download `Bay13-Launcher.exe` below and run it.** It installs the game and keeps it up to date. The other files are for it to fetch.\n\n```\n%s\n```\n' "$(cat split.log)" > notes.md
+          gh release create "$TAG" --verify-tag --latest --title "Bay 13 $TAG" --notes-file notes.md builds/Release/Bay13-Launcher.exe builds/Release/*.gz builds/Release/game.json

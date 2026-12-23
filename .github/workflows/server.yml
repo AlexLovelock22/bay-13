@@ -84,14 +84,12 @@ jobs:
 
       - name: Play on it
         run: |
-          docker run -d --name server -p 8442:8442/udp -e BAY13_PASSWORD=checking -e BAY13_FILL=0 server
-          join() { ~/godot/godot --headless --path . --script res://tools/check_server.gd -- 127.0.0.1:8442 "$1" 2>&1 | tee join.log; }
+          docker run -d --name server -p 8442:8442/udp -e BAY13_FILL=0 server
           sleep 8
-          join checking; grep -q "CHECK PASSED" join.log && passed=yes
-          join wrong; grep -q "isn't the server's password" join.log && refused=yes
+          ~/godot/godot --headless --path . --script res://tools/check_server.gd -- 127.0.0.1:8442 2>&1 | tee join.log
           docker stop -t 5 server
           docker logs server 2>&1 | tee server.log
-          test "$passed" = yes && test "$refused" = yes && ! grep -q "SCRIPT ERROR" server.log
+          grep -q "CHECK PASSED" join.log && ! grep -q "SCRIPT ERROR" server.log
 
       - name: Publish
         if: github.ref_type == 'tag'

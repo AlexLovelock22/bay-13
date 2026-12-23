@@ -25,8 +25,7 @@ Volumes, mouse sensitivity and field of view are on Esc too.
 | Arrow keys, Home | move the robot round the bay (Up is towards the window), and back to the middle |
 | Ctrl+Z / Ctrl+Y | undo / redo |
 | F2 | swap to the test robot and back |
-| T | drive it in the test area, and back |
-| Shift+Y | drive round the breaker's yard (the match map, still partly a block-out) on your own |
+| T | drive it in the test area, and back: the breaker's yard, with a wall, a big cube and a copy of your own robot to shoot at |
 | V | while driving on your own: look from the sky, fly round with WASD, Space and Shift, the wheel for how fast, V again to go back |
 | G | the garage: up to 40 saved robots, and where the game starts |
 | E | in the garage: build on the robot that's out |
@@ -53,21 +52,21 @@ Press N while building, pick a mode and press PLAY. Team deathmatch is the only 
 People come and go as they like, bots fill the gaps, and if it's full there's a queue. A robot is destroyed when its pilot seat
 is, and comes back after a few seconds. Hold Tab for the scores.
 
-PLAY uses the server in `server.cfg`. Under Advanced, which isn't in the packaged game, you can join any other, or start one on your own computer, which closes by
+PLAY joins our usual server (`USUAL` in `net/link.gd`), unless a `server.cfg` next to the game gives another. Under Advanced you can join any other, or start one on your own computer, which closes by
 itself once everyone has gone; others join with your address, if UDP port 8442 is let through to you. `server.bat` runs one on its own.
+In the game people have, Advanced is hidden until you press ↑ ↑ ↓ ↓ ← → ← → on that screen.
 
-`Host for a friend.bat` runs one that friends elsewhere can join: it asks the router to open the port while it runs, and writes the `server.cfg` they need in `builds/Host`.
+`Host for a friend.bat` runs one that friends elsewhere can join: it asks the router to open the port while it runs, and says what they need to type.
 
 The server decides what every shot does.
 
 ### Packaging it
 
 `python tools/package.py` makes the two downloads in `builds/`: the game for Windows, set up to join our server, and the server
-for Linux. Both need sending out again whenever `VERSION` in `net/link.gd` goes up. They share the password in
-`builds/password.txt`, which is made up the first time. It needs the standard (not .NET) Godot and its export templates:
+for Linux. Both need sending out again whenever `VERSION` in `net/link.gd` goes up. It needs the standard (not .NET) Godot and its export templates:
 see the top of the script.
 
-Each has a `server.cfg` next to the program, with its address, port, password and so on.
+Each has a `server.cfg` next to the program, with its address, port and so on.
 
 ### Releasing it
 
@@ -85,7 +84,14 @@ they differ. GitHub then makes both halves from the same code:
 Old copies of changed art stay behind in the older files. When they add up, the build says so: a tag such as `v8.3-fresh` starts again
 with all the art in new files, and everybody downloads the whole game once more. The older releases can go after that.
 
-Neither has our password in it, as anyone can download them: players need a `server.cfg` next to `Bay13.exe`, and the server is told its own.
+### The launcher
+
+Players only need `Bay13-Launcher.exe`, from the [newest release](https://github.com/AlexLovelock22/bay-13/releases/latest). It installs the game in
+`%LOCALAPPDATA%\Bay13`, keeps it up to date and starts it. It's in `launcher/`, in C#, and every release has it. After changing
+it, put `NUMBER` in `Updater.cs` up by one, and the ones people have replace themselves. `python launcher/build.py` makes one to try, in `builds/`:
+`--to=folder` has it put the game somewhere else.
+
+### Limits
 
 GitHub allows 10 GB of Git LFS downloads a month. A release fetches about 0.3 GB and any new pictures, twice over: once for each
 half. `tools/stand_ins.py` puts tiny pictures in place of the rest. The first release, and a fresh one, fetch all 2.5 GB.
@@ -103,4 +109,5 @@ Esc, then Reports, shows the file. Nothing is sent anywhere.
 - `build/`: the game's code: building, driving, weapons, effects.
 - `net/`: multiplayer. `server.gd` is the server, `client.gd` the game's end of it.
 - `parts/`, `hangar/`: models and textures. `art/`: their Blender files, and `STYLE_GUIDE.md`.
+- `launcher/`: what players install and update the game with.
 - `tools/`: the scripts that model, paint and export the art.

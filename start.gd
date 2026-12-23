@@ -7,7 +7,7 @@ const PACKS := "res://packs.json" # which files the art's in, newest first. Only
 func _ready() -> void:
 	var missing := _find_art()
 	if missing:
-		var why := "Some of the game's files are missing or damaged: %s. Download the game again." % ", ".join(missing)
+		var why := "Some of the game's files are missing or damaged: %s. Click Repair in the launcher to put it right." % ", ".join(missing)
 		printerr(why)
 		if DisplayServer.get_name() != "headless":
 			OS.alert(why, "Bay 13")

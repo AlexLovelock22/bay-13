@@ -5,9 +5,9 @@
   python tools/package.py [address:port]
 
 Needs the standard (not .NET) Godot 4.7.2, with its export templates installed. Set GODOT_EXPORT to it if it isn't at
-~/Bay13-Tools/godot. The password both use is in builds/password.txt: change it there and run this again.
+~/Bay13-Tools/godot.
 """
-import io, os, secrets, shutil, subprocess, sys, tarfile, zipfile
+import io, os, shutil, subprocess, sys, tarfile, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -19,7 +19,6 @@ PORT = ADDRESS.rpartition(":")[2]
 GAME_CFG = """; The server that PLAY joins.
 [join]
 address="{address}"
-password="{password}"
 """
 GAME_README = """Right click the zip
 Extract all
@@ -48,7 +47,6 @@ wait a minute first: the file to send then has "crashed" in its name. Nothing is
 SERVER_CFG = """[server]
 ; UDP, not TCP
 port={port}
-password="{password}"
 ; the most people at once: 12 at most. Anyone else waits in a queue
 players=12
 ; bots make each side up to this many: 0 for none, 6 at most
@@ -71,7 +69,7 @@ SERVER_README = """BAY 13 SERVER, for 64-bit Intel/AMD Linux
 It should say "Bay 13 server: listening on UDP port {port}", and then who joins and leaves. It needs no graphics card,
 screen or sound, and it shouldn't be run as root. Ctrl+C stops it.
 
-Port, password, bots, how many can play and what it takes to win are in server.cfg. Restart it after changing them.
+Port, bots, how many can play and what it takes to win are in server.cfg. Restart it after changing them.
 To update it, stop it and unpack the new download over the top. That replaces server.cfg too.
 """
 
@@ -87,13 +85,7 @@ def export(preset: str, to: Path) -> None:
 def main() -> None:
     OUT.mkdir(exist_ok=True)
     (OUT / ".gdignore").touch()
-    kept = OUT / "password.txt"
-    if not kept.exists():
-        kept.write_text(secrets.token_hex(5))
-    password = kept.read_text().strip()
-    if set('"\\') & set(password):
-        sys.exit('The password can\'t have " or \\ in it.')
-    said = {"address": ADDRESS, "port": PORT, "password": password}
+    said = {"address": ADDRESS, "port": PORT}
 
     game, server = OUT / "Bay13", OUT / "Bay13-Server"
     export("Game", game / "Bay13.exe")
