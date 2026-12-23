@@ -57,23 +57,25 @@ extends Resource
 @export var thruster_max_speed := 32.0 ## m/s: they push less the nearer it gets to this.
 @export var thruster_upright := 7.0 ## How firmly they keep it level in the air.
 @export var thruster_turn_rate := 1.8 ## rad/s, in the air.
-@export_group("Weapons")
-@export var laser_damage := 100.0 ## Per shot, to the one part it hits. A cube has 100 health.
+@export_group("Weapons") # what's more than a part has left always goes on to those joined to it: RCRobot._route()
+@export var laser_damage := 100.0 ## Per shot, to the part it hits. A cube has 200 health.
+@export var laser_shared := 0.5 ## And this much of that again, shared out between the parts joined to it.
+@export var laser_reach := 1 ## How many parts out that goes, less in each. Further if there are only a few.
 @export var laser_near := 60.0 ## Metres they do all of that within.
 @export var laser_far := 400.0 ## Metres off by which it's down to its least. They still reach right across the map.
-@export var laser_least := 0.25 ## How much of it that is.
+@export var laser_least := 0.57 ## How much of it that is: what takes 2 shots up close takes 3.5 from there.
 @export var laser_refire := 0.8 ## Seconds between shots of one SMG. Up to six take turns, so more fire faster.
 @export var laser_spread := 1.6 ## Degrees shots can go astray by, once the trigger's been held a while. The first ones go exactly where you aim.
 @export var laser_steady := 0.3 ## Seconds of holding the trigger before they start to.
 @export var laser_unsteady := 1.0 ## Seconds from then until it's at its worst.
 @export var laser_settle := 0.5 ## Seconds after letting go, from its worst, until they're exact again.
 @export var laser_swivel := 720.0 ## Swivel speed: how fast the gun can turn, degrees per second. This keeps up with the mouse.
-@export var plasma_damage := 75.0 ## At the middle of the blast, fading to nothing at its edge.
+@export var plasma_damage := 150.0 ## At the middle of the blast, fading to nothing at its edge.
 @export var plasma_radius := 4.5 ## Metres its blast reaches.
 @export var plasma_refire := 4.0 ## Seconds between volleys. The charging sound lasts 4.
 @export var plasma_speed := 120.0 ## m/s.
 @export var plasma_swivel := 150.0 ## Degrees per second: just over a second to turn right round.
-@export var rail_damage := 800.0 ## Per shot. Spent on the part it hits, then the ones just behind it. A cube has 100 health.
+@export var rail_damage := 800.0 ## Per shot. Spent on the part it hits, then the ones just behind it. A cube has 200 health.
 @export var rail_depth := 3.0 ## Metres: the furthest in it can do damage.
 @export var rail_refire := 0.5 ## Seconds between one gun's shot and the next gun's.
 @export var rail_reload := 15.0 ## Seconds, however many shots are missing.
@@ -81,7 +83,12 @@ extends Resource
 @export var rail_shake := 4.0 ## How hard firing shakes the screen. An SMG is 0.25, a plasma volley up to 1.
 @export var rail_zoom := 6.0 ## Times closer while right click is held.
 @export var gun_zoom := 2.5 ## The same for SMGs and plasma cannons. Nano healers can't zoom.
-@export var nano_heal := 65.0 ## Health a second from each nano healer's beam. A cube has 100, and growing one back takes all of it.
+@export var nano_heal := 65.0 ## Health a second from each nano healer's beam. A cube has 200, and growing one back takes all of it.
 @export var nano_damage := 40.0 ## Health a second each beam takes off an enemy. Less than it heals.
 @export var nano_range := 45.0 ## Metres.
 @export var nano_swivel := 360.0 ## Degrees per second.
+@export var tesla_damage := 1500.0 ## Each time a tesla blade bites, however fast it's going. A cube has 200 health.
+@export var tesla_held := 0.4 ## How much of that goes straight into the part it touches, then the ones just behind it. The rest surges out through the parts joined to them.
+@export var tesla_spread := 5 ## How many parts out the surge gets, less in each.
+@export var tesla_depth := 2.5 ## Metres: the furthest straight in it can do damage.
+@export var tesla_gap := 0.5 ## Seconds before the same blade can bite again. Up to six work at once.

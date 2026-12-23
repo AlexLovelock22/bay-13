@@ -1,25 +1,17 @@
 class_name RCArena
 extends Node3D
-## The test area: RC26's test ground (RCArena::BuildGarage), grown: rocks to climb all round, and
-## ramps, crates and a few target robots in the middle.
-## Made the first time it's needed, well away from the hangar; its robots and crates are fresh on every visit.
-## It also runs the match: who's in it, their teams, coming back after being destroyed, and what shots hit. It has no idea
+## Where robots drive and fight: a map (build/river.gd), and the match on it. The test area's the same place, the breaker's
+## yard, with three targets that just stand there.
+## Made the first time it's needed, well away from the hangar; its robots are fresh on every visit.
+## It runs the match: who's in it, their teams, coming back after being destroyed, and what shots hit. It has no idea
 ## who is in charge of each robot, or whether anyone is watching.
-## Positions here are in RC26's cm from its spawn point: x forward, y right, z up.
 
 const Part = RCGrid.Part
-const PLACE := Vector3(1000, 0, 0)
 const RESPAWN := 4.0 # seconds
-const HURT_AGAIN := 6.0 # seconds after an ally is whole again
-const GROUND := AABB(Vector3(-115, -1, -95), Vector3(230, 1, 215)) # metres
-const MARKING := Color(0.9, 0.55, 0.08)
-const RAMP := Color(0.11, 0.15, 0.22)
-## Piles of boulders to climb, in a ring round the spawn point with their slopes facing it: the slope in degrees, how far round to the
-## left of straight ahead it is, and how high, in metres.
-const ROCKS: Array[Array] = [[15.0, 130.0, 10.0], [25.0, 85.0, 14.0], [35.0, 43.0, 18.0], [45.0, 5.0, 22.0], [60.0, -33.0, 26.0], [75.0, -70.0, 28.0], [90.0, -107.0, 28.0]]
-const PILE_TOP := 7.0 # metres from the middle of its top to the edge
-const PILE_STEP := 6.4 # metres between one boulder and the next
-const CLEARING := 50.0 # metres from the spawn point to the foot of each slope
+## Where you start in the test area, and where the targets are: the wall, the cube and a copy of your own robot. In metres from the
+## middle of the map, all on the flat ground of the left base, and turned to face each other.
+const TEST_START := Vector2(-212, -24)
+const TARGETS: Array[Vector2] = [Vector2(-217, 25), Vector2(-205, 25), Vector2(-212, 9)]
 
 const FOES := 0 # teams
 const YOURS := 1
@@ -32,7 +24,6 @@ class Entry:
 	var controls: RCControls # whoever is in charge of it. Null: nobody, it just stands there
 	var robot: RCRobot
 	var wait := 0.0
-	var always_hurt := false # something to practise healing on
 	var follow: RCFollow # if it's driven on another computer: what we hear about it
 
 signal spawned(entry: Entry)
@@ -40,21 +31,18 @@ signal struck_you(shooter: RCRobot) # someone else's shot landed on you, as it l
 signal claimed(type: int, from: Vector3, dir: Vector3, struck: Dictionary) # your shot hit something, but the server decides what that does
 
 var tune: RCTuning
-var map := "test" # or one of RCRiver.SITES: "river", where matches are played, or "yard"
+var map := "yard" # one of RCRiver.SITES
 var fx: RCStage
 var entries: Array[Entry] = []
 var hurts := true # whether what shots do is decided here. In a match on a server, the server does that
-var _practice: Array[Entry] = [] # the targets and allies of the test area
 var _boulders: Array[Mesh] = []
 var _boulder_points := {} # mesh -> the corners of what things bump into
-var _crates: Array[RigidBody3D] = []
 var _ray := PhysicsRayQueryParameters3D.new()
 var _solid := StaticBody3D.new()
 var _edge_ray := PhysicsRayQueryParameters3D.new()
 var grows: Array[ShaderMaterial] = [] # the looks of what hoverblades blow about (RCGrass.blow)
 var _blowing := false
 var edge := RCField.new() # the forcefield round the map
-var _crate_look: BoxMesh
 const SUN := Vector3(-48, 150, 0) # which way it points, in degrees. The canyon's shade is worked out for this (tools/build_canyon.gd)
 ## The daylight on each map with a sky: how strong the sun is and how soft its shadows, the light from all round, and how much of the
 ## sun the clouds take as they pass over, and how much haze there is, how much of the sky's veiled in thin cloud (maps/haze.gdshaderinc), and
@@ -68,15 +56,14 @@ var sunlight := {} # for shaders: its baked shadows (build/sun.gd), if it has an
 var sunlit: Array[ShaderMaterial] = [] # what's drawn in them
 var baking := false # they're being made
 
-func _init(tuning: RCTuning, stage: RCStage, on := "test") -> void:
+func _init(tuning: RCTuning, stage: RCStage, on := "yard") -> void:
 	tune = tuning
 	fx = stage
 	map = on
 
 func _ready() -> void:
-	if map != "test":
-		RCRiver.use(map)
-	position = RCRiver.PLACE if map != "test" else PLACE
+	RCRiver.use(map)
+	position = RCRiver.PLACE
 	_ray.collision_mask = RCRobot.WORLD_LAYER
 	add_child(fx)
 	_solid.collision_layer = RCRobot.WORLD_LAYER
@@ -88,12 +75,9 @@ func _ready() -> void:
 	add_child(edge)
 
 	sun.rotation_degrees = SUN
-	sun.light_color = Color(1.0, 0.95, 0.87)
-	sun.light_energy = 1.5
-	if DAY.has(map):
-		sun.light_energy = DAY[map][0]
-		sun.shadow_blur = DAY[map][1]
-		sun.light_color = DAY[map][7]
+	sun.light_energy = DAY[map][0]
+	sun.shadow_blur = DAY[map][1]
+	sun.light_color = DAY[map][7]
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
 	set_shadows()
@@ -109,17 +93,14 @@ func _ready() -> void:
 			scene.free()
 			_boulders.append(mesh)
 			_boulder_points[mesh] = mesh.create_convex_shape().points
-	if map != "test":
-		RCRiver.build(self, _solid, fx.draws)
-		RCFoam.find(self, _solid)
-		_set_air(DAY[map][4], DAY[map][5], DAY[map][6])
-		if RCRiver.water_look: # the river works out its own light
-			var round_about: Color = (DAY[map][2] as Color).srgb_to_linear() * DAY[map][3]
-			RCRiver.water_look.set_shader_parameter("ambient", Vector3(round_about.r, round_about.g, round_about.b))
-		if fx.draws and not baking:
-			RCSun.use(self, map)
-	else:
-		_build_test()
+	RCRiver.build(self, _solid, fx.draws)
+	RCFoam.find(self, _solid)
+	_set_air(DAY[map][4], DAY[map][5], DAY[map][6])
+	if RCRiver.water_look: # the river works out its own light
+		var round_about: Color = (DAY[map][2] as Color).srgb_to_linear() * DAY[map][3]
+		RCRiver.water_look.set_shader_parameter("ambient", Vector3(round_about.r, round_about.g, round_about.b))
+	if fx.draws and not baking:
+		RCSun.use(self, map)
 	if fx is RCEffects:
 		fx.colours = RCColours.new(self)
 		fx.field = edge
@@ -142,57 +123,12 @@ func _set_air(dark: float, haze: float, veil: float) -> void:
 				look.set_shader_parameter("thick", haze)
 				look.set_shader_parameter("veil", veil)
 
-## RC26's test ground, grown.
-func _build_test() -> void:
-	var floor_look := ShaderMaterial.new()
-	floor_look.shader = preload("res://build/arena_floor.gdshader")
-	_place_box(Transform3D(Basis(), GROUND.get_center()), GROUND.size, floor_look)
-	for axis in [0, 2]: # a low wall round the edge, inside the forcefield
-		for end in 2:
-			var wall := GROUND
-			wall.position.y = -1.0
-			wall.size.y = 3.0
-			wall.position[axis] = GROUND.end[axis] if end else GROUND.position[axis] - 1.0
-			wall.size[axis] = 1.0
-			_place_box(Transform3D(Basis(), wall.get_center()), wall.size, RCModels.lit(Color(0.07, 0.08, 0.10), 0.0, 0.8))
-
-	edge.enclose(RCField.box(GROUND.grow(-0.05)), fx.draws)
-
-	# A jump ahead, bumps behind, a side slope, and crates to push.
-	box(Vector3(1800, 0, 110), Vector3(1000, 600, 40), RAMP, 15.0)
-	for i in 6:
-		box(Vector3(-1000 - i * 220, 0, 0), Vector3(60, 800, 30), RAMP)
-	box(Vector3(0, 2200, 60), Vector3(1600, 1200, 40), RAMP, 0.0, -12.0)
-	_crate_look = BoxMesh.new()
-	_crate_look.size = Vector3.ONE * 0.8
-	_crate_look.material = RCModels.lit(Color(0.30, 0.13, 0.035), 0.0, 0.8)
-
-	for rock in ROCKS:
-		_pile(rock[0], deg_to_rad(rock[1]), rock[2])
-
-	# Something to shoot at, behind you.
-	_target(Vector3(-3600, 1400, 0), 0, _heavy_tank())
-	_target(Vector3(-3800, 0, 0), 0, _fortress())
-	_target(Vector3(-3400, -1400, 0), 0, _hover_drone())
-	# Allies to heal, in front of you. They're always getting hurt.
-	_ally(Vector3(1400, -1500, 0), 120, _heavy_tank())
-	_ally(Vector3(200, -2200, 0), 60, _hover_drone())
-	_ally(Vector3(2500, 1300, 0), 200, _heavy_tank())
-
 ## As the settings say.
 func set_shadows() -> void:
 	var quality: int = RCSettings.value("shadows")
 	sun.shadow_enabled = quality > 0
 	sun.directional_shadow_max_distance = 130.0 if quality == 2 else 60.0
 	sun.directional_shadow_split_1 = 0.18 if quality == 2 else 0.3
-
-static func to_metres(rc26: Vector3) -> Vector3:
-	return RCGrid.TO_GODOT * rc26 / 100.0
-
-## A solid block. Pitch tips its front up, roll tips its right side down.
-func box(middle: Vector3, size: Vector3, color: Color, pitch := 0.0, roll := 0.0) -> void:
-	var turned := Basis(Vector3.RIGHT, deg_to_rad(-pitch)) * Basis(Vector3.BACK, deg_to_rad(roll))
-	_place_box(Transform3D(turned, to_metres(middle)), to_metres(size).abs(), RCModels.lit(color, 0.0, 0.8), size.z > 2.0)
 
 ## A solid block, in metres, turned by so many radians, and its right end tipped up by slope: for the river map. Its look,
 ## if anyone is watching.
@@ -214,23 +150,6 @@ func block(middle: Vector3, size: Vector3, material: Material, solid := true, tu
 	add_child(node)
 	return node
 
-func add_boulder(rng: RandomNumberGenerator, where: Vector3, size: float) -> void:
-	_boulder(rng, Transform3D(), where, size, Vector3.ZERO)
-
-func _place_box(at: Transform3D, size: Vector3, material: Material, solid := true) -> void:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh.material = material
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.transform = at
-	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	add_child(node)
-	if solid:
-		var shape := BoxShape3D.new()
-		shape.size = size
-		RCRobot.add_shape(_solid, shape, at)
-
 func boulder(kind: int) -> Mesh:
 	return _boulders[kind]
 
@@ -251,91 +170,7 @@ static func _stone(named: String) -> Mesh:
 	mesh.surface_set_material(0, look)
 	return mesh
 
-## A heap of boulders, as steep as it's told on the side facing the spawn point and steep all round the rest. It's the same
-## every time, for everyone: nothing here may depend on chance or on the computer.
-func _pile(slope: float, bearing: float, height: float) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = roundi(slope)
-	var front := tan(deg_to_rad(minf(slope, 84.0)))
-	var foot := PILE_TOP + height / front # from its middle to where the slope starts
-	var at := Transform3D(Basis(Vector3.UP, bearing), Vector3.ZERO)
-	at.origin = at.basis.z * (CLEARING + foot)
-	var rise := func(x: float, z: float) -> float: # how high it should be there
-		var out := Vector2(x, z).length()
-		var steep := lerpf(1.6, front, smoothstep(0.45, 0.9, -z / maxf(out, 0.01)))
-		return minf(height, (PILE_TOP + height / steep - out) * steep)
-	var reach := ceili(foot / PILE_STEP) + 1
-	for i in range(-reach, reach + 1):
-		for j in range(-reach, reach + 1):
-			var x := (i + 0.5 * (j & 1) + rng.randf_range(-0.2, 0.2)) * PILE_STEP
-			var z := (j + rng.randf_range(-0.2, 0.2)) * PILE_STEP
-			var top: float = rise.call(x, z)
-			if top < 0.5:
-				continue
-			var lowest := top # of the places next to it: it's open to the air down to there
-			for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-				lowest = minf(lowest, rise.call(x + way.x * PILE_STEP, z + way.y * PILE_STEP))
-			var lean := Vector2(rise.call(x + 1.0, z) - rise.call(x - 1.0, z), rise.call(x, z + 1.0) - rise.call(x, z - 1.0)) / 2.0
-			var tip := minf(atan(lean.length()), 0.45) # its flat top lies along the slope, more or less
-			top += rng.randf_range(-1.0, 1.0) * clampf(front * 2.0, 0.5, 1.6)
-			while true:
-				var size := PILE_STEP * rng.randf_range(0.50, 0.72)
-				_boulder(rng, at, Vector3(x, top - size * 0.75, z), size, Vector3(lean.y, 0, -lean.x).normalized() * tip)
-				top -= size * 1.25
-				if top < maxf(lowest, 0.8):
-					break
-				x += rng.randf_range(-0.8, 0.8)
-				z += rng.randf_range(-0.8, 0.8)
-	for i in 10: # some have rolled off
-		var angle := rng.randf_range(-0.6, PI + 0.6)
-		var size := rng.randf_range(0.5, 1.7)
-		var away := PILE_TOP + height / 1.6 + rng.randf_range(2.0, 8.0)
-		_boulder(rng, at, Vector3(cos(angle) * away, size * 0.4, sin(angle) * away), size, Vector3.ZERO)
-	var sign := _label("%d\u00b0" % roundi(slope))
-	add_child(sign)
-	sign.transform = at * Transform3D(sign.basis, Vector3(0, 6.0, -foot - 3.0))
-
-func _boulder(rng: RandomNumberGenerator, pile: Transform3D, where: Vector3, size: float, tip: Vector3) -> void:
-	var turned := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.25, 0.25)) * Basis(Vector3.BACK, rng.randf_range(-0.25, 0.25))
-	if tip:
-		turned = Basis(tip.normalized(), tip.length()) * turned
-	var mesh: Mesh = _boulders[rng.randi() % _boulders.size()]
-	var at := pile * Transform3D(turned, where)
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.transform = at.scaled_local(Vector3.ONE * size)
-	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	add_child(node)
-	var shape := ConvexPolygonShape3D.new()
-	shape.points = Transform3D(Basis().scaled(Vector3.ONE * size), Vector3.ZERO) * _boulder_points[mesh]
-	RCRobot.add_shape(_solid, shape, at)
-
-func _label(text: String) -> Label3D:
-	var label := Label3D.new()
-	label.text = text
-	label.font_size = 96
-	label.pixel_size = 0.03
-	label.modulate = MARKING.linear_to_srgb()
-	label.rotation_degrees.y = 180
-	label.double_sided = false # from behind it would only be in the way
-	return label
-
 # --- Visits ---
-
-func _target(where: Vector3, yaw: float, design: RCDesign) -> void:
-	var target := Entry.new()
-	target.design = design
-	target.place = Transform3D(Basis(Vector3.UP, deg_to_rad(-yaw)), PLACE + to_metres(where) + Vector3(0, 0.05, 0))
-	_practice.append(target)
-
-# Painted blue and white.
-func _ally(where: Vector3, yaw: float, design: RCDesign) -> void:
-	for block: RCGrid.Block in design.blocks.values():
-		if block.color != 7:
-			block.color = 5 if block.color in [4, 6] else 0
-	_target(where, yaw, design)
-	_practice.back().team = YOURS
-	_practice.back().always_hurt = true
 
 ## Puts another robot in the match. Whoever has the controls is in charge of it, until leave().
 func join(design: RCDesign, team: int, place: Transform3D, controls: RCControls) -> Entry:
@@ -366,32 +201,14 @@ func allies_of(robot: RCRobot) -> Array[RCRobot]:
 			list.append(entry.robot)
 	return list
 
-## Tears a chunk out of one side of an ally, and knocks the rest about.
-func _hurt(target: Entry) -> void:
-	var seat := Vector3(target.robot.design.seat.cell)
-	var parts: Array = target.robot.health.keys().filter(func(b: RCGrid.Block) -> bool: return Vector3(b.cell).distance_to(seat) > 1.9)
-	if parts.is_empty():
-		return
-	var side := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(0, 0.6)).normalized()
-	parts.sort_custom(func(a: RCGrid.Block, b: RCGrid.Block) -> bool: return Vector3(a.cell).dot(side) > Vector3(b.cell).dot(side))
-	var hurt := {}
-	var gone := ceili(parts.size() * randf_range(0.2, 0.5))
-	for i in parts.size():
-		if i < gone:
-			hurt[parts[i]] = 9999.0
-		elif randf() < 0.35:
-			hurt[parts[i]] = RCGrid.HEALTH[parts[i].type] * randf_range(0.2, 0.8)
-	target.robot.damage(hurt)
-
-## With the targets, allies and crates, or with nobody and nothing loose in it.
-func open(practice := true) -> void:
+## With nobody in it.
+func open() -> void:
 	show()
-	if map != "test":
-		RCRiver.use(map)
+	RCRiver.use(map)
 	set_shadows()
 	if fx.draws:
 		RCModels.light(self)
-		for look in sunlit: # some are shared with the other map
+		for look in sunlit: # some are shared between maps
 			RCSun.light(look, self)
 		RCGrass.set_detail(self, RCSettings.value("ground"))
 		fx.set_detail(RCSettings.value("effects")) # each map has its own
@@ -400,23 +217,19 @@ func open(practice := true) -> void:
 				fx.set_ground(look)
 				fx.fill_air(look, self)
 				break
-	if not practice:
-		return
-	entries.assign(_practice)
-	for target in entries:
-		_spawn(target)
-	for i in 6:
-		var crate := RigidBody3D.new()
-		crate.mass = 30.0
-		crate.collision_layer = RCRobot.WORLD_LAYER
-		crate.collision_mask = RCRobot.WORLD_LAYER | RCRobot.ROBOT_LAYER | RCRobot.EDGE_LAYER
-		RCRobot.add_box(crate, AABB(Vector3.ONE * -0.4, Vector3.ONE * 0.8))
-		var look := MeshInstance3D.new()
-		look.mesh = _crate_look
-		crate.add_child(look)
-		crate.position = to_metres(Vector3(900, -600 + i * 120, 41))
-		add_child(crate)
-		_crates.append(crate)
+
+## Puts the targets out, for testing. Nobody's in charge of them: they just stand there, and come back after they're destroyed.
+func put_targets(yours: RCDesign) -> void:
+	var designs := [_wall(), _cube(), yours]
+	for i in designs.size():
+		join(designs[i], FOES, _on_base(TARGETS[i], PI), null)
+
+## Where you start with them.
+func test_start() -> Transform3D:
+	return _on_base(TEST_START, 0.0)
+
+func _on_base(at: Vector2, turn: float) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, turn), position + Vector3(at.x, RCRiver.surface(at.x, at.y) + 0.05, at.y))
 
 func close() -> void:
 	hide()
@@ -426,9 +239,6 @@ func close() -> void:
 			target.robot.free()
 			target.robot = null
 	entries.clear()
-	for crate in _crates:
-		crate.free()
-	_crates.clear()
 
 func _spawn(target: Entry) -> void:
 	var design := RCDesign.new() # a copy: it loses parts as they're shot off
@@ -440,17 +250,14 @@ func _spawn(target: Entry) -> void:
 	target.robot.hurts = hurts
 	add_child(target.robot)
 	target.robot.global_transform = Transform3D()
-	if map != "test":
-		target.robot.water = position.y + RCRiver.WATER
-		target.robot.map_at = position
-		if fx.draws:
-			target.robot.shade_ground()
+	target.robot.water = position.y + RCRiver.WATER
+	target.robot.map_at = position
+	if fx.draws:
+		target.robot.shade_ground()
+	target.robot.teleport(target.place.translated(Vector3.UP * maxf(-target.robot.lowest(), 0.0)))
 	if target.controls:
-		target.robot.teleport(target.place.translated(Vector3.UP * maxf(-target.robot.lowest(), 0.0)))
 		target.robot.guns = RCWeapons.new(target.robot, self)
 		target.robot.add_child(target.robot.guns)
-	else:
-		target.robot.teleport(target.place)
 	target.robot.destroyed.connect(func() -> void:
 		target.robot.hide()
 		target.robot.body.process_mode = Node.PROCESS_MODE_DISABLED
@@ -458,8 +265,6 @@ func _spawn(target: Entry) -> void:
 		target.robot = null
 		target.wait = RESPAWN, CONNECT_ONE_SHOT)
 	target.wait = 0.0
-	if target.always_hurt:
-		_hurt(target)
 	spawned.emit(target)
 
 func respawn(target: Entry) -> void:
@@ -481,10 +286,6 @@ func step(delta: float) -> void:
 		if target.controls:
 			_drive(target, delta)
 			continue
-		if target.always_hurt:
-			target.wait = target.wait + delta if robot.wholeness() >= 1.0 else 0.0
-			if target.wait > HURT_AGAIN:
-				_hurt(target)
 		var near := entries.any(func(other: Entry) -> bool:
 			return other.controls and other.robot and robot.body.position.distance_to(other.robot.body.position) < robot.extent + other.robot.extent + 4.0)
 		robot.idle_step(delta, 0.0, near)
@@ -505,7 +306,7 @@ func draw(delta: float) -> void:
 		if target.robot:
 			target.robot.draw(delta)
 	edge.draw(delta, entries, fx)
-	if map != "test" and RCRiver.water_look:
+	if RCRiver.water_look:
 		_wakes()
 	if grows:
 		_blowing = RCGrass.blow(self, _blowing)
@@ -551,12 +352,12 @@ func act(delta: float) -> void:
 ## Whether a robot could be there: the server puts anyone it hears is somewhere else back. The walls round the edge go up
 ## as high as anyone can fly, so it's only ever someone cheating, or a robot that fell through the world.
 func contains(point: Vector3) -> bool:
-	var ground := RCRiver.BOUNDS if map != "test" else GROUND
+	var ground := RCRiver.BOUNDS
 	return AABB(ground.position - Vector3(10, 150, 10), ground.size + Vector3(20, 150 + RCField.HIGH, 20)).has_point(point - position)
 
 # --- Shooting ---
 
-## What a shot from here meets first: { position, normal, distance, and robot and block, or crate, or field }, or {}.
+## What a shot from here meets first: { position, normal, distance, and robot and block, or field }, or {}.
 func trace(from: Vector3, dir: Vector3, reach: float, shooter: RCRobot) -> Dictionary:
 	_ray.from = from
 	_ray.to = from + dir * reach
@@ -564,8 +365,6 @@ func trace(from: Vector3, dir: Vector3, reach: float, shooter: RCRobot) -> Dicti
 	var hit := get_world_3d().direct_space_state.intersect_ray(_ray)
 	if hit:
 		best = { position = hit.position, normal = hit.normal, distance = from.distance_to(hit.position) }
-		if hit.collider is RigidBody3D:
-			best.crate = hit.collider
 		reach = best.distance
 	for target in entries:
 		if target.robot and target.robot != shooter:
@@ -611,17 +410,18 @@ func land(type: int, shooter: RCRobot, from: Vector3, dir: Vector3, struck: Dict
 		return -1
 	if type == Part.PLASMA:
 		return blast(struck.position, shooter)
-	var shove := dir * (RCWeapons.RAIL_PUSH if type == Part.RAIL else RCWeapons.LASER_PUSH)
-	if struck.get("crate"):
-		struck.crate.apply_impulse(shove, struck.position - struck.crate.global_position)
+	var shove := dir * (RCWeapons.RAIL_PUSH if type == Part.RAIL else RCWeapons.TESLA_PUSH if type == Part.TESLA else RCWeapons.LASER_PUSH)
 	var target: RCRobot = struck.get("robot")
 	if not target:
 		return -1
 	var destroyed: int
 	if type == Part.RAIL:
 		destroyed = target.pierce(struck.block, struck.position, dir, tune.rail_damage, tune.rail_depth, shooter)
+	elif type == Part.TESLA:
+		destroyed = target.surge(struck.block, struck.position, dir, tune.tesla_damage, tune.tesla_held, tune.tesla_depth, tune.tesla_spread, shooter)
 	else:
-		destroyed = target.damage({ struck.block: laser_damage(from.distance_to(struck.position)) }, shooter)
+		var hit := laser_damage(from.distance_to(struck.position))
+		destroyed = target.surge(struck.block, struck.position, dir, hit * (1.0 + tune.laser_shared), 1.0 / (1.0 + tune.laser_shared), 0.0, tune.laser_reach, shooter)
 	if target.alive:
 		target.push(shove, struck.position - target.body.global_position)
 	return destroyed
@@ -632,14 +432,9 @@ func blast(where: Vector3, shooter: RCRobot) -> int:
 	for target in entries:
 		if target.robot:
 			destroyed = maxi(destroyed, target.robot.blast(where, tune.plasma_radius, tune.plasma_damage, 3.0, 0.4, shooter))
-	for crate in _crates: # loose things are thrown; robots aren't
-		var away := crate.global_position - where
-		var push := 1.0 - away.length() / tune.plasma_radius
-		if push > 0.0:
-			crate.apply_central_impulse(away.normalized() * 9.0 * push * crate.mass)
 	return destroyed
 
-# --- The target robots (RCArena.cpp) ---
+# --- Robots to fight ---
 
 # Adds a part unless something's there already. Wheels and hoverblades stick out from the block beside them.
 static func _add(d: RCDesign, x: int, y: int, z: int, type: int, color: int) -> void:
@@ -662,14 +457,6 @@ static func _fill(d: RCDesign, from: Vector3i, to: Vector3i, type: int, color: C
 static func _plain(color: int) -> Callable:
 	return func(_x: int, _y: int, _z: int) -> int: return color
 
-## A floating plate on four hoverblades.
-static func _hover_drone() -> RCDesign:
-	var d := RCDesign.new()
-	_fill(d, Vector3i(-1, -1, 1), Vector3i(1, 1, 1), Part.CUBE, _plain(6))
-	for side: Vector2i in [Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2)]:
-		_add(d, side.x, side.y, 1, Part.HOVER, 7)
-	return d
-
 ## A big wheeled tank: two decks, a turret, a sloped nose and six wheels.
 static func _heavy_tank() -> RCDesign:
 	var d := RCDesign.new()
@@ -683,8 +470,15 @@ static func _heavy_tank() -> RCDesign:
 			_add(d, x, y, 1, Part.WHEEL, 7)
 	return d
 
-## A solid chequered block that sits still: shows each plasma crater clearly.
-static func _fortress() -> RCDesign:
+## The targets to test on. A big standing square, one block thick, on a foot that holds it up, with the seat behind it.
+static func _wall() -> RCDesign:
 	var d := RCDesign.new()
-	_fill(d, Vector3i(-3, -3, 0), Vector3i(2, 2, 4), Part.CUBE, func(x: int, y: int, z: int) -> int: return 0 if posmod(x + y + z, 2) == 0 else 2)
+	_fill(d, Vector3i(-3, -3, 1), Vector3i(1, 3, 1), Part.CUBE, _plain(0))
+	_fill(d, Vector3i(2, -7, 1), Vector3i(2, 7, 15), Part.CUBE, func(_x: int, y: int, z: int) -> int: return 0 if posmod(y + z, 2) == 0 else 4)
+	return d
+
+## And a big solid cube, with the seat inside it. Their chequers show how big a hole is.
+static func _cube() -> RCDesign:
+	var d := RCDesign.new()
+	_fill(d, Vector3i(-5, -5, 1), Vector3i(5, 5, 11), Part.CUBE, func(x: int, y: int, z: int) -> int: return 0 if posmod(x + y + z, 2) == 0 else 2)
 	return d

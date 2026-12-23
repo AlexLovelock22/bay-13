@@ -7,7 +7,7 @@ const SECTIONS := {
 	"BLOCKS": [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.PILOT],
 	"AERORODS": [Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW],
 	"MOVEMENT": [Part.WHEEL, Part.HOVER, Part.LEG, Part.THRUSTER, Part.MINI_THRUSTER],
-	"WEAPONS": [Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO],
+	"WEAPONS": [Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO, Part.TESLA],
 }
 const ROD := "Very light, and only its two ends take other parts. Look anywhere along it to build on from its free end. Easy to break, and whatever it alone was holding falls off."
 const ABOUT := {
@@ -25,10 +25,11 @@ const ABOUT := {
 	Part.LEG: "Fixes to the side of a block and stands two cells below it. Walks over rough ground, faster the longer it keeps going. {^higher} jumps, {lower_down} crouches.",
 	Part.THRUSTER: "Pushes the way it points, so turn it before you place it ({turn}). Forward ones fire on {ahead}, backward ones on {back}, upward ones on {higher}. One off to a side turns the robot, and helps it steer. Heavy robots need more of them.",
 	Part.MINI_THRUSTER: "The small version: about a third of the push, for a third of the room. Works just like the big one, and is handy for turning, for lifting a light robot, or for filling a gap.",
-	Part.LASER: "Hits at once, one part per shot, and swivels as fast as you can aim. Up to six take turns, so more of them fire faster. Hold {second} to zoom.",
+	Part.LASER: "Hits at once, hurting the part it hits most and those round it a little, and swivels as fast as you can aim. Up to six take turns, so more of them fire faster. Hold {second} to zoom.",
 	Part.PLASMA: "Lobs shells that explode. Up to six fire together, then take 4 seconds to reload. Medium swivel speed. Hold {second} to zoom.",
 	Part.RAIL: "A sniper's gun: one click, one shot, punching deep into a small spot. Each holds one shot, up to six in all. {^reload} reloads the lot in 15 seconds. Swivels slowly; hold {second} to zoom.",
 	Part.NANO: "Heals other robots, and grows back the parts they've lost. Up to six beams at once. {^fire} puts them all on one ally; {second} shares them between every hurt ally in range. {^fire} also burns enemies, more slowly than it heals.",
+	Part.TESLA: "A secondary weapon for ramming: it goes on any robot, whatever guns that has. It's always live: whatever an enemy has inside its arcs is bitten twice a second, however fast you're going, and the shock surges on through the parts round it. Fixes flat to a block and points straight out from it; {turn} stands it upright. Up to six work at once.",
 }
 const ACCENT := RCUi.CYAN
 const QUIET := Color(0.70, 0.74, 0.77)
@@ -283,7 +284,7 @@ func open(held: int, design: RCDesign, endless := false) -> void:
 	_endless = endless
 	_open = true
 	_held = held
-	_armed = -1 if RCDesign.MIX_WEAPONS else design.weapon_type()
+	_armed = -1 if RCDesign.MIX_WEAPONS else design.gun_type()
 	_seated = design.seat != null
 	_cpu = design.cpu
 	_counts = {}
@@ -342,9 +343,9 @@ func _fade(to: float, seconds: float) -> void:
 func _left(part: int) -> int:
 	return maxi(RCStash.many(part) - _counts.get(part, 0), 0) if not (_endless or RCStash.is_endless(part)) else RCStash.MOST
 
-# Robots carry one kind of weapon, and one pilot seat, and no more of anything than there are.
+# Robots carry one kind of gun, and one pilot seat, and no more of anything than there are.
 func _locked(part: int) -> bool:
-	return not _left(part) or part == Part.PILOT and _seated or RCGrid.is_weapon(part) and _armed >= 0 and _armed != part
+	return not _left(part) or part == Part.PILOT and _seated or RCGrid.is_weapon(part) and not RCGrid.is_blade(part) and _armed >= 0 and _armed != part
 
 func _describe(part: int) -> void:
 	if part == _shown:
@@ -360,7 +361,7 @@ func _describe(part: int) -> void:
 	elif not _left(part):
 		_about.text = "All %d of yours are on this robot. Print more in the Forge." % RCStash.many(part)
 	elif _locked(part):
-		_about.text = "Robots carry one kind of weapon. Remove this robot's %ss to use these." % RCGrid.NAMES[_armed]
+		_about.text = "Robots carry one kind of gun. Remove this robot's %ss to use these." % RCGrid.NAMES[_armed]
 	elif part == Part.LEG:
 		_about.text += " Carries %d kg." % RCGrid.LEG_CARRY
 	_about.add_theme_color_override("font_color", RCUi.AMBER if _locked(part) else QUIET)

@@ -12,6 +12,7 @@ const LONGEST := 20.0 # seconds a plasma shell can fly, if it never comes down o
 const TWIN_GAP := 0.055 # seconds between a twin gun's two barrels
 const LASER_PUSH := 25.0 # N s
 const RAIL_PUSH := 400.0
+const TESLA_PUSH := 150.0
 const FORGIVE := deg_to_rad(3.0) # a gun this close to on target shoots straight at it
 const HEARD := 1.0 / 120.0 # seconds between the physics steps that move others' robots and say where they're looking
 const PICK := 1.0 / 120.0 # seconds between picking which rail gun is next
@@ -33,6 +34,7 @@ var tune: RCTuning
 var fx: RCStage
 var arena: RCArena
 var nano: RCNano # the nano healers' beams
+var blades: RCBlades # its tesla blades
 var healed := 0.0 # health its beams have given since this was last set to 0
 var aim_point := Vector3.ZERO
 var target: RCRobot # what's under the crosshair
@@ -64,6 +66,8 @@ func _init(robot: RCRobot, in_arena: RCArena) -> void:
 	fx = robot.fx
 	nano = RCNano.new(self)
 	add_child(nano)
+	blades = RCBlades.new(self)
+	add_child(blades)
 	_load_rails()
 
 func _exit_tree() -> void:
@@ -81,6 +85,9 @@ func has_rails() -> bool:
 
 func has_nano() -> bool:
 	return not _robot.weapons.is_empty() and _robot.weapons[0].block.type == RCGrid.Part.NANO
+
+func has_blades() -> bool:
+	return not _robot.blades.is_empty()
 
 ## How many times closer right click brings things. 1 for guns that can't zoom.
 func zoom() -> float:
@@ -192,9 +199,16 @@ func update(delta: float, controls: RCControls) -> void:
 		if not reloading():
 			_load_rails()
 			_sound_on_robot("plasma_reloaded")
+	if not (arena.hurts and _robot.led): # they bite whatever they touch, wherever anyone's looking. On the server, players' own computers say when
+		blades.update(delta)
 	if not _robot.weapons:
 		nano.end()
 		next_gun = null
+		if has_blades() and fx.me == _robot:
+			_view = view
+			var ahead := arena.trace(view.origin, -view.basis.z, REACH, _robot)
+			target = ahead.get("robot")
+			aim_point = ahead.position if ahead else view.origin - view.basis.z * REACH
 		return
 	_unaimed += delta
 	_untraced += delta

@@ -16,6 +16,7 @@ const TREE := {
 	Part.HOVER: [Part.PILOT, 0, 160, 4], Part.MINI_THRUSTER: [Part.HOVER, 12, 180, 0], Part.THRUSTER: [Part.MINI_THRUSTER, 18, 380, 0],
 	Part.LASER: [Part.PILOT, 0, 220, 2], Part.PLASMA: [Part.LASER, 16, 380, 0], Part.RAIL: [Part.PLASMA, 24, 520, 0],
 	Part.NANO: [Part.PILOT, 16, 360, 0],
+	Part.TESLA: [Part.LASER, 16, 400, 0],
 }
 const BACK := 0.5 # how much of what a part cost comes back for scrapping it
 const MOST := 999

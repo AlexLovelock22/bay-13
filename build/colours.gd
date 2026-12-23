@@ -6,7 +6,6 @@ class_name RCColours
 const NOTES := "res://maps/colours.json"
 const PATCH := 16.0 # metres: how finely the map's cut up, to know what's near
 const ROCK := Color(0.20, 0.19, 0.17)
-const FLOOR := Color(0.30, 0.31, 0.33) # the test area's
 const METAL := Color(0.30, 0.31, 0.33)
 const PAINTED := Color(0.60, 0.585, 0.54) # what the props are in their pictures: BAKED in maps/props/prop.gdshader
 
@@ -28,8 +27,6 @@ var _near := {} # patch -> what's in it
 
 func _init(arena: RCArena) -> void:
 	_arena = arena
-	if arena.map == "test":
-		return
 	_read()
 	for node: MeshInstance3D in arena.find_children("Ground_*", "MeshInstance3D", true, false):
 		var look := node.get_active_material(0) as ShaderMaterial
@@ -62,8 +59,6 @@ func of(hit: Dictionary) -> Color:
 	if block:
 		var paint: Color = RCGrid.PALETTE[block.color]
 		return paint if RCGrid.is_structural(block.type) else paint.lerp(METAL, 0.45) # the rest are part bare metal
-	if _arena.map == "test" or hit.get("crate"):
-		return FLOOR
 	var at: Vector3 = hit.position
 	var local := at - _arena.global_position
 	var slope := Vector2(RCRiver.ground(local.x + 0.5, local.z) - RCRiver.ground(local.x - 0.5, local.z), RCRiver.ground(local.x, local.z + 0.5) - RCRiver.ground(local.x, local.z - 0.5))
@@ -93,16 +88,16 @@ func of(hit: Dictionary) -> Color:
 
 ## How far under the river somewhere is: less than nothing if it isn't.
 func depth(at: Vector3) -> float:
-	return -INF if _arena.map == "test" else _arena.global_position.y + RCRiver.WATER - at.y
+	return _arena.global_position.y + RCRiver.WATER - at.y
 
 ## Whether that's in the river or over it.
 func over_water(at: Vector3) -> bool:
 	var local := at - _arena.global_position
-	return _arena.map != "test" and RCRiver.ground(local.x, local.z) < RCRiver.WATER
+	return RCRiver.ground(local.x, local.z) < RCRiver.WATER
 
 ## The ground's colour there, on a map with any.
 func ground_at(at: Vector3) -> Color:
-	return FLOOR if _arena.map == "test" else _ground_at(at - _arena.global_position)
+	return _ground_at(at - _arena.global_position)
 
 func _ground_at(local: Vector3) -> Color:
 	if not _ground:

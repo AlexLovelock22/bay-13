@@ -20,11 +20,11 @@ TARGETS = {
     "HoverFrame": 11020, "HoverRotor": 3600, "Leg": 10160, "LegMount": 800, "LegShoulder": 1880, "LegThigh": 2800,
     "LegShin": 2220, "LegAnkle": 440, "LegFoot": 1120, "LegStrutBody": 720, "LegStrutRod": 200,
     "PlasmaBase": 3460, "PlasmaMount": 1240, "SmgTurret": 6000, "PlasmaTurret": 11500, "RailTurret": 14800,
-    "NanoTurret": 18000, "NanoBody": 17600, "NanoFan": 748,
+    "NanoTurret": 18000, "NanoBody": 17600, "NanoFan": 748, "TeslaBlade": 18000,
     "Thruster": 7260, "ThrusterBody": 3980, "ThrusterNozzle": 1840, "MiniThruster": 4640, "MiniThrusterBody": 2740, "MiniThrusterNozzle": 1900,
 }
 LIT = ("GLOW", "AMBER", "PLASMA")
-BARRED = ("SmgTurret", "PlasmaTurret", "RailTurret", "NanoTurret", "NanoBody") # thin bars cross their amber lights: they stay too
+BARRED = ("SmgTurret", "PlasmaTurret", "RailTurret", "NanoTurret", "NanoBody", "TeslaBlade") # thin bars cross their amber lights: they stay too
 RAYS = 48
 random.seed(13)
 

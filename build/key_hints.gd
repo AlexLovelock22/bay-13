@@ -8,7 +8,7 @@ const ALL := [
 	[[["place"], "Place, hold to repeat"], [["remove"], "Remove"], [["copy"], "Copy"], [["turn"], "Turn"], [["mirror"], "Mirror"], [["raise", "lower"], "Raise / lower"],
 		[["slide_ahead", "slide_back", "slide_left", "slide_right"], "Move robot"], [["centre"], "Centre"], [["undo", "redo"], "Undo / redo"]],
 	[[["fly_ahead", "fly_left", "fly_back", "fly_right"], "Move"], [["fly_up", "fly_down"], "Up / down"], [["inventory"], "Inventory"], [["garage"], "Garage"], [["delete"], "Delete robot"],
-		[["test_robot"], "Test robot"], [["test_area"], "Test area"], [["yard"], "Breaker's yard"], [["multiplayer"], "Multiplayer"]],
+		[["test_robot"], "Test robot"], [["test_area"], "Test area"], [["multiplayer"], "Multiplayer"]],
 ]
 const TALL := 18.0
 const APART := 26.0

@@ -22,6 +22,7 @@ const STREAK := 3 # destroying this many without being destroyed is worth a ment
 const CLASSES := {
 	RCGrid.Part.LASER: preload("res://icons/smg.svg"), RCGrid.Part.PLASMA: preload("res://icons/plasma.svg"),
 	RCGrid.Part.RAIL: preload("res://icons/rail.svg"), RCGrid.Part.NANO: preload("res://icons/nano.svg"),
+	RCGrid.Part.TESLA: preload("res://icons/tesla.svg"),
 }
 
 var _client: RCClient

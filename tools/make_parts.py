@@ -44,6 +44,9 @@ def weapon(scale, facing, pivot):
 
 
 NOZZLE = Matrix.Translation((0, .86, .504))                                  # tools/make_thruster.py
+# The tesla blade points away from the block it's on, which is up as parts go, and has the same arm on both sides (tools/make_tesla.py).
+OUTWARD = Matrix.Rotation(-math.pi / 2, 4, "X")
+ARM = Matrix.Translation((1.000, -.800, 0)) @ Matrix.Rotation(math.radians(40.5), 4, "Z")
 I, HALF = Matrix.Identity(4), Matrix.Scale(0.5, 4)                            # blocks are modelled at twice their size
 PARTS = {
     "Cube": [("Blocks/SM_BlockCube", HALF)], "Wedge": [("Blocks/SM_BlockWedge", HALF)],
@@ -79,6 +82,7 @@ PARTS = {
     "SmgTurret": [("smg.blend", None)], "RailTurret": [("rail.blend", None)], "NanoBody": [("nano.blend", None)],  # these stand on the plasma's base and mount
     "NanoTurret": [("nano.blend:NanoBody", None), ("nano.blend:NanoFan", Matrix.Translation((0, .385, .185)))],  # the nano healer in one, for building
     "NanoFan": [("nano.blend", None)],                                         # and its turbine, which spins (tools/make_nano.py)
+    "TeslaBlade": [("tesla.blend:TeslaBody", OUTWARD), ("tesla.blend:TeslaArm", OUTWARD @ ARM), ("tesla.blend:TeslaArm", OUTWARD @ Matrix.Rotation(math.pi, 4, "Y") @ ARM)],
     "BuildGun": [("buildgun.blend", None)], "BuildClaw": [("buildgun.blend", None)],  # not a part: what you hold while building
 }
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -106,7 +110,7 @@ for name, pieces in PARTS.items():
                 base = bpy.data.materials.get(slot.material.name.split(".")[0])
                 o.data.materials[i] = base or slot.material
             if own:                                                            # all but what glows is in its textures
-                skin = {"plasma.blend": "SKIN", "smg.blend": "SMGSKIN", "rail.blend": "RAILSKIN", "wheel.blend": "WHEELSKIN", "hover.blend": "HOVERSKIN", "buildgun.blend": "GUNSKIN", "seat.blend": "SEATSKIN", "leg.blend": "LEGSKIN", "thruster.blend": "THRUSTERSKIN", "minithruster.blend": "MINITHRUSTERSKIN", "rod.blend": "RODSKIN", "nano.blend": "NANOSKIN"}[path]
+                skin = {"plasma.blend": "SKIN", "smg.blend": "SMGSKIN", "rail.blend": "RAILSKIN", "wheel.blend": "WHEELSKIN", "hover.blend": "HOVERSKIN", "buildgun.blend": "GUNSKIN", "seat.blend": "SEATSKIN", "leg.blend": "LEGSKIN", "thruster.blend": "THRUSTERSKIN", "minithruster.blend": "MINITHRUSTERSKIN", "rod.blend": "RODSKIN", "nano.blend": "NANOSKIN", "tesla.blend": "TESLASKIN"}[path]
                 bpy.data.materials.get(skin) or bpy.data.materials.new(skin)
                 glows = [s.material.name if s.material.name in ("GLOW", "AMBER", "PLASMA") else skin for s in o.material_slots]
                 names = sorted(set(glows))

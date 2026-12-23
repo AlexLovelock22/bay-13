@@ -34,7 +34,7 @@ const ROWS := {
 	"LIGHTING": [
 		["contact", "Contact shading", OFF_ON, true, "Soft darkening where surfaces meet. The river map has its own, which is always on."],
 		["glow", "Glow", OFF_ON, true, "Bright lights bleed a little into what's round them."],
-		["shadows", "Shadows", [["Off", 0], ["Low", 1], ["High", 2]], 2, "Robots' shadows, and how sharp and far-reaching the test area's are."],
+		["shadows", "Shadows", [["Off", 0], ["Low", 1], ["High", 2]], 2, "Robots' shadows, and how sharp and far-reaching the map's are."],
 		["reflections", "Floor reflections", [["Off", 0.0], ["Low", 0.25], ["Medium", 0.5], ["High", 1.0]], 0.5, "The hangar mirrored in the build pad and the floor. It draws the room twice, so this is a costly one."],
 	],
 	"ATMOSPHERE": [
@@ -190,11 +190,11 @@ func apply() -> void:
 		RCModels.use_slim(value("slim"))
 	var environment: Environment = main.get_node("Environment").environment
 	var drive := main.get_node_or_null("Drive") as RCDrive
-	environment.ssao_enabled = value("contact") and not (drive and drive.active and drive.arena.map != "test") # it has its own (RCDrive._set_sky)
+	environment.ssao_enabled = value("contact") and not (drive and drive.active) # it has its own (RCDrive._set_sky)
 	environment.glow_enabled = value("glow")
 	if main.has_node("RobotLight"):
 		main.get_node("RobotLight").shadow_enabled = value("shadows") > 0
-	view.positional_shadow_atlas_size = lamp_shadows(drive and drive.active and drive.arena.map != "test")
+	view.positional_shadow_atlas_size = lamp_shadows(drive and drive.active)
 	# A lamp's shadow takes two places side by side. In a quarter with only one it doesn't fit, and it's drawn again every frame.
 	view.positional_shadow_atlas_quad_0 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4
 	view.positional_shadow_atlas_quad_1 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4

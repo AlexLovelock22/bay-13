@@ -22,7 +22,7 @@ func _run() -> void:
 		layer.hide()
 	var arena := RCArena.new(RCTuning.new(), RCEffects.new(), "yard")
 	root.add_child(arena)
-	arena.open(false)
+	arena.open()
 	var drive: RCDrive = bay.get_node("Drive")
 	drive.arena = arena
 	drive._set_sky(true)

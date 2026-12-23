@@ -10,7 +10,7 @@ signal scrapped
 const Part = RCGrid.Part
 const SECTIONS := {
 	"ALL": RCGrid.BUILD_ORDER, "BLOCKS": [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW],
-	"MOVEMENT": [Part.WHEEL, Part.HOVER, Part.LEG, Part.THRUSTER, Part.MINI_THRUSTER], "WEAPONS": [Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO],
+	"MOVEMENT": [Part.WHEEL, Part.HOVER, Part.LEG, Part.THRUSTER, Part.MINI_THRUSTER], "WEAPONS": [Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO, Part.TESLA],
 }
 const ACROSS := 5
 const MOST := 99 # at once

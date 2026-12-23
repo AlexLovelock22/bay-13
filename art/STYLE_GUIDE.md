@@ -235,3 +235,13 @@ slice has one thing to look at (a torn-off mount, a missing plate, a radiator) a
   knock off things knows its colour.
 - Bots drive fast and swing wide in the hold: no legs near its middle lane, and nothing low to get wedged under.
 - 4K-6K textures, 7-16 mm per pixel.
+
+## The tesla blade (TB-20)
+
+- A ram weapon: a coil in a housing, with an arm out to each side and three arcs between them. White and dark armour, yellow ticks and blue lights like the guns, and copper only on the coil.
+- 4.8 m wide and 2.9 m long, but only one block thick, so they stack. `tools/make_tesla.py` gives its sizes at half that and `grow()` doubles them. About 32,000 triangles, 4K texture, 1.8 mm per pixel.
+- `tools/make_tesla.py` makes `art/tesla.blend`, `tools/tesla_markings.py` its lettering, and `tools/bake_part.py` its paint. Then `tools/make_parts.py` and `tools/slim_parts.py` put it in the game.
+- The arcs aren't in the model. `RCModels._arc_mesh()` makes them and `build/tesla_arc.gdshader` moves them. If the arms change shape, change `RCModels.ARCS` and `ARC_HALF`, the `THICK` and `HALF` in the shader, `RCGrid.TESLA_ROOM`, the shapes in `RCGrid.hulls()` and `RCRobot._add_blade()`, and the probes in `build/blades.gd` to match.
+- The lightning that runs over a robot it bites is `build/surge.gd` and `build/surge.gdshader`. It's mixed over the paint, not added to it, or it wouldn't show on white blocks.
+- Thin threads in the bay, thick streams when driving, and a flare with sparks when it bites. Red on an enemy.
+- `tools/make_tesla_sounds.py` makes its hum and its four hits. The hum has to be set to loop in its import settings.

@@ -55,10 +55,9 @@ func _process(delta: float) -> void:
 		_was = _whole
 		_gain = 0.0
 		_knock = 0.0
-		var weapons := _robot.parts.filter(func(b: RCGrid.Block) -> bool: return RCGrid.is_weapon(b.type))
 		_named = drive.robot_name().to_upper()
 		_tier = RCGrid.tier(_robot.parts.reduce(func(sum: int, b: RCGrid.Block) -> int: return sum + RCGrid.CPU[b.type], 0))
-		_part = weapons[0].type if weapons else RCGrid.Part.PILOT
+		_part = maxi(_robot.design.weapon_type(), RCGrid.Part.PILOT)
 		_take_portrait(_part)
 	_time += delta
 	var now := _robot.wholeness()

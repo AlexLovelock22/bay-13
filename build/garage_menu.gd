@@ -124,7 +124,7 @@ func _on_tab(tab: String) -> void:
 		"garage", "forge", "blueprints": show_page(tab)
 		"inventory": _go_inventory()
 		"battle": _go_battle()
-		"test": _go_drive("test")
+		"test": _go_drive()
 		"settings": get_parent()._settings.open()
 
 func _make_info() -> void:
@@ -290,12 +290,12 @@ func _go_battle() -> void:
 	_name.release_focus()
 	_lobby.open()
 
-func _go_drive(map: String) -> void:
+func _go_drive() -> void:
 	if not _builder.has_seat():
 		RCUi.shake(_info)
 		return
 	close()
-	_drive.start(null, map)
+	_drive.start()
 
 ## Whether another menu's open over it. Home gets out of the way, but keeps the camera.
 func _is_covered() -> bool:
@@ -356,11 +356,8 @@ func _input(event: InputEvent) -> void:
 		_go_battle()
 	elif RCKeys.is_it(key, "delete"):
 		_on_delete()
-	else:
-		for one: Array in [["yard", "yard"], ["test_area", "test"]]:
-			if RCKeys.is_it(key, one[0]):
-				_go_drive(one[1])
-				return
+	elif RCKeys.is_it(key, "test_area"):
+		_go_drive()
 
 # --- The view ---
 

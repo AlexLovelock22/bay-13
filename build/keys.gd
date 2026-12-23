@@ -51,7 +51,7 @@ const LIST := {
 		leave = ["Back to the bay", DRIVING, KEY_T],
 	},
 	"GO TO": {
-		test_area = ["Test area", BUILDING, KEY_T], yard = ["Breaker's yard", BUILDING, KEY_MASK_SHIFT | KEY_Y],
+		test_area = ["Test area", BUILDING, KEY_T],
 		multiplayer = ["Multiplayer", BUILDING, KEY_N],
 	},
 }

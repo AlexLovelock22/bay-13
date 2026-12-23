@@ -1,5 +1,6 @@
 // The building blocks' paint: the weapons' enamel, but clean: no chips or scuffs. Its slight mottling goes by where a block is on its
-// robot (INSTANCE_CUSTOM, its cell), so it differs from block to block and stays put as it drives.
+// robot (INSTANCE_CUSTOM, its cell), so it differs from block to block and stays put as it drives. COLOR's alpha is how much of its
+// health is left: it's scorched darker the less there is, in blotches.
 
 uniform sampler2D mask_map : hint_default_black, filter_linear_mipmap_anisotropic; // tools/block_textures.py
 uniform sampler2D normal_map : hint_normal, filter_linear_mipmap_anisotropic;
@@ -37,9 +38,11 @@ void fragment() {
 	vec3 paint = vec3(0.91, 0.895, 0.85) * (1.0 + (0.5 - noise.r) * mottling * 0.25) * mix(0.975, 1.02, place.z);
 	paint = mix(paint * COLOR.rgb, vec3(0.085, 0.072, 0.058), dirt);
 	vec3 metal = mix(vec3(0.13, 0.127, 0.122), vec3(0.24, 0.235, 0.225), noise.g);
-	ALBEDO = mix(paint, metal, bolt * 0.9);
-	ROUGHNESS = mix(0.50 + noise.g * 0.08 + dirt * 0.3, 0.45, bolt);
-	METALLIC = bolt * 0.8;
+	float worn = pow(1.0 - clamp(COLOR.a, 0.0, 1.0), 0.5);
+	float burnt = clamp(worn * mix(0.75, 1.3, noise.r) + (noise.g - 0.5) * 0.35 * worn, 0.0, 1.0);
+	ALBEDO = mix(mix(paint, metal, bolt * 0.9), vec3(0.028, 0.024, 0.021), burnt * 0.9);
+	ROUGHNESS = mix(mix(0.50 + noise.g * 0.08 + dirt * 0.3, 0.45, bolt), 0.92, burnt);
+	METALLIC = bolt * 0.8 * (1.0 - burnt);
 	vec3 bump = texture(normal_map, UV).rgb;
 	NORMAL_MAP = mix(bump, vec3(0.5, 0.5, 1.0), step(0.01, mask.b) * (1.0 - bolts));
 #ifdef OUTDOORS

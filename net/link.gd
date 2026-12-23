@@ -4,7 +4,7 @@ extends Node
 ## top, named Link), and hear the other's messages as its signals.
 ## The server believes nothing it's told without checking it first (net/server.gd).
 
-const VERSION := 8 # goes up whenever what's said changes, or the map does: a game and a server with different ones can't play together
+const VERSION := 9 # goes up whenever what's said changes, or the map does: a game and a server with different ones can't play together
 const PORT := 8442 # UDP
 const USUAL := "mc.sconch.cc:8442" # the server PLAY joins, unless a server.cfg says otherwise
 const LOADING := 30000 # ms the other side can say nothing: a game stops dead while it loads the map, longest the first time ever

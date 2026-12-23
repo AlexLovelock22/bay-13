@@ -1,4 +1,5 @@
-// The weapons' baked paint. The colour texture's alpha says where the robot's paint colour shows.
+// The weapons' baked paint. The colour texture's alpha says where the robot's paint colour shows, and COLOR's how much of its health
+// is left: it's darker the less there is.
 
 uniform sampler2D color_map : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D orm_map : hint_default_white, filter_linear_mipmap_anisotropic; // shade, roughness, metal
@@ -8,6 +9,7 @@ void fragment() {
 	vec4 skin = texture(color_map, UV);
 	vec3 orm = texture(orm_map, UV).rgb;
 	ALBEDO = skin.rgb * mix(vec3(1.0), COLOR.rgb, skin.a) * mix(0.6, 1.0, orm.r);
+	ALBEDO *= 1.0 - 0.8 * pow(1.0 - clamp(COLOR.a, 0.0, 1.0), 0.5);
 	AO = orm.r;
 	ROUGHNESS = orm.g;
 	METALLIC = orm.b;

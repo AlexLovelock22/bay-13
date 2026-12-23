@@ -196,10 +196,10 @@ func _make_ghost() -> Node3D:
 
 func _show_ghost(ghost: Node3D, block: Block, material: Material) -> void:
 	ghost.visible = block != null
-	ghost.get_child(3).visible = block != null and RCGrid.is_weapon(block.type)
+	ghost.get_child(3).visible = block != null and RCGrid.WEAPON_REACH.has(block.type)
 	if not block:
 		return
-	if RCGrid.is_weapon(block.type):
+	if RCGrid.WEAPON_REACH.has(block.type):
 		ghost.get_child(3).scale = Vector3.ONE * RCGrid.WEAPON_REACH[block.type]
 	ghost.transform = RCGrid.model_transform(block).scaled_local(Vector3.ONE * 0.98)
 	for i in 3:

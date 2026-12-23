@@ -39,6 +39,7 @@ class Player:
 	var allowance := 0.0 # metres they can have moved by now
 	var past: RCFollow # where they've been lately
 	var shots := 0.0 # how many of their shots can have hit something by now
+	var bites := 0.0 # and how many times their tesla blades can have
 	var rails := 0 # rail shots they have left, as far as we know
 	var reloading := 0.0
 	var reloads := 0
@@ -110,7 +111,7 @@ func _ready() -> void:
 	arena = RCArena.new(RCTuning.new(), RCStage.new(), RCModes.MAP)
 	add_child(arena)
 	arena.spawned.connect(_on_spawned)
-	arena.open(false)
+	arena.open()
 	_bot_robots = [RCLink.pack(RCArena._heavy_tank()), RCLink.pack(_smg_hover())]
 	_begin_round()
 	print("Bay 13 server: listening on UDP port %s. %dv%d with %s, first to %d or %s minutes, room for %d people" % [
@@ -368,6 +369,7 @@ func _fit(player: Player) -> void:
 	player.spotted = 0.0
 	player.rails = mini(robot.weapons.size(), RCWeapons.MAX_RAILS)
 	player.shots = 1.0
+	player.bites = 1.0
 	if player.peer:
 		robot.guns.hit.connect(func(destroyed: bool) -> void: _link.count_hit.rpc_id(player.peer, destroyed))
 		robot.shoved.connect(func(impulse: Vector3, offset: Vector3) -> void: _link.shove.rpc_id(player.peer, impulse, offset))
@@ -418,12 +420,16 @@ func _on_claim(peer: int, type: int, from: Vector3, dir: Vector3, number: int, s
 
 func _judge(player: Player, type: int, from: Vector3, dir: Vector3, number: int, seen: float) -> void:
 	var robot := player.entry.robot
-	if not robot or not robot.weapons or robot.weapons[0].block.type != type or type == RCGrid.Part.NANO:
+	if not robot or type == RCGrid.Part.NANO:
+		return
+	var biting := RCGrid.is_blade(type)
+	var used := robot.blades if biting else robot.weapons
+	if not used or used[0].block.type != type:
 		return
 	if not from.is_finite() or not dir.is_finite() or not is_finite(seen) or dir.length_squared() < 0.5:
 		return
 	dir = dir.normalized()
-	if player.shots < 1.0 or type == RCGrid.Part.RAIL and player.rails <= 0:
+	if (player.bites if biting else player.shots) < 1.0 or type == RCGrid.Part.RAIL and player.rails <= 0:
 		return # faster than its guns can fire
 	var away := from.distance_to(robot.middle())
 	if away > (RCWeapons.REACH * 2.0 if type == RCGrid.Part.PLASMA else robot.extent + 5.0):
@@ -431,14 +437,17 @@ func _judge(player: Player, type: int, from: Vector3, dir: Vector3, number: int,
 	var struck := _strike(type, from, dir, number, seen)
 	if not struck:
 		return
-	player.shots -= 1.0
+	if biting:
+		player.bites -= 1.0
+	else:
+		player.shots -= 1.0
 	if type == RCGrid.Part.RAIL:
 		player.rails -= 1
 	robot.guns.report(arena.land(type, robot, from, struck.dir, struck))
 
 # What the shot hits, with the one it was aimed at where the shooter saw them. Where it hits is moved along with them to now.
 func _strike(type: int, from: Vector3, dir: Vector3, number: int, seen: float) -> Dictionary:
-	var reach := 4.0 if type == RCGrid.Part.PLASMA else RCWeapons.REACH # a shell is already there
+	var reach := 4.0 if type == RCGrid.Part.PLASMA else RCBlades.REACH if type == RCGrid.Part.TESLA else RCWeapons.REACH # a shell is already there
 	if number < 0:
 		var wall := arena.trace(from, dir, reach, null)
 		wall.dir = dir
@@ -468,11 +477,13 @@ func _strike(type: int, from: Vector3, dir: Vector3, number: int, seen: float) -
 # How fast each kind of gun can hit things, with some in hand for when messages bunch up.
 func _ready_guns(player: Player, delta: float) -> void:
 	var robot := player.entry.robot
-	if not robot or not robot.weapons:
+	if not robot:
 		return
 	var tune := arena.tune
+	var blades := mini(robot.blades.size(), RCBlades.MOST)
+	player.bites = minf(player.bites + blades / tune.tesla_gap * 1.05 * delta, blades + 1.0)
 	var guns := mini(robot.weapons.size(), 6)
-	match robot.weapons[0].block.type:
+	match robot.weapons[0].block.type if guns else -1:
 		RCGrid.Part.LASER:
 			player.shots = minf(player.shots + guns / tune.laser_refire * 1.05 * delta, 2.0 + guns / tune.laser_refire * 0.5)
 		RCGrid.Part.PLASMA:

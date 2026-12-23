@@ -118,13 +118,25 @@ func _seat_why_not(block: Block, attach_to: Vector3i) -> String:
 			return "" if takes(attach_to, dir) else "Parts only attach to flat faces, not slopes"
 	return "The pilot seat goes on top of a block, or on the front of one"
 
-## For comparing models: true lets a robot carry every kind of weapon at once. They all fire as whichever was placed
+## For comparing models: true lets a robot carry every kind of gun at once. They all fire as whichever was placed
 ## first. Normally false: one kind only.
 const MIX_WEAPONS := false
 
-## The kind of weapon this robot uses, or -1: it can only have one kind.
+## The kind of gun this robot uses, or -1: it can only have one kind. Tesla blades are secondary weapons, so they don't count.
+func gun_type() -> int:
+	for weapon: Block in weapons.values():
+		if not RCGrid.is_blade(weapon.type):
+			return weapon.type
+	return -1
+
+## What it mostly fights with, or -1: its guns, or its tesla blades if it has none.
 func weapon_type() -> int:
-	return weapons.values()[0].type if weapons else -1
+	var armed := gun_type()
+	return armed if armed >= 0 or not weapons else weapons.values()[0].type
+
+# Whether it's a gun of another kind than those already on.
+func _mixes(type: int) -> bool:
+	return not MIX_WEAPONS and RCGrid.is_weapon(type) and not RCGrid.is_blade(type) and gun_type() >= 0 and gun_type() != type
 
 ## Why a part can't go there, or "" if it can. Leaves what's in its way in blocked_by.
 func why_not(block: Block, attach_to: Vector3i) -> String:
@@ -149,9 +161,8 @@ func why_not(block: Block, attach_to: Vector3i) -> String:
 		return "Hoverblades only fit on the sides of a block, not the top or bottom"
 	if block.type == Part.LEG and dir.z != 0:
 		return "Legs only fit on the sides of a block, not the top or bottom"
-	var armed := weapon_type()
-	if not MIX_WEAPONS and RCGrid.is_weapon(block.type) and armed >= 0 and armed != block.type:
-		return "Robots can only use one kind of weapon (this one has %ss)" % RCGrid.NAMES[armed]
+	if _mixes(block.type):
+		return "Robots can only use one kind of gun (this one has %ss)" % RCGrid.NAMES[gun_type()]
 	var total: int = cpu + RCGrid.CPU[block.type]
 	if total > RCGrid.MAX_CPU:
 		return "Not enough CPU (%d / %d)" % [total, RCGrid.MAX_CPU]
@@ -171,6 +182,8 @@ func why_not(block: Block, attach_to: Vector3i) -> String:
 		no_room = "Not enough room for the elbow there: it curves through 3 cells by 3 (turn it: {turn})"
 	elif RCGrid.is_rod(block.type):
 		no_room = "Not enough room there: that rod is %d cells long" % RCGrid.RODS[block.type]
+	elif RCGrid.is_blade(block.type):
+		no_room = "Not enough room for a tesla blade there: it needs 11 cells by 6 in front of the block (turn it: {turn})"
 	elif RCGrid.is_weapon(block.type):
 		no_room = "Not enough room for a weapon there (it stands two cells tall)"
 	for c in RCGrid.footprint(block):
@@ -190,6 +203,8 @@ func why_not(block: Block, attach_to: Vector3i) -> String:
 				if no_room:
 					return no_room
 				return "That cell is occupied" if other.cell == c else "That would clip into another part (try turning it: {turn})"
+	if block.type in [Part.WEDGE, Part.CORNER, Part.INNER_CORNER] and not would_hold(block):
+		return "That way round it only touches by an edge (turn it: {turn})"
 	# Weapons need room to swing and shoot.
 	if RCGrid.is_weapon(block.type):
 		for offset: Vector3i in RCGrid.weapon_zone(block.type, block.rot, true):
@@ -208,9 +223,9 @@ func why_not(block: Block, attach_to: Vector3i) -> String:
 		return "Block limit reached (%d)" % RCGrid.MAX_BLOCKS
 	return ""
 
-## Whether a part in a cell a weapon's gun swings through is too close to it: another weapon always is.
+## Whether a part in a cell a weapon's gun swings through is too close to it: another gun always is.
 static func _crowds(weapon: Block, offset: Vector3i, other: Block) -> bool:
-	return RCGrid.is_weapon(other.type) or (RCGrid.weapon_zone(weapon.type, weapon.rot).has(offset) and not RCAimLimits.fits(weapon, other))
+	return (RCGrid.is_weapon(other.type) and not RCGrid.is_blade(other.type)) or (RCGrid.weapon_zone(weapon.type, weapon.rot).has(offset) and not RCAimLimits.fits(weapon, other))
 
 ## Every part that keeps another from going there: those it would touch, those a weapon would swing into, and weapons
 ## that would swing into it.
@@ -268,7 +283,20 @@ func disconnected() -> Array[Block]:
 			loose.append(block)
 	return loose
 
-## The same, just after losing some parts, if nothing was loose before: far quicker with a big robot. It looks from what was
+## The parts joined to any of these that aren't in seen yet, which they're added to: one step further out through the robot.
+func next_to(some: Array, seen: Dictionary) -> Array:
+	var found := []
+	for block: Block in some:
+		for joint: Array in _joints(block):
+			var dir: Vector3i = joint[1]
+			var next: Vector3i = joint[0] + dir
+			for other: Block in covered.get(next, []):
+				if not seen.has(other) and _joined(block, other, next, dir):
+					seen[other] = true
+					found.append(other)
+	return found
+
+## Like disconnected(), just after losing some parts, if nothing was loose before: far quicker with a big robot. It looks from what was
 ## next to each of them back towards the seat, and usually gets to something that's still held within a few steps.
 func cut_off(gone: Array[Block]) -> Array[Block]:
 	var loose: Array[Block] = []
@@ -373,12 +401,16 @@ func would_hold(block: Block) -> bool:
 static func _joined(block: Block, other: Block, next: Vector3i, dir: Vector3i) -> bool:
 	if RCGrid.is_rod(other.type): # by one of its ends, never by its side
 		return RCGrid.takes(other, next, -dir) and (block.type == Part.PILOT or RCGrid.takes(block, next - dir, dir))
+	if other.type == Part.PILOT:
+		return RCGrid.takes(other, next, -dir) and (not RCGrid.is_structural(block.type) or RCGrid.is_face_full(block, dir))
 	if other.cell != next:
 		return false
 	if block.type == Part.PILOT:
-		return true
+		return not RCGrid.is_structural(other.type) or RCGrid.is_face_full(other, -dir)
 	if RCGrid.is_rod(block.type):
 		return not RCGrid.is_structural(other.type) or RCGrid.is_face_full(other, -dir)
+	if RCGrid.is_structural(block.type) and RCGrid.is_structural(other.type):
+		return RCGrid.blocks_touch(block, other, dir)
 	return RCGrid.is_face_full(block, dir) or RCGrid.is_face_full(other, -dir)
 
 ## The first part along a ray (in cells): { block, normal, distance }, or {}. Solid: only blocks count, not what's fixed to them.
@@ -487,7 +519,7 @@ func from_data(data: Array) -> void:
 		var block := Block.new(Vector3i(int(d[0]), int(d[1]), int(d[2]) - lift), int(d[3]), posmod(int(d[4]), RCGrid.PALETTE.size()), posmod(int(d[5]), 24))
 		if not block.type in RCGrid.BUILD_ORDER or cpu + RCGrid.CPU[block.type] > RCGrid.MAX_CPU or blocks.size() >= RCGrid.MAX_BLOCKS:
 			continue
-		if not MIX_WEAPONS and RCGrid.is_weapon(block.type) and weapons and weapon_type() != block.type:
+		if _mixes(block.type):
 			continue
 		var fits := in_bounds(block.cell) and not blocks.has(block.cell) and RCGrid.footprint(block).all(func(c: Vector3i) -> bool:
 			return covered.get(c, []).all(func(o: Block) -> bool: return RCGrid.build_mask(o, c) & RCGrid.build_mask(block, c) == 0))

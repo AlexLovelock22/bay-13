@@ -1,7 +1,7 @@
 class_name RCGrid
 ## RC26's part and build rules, ported from Source/RC26/RCTypes.cpp. Cells use RC26's axes: x forward, y right, z up.
 
-enum Part { PILOT, CUBE, WHEEL, HOVER, LASER, PLASMA, WEDGE, CORNER, INNER_CORNER, RAIL, LEG, THRUSTER, MINI_THRUSTER, ROD_2, ROD_3, ROD_4, ROD_ELBOW, NANO } # saved robots store these numbers: add new ones at the end
+enum Part { PILOT, CUBE, WHEEL, HOVER, LASER, PLASMA, WEDGE, CORNER, INNER_CORNER, RAIL, LEG, THRUSTER, MINI_THRUSTER, ROD_2, ROD_3, ROD_4, ROD_ELBOW, NANO, TESLA } # saved robots store these numbers: add new ones at the end
 
 const CELL := 0.5
 const MAX_CPU := 1511
@@ -17,12 +17,13 @@ const MIN_CELL := Vector3i(-12, -12, 0)
 const MAX_CELL := Vector3i(12, 12, 24)
 const DIRS: Array[Vector3i] = [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]
 const UPS: Array[Vector3i] = [Vector3i(0, 0, 1), Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, -1)]
-const NAMES := { Part.PILOT: "Pilot Seat", Part.CUBE: "Cube", Part.WHEEL: "Wheel", Part.HOVER: "Hoverblade", Part.WEDGE: "Wedge", Part.CORNER: "Corner", Part.INNER_CORNER: "Inner Corner", Part.LASER: "SMG", Part.PLASMA: "Plasma Cannon", Part.RAIL: "Rail Gun", Part.LEG: "Walker Leg", Part.THRUSTER: "Thruster", Part.MINI_THRUSTER: "Mini Thruster", Part.ROD_2: "Aerorod 2", Part.ROD_3: "Aerorod 3", Part.ROD_4: "Aerorod 4", Part.ROD_ELBOW: "Aerorod Elbow", Part.NANO: "Nano Healer" }
-const CPU := { Part.PILOT: 0, Part.CUBE: 1, Part.WHEEL: 15, Part.HOVER: 20, Part.WEDGE: 1, Part.CORNER: 1, Part.INNER_CORNER: 1, Part.LASER: 30, Part.PLASMA: 45, Part.RAIL: 60, Part.LEG: 25, Part.THRUSTER: 40, Part.MINI_THRUSTER: 15, Part.ROD_2: 1, Part.ROD_3: 2, Part.ROD_4: 3, Part.ROD_ELBOW: 3, Part.NANO: 40 }
-const MASS := { Part.PILOT: 40.0, Part.CUBE: 10.0, Part.WHEEL: 20.0, Part.HOVER: 15.0, Part.WEDGE: 6.0, Part.CORNER: 3.0, Part.INNER_CORNER: 9.0, Part.LASER: 15.0, Part.PLASMA: 30.0, Part.RAIL: 35.0, Part.LEG: 40.0, Part.THRUSTER: 60.0, Part.MINI_THRUSTER: 22.0, Part.ROD_2: 5.0, Part.ROD_3: 6.0, Part.ROD_4: 7.0, Part.ROD_ELBOW: 8.0, Part.NANO: 20.0 } # kg
+const NAMES := { Part.PILOT: "Pilot Seat", Part.CUBE: "Cube", Part.WHEEL: "Wheel", Part.HOVER: "Hoverblade", Part.WEDGE: "Wedge", Part.CORNER: "Corner", Part.INNER_CORNER: "Inner Corner", Part.LASER: "SMG", Part.PLASMA: "Plasma Cannon", Part.RAIL: "Rail Gun", Part.LEG: "Walker Leg", Part.THRUSTER: "Thruster", Part.MINI_THRUSTER: "Mini Thruster", Part.ROD_2: "Aerorod 2", Part.ROD_3: "Aerorod 3", Part.ROD_4: "Aerorod 4", Part.ROD_ELBOW: "Aerorod Elbow", Part.NANO: "Nano Healer", Part.TESLA: "Tesla Blade" }
+const CPU := { Part.PILOT: 0, Part.CUBE: 1, Part.WHEEL: 15, Part.HOVER: 20, Part.WEDGE: 1, Part.CORNER: 1, Part.INNER_CORNER: 1, Part.LASER: 30, Part.PLASMA: 45, Part.RAIL: 60, Part.LEG: 25, Part.THRUSTER: 40, Part.MINI_THRUSTER: 15, Part.ROD_2: 1, Part.ROD_3: 2, Part.ROD_4: 3, Part.ROD_ELBOW: 3, Part.NANO: 40, Part.TESLA: 50 }
+const MASS := { Part.PILOT: 40.0, Part.CUBE: 10.0, Part.WHEEL: 20.0, Part.HOVER: 15.0, Part.WEDGE: 6.0, Part.CORNER: 3.0, Part.INNER_CORNER: 9.0, Part.LASER: 15.0, Part.PLASMA: 30.0, Part.RAIL: 35.0, Part.LEG: 40.0, Part.THRUSTER: 60.0, Part.MINI_THRUSTER: 22.0, Part.ROD_2: 5.0, Part.ROD_3: 6.0, Part.ROD_4: 7.0, Part.ROD_ELBOW: 8.0, Part.NANO: 20.0, Part.TESLA: 45.0 } # kg
 const LEG_CARRY := 750.0 # kg each leg can hold up. A robot too heavy for its legs drags its belly.
-const HEALTH := { Part.PILOT: 400.0, Part.CUBE: 100.0, Part.WHEEL: 120.0, Part.HOVER: 80.0, Part.WEDGE: 70.0, Part.CORNER: 40.0, Part.INNER_CORNER: 90.0, Part.LASER: 80.0, Part.PLASMA: 140.0, Part.RAIL: 110.0, Part.LEG: 240.0, Part.THRUSTER: 260.0, Part.MINI_THRUSTER: 110.0, Part.ROD_2: 60.0, Part.ROD_3: 60.0, Part.ROD_4: 60.0, Part.ROD_ELBOW: 60.0, Part.NANO: 90.0 }
-const BUILD_ORDER: Array[int] = [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW, Part.WHEEL, Part.HOVER, Part.LEG, Part.THRUSTER, Part.MINI_THRUSTER, Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO]
+## An SMG's shot does 100 up close (RCTuning.laser_damage), so these are how many of them each takes.
+const HEALTH := { Part.PILOT: 400.0, Part.CUBE: 200.0, Part.WHEEL: 120.0, Part.HOVER: 190.0, Part.WEDGE: 140.0, Part.CORNER: 80.0, Part.INNER_CORNER: 180.0, Part.LASER: 350.0, Part.PLASMA: 600.0, Part.RAIL: 480.0, Part.LEG: 240.0, Part.THRUSTER: 260.0, Part.MINI_THRUSTER: 110.0, Part.ROD_2: 200.0, Part.ROD_3: 200.0, Part.ROD_4: 200.0, Part.ROD_ELBOW: 200.0, Part.NANO: 390.0, Part.TESLA: 790.0 }
+const BUILD_ORDER: Array[int] = [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW, Part.WHEEL, Part.HOVER, Part.LEG, Part.THRUSTER, Part.MINI_THRUSTER, Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO, Part.TESLA]
 ## Paint colours, linear.
 const PALETTE: Array[Color] = [Color(0.75, 0.75, 0.78), Color(0.80, 0.08, 0.06), Color(0.95, 0.38, 0.04), Color(0.95, 0.75, 0.05),
 	Color(0.15, 0.65, 0.15), Color(0.08, 0.30, 0.85), Color(0.45, 0.15, 0.70), Color(0.04, 0.04, 0.05)]
@@ -48,6 +49,9 @@ const THRUSTERS := { Part.THRUSTER: Vector3i(5, 3, 3), Part.MINI_THRUSTER: Vecto
 const RODS := { Part.ROD_2: 2, Part.ROD_3: 3, Part.ROD_4: 4, Part.ROD_ELBOW: 3 }
 const ELBOW_MIDDLE := Vector2(2.5, -0.5) # what its curve goes round: forward and up, in cells
 const ELBOW_RADIUS := 2.5
+## A tesla blade's cells, by how far out from the block it's on: how many to each side of its own. Its arcs fill the middle.
+const TESLA_ROOM: Array[int] = [1, 3, 4, 5, 5, 3]
+const TESLA_SPLAY := deg_to_rad(40.5) # its arms, as in tools/make_tesla.py
 const WHEEL_LAYERS := 4 # cells out from the block: suspension 0..1.5, tyre 1.5..3.75, 3 cells across
 
 ## RC26 axes -> Godot axes.
@@ -63,6 +67,7 @@ class Block:
 
 static var _bases: Array[Basis] = []
 static var _faces := {}
+static var _face_masks := {} # for blocks_touch()
 static var _masks := {}
 static var _hulls := {}
 static var _zones := {}
@@ -107,7 +112,11 @@ static func tier(cpu: int) -> int:
 	return clampi(ceili(float(cpu) * TIERS / MAX_CPU), 1, TIERS)
 
 static func is_weapon(type: int) -> bool:
-	return type == Part.LASER or type == Part.PLASMA or type == Part.RAIL or type == Part.NANO
+	return type == Part.LASER or type == Part.PLASMA or type == Part.RAIL or type == Part.NANO or is_blade(type)
+
+## A secondary weapon: it's fixed to a block, never turns, and hurts what it touches. It goes on any robot, whatever guns that has.
+static func is_blade(type: int) -> bool:
+	return type == Part.TESLA
 
 # --- Rotations: 24 = which way the part's up points (6) x a quarter-turn around it (4) ---
 
@@ -154,6 +163,35 @@ static func is_face_full(block: Block, dir: Vector3i) -> bool:
 				full.append(d)
 		_faces[key] = full
 	return dir in _faces[key]
+
+## Whether two blocks in cells next to each other really touch, face to face, dir being the way from the first to the second. Meeting
+## along an edge isn't enough: past the foot of a slope there's nothing to hold on to.
+static func blocks_touch(block: Block, other: Block, dir: Vector3i) -> bool:
+	return _face_mask(block, dir) & _face_mask(other, -dir) != 0
+
+# Which bits of a block's side are filled, as a 4x4 grid that lines up with that of the block facing it.
+static func _face_mask(block: Block, dir: Vector3i) -> int:
+	if block.type == Part.CUBE:
+		return 0xffff
+	var key := (block.type * 32 + block.rot) * 6 + DIRS.find(dir)
+	if _face_masks.has(key):
+		return _face_masks[key]
+	var inverse := rotation_basis(block.rot).transposed()
+	var across := Vector3(absi(dir.y) + absi(dir.z), absi(dir.x), 0)
+	var along := Vector3(0, absi(dir.z), absi(dir.x) + absi(dir.y))
+	var mask := 0
+	for i in 4:
+		for j in 4:
+			var l := inverse * (Vector3(dir) * 0.5 + across * ((i + 0.5) / 4.0 - 0.5) + along * ((j + 0.5) / 4.0 - 0.5))
+			var inside := false
+			match block.type:
+				Part.WEDGE: inside = l.x + l.z < -0.001
+				Part.CORNER: inside = l.x + l.y + l.z < -0.501
+				Part.INNER_CORNER: inside = l.x + l.y + l.z < 0.499
+			if inside:
+				mask |= 1 << (i + 4 * j)
+	_face_masks[key] = mask
+	return mask
 
 ## Whether something can be fixed to one of the pilot seat's cells on that side.
 static func seat_takes(seat: Vector3i, cell: Vector3i, dir: Vector3i) -> bool:
@@ -215,6 +253,11 @@ static func footprint(block: Block) -> Array[Vector3i]:
 			for x: int in RODS[block.type]:
 				for z: int in RODS[block.type]:
 					cells.append(block.cell + forward * x + out * z)
+		Part.TESLA:
+			var across := Vector3i((rotation_basis(block.rot) * Vector3(0, 1, 0)).round())
+			for along in TESLA_ROOM.size():
+				for side in range(-TESLA_ROOM[along], TESLA_ROOM[along] + 1):
+					cells.append(block.cell + out * along + across * side)
 		_:
 			cells.append(block.cell)
 			if is_weapon(block.type):
@@ -316,6 +359,8 @@ static func _in_wheel(p: Vector3) -> bool:
 ## The cells round a weapon that have to stay empty, from its own cell. Other weapons have to keep out of all its gun
 ## swings through; anything else can be low enough to nest it in.
 static func weapon_zone(type: int, rot: int, for_weapon := false) -> Dictionary:
+	if is_blade(type): # it never moves, so its own cells are all it needs
+		return {}
 	var up := rotation_up(rot)
 	var reach: float = WEAPON_REACH[type]
 	var key := [up, type, for_weapon]
@@ -384,6 +429,9 @@ static func box_of(block: Block) -> AABB:
 		Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO:
 			middle = Vector3(rotation_up(block.rot)) / 2.0
 			size = Vector3.ONE + Vector3(rotation_up(block.rot)).abs()
+		Part.TESLA:
+			middle = Vector3(rotation_up(block.rot)) * (TESLA_ROOM.size() - 1) / 2.0
+			size = (rotation_basis(block.rot) * Vector3(1, TESLA_ROOM.max() * 2 + 1, TESLA_ROOM.size())).abs().round()
 		Part.PILOT:
 			size = Vector3(SEAT)
 			middle = (size - Vector3.ONE) / 2.0
@@ -414,7 +462,7 @@ static func mirror_block(block: Block) -> Block:
 		Part.WEDGE: marks = [Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(1, 1, -1), Vector3(-1, 1, -1), Vector3(-1, -1, 1), Vector3(-1, 1, 1)]
 		Part.CORNER: marks = [Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(-1, 1, -1), Vector3(-1, -1, 1)]
 		Part.INNER_CORNER: marks = [Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(-1, 1, -1), Vector3(1, 1, -1), Vector3(-1, -1, 1), Vector3(1, -1, 1), Vector3(-1, 1, 1)]
-		Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO, Part.THRUSTER, Part.MINI_THRUSTER, Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW: marks = [Vector3(0, 0, 1), Vector3(2, 0, 0)] # unlike lengths, so up and forward can't swap
+		Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO, Part.TESLA, Part.THRUSTER, Part.MINI_THRUSTER, Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW: marks = [Vector3(0, 0, 1), Vector3(2, 0, 0)] # unlike lengths, so up and forward can't swap
 		_: return m
 	var target := {}
 	for mark in marks:
@@ -504,6 +552,18 @@ static func hulls(type: int, rot: int) -> Array:
 			main.append(Plane(Vector3(0.24, 0, 0.971), 1.303))
 			main.append(Plane(Vector3(0.95, 0, -0.313), 1.13))
 			for planes: Array in [_box(Vector3(0, 0, -0.28), Vector3(0.48, 0.48, 0.22)), main, strakes, _box(Vector3(-1.66, 0, 0.66), Vector3(0.32, 0.56, 0.56))]:
+				list.append(planes.map(func(plane: Plane) -> Plane: return Plane(b * plane.normal, plane.d)))
+		Part.TESLA: # its base, housing and links, and two arms (tools/make_tesla.py)
+			var solids := [_box(Vector3(0, 0, -0.1), Vector3(0.46, 0.46, 0.4)), _box(Vector3(0, 0, 0.8), Vector3(0.46, 1.05, 0.7)), _box(Vector3(0, 0, 1.0), Vector3(0.2, 2.0, 0.22))]
+			for side: float in [-1.0, 1.0]:
+				var along := Vector3(0, side * sin(TESLA_SPLAY), cos(TESLA_SPLAY))
+				var middle := Vector3(0, side * 2.0, 1.1) + along * 1.84
+				var arm: Array[Plane] = []
+				for face: Array in [[along, 2.14], [Vector3(0, along.z, -along.y), 0.38], [Vector3(1, 0, 0), 0.46]]:
+					for k: float in [1.0, -1.0]:
+						arm.append(Plane(face[0] * k, (face[0] * k).dot(middle) + face[1]))
+				solids.append(arm)
+			for planes: Array in solids:
 				list.append(planes.map(func(plane: Plane) -> Plane: return Plane(b * plane.normal, plane.d)))
 		Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO:
 			var up := Vector3(rotation_up(rot))

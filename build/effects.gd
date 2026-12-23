@@ -12,7 +12,7 @@ const BOLT := Color(0.2, 0.5, 1.0)
 const HOSTILE := Color(1.0, 0.11, 0.05) # enemies' shots
 
 ## The sounds of a fight, and how many versions there are of each.
-const SOUNDS := { laser_fire = 5, laser_hit = 4, rail_fire = 3, rail_empty = 0, rail_reload = 0, plasma_fire = 6, plasma_charge = 0, plasma_reloaded = 0, plasma_trail = 0, plasma_impact = 6, field_hit = 3, field_slam = 0, water_hit = 3, water_blast = 0, near_zip = 4, near_crack = 2, nano_start = 0, nano_mend = 3, nano_grow = 3 }
+const SOUNDS := { laser_fire = 5, laser_hit = 4, rail_fire = 3, rail_empty = 0, rail_reload = 0, plasma_fire = 6, plasma_charge = 0, plasma_reloaded = 0, plasma_trail = 0, plasma_impact = 6, field_hit = 3, field_slam = 0, water_hit = 3, water_blast = 0, near_zip = 4, near_crack = 2, nano_start = 0, nano_mend = 3, nano_grow = 3, tesla_hit = 4 }
 
 ## For the setting: what share of the sparks, dust and spray there is, how many scorch marks and how long they last, how many ripples
 ## shots make, how many tyre tracks and for how long, how many robots blow the grass about, and whether the forcefield has its heat haze.
@@ -530,7 +530,7 @@ func spasm(where: Vector3, out: Vector3, size: float, slam: bool) -> void:
 		sound("field_hit", 3, where, 0.5, 10.0, 90.0, 0.08, 5)
 
 func scorch(kind: int, hit: Dictionary) -> void:
-	for what: String in ["robot", "block", "crate", "field"]:
+	for what: String in ["robot", "block", "field"]:
 		if hit.get(what):
 			return
 	if not colours or colours.depth(hit.position) < 0.0: # not at the bottom of the river

@@ -32,7 +32,7 @@ func _run() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_arena = RCArena.new(RCTuning.new(), RCEffects.new(), "yard")
 	root.add_child(_arena)
-	_arena.open(false)
+	_arena.open()
 	var drive: RCDrive = bay.get_node("Drive")
 	drive.arena = _arena
 	drive._set_sky(true)

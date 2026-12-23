@@ -63,6 +63,8 @@ func _draw() -> void:
 			_rail_sight(c, tint)
 	elif drive.weapons.has_nano():
 		_nano_sight(c)
+	elif not weapons and drive.weapons.has_blades():
+		_blade_sight(c, tint)
 	else:
 		var astray := tan(deg_to_rad(drive.weapons.spread())) / tan(deg_to_rad(get_viewport().get_camera_3d().fov) / 2.0) * c.y # opens out to where shots can go
 		for dir: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
@@ -235,6 +237,14 @@ func _nano_sight(c: Vector2) -> void:
 			var corner := c + Vector2(x, y) * 15 * s
 			_line(corner, corner - Vector2(x * 7 * s, 0), tint, 1.5 * s)
 			_line(corner, corner - Vector2(0, y * 7 * s), tint, 1.5 * s)
+	draw_circle(c, 1.5 * s + 1.0, Color(0, 0, 0, 0.35))
+	draw_circle(c, 1.5 * s, tint)
+
+# A dot, and an arc in front of it like the blade's own.
+func _blade_sight(c: Vector2, tint: Color) -> void:
+	var s := size.y / 1080.0
+	draw_arc(c + Vector2(0, 14 * s) + Vector2.ONE, 30 * s, PI * 1.25, PI * 1.75, 20, Color(0, 0, 0, 0.35), 3.0 * s, true)
+	draw_arc(c + Vector2(0, 14 * s), 30 * s, PI * 1.25, PI * 1.75, 20, tint, 2.0 * s, true)
 	draw_circle(c, 1.5 * s + 1.0, Color(0, 0, 0, 0.35))
 	draw_circle(c, 1.5 * s, tint)
 

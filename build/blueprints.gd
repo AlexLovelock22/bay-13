@@ -13,7 +13,7 @@ const SPOTS := { # where each is on the drawing
 	Part.ROD_2: Vector2(290, -400), Part.ROD_3: Vector2(600, -400), Part.ROD_4: Vector2(910, -400), Part.ROD_ELBOW: Vector2(290, -650),
 	Part.WHEEL: Vector2(-350, -70), Part.LEG: Vector2(-670, -70), Part.HOVER: Vector2(-350, 190), Part.MINI_THRUSTER: Vector2(-670, 190), Part.THRUSTER: Vector2(-990, 190),
 	Part.LASER: Vector2(350, 0), Part.PLASMA: Vector2(670, 0), Part.RAIL: Vector2(990, 0),
-	Part.NANO: Vector2(0, 310),
+	Part.NANO: Vector2(0, 310), Part.TESLA: Vector2(670, 310),
 }
 const SYSTEMS := [["STRUCTURE", Vector2(0, -585)], ["MOVEMENT", Vector2(-760, 345)], ["WEAPONS", Vector2(760, 165)], ["SUPPORT", Vector2(215, 335)]]
 const AREA := Rect2(-1110, -770, 2220, 1210)
@@ -122,7 +122,7 @@ func _add_part(part: int, shape: Material) -> void:
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if kind[1] == 2:
 				node.material_override = shape
-	if RCGrid.is_weapon(part) or part == Part.WHEEL:
+	if RCGrid.is_weapon(part) and not RCGrid.is_blade(part) or part == Part.WHEEL:
 		one.moving = one.metal.get_child(1 if RCGrid.is_weapon(part) else 0)
 	_parts[part] = one
 	_show_state(part)

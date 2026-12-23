@@ -1,6 +1,6 @@
 class_name RCDrive
 extends Node3D
-## Takes the robot that was built to the test area (build/arena.gd) and drives it there: the player's controls, chase camera
+## Takes the robot that was built to the test area (the map in build/arena.gd, with targets) and drives it there: the player's controls, chase camera
 ## and sounds. T goes and comes back. build/arena.gd runs the match; all this gives it is the player's controls.
 ## The numbers to tune are here, under Tune.
 
@@ -14,7 +14,7 @@ extends Node3D
 
 var active := false
 var client: RCClient # if this is a match on a server
-var arena: RCArena
+var arena: RCArena # made the first time it's needed, for testing and matches both
 var controls := RCControls.new()
 var robot: RCRobot: # the player's. Null for a moment after it's destroyed
 	get: return _mine.robot if _mine else null
@@ -24,7 +24,6 @@ var _fx: RCEffects
 var sky := false # looking round from the sky, with the robot left where it is. Only on your own
 var sky_speed := 100.0 # m/s: the wheel changes it, and it's kept for next time
 var _was_flying := Vector3.ZERO # the camera's speed, acceleration and braking, for building
-var _arenas := {} # the test area and the yard, each made the first time it's needed
 const HAZE := Color(0.66, 0.73, 0.80) # over the river map, at the horizon. maps/haze.gdshaderinc has it too, and how thick it is
 const VEILED := Color(0.82, 0.85, 0.875) # and where the sky's veiled: RCArena.DAY
 var _was_ambient := 0.0
@@ -81,8 +80,8 @@ func _ready() -> void:
 
 # --- Coming and going ---
 
-## In the test area, or in a match on a server, which is on RCModes.MAP. On your own there too, by name.
-func start(online: RCClient = null, alone_on := "test") -> void:
+## In the test area, or in a match on a server. Both are on RCModes.MAP.
+func start(online: RCClient = null) -> void:
 	if active or not _builder.has_seat():
 		return
 	_builder.set_active(false)
@@ -91,22 +90,17 @@ func start(online: RCClient = null, alone_on := "test") -> void:
 		if node is Node3D and node.visible and not node in [self, _builder, _camera, $"../Lightmap"]:
 			node.hide()
 			_hidden.append(node)
-	var map := RCModes.MAP if online else alone_on
-	if not _arenas.has(map):
-		var fx := RCEffects.new()
-		fx.shaken.connect(shake)
-		var made := RCArena.new(tune, fx, map)
-		made.spawned.connect(_on_spawned)
-		add_child(made)
-		_arenas[map] = made
-	arena = _arenas[map]
-	_fx = arena.fx
-	_set_sky(map != "test")
-	if map != "test":
-		RCHangarStore.put_away($"../Hangar")
+	if not arena:
+		_fx = RCEffects.new()
+		_fx.shaken.connect(shake)
+		arena = RCArena.new(tune, _fx, RCModes.MAP)
+		arena.spawned.connect(_on_spawned)
+		add_child(arena)
+	_set_sky(true)
+	RCHangarStore.put_away($"../Hangar")
 	client = online
 	arena.hurts = client == null
-	arena.open(client == null)
+	arena.open()
 	controls = RCControls.new()
 	if client:
 		_mine = arena.join(client.design, client.team, client.place, controls)
@@ -114,7 +108,8 @@ func start(online: RCClient = null, alone_on := "test") -> void:
 		client.arena = arena
 		sights.add_child(client.hud)
 	else:
-		_mine = arena.join(_builder.design.connected(), RCArena.YOURS, spawn() if map == "test" else RCArena.start_of(RCArena.YOURS, 0), controls)
+		_mine = arena.join(_builder.design.connected(), RCArena.YOURS, arena.test_start(), controls)
+		arena.put_targets(_builder.design.connected())
 	_on_spawned(_mine)
 	_was_view = _camera.global_transform
 	_camera.set_active(false)
@@ -177,7 +172,7 @@ func _on_spawned(entry: RCArena.Entry) -> void:
 func _toggle_sky() -> void:
 	sky = not sky
 	if sky:
-		_camera.global_transform = Transform3D(Basis(), arena.position + Vector3(0, 540, 580) * (RCRiver.EXTENT / 424.0 if arena.map != "test" else 1.0)).looking_at(arena.position + Vector3(0, 25, 50))
+		_camera.global_transform = Transform3D(Basis(), arena.position + Vector3(0, 540, 580) * RCRiver.EXTENT / 424.0).looking_at(arena.position + Vector3(0, 25, 50))
 		_camera.fov = 70.0
 		_camera.sensitivity = _was_sensitivity
 		_was_flying = Vector3(_camera.speed, _camera.acceleration, _camera.braking)
@@ -196,7 +191,7 @@ func _toggle_sky() -> void:
 			_camera._pitch = -10.0
 			_camera._turn(0, 0)
 
-# A pale, hazy day for the river map, and space everywhere else.
+# A pale, hazy day out on the map, and space round the hangar.
 func _set_sky(day: bool) -> void:
 	var environment: Environment = $"../Environment".environment
 	if not _was_sky:
@@ -249,9 +244,6 @@ func _set_running(on: bool) -> void:
 func robot_name() -> String:
 	return _builder.robot_name()
 
-func spawn() -> Transform3D:
-	return Transform3D(Basis(), RCArena.PLACE)
-
 # --- Controls ---
 
 func _input(event: InputEvent) -> void: # which key is which is in build/keys.gd
@@ -261,10 +253,9 @@ func _input(event: InputEvent) -> void: # which key is which is in build/keys.gd
 	if event is InputEventMouseButton and not looking: # the click that brings the mouse back doesn't shoot
 		return
 	if not active:
-		var to := "yard" if RCKeys.is_it(event, "yard") else "test" if RCKeys.is_it(event, "test_area") else ""
-		if not to or _camera.held and ($"../Lobby".is_open() or $"../Garage".is_open()):
+		if not RCKeys.is_it(event, "test_area") or _camera.held and ($"../Lobby".is_open() or $"../Garage".is_open()):
 			return
-		start(null, to)
+		start()
 	elif RCKeys.is_it(event, "leave"):
 		stop()
 	elif RCKeys.is_it(event, "reload") and weapons and weapons.has_rails():

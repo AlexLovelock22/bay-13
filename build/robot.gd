@@ -80,6 +80,8 @@ class Weapon:
 	var limits: PackedVector2Array # how far it can tilt each way round (RCAimLimits)
 	var in_arc := true # whether it can turn to what's being aimed at
 	var loaded := true # rail guns: whether it has its shot
+	var wait := 0.0 # tesla blades: seconds until it can bite again
+	var flare := 0.0 # and how brightly it's flaring from the last time, 1 to 0
 
 signal destroyed
 signal wounded # by an enemy
@@ -100,7 +102,8 @@ var wheels: Array[Wheel] = []
 var hovers: Array[Hover] = []
 var legs: RCLegs
 var thrusters: Array[Thruster] = []
-var weapons: Array[Weapon] = []
+var weapons: Array[Weapon] = [] # its guns, all the same kind
+var blades: Array[Weapon] = [] # its tesla blades, which it can have as well
 var health := {} # Block -> what's left
 var at := Transform3D() # where it's drawn
 var extent := 1.0
@@ -126,7 +129,7 @@ var _paddling := 0.0 # the throttle, for wheels spinning in the water
 var blasts := PackedVector4Array() # where its hoverblades and thrusters blow down on the water: x, z, how hard, how wide
 var washes := PackedVector4Array() # and the same for the land, if anyone's watching: what grows there bends (RCGrass.blow)
 var map_at := Vector3.INF # where the middle of the map is, if it has any land
-var _every: Array[Array] = [] # the wheels, hoverblades, legs, thrusters and weapons it was built with, whatever's left of them
+var _every: Array[Array] = [] # the wheels, hoverblades, legs, thrusters, guns and tesla blades it was built with, whatever's left of them
 var _lost: Array[Block] = [] # parts shot off, which can be grown back
 var _full_health := 0.0
 var _health_share := 1.0
@@ -223,7 +226,12 @@ func _init(for_design: RCDesign, tuning: RCTuning, effects: RCStage) -> void:
 				weapon.level = weapon.root.basis.inverse()
 				weapon.limits = RCAimLimits.of(design, block)
 				weapons.append(weapon)
-	_every = [wheels.duplicate(), hovers.duplicate(), legs.legs.duplicate(), thrusters.duplicate(), weapons.duplicate()]
+			Part.TESLA: # it never turns, so that's all there is to know
+				var blade := Weapon.new()
+				blade.block = block
+				blade.root = RCGrid.model_transform(block)
+				blades.append(blade)
+	_every = [wheels.duplicate(), hovers.duplicate(), legs.legs.duplicate(), thrusters.duplicate(), weapons.duplicate(), blades.duplicate()]
 	for left: float in health.values():
 		_full_health += left
 	extent = _bounds.size.length() / 2.0
@@ -327,6 +335,9 @@ func _build_body() -> void:
 	body.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	body.center_of_mass = balance / volume
 	for block: Block in design.weapons.values():
+		if RCGrid.is_blade(block.type):
+			_add_blade(block)
+			continue
 		var place := RCGrid.model_transform(block).translated_local(RCModels.FLOOR + Vector3.UP * WEAPON_HEIGHT / 2.0)
 		if not _other_shapes.has(block):
 			var drum := CylinderShape3D.new()
@@ -356,6 +367,26 @@ func _build_body() -> void:
 
 static func _moved(box: AABB, by: Vector3i) -> AABB:
 	return AABB(box.position + Vector3(by), box.size)
+
+## A tesla blade's metal bumps into things: its housing and its arms. Its arcs go right in.
+func _add_blade(block: Block) -> void:
+	var place := RCGrid.model_transform(block).translated_local(RCModels.FLOOR)
+	var solids := [[Transform3D(Basis(), Vector3(0, 0.55, 0)), Vector3(1.04, 0.90, 0.46)]]
+	for side: float in [1.0, -1.0]:
+		var turned := Basis(Vector3.BACK, -side * RCGrid.TESLA_SPLAY)
+		solids.append([Transform3D(turned, Vector3(side, 0.8, 0) + turned.y * 0.92), Vector3(0.40, 2.12, 0.46)])
+	var made := []
+	for solid: Array in solids:
+		var there: Transform3D = place * solid[0]
+		var half: Vector3 = solid[1] / 2.0
+		if not _other_shapes.has(block):
+			var shape := BoxShape3D.new()
+			shape.size = solid[1]
+			add_shape(body, shape, there)
+			made.append(body.get_child(-1))
+		_solid_low = minf(_solid_low, there.origin.y - absf(there.basis.x.y) * half.x - absf(there.basis.y.y) * half.y - absf(there.basis.z.y) * half.z)
+	if made:
+		_other_shapes[block] = made
 
 ## A rod's beam bumps into things, in three straight pieces for the elbow. Returns what it counts towards the balance.
 func _add_rod(block: Block) -> float:
@@ -1065,10 +1096,51 @@ func blast(where: Vector3, radius: float, amount: float, falloff: float, pass_th
 	return damage(hurt, by)
 
 ## A shot that drills in where it hits: it spends its damage on the part it struck, then on those nearest behind it along
-## its path, until it's used up or too far in. Returns as damage() does.
+## its path, until it's used up or too far in. What's left then goes on through the rest of the robot. Returns as damage() does.
 func pierce(struck: Block, where: Vector3, dir: Vector3, amount: float, reach: float, by: RCRobot) -> int:
 	if not alive or not health.has(struck):
 		return -1
+	var hurt := {}
+	var spare := _drill(hurt, struck, where, dir, amount, reach)
+	return damage(hurt, by, spare)
+
+const FEWEST := 5 # parts for a surge to be shared between, if there are that many
+
+## An SMG's shot or a tesla blade's bite. Some of it (held) drills in, and the rest surges out through the parts joined to the one it
+## struck, up to that many parts away and less the further it gets. Not into the pilot seat. Returns as damage() does.
+func surge(struck: Block, where: Vector3, dir: Vector3, amount: float, held: float, reach: float, far: int, by: RCRobot) -> int:
+	if not alive or not health.has(struck):
+		return -1
+	var hurt := {}
+	var spare := _drill(hurt, struck, where, dir, amount * held, reach)
+	var shares := {}
+	var whole := 0.0
+	var seen := { struck: true }
+	var ring := [struck]
+	var i := 0
+	while ring and (i < far or shares.size() < FEWEST): # a gun only holds on to one block, which shouldn't get the lot
+		ring = design.next_to(ring, seen)
+		for block: Block in ring:
+			if block.type != Part.PILOT:
+				shares[block] = maxf(1.0 - float(i) / far, 0.5 / far)
+				whole += shares[block]
+		i += 1
+	if not shares:
+		spare += amount * (1.0 - held)
+	for block: Block in shares:
+		hurt[block] = hurt.get(block, 0.0) + amount * (1.0 - held) * shares[block] / whole
+	return damage(hurt, by, spare)
+
+## Shows one, from the part it struck. Red if it's from an enemy.
+func show_surge(struck: Block, far: int, hostile: bool) -> void:
+	if not models or unseen:
+		return
+	var threads := RCSurge.over(design, struck, far, hostile)
+	if threads:
+		_drawn.add_child(threads)
+
+# Spends damage straight in from where a shot struck. Returns what's left of it.
+func _drill(hurt: Dictionary, struck: Block, where: Vector3, dir: Vector3, amount: float, reach: float) -> float:
 	var from := RCGrid.godot_to_cell(at.affine_inverse() * where)
 	var way := (RCGrid.TO_GODOT.transposed() * (at.basis.inverse() * dir)).normalized()
 	var order := []
@@ -1081,25 +1153,52 @@ func pierce(struck: Block, where: Vector3, dir: Vector3, amount: float, reach: f
 			order.append([far, block])
 	order.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	order.push_front([0.0, struck])
-	var hurt := {}
 	for next: Array in order:
 		if amount <= 0.0:
 			break
 		hurt[next[1]] = minf(amount, health[next[1]])
 		amount -= hurt[next[1]]
-	return damage(hurt, by)
+	return amount
 
-## Hurts parts (Block -> how much). By is whose shot it was: it can't hurt its own team. Returns how many that destroyed, or -1 if it hit nothing.
-func damage(hurt: Dictionary, by: RCRobot = null) -> int:
+# Nothing's wasted: whatever's more than a part had left goes on to those joined to it, shared out evenly, then to those joined to
+# them, and so on through the whole robot until it's used up. The pilot seat only gets what nothing else could take.
+func _route(hurt: Dictionary, spare: float) -> void:
+	var ring := []
+	var seen := {}
+	for block: Block in hurt.keys():
+		if hurt[block] >= health[block]:
+			spare += hurt[block] - health[block]
+			hurt[block] = health[block]
+			ring.append(block)
+			seen[block] = true
+	if seen.has(design.seat): # that's the end of it anyway
+		return
+	while spare > 0.5 and ring:
+		ring = design.next_to(ring, seen)
+		var takers := ring.filter(func(b: Block) -> bool: return b.type != Part.PILOT and health.has(b))
+		takers.sort_custom(func(a: Block, b: Block) -> bool: return health[a] - hurt.get(a, 0.0) < health[b] - hurt.get(b, 0.0))
+		for i in takers.size(): # the weakest first, so what they can't take goes to the others
+			var block: Block = takers[i]
+			var given := minf(health[block] - hurt.get(block, 0.0), spare / (takers.size() - i))
+			hurt[block] = hurt.get(block, 0.0) + given
+			spare -= given
+	if spare > 0.5 and health.has(design.seat):
+		hurt[design.seat] = hurt.get(design.seat, 0.0) + spare
+
+## Hurts parts (Block -> how much). By is whose shot it was: it can't hurt its own team, and anything over what those parts have
+## left, or spare, goes on through the rest of the robot. Returns how many that destroyed, or -1 if it hit nothing.
+func damage(hurt: Dictionary, by: RCRobot = null, spare := 0.0) -> int:
 	if not hurts or not alive or hurt.is_empty() or by and same_side(by):
 		return -1
 	if by:
 		hurt_by = by.number
 		wounded.emit()
+		_route(hurt, spare)
 	var dead: Array[Block] = []
 	for block: Block in hurt:
 		health[block] -= hurt[block]
 		changed[block] = true
+		_show_wear(block)
 		if health[block] <= 0.0:
 			dead.append(block)
 	wake()
@@ -1114,6 +1213,9 @@ func damage(hurt: Dictionary, by: RCRobot = null) -> int:
 	# Anything no longer connected to the pilot falls apart.
 	for block in design.cut_off(dead):
 		_break(block)
+	if design.is_bare(): # a pilot with nothing left round them is done for
+		_die()
+		return dead.size()
 	_count_health()
 	_damaged = true
 	return dead.size()
@@ -1134,6 +1236,11 @@ func _break(block: Block) -> void:
 	changed[block] = true
 	_altered[block] = true
 	_lost.append(block)
+
+# Has it drawn as damaged as it is.
+func _show_wear(block: Block) -> void:
+	if models:
+		models.wear(block, health[block] / RCGrid.HEALTH[block.type])
 
 # --- Being healed ---
 
@@ -1170,6 +1277,7 @@ func heal(amount: float) -> Array[Vector3]:
 		health[block] += given
 		if given > 0.0:
 			changed[block] = true
+			_show_wear(block)
 		_nano -= given
 	if _nano > 0.0:
 		_sort_lost()
@@ -1194,6 +1302,7 @@ func heal(amount: float) -> Array[Vector3]:
 func _grow(block: Block, left: float) -> Vector3:
 	design.add(block)
 	health[block] = left
+	_show_wear(block)
 	changed[block] = true
 	_altered[block] = true
 	_new_legs = _new_legs or block.type == Part.LEG
@@ -1239,6 +1348,7 @@ func hear_changes(list: PackedInt32Array) -> Array[Vector3]:
 			if health[block] < left and left >= RCGrid.HEALTH[block.type]:
 				mended.append(RCGrid.cell_to_godot(Vector3(block.cell)))
 			health[block] = left
+			_show_wear(block)
 		else:
 			_lost.erase(block)
 			grown.append(_grow(block, left))
@@ -1306,6 +1416,7 @@ func _mend() -> void:
 	legs.legs.assign(_still_on(_every[2]))
 	thrusters.assign(_still_on(_every[3]))
 	weapons.assign(_still_on(_every[4]))
+	blades.assign(_still_on(_every[5]))
 	for weapon in weapons: # what was in a gun's way may be gone
 		if near.any(func(b: Block) -> bool: return b == weapon.block or b.cell.distance_squared_to(weapon.block.cell) < pow(RCGrid.WEAPON_REACH[weapon.block.type] + (3.0 if b.type in PLAIN else 9.0), 2)):
 			weapon.limits = RCAimLimits.of(design, weapon.block)
@@ -1418,6 +1529,8 @@ func draw(delta: float) -> void:
 	var mended_now := _damaged
 	if _damaged:
 		_mend()
+	if models:
+		models.show_wear()
 	if led or not body.freeze:
 		_draw(delta, mended_now)
 

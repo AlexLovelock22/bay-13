@@ -3,8 +3,8 @@ extends RefCounted
 ## Drives a robot with nobody at the controls: from place to place, shooting in bursts at the nearest enemy it can see.
 ## It isn't a perfect shot: it aims a little off, and takes a moment to follow.
 
-const ROAM := 38.0 # metres from the middle
 const RANGE := 110.0
+const RAM := 45.0 # metres it goes straight for an enemy from, with nothing but tesla blades
 const SLOPPY := 0.035 # how far off it aims, for how far away they are
 const GIVE_UP := 6.0 # seconds it goes on with no guns left before it blows itself up, to come back whole
 const REACTION := 5.0 # how quickly its aim follows: higher is quicker
@@ -23,7 +23,7 @@ var _off := Vector3.ZERO
 var _mark := Vector3.INF # where it's looking
 var _burst := 0.0 # seconds left of shooting, or below 0 of waiting
 var _rest := 1.0
-var _paths := {} # on the river map: the places it goes between, by name
+var _paths := {} # the places it goes between, by name
 var _at := "" # the one it's making for
 var _from := ""
 var _lane := "" # the way across it's taking this time
@@ -32,23 +32,11 @@ var _robot: RCRobot # the one it had last time it chose
 func _init(entry: RCArena.Entry, arena: RCArena) -> void:
 	_entry = entry
 	_arena = arena
-	if arena.map != "test":
-		_paths = RCRiver.paths()
+	_paths = RCRiver.paths()
 	_choose()
 
-# Somewhere it can get to in a straight line, if one of a few guesses is. After getting stuck, it's behind it.
-func _choose(behind := false) -> void:
-	var from := _entry.robot.middle() if _entry.robot else _entry.place.origin + Vector3.UP
-	if _paths:
-		_choose_path(from, behind)
-		return
-	for i in 12:
-		_goal = _arena.position + Vector3(0, 0, ROAM * sqrt(randf())).rotated(Vector3.UP, randf() * TAU)
-		if behind and _entry.robot and (_goal - from).dot(_entry.robot.body.basis.z) > 0.0:
-			continue
-		var low := Vector3(0, 0.4 - from.y, 0)
-		if _goal.distance_to(from) > 10.0 and _arena.clear(from, _goal + Vector3.UP) and _arena.clear(from + low, _goal + Vector3.UP * 0.4):
-			return
+func _choose(lost := false) -> void:
+	_choose_path(_entry.robot.middle() if _entry.robot else _entry.place.origin + Vector3.UP, lost)
 
 # The next place along, but not back where it came from unless there's nowhere else. After getting stuck or coming back, the
 # nearest it can see.
@@ -101,7 +89,7 @@ func step(delta: float) -> void:
 		_mark = Vector3.INF
 		_enemy = null
 		return
-	_harmless = 0.0 if _entry.robot.weapons else _harmless + delta
+	_harmless = 0.0 if _entry.robot.weapons or _entry.robot.blades else _harmless + delta
 	if _harmless > GIVE_UP:
 		_harmless = 0.0
 		_entry.robot.hear_destroyed()
@@ -112,8 +100,9 @@ func step(delta: float) -> void:
 func _drive(delta: float) -> void:
 	var controls := _entry.controls
 	var body := _entry.robot.body
-	var to_goal := body.basis.inverse() * (_goal - body.position)
-	if Vector2(to_goal.x, to_goal.z).length() < 5.0:
+	var ramming := _in_sight and is_instance_valid(_enemy) and _entry.robot.guns.has_blades() and not _entry.robot.weapons and _enemy.middle().distance_to(body.position) < RAM
+	var to_goal := body.basis.inverse() * ((_enemy.middle() if ramming else _goal) - body.position)
+	if not ramming and Vector2(to_goal.x, to_goal.z).length() < 5.0:
 		_choose()
 	var bearing := atan2(-to_goal.x, to_goal.z) # to the right
 	_backing -= delta
@@ -121,7 +110,7 @@ func _drive(delta: float) -> void:
 		controls.throttle = -1.0
 		controls.steer = -signf(bearing) * 0.6
 		return
-	controls.throttle = 0.8 if absf(bearing) < 1.0 else 0.35
+	controls.throttle = (1.0 if ramming else 0.8) if absf(bearing) < 1.0 else 0.35
 	controls.steer = clampf(bearing * 1.5, -1.0, 1.0)
 	_stuck += delta
 	if body.position.distance_to(_was) > 2.0:

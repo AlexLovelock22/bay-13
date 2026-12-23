@@ -34,7 +34,7 @@ func _process(delta: float) -> void:
 		return
 	for mark in _marks:
 		mark.left -= delta
-		if is_instance_valid(mark.who):
+		if is_instance_valid(mark.who) and mark.who.alive:
 			mark.where = mark.who.middle()
 	_marks = _marks.filter(func(mark: Dictionary) -> bool: return mark.left > 0.0)
 	queue_redraw() # once more when the last has gone, to clear it
