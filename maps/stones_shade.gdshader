@@ -12,8 +12,9 @@ void vertex() {
 	vec2 uv;
 	vec3 lie;
 	vec4 bake;
-	float big = stone_at(place, distance(place.xz, CAMERA_POSITION_WORLD.xz), uv, lie, bake);
-	vec3 at = place + mat3(MODEL_MATRIX) * VERTEX * big * 1.5;
+	mat3 turn;
+	float big = stone_at(MODEL_MATRIX, distance(place.xz, CAMERA_POSITION_WORLD.xz), turn, uv, lie, bake);
+	vec3 at = place + turn * VERTEX * big * 1.5;
 	at.xz -= sunward * big * 0.20;
 	at.y = textureLod(heights, uv, 0.0).r - dot(lie.xz, at.xz - place.xz) / max(lie.y, 0.5) + 0.01;
 	VERTEX = (VIEW_MATRIX * vec4(at, 1.0)).xyz;

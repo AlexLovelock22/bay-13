@@ -7,7 +7,7 @@ render_mode skip_vertex_transform;
 #include "res://maps/stones.gdshaderinc"
 uniform sampler2D stone : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D bumps : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform bool close = true; // near enough to see its grain
+const float CLOSE = 46.0; // near enough to see its grain
 varying vec3 at;
 varying vec3 out_of;
 varying vec3 grain; // on the stone, in metres
@@ -22,12 +22,12 @@ void vertex() {
 	vec2 uv;
 	vec3 lie;
 	vec4 bake;
-	float big = stone_at(place, distance(place.xz, CAMERA_POSITION_WORLD.xz), uv, lie, bake);
+	mat3 turn;
+	float big = stone_at(MODEL_MATRIX, distance(place.xz, CAMERA_POSITION_WORLD.xz), turn, uv, lie, bake);
 	float a = number(on_map + 1.3) * 6.283;
 	float b = number(on_map + 4.9) * 6.283;
 	mat3 over = mat3(vec3(1.0, 0.0, 0.0), vec3(0.0, cos(a), sin(a)), vec3(0.0, -sin(a), cos(a))) * mat3(vec3(cos(b), sin(b), 0.0), vec3(-sin(b), cos(b), 0.0), vec3(0.0, 0.0, 1.0));
 	vec3 squash = vec3(1.0, mix(0.50, 0.85, number(on_map + 6.1)), mix(0.72, 1.0, number(on_map + 8.3)));
-	mat3 turn = mat3(MODEL_MATRIX);
 	vec3 offset = turn * (over * VERTEX * squash) * big;
 	out_of = normalize(turn * (over * NORMAL / squash));
 	offset.y -= dot(lie.xz, offset.xz) / max(lie.y, 0.5); // it lies with the slope
@@ -44,7 +44,7 @@ void vertex() {
 void fragment() {
 	vec3 n = normalize(out_of);
 	vec3 rock;
-	if (close) {
+	if (VERTEX.z > -CLOSE) {
 		vec3 w = pow(abs(n), vec3(4.0));
 		w /= w.x + w.y + w.z;
 		vec3 p = grain * 0.85;

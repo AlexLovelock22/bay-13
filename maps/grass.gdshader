@@ -37,7 +37,7 @@ void vertex() {
 	vec4 pattern = textureLod(patterns, uv, 0.0);
 	vec4 bake = textureLod(baked, uv, 0.0);
 
-	// Where the ground has grass, worked out as it does.
+	// Where the ground has grass, worked out as it does. tools/scatter.gd has the same, to leave out what never shows.
 	float tufts = (pattern.b - 0.5) * 0.55 + (pattern.a - 0.5) * 0.25;
 	float rock = max(kind.r, 1.0 - smoothstep(0.62, 0.84, kind.a));
 	float off = worn.b * 12.0 + tufts * 3.6;
