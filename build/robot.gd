@@ -131,7 +131,7 @@ var _others: Array[Block] = [] # and those of them that aren't plain blocks
 var _solid := {} # cell -> how many parts fill it
 var _mass := 0.0
 var _boxes := {} # box of cells (AABB) -> its CollisionShape3D
-var _other_shapes: Array[Node] = [] # rods', weapons' and so on
+var _other_shapes := {} # those of rods, weapons and so on: Block -> its CollisionShape3Ds
 static var _petals: Array[Transform3D] = [] # how far round each of a thruster's petals is
 var _nano := 0.0 # healing it has had but not used yet
 var _new_legs := false
@@ -250,12 +250,13 @@ static func add_box(to: CollisionObject3D, box: AABB) -> void:
 ## Its look goes with it, since both change when parts are shot off.
 ## Only what has changed since last time is worked out again: a big robot being shot apart would stutter otherwise.
 func _build_body() -> void:
-	for shape in _other_shapes:
-		shape.free()
-	_other_shapes.clear()
 	var first := _others.is_empty() # the seat's always one
 	var altered: Array = design.blocks.values() if first else _altered.keys()
 	_altered.clear()
+	for block: Block in altered: # the rest keep the shapes they have
+		for shape: Node in _other_shapes.get(block, []):
+			shape.free()
+		_other_shapes.erase(block)
 	var cells_changed := false
 	for block: Block in altered:
 		var on: bool = design.blocks.get(block.cell) == block
@@ -288,7 +289,6 @@ func _build_body() -> void:
 			_boxes[cells] = kept
 		for shape: Node in had.values():
 			shape.free()
-	var before := body.get_child_count()
 	var volume := 0.0
 	var balance := Vector3.ZERO
 	_solid_low = INF
@@ -304,11 +304,16 @@ func _build_body() -> void:
 			balance += in_metres(_moved(RCGrid.box_of(block), block.cell)).get_center() * weight
 	# A thruster counts towards the balance by its weight, not the room it takes up.
 	for thruster in thrusters:
+		var made := []
 		for box: AABB in thruster.info.solid:
-			var shape := BoxShape3D.new()
-			shape.size = box.size
-			add_shape(body, shape, thruster.root.translated_local(box.get_center()))
+			if not _other_shapes.has(thruster.block):
+				var shape := BoxShape3D.new()
+				shape.size = box.size
+				add_shape(body, shape, thruster.root.translated_local(box.get_center()))
+				made.append(body.get_child(-1))
 			_solid_low = minf(_solid_low, (thruster.root * box).position.y)
+		if made:
+			_other_shapes[thruster.block] = made
 		var weight: float = pow(RCGrid.CELL, 3) * RCGrid.MASS[thruster.block.type] / RCGrid.MASS[Part.CUBE]
 		volume += weight
 		balance += thruster.mount * weight
@@ -317,24 +322,28 @@ func _build_body() -> void:
 	body.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	body.center_of_mass = balance / volume
 	for block: Block in design.weapons.values():
-		var drum := CylinderShape3D.new()
-		drum.radius = WEAPON_RADIUS
-		drum.height = WEAPON_HEIGHT
 		var place := RCGrid.model_transform(block).translated_local(RCModels.FLOOR + Vector3.UP * WEAPON_HEIGHT / 2.0)
-		add_shape(body, drum, place)
+		if not _other_shapes.has(block):
+			var drum := CylinderShape3D.new()
+			drum.radius = WEAPON_RADIUS
+			drum.height = WEAPON_HEIGHT
+			add_shape(body, drum, place)
+			_other_shapes[block] = [body.get_child(-1)]
 		var up := absf(place.basis.y.y)
 		_solid_low = minf(_solid_low, place.origin.y - WEAPON_HEIGHT / 2.0 * up - WEAPON_RADIUS * sqrt(maxf(1.0 - up * up, 0.0)))
 	# So do legs' thighs. Their feet don't: they're placed, not bumped (build/legs.gd).
 	for leg in legs.legs:
+		if _other_shapes.has(leg.block):
+			continue
 		var hip := Vector3(0, RCGrid.LEG_HIP.y, RCGrid.LEG_HIP.x)
 		var knee := Vector3(0, RCGrid.LEG_KNEE.y, RCGrid.LEG_KNEE.x)
 		var thigh := BoxShape3D.new()
 		thigh.size = Vector3(0.46, 0.46, hip.distance_to(knee))
 		add_shape(body, thigh, leg.root * Transform3D(Basis.looking_at(knee - hip, Vector3.RIGHT), (hip + knee) / 2.0))
+		_other_shapes[leg.block] = [body.get_child(-1)]
 	_clearance = 0.0
 	for hover in hovers:
 		_clearance += (hover.mount.y - _solid_low + 0.03) / hovers.size()
-	_other_shapes = body.get_children().slice(before)
 	if models and first:
 		models.draw(design, true)
 	elif models:
@@ -346,18 +355,21 @@ static func _moved(box: AABB, by: Vector3i) -> AABB:
 ## A rod's beam bumps into things, in three straight pieces for the elbow. Returns what it counts towards the balance.
 func _add_rod(block: Block) -> float:
 	var place := RCGrid.model_transform(block)
-	var beam := BoxShape3D.new()
-	if block.type == Part.ROD_ELBOW:
-		var radius := RCGrid.ELBOW_RADIUS * RCGrid.CELL
-		beam.size = Vector3(0.3, 2.0 * radius * sin(PI / 12), 0.3)
-		for i in 3:
-			var angle := (i + 0.5) * PI / 6
-			var middle_ := Vector3(0, RCGrid.ELBOW_MIDDLE.y, RCGrid.ELBOW_MIDDLE.x) * RCGrid.CELL + Vector3(0, sin(angle), -cos(angle)) * radius * 0.98
-			add_shape(body, beam, place * Transform3D(Basis(Vector3.RIGHT, angle), middle_))
-	else:
-		var reach: float = RCGrid.RODS[block.type] * RCGrid.CELL
-		beam.size = Vector3(0.3, reach - 0.02, 0.3)
-		add_shape(body, beam, place.translated_local(Vector3(0, (reach - RCGrid.CELL) / 2.0, 0)))
+	if not _other_shapes.has(block):
+		var before := body.get_child_count()
+		var beam := BoxShape3D.new()
+		if block.type == Part.ROD_ELBOW:
+			var radius := RCGrid.ELBOW_RADIUS * RCGrid.CELL
+			beam.size = Vector3(0.3, 2.0 * radius * sin(PI / 12), 0.3)
+			for i in 3:
+				var angle := (i + 0.5) * PI / 6
+				var middle_ := Vector3(0, RCGrid.ELBOW_MIDDLE.y, RCGrid.ELBOW_MIDDLE.x) * RCGrid.CELL + Vector3(0, sin(angle), -cos(angle)) * radius * 0.98
+				add_shape(body, beam, place * Transform3D(Basis(Vector3.RIGHT, angle), middle_))
+		else:
+			var reach: float = RCGrid.RODS[block.type] * RCGrid.CELL
+			beam.size = Vector3(0.3, reach - 0.02, 0.3)
+			add_shape(body, beam, place.translated_local(Vector3(0, (reach - RCGrid.CELL) / 2.0, 0)))
+		_other_shapes[block] = body.get_children().slice(before)
 	var ends := RCGrid.rod_ends(block)
 	for end: Array in ends:
 		_solid_low = minf(_solid_low, RCGrid.cell_to_godot(Vector3(end[0])).y - 0.15)

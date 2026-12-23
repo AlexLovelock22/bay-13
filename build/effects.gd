@@ -9,6 +9,9 @@ const BEAM_LIFE := 0.7
 const BOLT := Color(0.2, 0.5, 1.0)
 const HOSTILE := Color(1.0, 0.11, 0.05) # enemies' shots
 
+## The sounds of a fight, and how many versions there are of each.
+const SOUNDS := { laser_fire = 5, laser_hit = 4, rail_fire = 3, rail_empty = 0, rail_reload = 0, plasma_fire = 6, plasma_charge = 0, plasma_reloaded = 0, plasma_trail = 0, plasma_impact = 6, nano_start = 0, nano_mend = 3, nano_grow = 3 }
+
 ## How bright glowing things are next to RC26's colours.
 const GLOW := 4.0
 
@@ -50,6 +53,7 @@ var colours: RCColours # what colour everything here is
 var _crackles := [] # this frame's: each a muzzle, or null, and a colour
 var _sighted := false
 var _last := {} # sound -> which version played last
+var _loaded := {} # sounds, kept: Godot reads them from disk again otherwise, each time the last of one stops
 var _playing := {} # sound -> its players, oldest first
 
 func _init() -> void:
@@ -60,6 +64,17 @@ func _ready() -> void:
 	for i in LIGHTS:
 		_lights.append(make_light())
 		_flashes.append({ age = 1.0, life = 1.0, energy = 0.0 })
+	# Everything a fight needs is made ready now, or it'd stop for a moment the first time each is used.
+	for file: String in SOUNDS:
+		for k in maxi(SOUNDS[file], 1):
+			_stream(file + ("_%d" % (k + 1) if SOUNDS[file] else ""))
+	for color: Color in [RCWeapons.PLASMA, HOSTILE]:
+		plasma_ball(Vector3.ZERO, color, false).finish()
+
+func _stream(named: String) -> AudioStream:
+	if not _loaded.has(named):
+		_loaded[named] = load("res://audio/%s.wav" % named)
+	return _loaded[named]
 
 func make_light() -> OmniLight3D:
 	var light := OmniLight3D.new()
@@ -606,7 +621,7 @@ func sound(file: String, versions: int, where: Vector3, level: float, full_withi
 		_last[file] = pick
 		picked += "_%d" % pick
 	var player := AudioStreamPlayer3D.new()
-	player.stream = load("res://audio/%s.wav" % picked)
+	player.stream = _stream(picked)
 	player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
 	player.bus = RCSound.WEAPONS
 	player.attenuation_filter_cutoff_hz = 20500 # off: Godot otherwise muffles anything that isn't at full volume

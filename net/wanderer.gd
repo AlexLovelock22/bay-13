@@ -60,13 +60,22 @@ func _choose_path(from: Vector3, lost: bool) -> void:
 		lost = true
 	if lost or not _at or not _entry.robot or _goal.distance_to(from) > 12.0:
 		var nearest := INF
+		var closest := INF
+		var unseen := "" # the nearest it can't see, if there's none it can
 		var was := _at
 		for named: String in _paths:
 			var there: Vector3 = _arena.position + _paths[named][0] + Vector3.UP
 			var away := there.distance_to(from) + maxf(absf(there.y - from.y) - 6.0, 0.0) * 20.0 # one it can't get up to is a last resort
-			if away < nearest and named != was and _arena.clear(from, there):
+			if named == was:
+				continue
+			if away < closest:
+				closest = away
+				unseen = named
+			if away < nearest and _arena.clear(from, there):
 				nearest = away
 				_at = named
+		if nearest == INF:
+			_at = unseen
 		_from = ""
 	else:
 		var next: Array = _paths[_at][1].filter(func(named: String) -> bool: return named != _from)

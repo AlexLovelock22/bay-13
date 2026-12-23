@@ -26,11 +26,12 @@ static func scatter(size: float) -> Vector3:
 
 ## A random direction within this many degrees of another.
 static func cone(dir: Vector3, degrees: float) -> Vector3:
-	if degrees >= 180.0:
+	dir = dir.normalized() # Godot stops to print an error for each one that's even a hair off
+	if degrees >= 180.0 or not dir:
 		return scatter(1.0)
 	var away := acos(lerpf(1.0, cos(deg_to_rad(degrees)), randf()))
 	var side := dir.cross(Vector3.UP if absf(dir.y) < 0.9 else Vector3.RIGHT).normalized()
-	return dir.rotated(side, away).rotated(dir, randf() * TAU)
+	return dir.rotated(side, away).rotated(dir, randf() * TAU).normalized()
 
 func sparks(_where: Vector3, _dir: Vector3, _color: Color, _count: int, _speed: float, _spread: float) -> void: pass
 func debris(_where: Vector3, _color: Color, _count: int, _speed: float) -> void: pass
