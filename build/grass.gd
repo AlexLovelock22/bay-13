@@ -24,6 +24,10 @@ const SHADED := Vector2(38, 46) # how far off the shade under them goes
 ## For the setting: how much of it there is, and how far off it goes, as shares of all that.
 const DETAIL := [Vector2(0.45, 0.55), Vector2(0.72, 0.78), Vector2(1, 1)]
 const OVER := Vector2(304, 272) # how far it goes either side of the middle: a bit past RCYard.EDGE
+const WASHED := 60.0 # metres off you'd see it blown about by hoverblades
+const WASHERS := 6 # robots at once that blow it about, the nearest
+static var most_washers := WASHERS # RCEffects.set_detail
+const WASHES := 32 # and places they do, all together: maps/wash.gdshaderinc
 const FLOATS := 12 # to a clump or stone, in what's kept
 
 static func build(arena: RCArena, ground_look: ShaderMaterial, heights: PackedFloat32Array, across: int) -> void:
@@ -38,7 +42,10 @@ static func build(arena: RCArena, ground_look: ShaderMaterial, heights: PackedFl
 	for k in CARPETS.size():
 		var carpet: Array = CARPETS[k]
 		dice.seed = 8 + k
-		_lay(arena, laid[k], [_look("res://maps/grass.gdshader", ground_look, tops)], _clump(dice, carpet[2], carpet[3], carpet[4]), carpet[0], carpet[5], [carpet[6]])
+		var look := _look("res://maps/grass.gdshader", ground_look, tops)
+		if carpet[5].x < WASHED: # the rest's too far off to see it move
+			arena.grows.append(look)
+		_lay(arena, laid[k], [look], _clump(dice, carpet[2], carpet[3], carpet[4]), carpet[0], carpet[5], [carpet[6]])
 	for k in STONES.size():
 		var carpet: Array = STONES[k]
 		var look := _look("res://maps/stones.gdshader", ground_look, tops)
@@ -53,6 +60,58 @@ static func build(arena: RCArena, ground_look: ShaderMaterial, heights: PackedFl
 		var sun := Basis.from_euler(RCArena.SUN * PI / 180.0).z # towards it
 		shade.set_shader_parameter("sunward", Vector2(sun.x, sun.z).normalized())
 		_lay(arena, laid[CARPETS.size() + k], [look, shade], mesh, carpet[0], carpet[4], [carpet[5], SHADED])
+
+## Tells it where hoverblades and thrusters are blowing on it. Was: whether any were last time. Returns whether any are.
+static func blow(arena: RCArena, was: bool) -> bool:
+	var camera := arena.get_viewport().get_camera_3d()
+	if not camera:
+		return was
+	var near := []
+	for entry in arena.entries:
+		if entry.robot and entry.robot.washes:
+			var away := 0.0 if entry.robot == arena.fx.me else entry.robot.middle().distance_to(camera.global_position) # yours always counts
+			if away < WASHED + 25.0:
+				near.append([away, entry.robot])
+	if not near and not was:
+		return false
+	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	near.resize(mini(near.size(), most_washers))
+	var washers := PackedVector4Array()
+	var washes := PackedVector4Array()
+	for one: Array in near:
+		var its := _fewer(one[1].washes, WASHES / near.size())
+		var box := Rect2(its[0].x, its[0].y, 0, 0)
+		var wide := 0.0
+		for wash in its:
+			box = box.expand(Vector2(wash.x, wash.y))
+			wide = maxf(wide, wash.w)
+		washers.append(Vector4(box.get_center().x, box.get_center().y, box.size.length() / 2.0 + wide * 4.5, washes.size() * 64 + its.size()))
+		washes.append_array(its)
+	var count := washers.size()
+	washers.resize(WASHERS)
+	washes.resize(WASHES)
+	for look in arena.grows:
+		look.set_shader_parameter("washer_count", count)
+		if count:
+			look.set_shader_parameter("washers", washers)
+			look.set_shader_parameter("washes", washes)
+	return count > 0
+
+# At most so many of them, by running those near each other into one.
+static func _fewer(washes: PackedVector4Array, most: int) -> PackedVector4Array:
+	var cell := 1.0
+	while washes.size() > most:
+		var kept := {}
+		for wash in washes:
+			var key := Vector2i(floori(wash.x / cell), floori(wash.y / cell))
+			var with: Array = kept.get_or_add(key, [Vector4.ZERO, 0])
+			with[0] += wash
+			with[1] += 1
+		washes = PackedVector4Array()
+		for with: Array in kept.values():
+			washes.append(with[0] / with[1])
+		cell *= 1.5
+	return washes
 
 ## How thick and how far it's laid: 0 to 2.
 static func set_detail(arena: RCArena, level: int) -> void:

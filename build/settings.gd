@@ -25,6 +25,7 @@ const ROWS := {
 		["fps_limit", "FPS limit", [["60", 60], ["120", 120], ["144", 144], ["240", 240], ["None", 0]], 0, "Keeps the graphics card cooler and quieter."],
 		["scale", "Render resolution", [["50%", 0.5], ["67%", 0.67], ["75%", 0.75], ["85%", 0.85], ["100%", 1.0]], 1.0, "Draws the world smaller and enlarges it. Lower is much faster, and softer. Menus stay sharp."],
 		["ground", "Grass and stones", [["Low", 0], ["Medium", 1], ["High", 2]], 2, "How thick they are on the breaker's yard's ground, and how far off you see them."],
+		["effects", "Fight effects", [["Low", 0], ["Medium", 1], ["High", 2]], 2, "How many sparks, scorch marks and ripples there are at once, and how much of the grass hoverblades blow about. Lower helps most in big fights."],
 		["smoothing", "Anti-aliasing", [["Off", 0], ["FXAA", 1], ["MSAA 2x", 2], ["MSAA 4x", 4]], 2, "Smooths jagged edges. Both MSAA choices use FXAA as well."],
 	],
 	"ROBOTS": [
@@ -63,11 +64,11 @@ const ROWS := {
 		["hints", "Key hints, building", [["Off", "off"], ["A few", "few"], ["All", "all"]], "few", "The keys along the bottom of the screen in the bay. They're always all on the Controls tab."],
 	],
 }
-## What each preset sets. The display settings other than anti-aliasing and the grass are left alone.
+## What each preset sets. The display settings other than anti-aliasing, the grass and fight effects are left alone.
 const PRESETS := {
-	"Low": { ground = 0, slim = true, smoothing = 1, contact = false, glow = true, shadows = 1, reflections = 0.0, shafts = false, mist = false, dust = false, space = false, asteroids = true },
-	"Medium": { ground = 1, slim = false, smoothing = 1, contact = false, glow = true, shadows = 1, reflections = 0.25, shafts = true, mist = false, dust = true, space = false, asteroids = true },
-	"High": { ground = 2, slim = false, smoothing = 2, contact = true, glow = true, shadows = 2, reflections = 0.5, shafts = true, mist = true, dust = true, space = true, asteroids = true },
+	"Low": { ground = 0, effects = 0, slim = true, smoothing = 1, contact = false, glow = true, shadows = 1, reflections = 0.0, shafts = false, mist = false, dust = false, space = false, asteroids = true },
+	"Medium": { ground = 1, effects = 1, slim = false, smoothing = 1, contact = false, glow = true, shadows = 1, reflections = 0.25, shafts = true, mist = false, dust = true, space = false, asteroids = true },
+	"High": { ground = 2, effects = 2, slim = false, smoothing = 2, contact = true, glow = true, shadows = 2, reflections = 0.5, shafts = true, mist = true, dust = true, space = true, asteroids = true },
 }
 const TIP := "Point at a setting to see what it does."
 const SLIDER_TIP := "Right click a slider to put it back where it started."
@@ -199,6 +200,7 @@ func apply() -> void:
 	RenderingServer.directional_shadow_atlas_set_size(4096 if value("shadows") == 2 else 2048, true)
 	if main.has_node("Drive") and main.get_node("Drive").arena:
 		main.get_node("Drive").arena.set_shadows()
+		main.get_node("Drive").arena.fx.set_detail(value("effects"))
 		if main.get_node("Drive").active:
 			RCGrass.set_detail(main.get_node("Drive").arena, value("ground"))
 	if main.has_node("Pad"):
@@ -311,7 +313,7 @@ func _build() -> void:
 			_pages[tab].add_theme_constant_override("separation", 7)
 			rows.add_child(_pages[tab])
 	_tabs.add_theme_constant_override("separation", 8)
-	var presets := _row(_pages["Graphics"], "Preset", "Sets everything below Display at once, and anti-aliasing. High is how the game starts.")
+	var presets := _row(_pages["Graphics"], "Preset", "Sets everything below Display at once, and anti-aliasing, grass and fight effects. High is how the game starts.")
 	for preset: String in PRESETS:
 		_preset_buttons[preset] = _button(presets, preset, func() -> void:
 			value("glow") # loads them, if nothing has yet

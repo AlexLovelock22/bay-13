@@ -397,6 +397,7 @@ func _explode(from: Vector3, dir: Vector3, struck: Dictionary) -> void:
 	if struck.has("field"):
 		fx.spasm(where, struck.normal, 11.0, true)
 	fx.plasma_burst(where, struck.get("normal", -dir), tune.plasma_radius, _tint(PLASMA), fx.colour_of(struck))
+	fx.scorch(RCScorch.BURN, struck)
 	var now := Time.get_ticks_msec() / 1000.0
 	if now - _last_impact > 0.12: # a volley lands almost together: one sound rather than a pile-up
 		_last_impact = now

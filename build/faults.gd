@@ -129,10 +129,10 @@ func _spit(slot: Dictionary, count: int, hard: float) -> void:
 		from = slot.at + Vector3(4.6 * size, 0, 0) + out * 2.9 * size
 	for i in count:
 		var moving := RCStage.cone(way, 24.0 if slot.inside else 50.0) * randf_range(20.0, 48.0) * hard * lerpf(0.7, 1.0, size)
-		RCEffects._send(_sparks, global_transform * from, global_basis * moving, SPARK, randf_range(0.35, 1.1), 0.0, randf_range(0.6, 1.2), 0.15)
+		RCEffects.send(_sparks, global_transform * from, global_basis * moving, SPARK, randf_range(0.35, 1.1), 0.0, randf_range(0.6, 1.2), 0.15)
 
 func _puff(slot: Dictionary, speed: float, wide: float, life: float) -> void:
 	var size: float = slot.size
 	var from: Vector3 = slot.at + Vector3(randf_range(11.0, 13.5) * size, randf_range(-1.2, 1.8) * size, randf_range(-1.6, 1.6) * size)
 	var moving := RCStage.cone(Vector3.RIGHT, 16.0) * speed * size
-	RCEffects._send(_smoke, global_transform * from, global_basis * moving, SMOKE * randf_range(0.85, 1.12), life, 0.0, wide * lerpf(0.75, 1.0, size), randf_range(2.2, 3.0))
+	RCEffects.send(_smoke, global_transform * from, global_basis * moving, SMOKE * randf_range(0.85, 1.12), life, 0.0, wide * lerpf(0.75, 1.0, size), randf_range(2.2, 3.0))

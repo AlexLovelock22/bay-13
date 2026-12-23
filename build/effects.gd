@@ -12,7 +12,18 @@ const BOLT := Color(0.2, 0.5, 1.0)
 const HOSTILE := Color(1.0, 0.11, 0.05) # enemies' shots
 
 ## The sounds of a fight, and how many versions there are of each.
-const SOUNDS := { laser_fire = 5, laser_hit = 4, rail_fire = 3, rail_empty = 0, rail_reload = 0, plasma_fire = 6, plasma_charge = 0, plasma_reloaded = 0, plasma_trail = 0, plasma_impact = 6, field_hit = 3, field_slam = 0, water_hit = 3, water_blast = 0, nano_start = 0, nano_mend = 3, nano_grow = 3 }
+const SOUNDS := { laser_fire = 5, laser_hit = 4, rail_fire = 3, rail_empty = 0, rail_reload = 0, plasma_fire = 6, plasma_charge = 0, plasma_reloaded = 0, plasma_trail = 0, plasma_impact = 6, field_hit = 3, field_slam = 0, water_hit = 3, water_blast = 0, near_zip = 4, near_crack = 2, nano_start = 0, nano_mend = 3, nano_grow = 3 }
+
+## For the setting: what share of the sparks, dust and spray there is, how many scorch marks and how long they last, how many ripples
+## shots make, how many robots blow the grass about, and whether the forcefield has its heat haze.
+const DETAIL := [
+	{ bits = 0.35, marks = 0.24, lasts = 0.6, ripples = 8, washers = 1, haze = false },
+	{ bits = 0.67, marks = 0.5, lasts = 1.0, ripples = 16, washers = 3, haze = true },
+	{ bits = 1.0, marks = 1.0, lasts = 1.0, ripples = 32, washers = 6, haze = true },
+]
+const CHIP_DRAG := 0.3
+const FALLING := 32 # bits at once that splash when they land
+const NEAR := 5.0 # metres past the edge of your robot that you hear enemies' shots go by
 
 ## How bright glowing things are next to RC26's colours.
 const GLOW := 4.0
@@ -22,9 +33,10 @@ const GLOW := 4.0
 const AROUND := AABB(Vector3(-500, -150, -500), Vector3(1000, 600, 1000))
 const EVERYWHERE := AABB(Vector3.ONE * -8000, Vector3.ONE * 16000)
 
+var _systems: Array[GPUParticles3D] = []
 var _sparks := _system(1536, 9.0, 2.0, true, true, Vector3(0.025, 0.09, 0.025), true)
 var _motes := _system(1024, 0.0, 0.0, false, false, Vector3.ONE, true)
-var _chips := _system(3072, 9.8, 0.3, true, false, Vector3.ONE, false)
+var _chips := _system(3072, 9.8, CHIP_DRAG, true, false, Vector3.ONE, false)
 var _hover_sparks := _system(1024, 0.0, 0.0, false, false, Vector3.ONE, true)
 var _dust := _system(1024, -0.6, 3.0, false, false, Vector3.ONE, false)
 var _spray := _system(1536, 9.8, 0.8, false, false, Vector3.ONE, false)
@@ -40,6 +52,10 @@ var _fields := _layer(QuadMesh.new(), false, preload("res://build/nano_field.gds
 var _sight := _layer(_beam_mesh(), false, preload("res://build/laser_line.gdshader"))
 var _bursts := _layer(_quad(), false, preload("res://build/plasma_burst.gdshader"))
 var _rings := _layer(_quad(), false, preload("res://build/plasma_ring.gdshader"))
+var _scorches := RCScorch.new()
+static var _bits := 1.0 # what share of the sparks, dust and spray is sent
+var _falling: Array[Dictionary] = [] # bits on their way into the river: where they'll go in, how big they are, and in how long
+var _near_wait := 0.0 # until another shot going past you is heard
 var _live_plasma := [[], []] # what's in each of those
 var _last_burst := [-1.0, Vector3.ZERO, 0] # when and where, and how many went off together
 var _live_beams: Array[Dictionary] = []
@@ -64,6 +80,7 @@ func _init() -> void:
 	draws = true
 
 func _ready() -> void:
+	add_child(_scorches)
 	process_priority = 70 # after the robot, the camera and the weapons
 	for i in LIGHTS:
 		_lights.append(make_light())
@@ -118,6 +135,8 @@ func _system(amount: int, gravity: float, drag: float, bounce: bool, along_path:
 	p.process_material = process
 	p.draw_pass_1 = mesh
 	p.amount = amount
+	p.set_meta("amount", amount)
+	_systems.append(p)
 	p.lifetime = 2.0
 	p.fixed_fps = 0
 	p.local_coords = false
@@ -202,7 +221,25 @@ static func _ball_mesh() -> ArrayMesh:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
 
+## How much of it all there is: 0 to 2.
+func set_detail(level: int) -> void:
+	var much: Dictionary = DETAIL[level]
+	_bits = much.bits
+	_scorches.set_detail(much.marks, much.lasts)
+	RCRiver.most_ripples = much.ripples
+	RCGrass.most_washers = much.washers
+	RCField.hazy = much.haze
+	for system in _systems:
+		var amount := ceili(system.get_meta("amount") * much.bits) # the graphics card goes through them all, sent or not
+		if system.amount != amount: # which clears it
+			system.amount = amount
+
 static func _send(to: GPUParticles3D, where: Vector3, moving: Vector3, color: Color, life: float, spin: float, size: float, shrink: float) -> void:
+	if _bits >= 1.0 or randf() < _bits:
+		send(to, where, moving, color, life, spin, size, shrink)
+
+## The same, however few there are to be.
+static func send(to: GPUParticles3D, where: Vector3, moving: Vector3, color: Color, life: float, spin: float, size: float, shrink: float) -> void:
 	var turned := Basis(Vector3.UP, randf() * TAU) * Basis(Vector3.RIGHT, randf() * PI) if spin else Basis()
 	to.emit_particle(Transform3D(turned, where), moving, color, Color(life, spin, size, shrink), 31)
 
@@ -216,12 +253,57 @@ func sparks(where: Vector3, dir: Vector3, color: Color, count: int, speed: float
 		_send(_sparks, where, cone(dir, spread) * speed * randf_range(0.4, 1.0), color * GLOW, randf_range(0.2, 0.45), 0.0, randf_range(0.7, 1.3), 0.2)
 
 func debris(where: Vector3, color: Color, count: int, speed: float) -> void:
+	var wet := colours != null and colours.over_water(where)
 	for i in count:
 		var moving := (scatter(1.0) + Vector3(0, 0.8, 0)).normalized() * speed * randf_range(0.4, 1.0)
-		_send(_chips, where + scatter(0.15), moving, color, randf_range(0.8, 1.6), randf_range(4.0, 12.0), randf_range(0.06, 0.14), 0.3)
+		var from := where + scatter(0.15)
+		var life := randf_range(0.8, 1.6)
+		var size := randf_range(0.06, 0.14) if i else randf_range(0.16, 0.26) # one's most of the block
+		if wet and i < 3 and _falling.size() < FALLING:
+			var takes := _falls_in(from, moving)
+			if takes > 0.0:
+				life = takes
+				_falling.append({ wait = takes, size = size, at = from + Vector3(moving.x, 0, moving.z) * (1.0 - exp(-CHIP_DRAG * takes)) / CHIP_DRAG })
+		if i:
+			_send(_chips, from, moving, color, life, randf_range(4.0, 12.0), size, 0.3)
+		else:
+			send(_chips, from, moving, color, life, randf_range(4.0, 12.0), size, 0.8)
+
+# How long a chip takes to fall into the river, or 0 if it's gone before it gets there. As build/particles.gdshader moves it.
+func _falls_in(from: Vector3, moving: Vector3) -> float:
+	var above := -colours.depth(from)
+	if above <= 0.0:
+		return 0.0
+	for i in range(1, 39):
+		var t := i * 0.05
+		if above + (moving.y + 9.8 / CHIP_DRAG) * (1.0 - exp(-CHIP_DRAG * t)) / CHIP_DRAG - 9.8 / CHIP_DRAG * t <= 0.0:
+			return t
+	return 0.0
+
+# Bits getting there: a few drops each, and ripples if there's any to spare.
+func _drop_in(delta: float) -> void:
+	for i in range(_falling.size() - 1, -1, -1):
+		var bit := _falling[i]
+		bit.wait -= delta
+		if bit.wait > 0.0:
+			continue
+		_falling.remove_at(i)
+		if not colours.over_water(bit.at):
+			continue
+		var where: Vector3 = bit.at + Vector3.UP * colours.depth(bit.at)
+		for k in roundi(20.0 * bit.size) + 2:
+			_send(_spray, where + scatter(0.06), cone(Vector3.UP, 28.0) * randf_range(1.5, 5.0), Color(0.73, 0.78, 0.81), randf_range(0.4, 0.8), 3.0, randf_range(0.05, 0.10), 0.35)
+		_send(_plumes, where, Vector3.UP * randf_range(1.0, 2.5), Color(0.86, 0.92, 0.95), 0.45, 0.0, bit.size * 1.2, 3.0)
+		if RCRiver.ripples.size() < RCRiver.most_ripples * 0.75: # shots come first
+			RCRiver.ripple(where, bit.size * 1.6)
+		sound("water_hit", 3, where, 0.22, 6.0, 50.0, 0.15, 4, null, 1.35)
 
 func dust(where: Vector3, moving: Vector3, size := 0.11) -> void:
 	_send(_dust, where + scatter(0.08), moving + scatter(0.4) + Vector3(0, 0.4, 0), Color(0.2, 0.19, 0.18), randf_range(0.5, 0.9), 2.0, size, 0.25)
+
+func clipping(where: Vector3, moving: Vector3) -> void:
+	if colours:
+		_send(_dust, where + scatter(0.2), moving + scatter(0.6), colours.ground_at(where) * randf_range(0.9, 1.7), randf_range(0.5, 1.1), 6.0, randf_range(0.03, 0.07), 0.4)
 
 ## Water thrown up: drops, or, misty, a puff of fine spray.
 func spray(where: Vector3, moving: Vector3, size := 0.1, misty := false) -> void:
@@ -403,7 +485,7 @@ func bolt(from: Vector3, to: Vector3, hit: Dictionary, hostile_ := false) -> voi
 	var length := from.distance_to(to) if hit else minf(from.distance_to(to), BOLT_FADES)
 	var facing := Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT, true)
 	if _live_bolts.size() < 64:
-		_live_bolts.append({ age = 0.0, from = from, dir = dir, facing = facing, length = length, speed = maxf(BOLT_SPEED, length / BOLT_LONGEST), hit = hit, color = HOSTILE if hostile_ else BOLT })
+		_live_bolts.append({ age = 0.0, past = _passes(from, dir, length, hit) if hostile_ else {}, from = from, dir = dir, facing = facing, length = length, speed = maxf(BOLT_SPEED, length / BOLT_LONGEST), hit = hit, color = HOSTILE if hostile_ else BOLT })
 	sparks(from, dir, Color(1.0, 0.12, 0.06), 2, 4.0, 25.0)
 	flash(from, Color(1.0, 0.45, 0.35) if hostile_ else Color(0.75, 0.88, 1.0), 1.2, 3.0, 0.05)
 	ball(from + dir * 0.03, Color.WHITE * GLOW, Vector3.ONE * 0.14, Vector3.ONE * 0.05, 0.05)
@@ -417,6 +499,30 @@ func spasm(where: Vector3, out: Vector3, size: float, slam: bool) -> void:
 		sound("field_slam", 0, where, clampf(size / 11.0, 0.35, 1.0), 14.0, 120.0, 0.08, 4)
 	else:
 		sound("field_hit", 3, where, 0.5, 10.0, 90.0, 0.08, 5)
+
+func scorch(kind: int, hit: Dictionary) -> void:
+	for what: String in ["robot", "block", "crate", "field"]:
+		if hit.get(what):
+			return
+	if not colours or colours.depth(hit.position) < 0.0: # not at the bottom of the river
+		_scorches.add(kind, hit.position, hit.normal)
+
+# Where an enemy's shot passes closest to you, as { at, along, close }, or nothing if it doesn't come near, or hits you.
+func _passes(from: Vector3, dir: Vector3, length: float, hit: Dictionary) -> Dictionary:
+	if not me or hit.get("robot") == me:
+		return {}
+	var along := (me.middle() - from).dot(dir)
+	if along < 4.0 or along > length + 2.0: # it stopped short of you
+		return {}
+	var at := from + dir * minf(along, length)
+	var off := at.distance_to(me.middle()) - me.extent
+	return { at = at - dir * 4.0, along = minf(along, length), close = 1.0 - maxf(off, 0.0) / NEAR } if off < NEAR else {}
+
+func _whip(past: Dictionary, file: String, versions: int, level: float) -> void:
+	if _near_wait > 0.0:
+		return
+	_near_wait = 0.05
+	sound(file, versions, past.at, level * lerpf(0.35, 1.0, past.close), 30.0, 30.0, 0.09, 4)
 
 ## Static at the muzzles of loaded rail guns, as if overcharged. Call it every frame. An empty one's place is null, so the others keep their own.
 func crackle(muzzles: Array, color: Color, delta: float) -> void:
@@ -449,12 +555,18 @@ func rail(from: Vector3, to: Vector3, hit: Dictionary, color: Color) -> void:
 	sparks(from, dir, color, 16, 9.0, 25.0)
 	flash(from, color, 5.0, 7.0, 0.15)
 	ball(from + dir * 0.1, color * GLOW, Vector3.ONE * 0.45, Vector3.ONE * 0.1, 0.1)
+	var past := _passes(from, dir, length, hit) if color == HOSTILE else {}
+	if past:
+		_whip(past, "near_crack", 2, 1.0)
+		shaken.emit(0.7 * past.close, 0.25)
 	if hit.has("field"):
 		spasm(to, hit.normal, 9.0, true)
 	var meets: Variant = _wets(from, to) if hit else null
 	if meets != null:
 		plunge(meets, 2.8)
 		sound("water_blast", 0, meets, 0.6, 12.0, 120.0, 0.06, 3, null, 1.35)
+	if hit:
+		scorch(RCScorch.HOLE, hit)
 	if hit and (meets == null or hit.has("robot")):
 		sparks(to, hit.normal, color, 24, 12.0, 70.0)
 		sparks(to, hit.normal, Color(1.0, 0.85, 0.6), 16, 9.0, 60.0)
@@ -484,6 +596,7 @@ func _land(bolt_: Dictionary) -> void:
 	sparks(at, out, hot, 9 if on_robot else 6, 9.0, 70.0)
 	sparks(at, out, pale, 4 if on_robot else 2, 6.0, 45.0)
 	flash(at + out * 0.2, pale, 2.2 if on_robot else 1.2, 4.0, 0.09)
+	scorch(RCScorch.POCK, hit)
 	var color := colour_of(hit)
 	puff(at, out, color, far)
 	for i in 3 if on_robot else 2:
@@ -512,6 +625,8 @@ func clear() -> void:
 	_sight.visible_instance_count = 0
 	field.clear()
 	RCRiver.ripples.clear()
+	_scorches.clear()
+	_falling.clear()
 	for thing in get_children():
 		if thing is AudioStreamPlayer3D or thing is RCPlasmaBall:
 			thing.queue_free()
@@ -527,6 +642,8 @@ func clear() -> void:
 		system.emitting = false
 
 func _process(delta: float) -> void:
+	_near_wait -= delta
+	_drop_in(delta)
 	_static.visible_instance_count = mini(_crackles.size(), _static.instance_count)
 	for i in _static.visible_instance_count:
 		if _crackles[i][0] == null:
@@ -544,6 +661,9 @@ func _process(delta: float) -> void:
 		var was: float = b.age * b.speed
 		b.age += delta
 		var flown: float = b.age * b.speed
+		if b.past and flown >= b.past.along:
+			_whip(b.past, "near_zip", 4, 0.55)
+			b.past = {}
 		if b.hit and was < b.length and flown >= b.length:
 			_land(b)
 		if flown - BOLT_LENGTH >= b.length:

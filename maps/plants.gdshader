@@ -4,6 +4,7 @@ render_mode cull_disabled;
 // green to dried out, goes darker towards its foot, and moves in the wind.
 #include "res://maps/haze.gdshaderinc"
 #include "res://maps/sun.gdshaderinc"
+#include "res://maps/wash.gdshaderinc"
 uniform sampler2D look : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform sampler2D baked : repeat_disable, filter_linear_mipmap;
@@ -27,6 +28,8 @@ void vertex() {
 	float tall = length(MODEL_MATRIX[1].xyz);
 	float sway = high * high * tall * bends * (0.35 + gust * 1.3);
 	at.xz += vec2(sin(TIME * 1.7 + place.x * 0.6 + VERTEX.z * 2.0), cos(TIME * 1.3 + place.z * 0.7 + VERTEX.x * 2.0)) * sway * 0.5 + vec2(0.8, 0.3) * sway * gust;
+	vec2 blown = washed(at.xz, TIME) * high * tall; // scrub's stiffer than grass
+	at += vec3(blown.x, -length(blown) * 0.45, blown.y) * 0.32;
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(at, 1.0)).xyz;
 	out_of = normalize(mat3(MODEL_MATRIX) * NORMAL);
 	float own = fract(sin(dot(place.xz, vec2(12.99, 78.23))) * 437.58);

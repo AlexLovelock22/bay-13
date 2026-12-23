@@ -123,6 +123,8 @@ var stir := 0.0 # how hard its hoverblades and thrusters blow on the water, 0 to
 var _was_wet := 0.0
 var _paddling := 0.0 # the throttle, for wheels spinning in the water
 var blasts := PackedVector4Array() # where its hoverblades and thrusters blow down on the water: x, z, how hard, how wide
+var washes := PackedVector4Array() # and the same for the land, if anyone's watching: what grows there bends (RCGrass.blow)
+var map_at := Vector3.INF # where the middle of the map is, if it has any land
 var _every: Array[Array] = [] # the wheels, hoverblades, legs, thrusters and weapons it was built with, whatever's left of them
 var _lost: Array[Block] = [] # parts shot off, which can be grown back
 var _full_health := 0.0
@@ -540,6 +542,7 @@ func drive(delta: float, throttle: float, steer_wanted: float, climb: float) -> 
 	stir = 0.0
 	_paddling = throttle
 	blasts.clear()
+	washes.clear()
 	if wheels and led:
 		_wheels_follow(delta, throttle, state)
 	elif wheels:
@@ -815,6 +818,8 @@ func _hover_forces(delta: float, throttle: float, state: PhysicsDirectBodyState3
 		var rising := (velocity + turning.cross(mount - centre)).y
 		var lift := clampf(GRAVITY + tune.hover_stiffness * (target_height - distance) - tune.hover_damping * rising, 0.0, tune.hover_max_lift * GRAVITY)
 		body.apply_force(Vector3.UP * lift * share, mount - at.origin)
+		if not on_water:
+			_blow_on_land(mount, below, clampf(1.35 - distance / 4.5, 0.0, 1.0) * (0.85 + 0.35 * hover_effort), 1.3 + distance * 0.35, delta)
 		# Ground wash, stronger the closer the blade is.
 		if not on_water and randf() < (1.0 - distance / reach) * delta * 12.0:
 			var out := RCStage.scatter(1.0)
@@ -837,6 +842,18 @@ func _hover_forces(delta: float, throttle: float, state: PhysicsDirectBodyState3
 	var twist := at.basis.y.cross(up_wanted) * firmness - Vector3(turning.x, 0, turning.z) * settle
 	twist.y = (-steer * tune.hover_yaw_rate - turning.y) * 4.0
 	body.apply_torque(state.inverse_inertia_tensor.inverse() * twist * authority)
+
+# Something blowing down on the ground there: what grows on it bends, and bits of it fly. Not on a bridge or a roof.
+func _blow_on_land(spot: Vector3, height: float, hard: float, wide: float, delta: float) -> void:
+	if hard < 0.04 or map_at == Vector3.INF or unseen or not models:
+		return
+	if absf(map_at.y + RCRiver.ground(spot.x - map_at.x, spot.z - map_at.z) - height) > 0.6 or height < water:
+		return
+	washes.append(Vector4(spot.x, spot.z, hard, wide))
+	if randf() < hard * hard * delta * 14.0:
+		var out := RCStage.scatter(1.0)
+		out = Vector3(out.x, 0, out.z).normalized()
+		fx.clipping(Vector3(spot.x, height + 0.15, spot.z) + out * wide, out * randf_range(2.0, 5.0) * hard + Vector3.UP * randf_range(0.5, 2.2))
 
 const NOZZLE_SWING := 0.21 # radians
 
@@ -897,6 +914,18 @@ func _thruster_forces(delta: float, throttle: float, climb: float, state: Physic
 				if not unseen and models and randf() < blowing * delta * 45.0:
 					var along := Vector3(out.x, 0, out.z)
 					fx.spray(meets, along.normalized() * randf_range(4.0, 8.0) * (0.5 + along.length()) + Vector3.UP * randf_range(1.0, 3.0), 0.1, randf() < 0.4)
+		if map_at != Vector3.INF and models and not unseen:
+			var nozzle := frame * (thruster.mount - push * 1.2 * thruster.size)
+			var land := map_at.y + RCRiver.ground(nozzle.x - map_at.x, nozzle.z - map_at.z)
+			var above := nozzle.y - land
+			var reach := 6.0 * thruster.size
+			var meets := Vector3.INF
+			if above > 0.0 and way.y > 0.1 and above / way.y < reach:
+				meets = nozzle - way * (above / way.y)
+			elif above > -0.3 and above < 1.3: # skimming over it
+				meets = Vector3(nozzle.x, land, nozzle.z) - Vector3(way.x, 0, way.z) * 1.5
+			if meets != Vector3.INF:
+				_blow_on_land(meets, meets.y, thruster.fire * (1.0 - clampf(nozzle.distance_to(meets) / reach, 0.0, 1.0)) * 1.2, 1.1 * thruster.size, delta)
 		# Dust where the exhaust meets the ground.
 		if not unseen and randf() < thruster.fire * delta * 30.0 * thruster.power:
 			_ray.from = frame * (thruster.mount - push * 1.2 * thruster.size)

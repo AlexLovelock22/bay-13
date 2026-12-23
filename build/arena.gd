@@ -51,6 +51,8 @@ var _crates: Array[RigidBody3D] = []
 var _ray := PhysicsRayQueryParameters3D.new()
 var _solid := StaticBody3D.new()
 var _edge_ray := PhysicsRayQueryParameters3D.new()
+var grows: Array[ShaderMaterial] = [] # the looks of what hoverblades blow about (RCGrass.blow)
+var _blowing := false
 var edge := RCField.new() # the forcefield round the map
 var _crate_look: BoxMesh
 const SUN := Vector3(-48, 150, 0) # which way it points, in degrees. The canyon's shade is worked out for this (tools/build_canyon.gd)
@@ -392,6 +394,7 @@ func open(practice := true) -> void:
 		for look in sunlit: # some are shared with the other map
 			RCSun.light(look, self)
 		RCGrass.set_detail(self, RCSettings.value("ground"))
+		fx.set_detail(RCSettings.value("effects")) # each map has its own
 	if not practice:
 		return
 	entries.assign(_practice)
@@ -434,6 +437,7 @@ func _spawn(target: Entry) -> void:
 	target.robot.global_transform = Transform3D()
 	if map != "test":
 		target.robot.water = position.y + RCRiver.WATER
+		target.robot.map_at = position
 		if fx.draws:
 			target.robot.shade_ground()
 	if target.controls:
@@ -498,6 +502,8 @@ func draw(delta: float) -> void:
 	edge.draw(delta, entries, fx)
 	if map != "test" and RCRiver.water_look:
 		_wakes()
+	if grows:
+		_blowing = RCGrass.blow(self, _blowing)
 
 # Tells the river where the robots in it are, so it draws their wakes and where they blow on it.
 func _wakes() -> void:

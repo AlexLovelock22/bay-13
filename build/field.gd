@@ -17,6 +17,7 @@ var _loop := PackedVector2Array()
 var _outward := PackedVector2Array() # each side's
 var _glow: MeshInstance3D
 var _haze: MeshInstance3D
+static var hazy := true # RCEffects.set_detail
 var _hits: Array[Dictionary] = []
 var _robots := {} # robot -> how it's moving towards it
 
@@ -156,7 +157,7 @@ func draw(delta: float, entries: Array[RCArena.Entry], fx: RCStage) -> void:
 	elif camera:
 		you = Vector4(camera.global_position.x, camera.global_position.y, camera.global_position.z, 0)
 		near = nearest(camera.global_position).away < HAZE
-	_haze.visible = near # it needs a copy of the whole picture, so only then
+	_haze.visible = near and hazy # it needs a copy of the whole picture, so only then
 	_glow.visible = near or not _hits.is_empty()
 	if not _glow.visible:
 		return

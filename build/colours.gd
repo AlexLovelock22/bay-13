@@ -100,6 +100,10 @@ func over_water(at: Vector3) -> bool:
 	var local := at - _arena.global_position
 	return _arena.map != "test" and RCRiver.ground(local.x, local.z) < RCRiver.WATER
 
+## The ground's colour there, on a map with any.
+func ground_at(at: Vector3) -> Color:
+	return FLOOR if _arena.map == "test" else _ground_at(at - _arena.global_position)
+
 func _ground_at(local: Vector3) -> Color:
 	if not _ground:
 		return ROCK

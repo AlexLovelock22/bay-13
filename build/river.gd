@@ -114,6 +114,7 @@ const BLASTS := 32 # hoverblades and thrusters blowing on it, that the shader de
 const BOATS := 16 # robots in the water that the river's shader draws a wake for (maps/river_water.gdshader)
 const RIPPLES := 32 # and places shots have gone in, that it draws ripples from
 static var ripples: Array[Dictionary] = []
+static var most_ripples := RIPPLES # RCEffects.set_detail
 ## The river's material, if anyone's watching: RCArena.draw tells it where robots are in the water.
 static var water_look: ShaderMaterial
 static var water_node: MeshInstance3D # it's a grid round the camera, fine near it and coarse far off, that goes where it goes
@@ -133,7 +134,7 @@ static func ripple(at: Vector3, size: float) -> void:
 		if now - r.born < 0.25 and r.at.distance_squared_to(at) < 0.5 + size * 0.5:
 			r.size = minf(maxf(r.size, size) + minf(r.size, size) * 0.15, 5.0)
 			return
-	if ripples.size() >= RIPPLES:
+	while ripples.size() >= most_ripples:
 		ripples.pop_front()
 	ripples.append({ at = at, born = now, size = size })
 
@@ -572,6 +573,8 @@ static func _plants(arena: RCArena, ground_look: ShaderMaterial) -> void:
 			look.set_shader_parameter("bends", 0.018)
 			look.set_shader_parameter("dries", 0.35)
 			look.set_shader_parameter("shut", 0.7)
+		else:
+			arena.grows.append(look)
 		mesh.surface_set_material(0, look)
 		meshes.append(mesh)
 	kit.free()

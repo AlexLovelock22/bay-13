@@ -36,6 +36,8 @@ static func cone(dir: Vector3, degrees: float) -> Vector3:
 func sparks(_where: Vector3, _dir: Vector3, _color: Color, _count: int, _speed: float, _spread: float) -> void: pass
 func debris(_where: Vector3, _color: Color, _count: int, _speed: float) -> void: pass
 func dust(_where: Vector3, _moving: Vector3, _size := 0.11) -> void: pass
+## A bit of whatever's on the ground there, blown up by hoverblades.
+func clipping(_where: Vector3, _moving: Vector3) -> void: pass
 func spray(_where: Vector3, _moving: Vector3, _size := 0.1, _misty := false) -> void: pass
 func splash(_where: Vector3, _power: float, _wide: float) -> void: pass
 func vapour(_where: Vector3, _moving: Vector3, _hostile := false) -> void: pass
@@ -55,10 +57,14 @@ func bolt(_from: Vector3, _to: Vector3, _hit: Dictionary, _hostile := false) -> 
 func rail(_from: Vector3, _to: Vector3, _hit: Dictionary, _color: Color) -> void: pass
 ## The forcefield being hit, by something that spreads that many metres over it. Out is away from it, inwards.
 func spasm(_where: Vector3, _out: Vector3, _size: float, _slam: bool) -> void: pass
+## The mark a shot leaves on what it hit, of one of RCScorch's kinds.
+func scorch(_kind: int, _hit: Dictionary) -> void: pass
 func crackle(_muzzles: Array, _color: Color, _delta: float) -> void: pass
 func sight(_from: Vector3, _to: Vector3, _color: Color) -> void: pass
 func shake(_robot: RCRobot, _strength: float, _time := 0.25) -> void: pass
 func clear() -> void: pass
+## How much of it all there is: 0 to 2.
+func set_detail(_level: int) -> void: pass
 
 ## What colour whatever a shot hit is.
 func colour_of(_hit: Dictionary) -> Color:
