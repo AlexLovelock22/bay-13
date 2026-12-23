@@ -34,6 +34,9 @@ class Player:
 	var kills := 0
 	var deaths := 0
 	var healed := 0.0
+	var played := 0.0 # seconds of this round
+	var work := 0.0 # damage and healing they've done in it, in whole robots
+	var whole := 1.0 # how much of their robot there was when it was last looked at
 	var spotted := 0.0 # seconds left of it
 	var epoch := 0
 	var allowance := 0.0 # metres they can have moved by now
@@ -59,11 +62,12 @@ var _until_empty := false
 var _queue: Array[int] = [] # peers waiting for room, first come first served
 var _called := {} # peer -> seconds since they were told there's room
 var _fill := TEAM # how many each team is made up to with bots
-var _limit := 50 # kills to win
+var _limit := 20 # kills to win
 var _minutes := 15.0
 var _score := Vector2i.ZERO # by team
 var _left := 0.0 # seconds of this round, or until the next
 var _over := false
+var _ran := 0.0 # seconds this round's been going
 var _until_tell := 0.0
 const SETTLED := 60.0 # seconds after joining: by then their game has loaded
 var _most := MOST_PLAYERS
@@ -72,7 +76,7 @@ var asked := {} # options from whatever started it (tools/host.gd). The ones on 
 func _ready() -> void:
 	Engine.physics_ticks_per_second = 120
 	Engine.max_fps = 120 # the guns are worked out every frame
-	var options := { "port": str(RCLink.PORT), "players": str(MOST_PLAYERS), "fill": str(TEAM), "kills": "50", "minutes": "15" }
+	var options := { "port": str(RCLink.PORT), "players": str(MOST_PLAYERS), "fill": str(TEAM), "kills": "20", "minutes": "15" }
 	var file := RCLink.config()
 	for option: String in options.keys():
 		options[option] = str(file.get_value("server", option, options[option]))
@@ -276,6 +280,7 @@ func _tell_queue() -> void:
 func _begin_round() -> void:
 	_score = Vector2i.ZERO
 	_left = _minutes * 60.0
+	_ran = 0.0
 	_over = false
 	_until_tell = 0.0
 	for player in players.duplicate():
@@ -290,6 +295,8 @@ func _begin_round() -> void:
 		player.kills = 0
 		player.deaths = 0
 		player.healed = 0.0
+		player.played = 0.0
+		player.work = 0.0
 		var team := (first + (i + 1) / 2) % 2 # one, then two for the other side, then two...
 		player.slot = slots[team]
 		slots[team] += 1
@@ -329,6 +336,7 @@ func _end_round() -> void:
 	for player in players:
 		if player.entry.robot:
 			player.entry.robot.hurts = false
+	_tell_pay()
 	print("Round over: %d to %d" % [_score[RCArena.YOURS], _score[RCArena.FOES]])
 
 func _keep_time(delta: float) -> void:
@@ -346,11 +354,37 @@ func _keep_time(delta: float) -> void:
 			_count_healing(player)
 			table.append_array([player.number, player.kills, player.deaths, roundi(player.healed)])
 		_tell(func(to: int) -> void: _link.tell_match.rpc_id(to, _over, _left, _limit, _score, table))
+		if not _over:
+			_tell_pay()
 
 func _count_healing(player: Player) -> void:
 	if player.entry.robot and player.entry.robot.guns:
 		player.healed += player.entry.robot.guns.healed
 		player.entry.robot.guns.healed = 0.0
+		player.work += player.entry.robot.guns.mended
+		player.entry.robot.guns.mended = 0.0
+
+# Whoever hurt a robot last is who did whatever's happened to it since it was last looked at, so this is done after every shot.
+func _count_harm(player: Player, robot: RCRobot) -> void:
+	var now := robot.wholeness()
+	if now < player.whole and not _over:
+		for other in players:
+			if other.number == robot.hurt_by and other.entry.team != player.entry.team:
+				other.work += player.whole - now
+	player.whole = now
+
+func _count_all_harm() -> void:
+	for player in players:
+		if player.entry.robot:
+			_count_harm(player, player.entry.robot)
+
+# What everyone's earned so far, or in all once the round's over.
+func _tell_pay() -> void:
+	for player in _people():
+		_count_healing(player)
+		var there := player.played >= _ran * RCPay.THERE
+		var won := _score[player.entry.team] > _score[1 - player.entry.team]
+		_link.wages.rpc_id(player.peer, RCPay.reckon(player.played, player.kills, player.work, there, won, _over), _over)
 
 func _tell(message: Callable) -> void:
 	for player in players:
@@ -367,6 +401,7 @@ func _fit(player: Player) -> void:
 	player.allowance = TOP_SPEED * LAG
 	player.reloading = 0.0
 	player.spotted = 0.0
+	player.whole = 1.0
 	player.rails = mini(robot.weapons.size(), RCWeapons.MAX_RAILS)
 	player.shots = 1.0
 	player.bites = 1.0
@@ -379,6 +414,7 @@ func _fit(player: Player) -> void:
 func _on_destroyed(player: Player, robot: RCRobot) -> void:
 	var by := robot.hurt_by
 	_count_healing(player)
+	_count_harm(player, robot)
 	player.news = PackedByteArray()
 	_tell(func(peer: int) -> void: _link.destroy.rpc_id(peer, player.number, by))
 	_count_kill(player, by)
@@ -444,6 +480,7 @@ func _judge(player: Player, type: int, from: Vector3, dir: Vector3, number: int,
 	if type == RCGrid.Part.RAIL:
 		player.rails -= 1
 	robot.guns.report(arena.land(type, robot, from, struck.dir, struck))
+	_count_all_harm()
 
 # What the shot hits, with the one it was aimed at where the shooter saw them. Where it hits is moved along with them to now.
 func _strike(type: int, from: Vector3, dir: Vector3, number: int, seen: float) -> Dictionary:
@@ -535,8 +572,13 @@ func _physics_process(delta: float) -> void:
 	if not _people(): # nobody to see it, so it can rest
 		return
 	_keep_time(delta)
+	var going := not _over and (_left <= _minutes * 60.0 - HOLD)
+	if going:
+		_ran += delta
 	for player in players:
-		if player.bot and (_over or _left <= _minutes * 60.0 - HOLD):
+		if going:
+			player.played += delta
+		if player.bot and (_over or going):
 			player.bot.step(delta)
 		_ready_guns(player, delta)
 		player.spotted = maxf(player.spotted - delta, 0.0)
@@ -587,3 +629,4 @@ func _process(delta: float) -> void:
 		return
 	arena.draw(delta)
 	arena.act(delta)
+	_count_all_harm()

@@ -21,7 +21,7 @@ const TREE := {
 const BACK := 0.5 # how much of what a part cost comes back for scrapping it
 const MOST := 999
 const START_TECH := 60
-const START_BOLTS := 6000
+const START_BOLTS := 3000
 
 static var tech := START_TECH
 static var bolts := START_BOLTS

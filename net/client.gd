@@ -32,6 +32,9 @@ var left := 0.0 # seconds of this round, or until the next
 var limit := 0
 var score := Vector2i.ZERO
 var table := PackedInt32Array() # four for each player: who, kills, deaths, health given
+var pay := PackedInt32Array() # what you've earned this round (RCPay), as the server last said
+var kept := 0 # bolts you got for a round you left before the end
+var _unpaid := false # it isn't in your stash yet
 var spotted := {} # enemy's number -> seconds left of seeing them through walls
 var _number := -1
 var _whole_round := 0.0 # seconds in this one, if you were here when it began
@@ -76,6 +79,7 @@ func go(address: String, as_name: String, robot: RCDesign) -> void:
 	_link.match_heard.connect(_on_match)
 	_link.side_changed.connect(_on_side_changed)
 	_link.spotted.connect(func(number: int, seconds: float) -> void: spotted[number] = seconds)
+	_link.paid.connect(_on_paid)
 	_link.queue_heard.connect(func(position: int) -> void:
 		waiting = position > 0
 		_waited = 0.0
@@ -135,6 +139,7 @@ func leave(why := "") -> void:
 		return
 	_over = true
 	inside = false
+	kept = _bank()
 	if _peer:
 		_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
@@ -143,6 +148,28 @@ func leave(why := "") -> void:
 	hud.queue_free()
 	ended.emit(why)
 	queue_free()
+
+# However it ends, even if the game's closed, what's been earned is kept.
+func _exit_tree() -> void:
+	_bank()
+
+func _on_paid(what: PackedInt32Array, final: bool) -> void:
+	if what.size() != RCPay.SIZE:
+		return
+	pay = what
+	_unpaid = true
+	if final:
+		_bank()
+
+# Puts it in your stash, once. Returns how many bolts.
+func _bank() -> int:
+	if not _unpaid:
+		return 0
+	_unpaid = false
+	var bolts := RCPay.bolts(pay)
+	if bolts or pay[RCPay.POINTS]:
+		RCStash.give(pay[RCPay.POINTS], bolts)
+	return bolts
 
 func robots() -> int:
 	return _others.size() + 1

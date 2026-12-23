@@ -48,9 +48,13 @@ F1 hides the interface and F11 is fullscreen.
 
 ## Multiplayer
 
-Press N while building, pick a mode and press PLAY. Team deathmatch is the only one you can play so far (`build/modes.gd`), in the breaker's yard: 6 against 6, first to 50 kills, or whoever's ahead after 15 minutes.
+Press N while building, pick a mode and press PLAY. Team deathmatch is the only one you can play so far (`build/modes.gd`), in the breaker's yard: 6 against 6, first to 20 kills, or whoever's ahead after 15 minutes.
 People come and go as they like, bots fill the gaps, and if it's full there's a queue. A robot is destroyed when its pilot seat
 is, and comes back after a few seconds. Hold Tab for the scores.
+
+Matches pay bolts for each minute played, each kill, damage and healing, and winning, and tech points for seeing one through (`net/pay.gd`
+has the numbers). You have to hurt or heal somebody to be paid. If you leave early you keep what you've earned so far, but there's nothing
+for winning and no tech points. The server works it out, and it's kept on the player's own computer.
 
 PLAY joins our usual server (`USUAL` in `net/link.gd`), unless a `server.cfg` next to the game gives another. Under Advanced you can join any other, or start one on your own computer, which closes by
 itself once everyone has gone; others join with your address, if UDP port 8442 is let through to you. `server.bat` runs one on its own.

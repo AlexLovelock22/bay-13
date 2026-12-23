@@ -7,8 +7,8 @@ const MAP := "yard" ## Where they're all played: one of RCRiver.SITES. A game an
 ## `ready` is whether a server can run it yet: only then can it be played.
 const LIST: Array[Dictionary] = [
 	{ key = "deathmatch", name = "TEAM DEATHMATCH", tag = "PLAY NOW", ready = true, pictures = 2,
-		facts = ["6 V 6", "FIRST TO 50", "15 MINUTES", "BREAKER'S YARD"],
-		about = "Destroy the other team's robots. The first side to 50 wins, or whoever's ahead when the time runs out." },
+		facts = ["6 V 6", "FIRST TO 20", "15 MINUTES", "BREAKER'S YARD"],
+		about = "Destroy the other team's robots. The first side to 20 wins, or whoever's ahead when the time runs out." },
 	{ key = "arena", name = "BATTLE ARENA", tag = "IN THE WORKS", ready = false, pictures = 2,
 		facts = ["6 V 6", "TWO BASES", "BREAKER'S YARD"],
 		about = "Take the ground between the two bases and hold it, then break into the enemy's and destroy their reactor." },

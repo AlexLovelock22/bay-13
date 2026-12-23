@@ -464,7 +464,9 @@ func _give() -> void:
 			continue
 		var before: float = patient.wholeness()
 		show_mended(patient, patient.heal(_doses[patient]))
-		_guns.healed += maxf(patient.wholeness() - before, 0.0) * patient.full_health()
+		var gained := maxf(patient.wholeness() - before, 0.0)
+		_guns.healed += gained * patient.full_health()
+		_guns.mended += gained
 	_doses.clear()
 
 ## Lights up the parts that were just made good (patient.mended), and those that grew back.

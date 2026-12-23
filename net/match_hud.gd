@@ -17,6 +17,10 @@ const SLIDE := 0.18 # of them, sliding in
 const FADE := 0.8 # and fading out
 const BOAST := 2.6 # and who you destroyed
 const START := 0.9 # and the word to go
+const GAIN := 0.9 # seconds the pay so far lights up for when a good bit more comes in
+const PAY_FROM := 1.0 # seconds after a round ends that what you're paid starts to show
+const PAY_EACH := 0.4 # between one part of it and the next
+const PAY_COUNT := 1.1 # and counting it in to what you have
 const STREAK := 3 # destroying this many without being destroyed is worth a mention
 ## What each player brought, by the kind of weapon on their robot.
 const CLASSES := {
@@ -36,6 +40,9 @@ var _started := 0.0 # seconds left of the word to go
 var _joined := 0.0 # and of what's being played, for someone who came in halfway
 var _counted := 0 # the last number counted out loud
 var _over_for := 0.0
+var _earned := 0 # bolts so far, as last seen
+var _gained := 0.0 # seconds left of lighting up
+var _paid_out := 0 # how much of the pay has been shown
 var _marks: RCHitMarks
 var _radar: RCRadar
 var _tags: RCTags
@@ -55,6 +62,7 @@ func _init(client: RCClient) -> void:
 	client.round_begun.connect(_on_round_begun)
 	client.round_over.connect(func() -> void:
 		_over_for = 0.0
+		_paid_out = 0
 		_fallen = {}
 		_boast.left = 0.0
 		RCSound.play("match_won" if _ours() > _theirs() else "match_lost", RCSound.BAY, 0.8))
@@ -90,8 +98,17 @@ func _process(delta: float) -> void:
 	_boast.left = maxf(_boast.left - delta, 0.0)
 	_started = maxf(_started - delta, 0.0)
 	_joined = maxf(_joined - delta, 0.0)
+	_gained = maxf(_gained - delta, 0.0)
+	var earned := RCPay.bolts(_client.pay) if _client.pay else 0
+	if earned >= _earned + 5: # not for the time, which is always going up a little
+		_gained = GAIN
+	_earned = earned
 	if _client.over:
 		_over_for += delta
+		var out := clampi(floori((_over_for - PAY_FROM) / PAY_EACH) + 1, 0, 5)
+		if out > _paid_out and _client.pay and RCPay.bolts(_client.pay):
+			RCSound.play("menu_set", RCSound.BAY, 0.6, 1.0 + 0.06 * out)
+		_paid_out = out
 	if _fallen:
 		_fallen.left = maxf(_fallen.left - delta, 0.0)
 		if _client.mine and _client.mine.robot:
@@ -107,12 +124,12 @@ func _process(delta: float) -> void:
 
 # Whether anything on it is sliding, fading or counting down smoothly.
 func _is_moving() -> bool:
-	return _client.over or _client.is_held() or _started > 0.0 or _joined > 0.0 or not _fallen.is_empty() or _boast.left > 0.0 \
+	return _client.over or _client.is_held() or _started > 0.0 or _joined > 0.0 or _gained > 0.0 or not _fallen.is_empty() or _boast.left > 0.0 \
 		or _news.any(func(item: Dictionary) -> bool: return item.age < SLIDE + 0.1 or item.age > NEWS - FADE - 0.1)
 
 # Everything else that _draw() shows.
 func _showing() -> Array:
-	return [_client.limit, _client.score, _client.table, ceili(_client.left), _client.left < 60.0, _news.size(), RCKeys.held("scores"),
+	return [_client.limit, _earned, _due(), _client.score, _client.table, ceili(_client.left), _client.left < 60.0, _news.size(), RCKeys.held("scores"),
 		Engine.get_frames_per_second(), _client.ping(), RCKeys.says("spot"), RCKeys.says("scores"), _client.lineup()]
 
 func _count_down() -> void:
@@ -152,6 +169,7 @@ func _draw() -> void:
 	if _client.over: # it has everyone in it
 		_draw_result()
 		return
+	_draw_earned()
 	_draw_lists()
 	_draw_news()
 	if RCKeys.held("scores"):
@@ -177,6 +195,19 @@ func _draw_top() -> void:
 	else:
 		RCUi.say(self, "%d:%02d" % [ceili(_client.left) / 60, ceili(_client.left) % 60], Vector2(0, 48), 28, RCUi.AMBER if _client.left < 60.0 else PALE)
 		RCUi.say(self, "FIRST TO %d" % _client.limit, Vector2(0, 70), 12, Color(PALE, 0.6))
+
+func _due() -> int:
+	return _client.pay[RCPay.DUE] if _client.pay else 0
+
+## What you've earned so far, under the score: the bolts are yours already, and the tech points are what you'd get if it ended now.
+func _draw_earned() -> void:
+	var big := 17
+	var bolts := RCCoin.price_width(_earned, big)
+	var wide := bolts + 22.0 + RCCoin.price_width(_due(), big)
+	RCUi.plate(self, Rect2(-wide / 2.0 - 14, 87, wide + 28, 28), Color(RCUi.RECESS, 0.6), Color(RCUi.EDGE, 0.4), 8)
+	var lit := _gained / GAIN
+	RCCoin.price(self, RCCoin.BOLTS, _earned, Vector2(-wide / 2.0, 101), big, PALE.lerp(RCUi.AMBER, lit), 1.0 + 0.5 * lit)
+	RCCoin.price(self, RCCoin.TECH, _due(), Vector2(-wide / 2.0 + bolts + 22.0, 101), big, Color(PALE, 1.0 if _due() else 0.5), 1.0 if _due() else 0.2)
 
 ## Who's on each side, best first: their weapon, their name and their kills. Faded while they're destroyed.
 func _draw_lists() -> void:
@@ -281,6 +312,39 @@ func _draw_result() -> void:
 	_draw_table(386.0)
 	RCUi.lamps(self, Rect2(-180, 668, 360, 10), 36, _client.left / RCServer.RESULT, RCUi.CYAN)
 	RCUi.say(self, "Next round in %d" % ceili(_client.left), Vector2(0, 702), 18, PALE)
+	_draw_pay(722.0)
+
+## What you earned, one thing at a time, and then all of it going in with what you had.
+func _draw_pay(top: float) -> void:
+	var pay := _client.pay
+	if not pay:
+		return
+	RCUi.plate(self, Rect2(-WIDE - 8, top, WIDE * 2.0 + 16, 104), Color(RCUi.FRAME, 0.94), Color(RCUi.AMBER, 0.7), 14)
+	var whole := RCPay.bolts(pay)
+	if not whole:
+		RCUi.say(self, "NO PAY THIS TIME", Vector2(0, top + 48), 26, PALE, HORIZONTAL_ALIGNMENT_CENTER, 700)
+		RCUi.say(self, "Damage an enemy or heal someone on your team to be paid for a match", Vector2(0, top + 76), 16, Color(PALE, 0.7))
+		return
+	@warning_ignore("integer_division")
+	var kills := pay[RCPay.KILLS] / RCPay.KILL
+	var parts := [["%d:%02d PLAYED" % [pay[RCPay.SECONDS] / 60, pay[RCPay.SECONDS] % 60], pay[RCPay.TIME]], ["%d KILL%s" % [kills, "" if kills == 1 else "S"], pay[RCPay.KILLS]],
+		["DAMAGE, HEALING", pay[RCPay.WORK]], ["VICTORY", pay[RCPay.WON]]]
+	for i in parts.size():
+		var seen := clampf((_over_for - PAY_FROM - i * PAY_EACH) / 0.2, 0.0, 1.0)
+		if seen <= 0.0:
+			break
+		var x := -WIDE + 72.0 + i * 146.0
+		RCUi.say(self, "+%d" % parts[i][1] if parts[i][1] else "-", Vector2(x, top + 56), 30, Color(RCUi.AMBER if parts[i][1] else PALE, seen), HORIZONTAL_ALIGNMENT_CENTER, 700, 88)
+		RCUi.say(self, parts[i][0], Vector2(x, top + 80), 12, Color(PALE, 0.7 * seen))
+	draw_rect(Rect2(122, top + 18, 2, 68), Color(RCUi.EDGE, 0.8))
+	var counted := clampf((_over_for - PAY_FROM - parts.size() * PAY_EACH) / PAY_COUNT, 0.0, 1.0)
+	var y := top + 36.0
+	for one: Array in [[RCCoin.BOLTS, RCStash.bolts, whole], [RCCoin.TECH, RCStash.tech, pay[RCPay.POINTS]]]:
+		var left: int = one[2] - roundi(one[2] * counted) # still to go in
+		RCCoin.price(self, one[0], one[1] - left, Vector2(146, y), 26, Color.WHITE, 1.0 + 0.5 * sin(counted * PI))
+		if counted > 0.0:
+			RCUi.say(self, "+%d" % one[2], Vector2(WIDE - 14, y + 8), 22, Color(RCUi.AMBER, counted), HORIZONTAL_ALIGNMENT_RIGHT, 700)
+		y += 36.0
 
 func _card(box: Rect2, title: String, row: Array, color: Color, numbers: Array) -> void:
 	RCUi.plate(self, box, Color(RCUi.FRAME, 0.94), Color(color, 0.7), 14)

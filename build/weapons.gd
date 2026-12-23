@@ -36,6 +36,7 @@ var arena: RCArena
 var nano: RCNano # the nano healers' beams
 var blades: RCBlades # its tesla blades
 var healed := 0.0 # health its beams have given since this was last set to 0
+var mended := 0.0 # and the same in whole robots
 var aim_point := Vector3.ZERO
 var target: RCRobot # what's under the crosshair
 var _view := Transform3D()

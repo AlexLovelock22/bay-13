@@ -29,6 +29,7 @@ signal queue_heard(place: int)
 signal spot_heard(peer: int, number: int)
 signal spotted(number: int, left: float)
 signal side_changed(number: int, team: int, place: Transform3D)
+signal paid(pay: PackedInt32Array, final: bool)
 
 func _init() -> void:
 	name = "Link"
@@ -140,6 +141,11 @@ func tell_spotted(number: int, left: float) -> void:
 func try_spot(number: int) -> void:
 	if multiplayer.is_server():
 		spot_heard.emit(multiplayer.get_remote_sender_id(), number)
+
+## What you've earned in this round (RCPay). Final is when it's over: until then it's what you'd keep if you left now.
+@rpc("authority", "call_remote", "reliable")
+func wages(pay: PackedInt32Array, final: bool) -> void:
+	paid.emit(pay, final)
 
 # --- Robots, as plain numbers ---
 

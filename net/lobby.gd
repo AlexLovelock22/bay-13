@@ -372,6 +372,8 @@ func _on_begun() -> void:
 		_client.leave("Your robot needs a pilot seat to play.")
 
 func _on_ended(why: String) -> void:
+	if _client and _client.kept:
+		why = (why + " " if why else "") + "You earned %s bolts in that match." % RCCoin.spaced(_client.kept)
 	_client = null
 	_line.hide()
 	_set_busy(false)
