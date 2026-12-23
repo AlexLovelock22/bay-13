@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Bay13-Server</Name>
+  <Repository>ghcr.io/alexlovelock22/bay13-server:latest</Repository>
+  <Registry>https://github.com/AlexLovelock22/bay-13/pkgs/container/bay13-server</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/AlexLovelock22/bay-13/issues</Support>
+  <Project>https://github.com/AlexLovelock22/bay-13</Project>
+  <Overview>The Bay 13 game server. It needs no graphics card and keeps no files.</Overview>
+  <Category>GameServers:</Category>
+  <ExtraParams>--restart=unless-stopped</ExtraParams>
+  <Config Name="Game port" Target="8442" Default="8442" Mode="udp" Description="UDP, not TCP. Let it through the router too" Type="Port" Display="always" Required="true" Mask="false">8442</Config>
+  <Config Name="Password" Target="BAY13_PASSWORD" Default="" Mode="" Description="The same as in the players' server.cfg. With none, anyone can join" Type="Variable" Display="always" Required="true" Mask="true"></Config>
+  <Config Name="Bots" Target="BAY13_FILL" Default="6" Mode="" Description="They make each side up to this many: 0 for none, 6 at most" Type="Variable" Display="always" Required="false" Mask="false">6</Config>
+  <Config Name="Players" Target="BAY13_PLAYERS" Default="12" Mode="" Description="The most people at once: 12 at most. Anyone else queues" Type="Variable" Display="always" Required="false" Mask="false">12</Config>
+  <Config Name="Kills" Target="BAY13_KILLS" Default="50" Mode="" Description="A team wins with this many" Type="Variable" Display="always" Required="false" Mask="false">50</Config>
+  <Config Name="Minutes" Target="BAY13_MINUTES" Default="15" Mode="" Description="Or by being ahead after this long" Type="Variable" Display="always" Required="false" Mask="false">15</Config>
+</Container>

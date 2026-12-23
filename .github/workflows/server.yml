@@ -1,0 +1,105 @@
+# Builds the server, checks it can be played on, and publishes it for Docker when a tag such as server-v8 is pushed.
+# Run by hand from the Actions page, it does everything but publish.
+name: Server
+on:
+  push:
+    tags: ["server-v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: server
+env:
+  GODOT: 4.7.2-stable
+  GODOT_SUM: 9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65
+  TEMPLATES_SUM: ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079
+  IMAGE: ghcr.io/alexlovelock22/bay13-server
+
+jobs:
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: The tag matches the game's version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(sed -nE 's/^const VERSION := ([0-9]+).*/\1/p' net/link.gd)
+          case "$GITHUB_REF_NAME" in
+            "server-v$version"|"server-v$version."*) echo "Version $version" ;;
+            *) echo "::error::VERSION in net/link.gd is $version, so the tag should be server-v$version"; exit 1 ;;
+          esac
+
+      - name: Big files, without the pictures
+        run: |
+          git lfs pull --exclude="*.png,*.blend,*.dll,art,bay13.exr"
+          python3 tools/stand_ins.py --really
+
+      - name: Godot, from last time
+        id: godot
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT }}
+
+      - name: Godot
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          from=https://github.com/godotengine/godot/releases/download/$GODOT
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o godot.zip $from/Godot_v${GODOT}_linux.x86_64.zip
+          curl -fsSL --retry 3 -o templates.tpz $from/Godot_v${GODOT}_export_templates.tpz
+          echo "$GODOT_SUM  godot.zip" | sha512sum -c
+          echo "$TEMPLATES_SUM  templates.tpz" | sha512sum -c
+          to=~/.local/share/godot/export_templates/${GODOT/-/.}
+          mkdir -p ~/godot "$to"
+          unzip -q godot.zip -d ~/godot
+          mv ~/godot/Godot_v* ~/godot/godot
+          unzip -qj templates.tpz templates/version.txt templates/linux_release.x86_64 templates/linux_debug.x86_64 -d "$to"
+          rm godot.zip templates.tpz
+
+      - name: Import
+        # Twice: the first time round, the terrain add-on isn't there yet for the scripts that use it
+        run: |
+          ~/godot/godot --headless --path . --import > import.log 2>&1 || true
+          ~/godot/godot --headless --path . --import > import.log 2>&1 || { tail -50 import.log; exit 1; }
+
+      - name: Export
+        run: |
+          mkdir -p builds/Bay13-Server
+          ~/godot/godot --headless --path . --export-release Server builds/Bay13-Server/bay13-server > export.log 2>&1 || { tail -50 export.log; exit 1; }
+          ls -l builds/Bay13-Server
+          for file in bay13-server bay13-server.pck libterrain.linux.release.x86_64.so; do test -s "builds/Bay13-Server/$file"; done
+
+      - name: Docker image
+        run: |
+          docker build -t server -f docker/Dockerfile \
+            --label org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY \
+            --label org.opencontainers.image.revision=$GITHUB_SHA \
+            --label "org.opencontainers.image.description=The Bay 13 game server" builds/Bay13-Server
+
+      - name: Play on it
+        run: |
+          docker run -d --name server -p 8442:8442/udp -e BAY13_PASSWORD=checking -e BAY13_FILL=0 server
+          join() { ~/godot/godot --headless --path . --script res://tools/check_server.gd -- 127.0.0.1:8442 "$1" 2>&1 | tee join.log; }
+          sleep 8
+          join checking; grep -q "CHECK PASSED" join.log && passed=yes
+          join wrong; grep -q "isn't the server's password" join.log && refused=yes
+          docker stop -t 5 server
+          docker logs server 2>&1 | tee server.log
+          test "$passed" = yes && test "$refused" = yes && ! grep -q "SCRIPT ERROR" server.log
+
+      - name: Publish
+        if: github.ref_type == 'tag'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for tag in "${GITHUB_REF_NAME#server-}" latest; do
+            docker tag server "$IMAGE:$tag"
+            docker push "$IMAGE:$tag"
+          done
