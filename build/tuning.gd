@@ -60,7 +60,10 @@ extends Resource
 @export_group("Weapons")
 @export var laser_damage := 100.0 ## Per shot, to the one part it hits. A cube has 100 health.
 @export var laser_refire := 0.8 ## Seconds between shots of one SMG. Up to six take turns, so more fire faster.
-@export var laser_spread := 0.8 ## Degrees.
+@export var laser_spread := 1.6 ## Degrees shots can go astray by, once the trigger's been held a while. The first ones go exactly where you aim.
+@export var laser_steady := 0.3 ## Seconds of holding the trigger before they start to.
+@export var laser_unsteady := 1.0 ## Seconds from then until it's at its worst.
+@export var laser_settle := 0.5 ## Seconds after letting go, from its worst, until they're exact again.
 @export var laser_swivel := 720.0 ## Swivel speed: how fast the gun can turn, degrees per second. This keeps up with the mouse.
 @export var plasma_damage := 75.0 ## At the middle of the blast, fading to nothing at its edge.
 @export var plasma_radius := 4.5 ## Metres its blast reaches.

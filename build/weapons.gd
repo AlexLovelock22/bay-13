@@ -3,6 +3,7 @@ extends Node3D
 ## Aims and fires one robot's weapons, whoever is in charge of it. SMGs and plasma cannons have RC26's rules, numbers and
 ## sounds (RCRobot.cpp, RCPlasmaProjectile.cpp); rail guns work like Robocraft's. The numbers to tune are in build/tuning.gd.
 
+const CLICKING := 0.15 # seconds between clicks that still count as holding the trigger, or clicking fast would keep an SMG exact
 const MAX_LASERS := 6 # fire in turn; more are spares that step in as these are shot off or can't reach the target
 const MAX_CANNONS := 6 # fire together; the same goes for more
 const MAX_RAILS := 6 # shots in a full load: one a gun
@@ -37,6 +38,8 @@ var target: RCRobot # what's under the crosshair
 var _view := Transform3D()
 var _robot: RCRobot
 var _laser_wait := 0.0
+var _held := 0.0 # seconds the trigger has, less however much it has settled since
+var _let_go := INF # seconds since the trigger was
 var _plasma_wait := 0.0
 var _rail_wait := 0.0
 var _rail_reload := 0.0 # seconds left
@@ -156,6 +159,10 @@ func charge() -> float:
 		return 1.0 - _rail_reload / tune.rail_reload
 	return 1.0 - clampf(_plasma_wait / tune.plasma_refire, 0.0, 1.0)
 
+## Degrees an SMG's shots can go astray by just now.
+func spread() -> float:
+	return tune.laser_spread * clampf((_held - tune.laser_steady) / tune.laser_unsteady, 0.0, 1.0)
+
 func can_reach() -> bool:
 	return _smothered <= 0.0 and _robot.weapons.any(func(w: RCRobot.Weapon) -> bool: return w.in_arc)
 
@@ -167,6 +174,9 @@ func update(delta: float, controls: RCControls) -> void:
 		controls.reload = false
 		reload()
 	_fly(delta)
+	var longest := tune.laser_steady + tune.laser_unsteady
+	_let_go = 0.0 if firing else _let_go + delta
+	_held = minf(_held + delta, longest) if _let_go < CLICKING and (_was_firing or _held > 0.0) else maxf(_held - delta * longest / tune.laser_settle, 0.0)
 	_laser_wait = maxf(_laser_wait - delta, -delta if firing else 0.0)
 	_plasma_wait = maxf(_plasma_wait - delta, 0.0)
 	_smothered = maxf(_smothered - delta, 0.0)
@@ -272,7 +282,7 @@ func _fire_laser() -> void:
 	var muzzle: Dictionary = ready[_next_laser % active][1]
 	_next_laser = (_next_laser + 1) % active
 	_laser_wait += tune.laser_refire / active # carries the remainder over, so the rate doesn't depend on the frame rate
-	var dir := RCStage.cone(muzzle.dir, tune.laser_spread)
+	var dir := RCStage.cone(muzzle.dir, spread())
 	var struck := arena.trace(muzzle.from, dir, REACH, _robot)
 	if muzzle.blocked and (not struck or muzzle.blocked.distance <= struck.distance):
 		struck = { position = muzzle.blocked.position, normal = muzzle.blocked.normal, block = muzzle.blocked.block } # no robot, so it does nothing

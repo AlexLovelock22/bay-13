@@ -64,8 +64,9 @@ func _draw() -> void:
 	elif drive.weapons.has_nano():
 		_nano_sight(c)
 	else:
+		var astray := tan(deg_to_rad(drive.weapons.spread())) / tan(deg_to_rad(get_viewport().get_camera_3d().fov) / 2.0) * c.y # opens out to where shots can go
 		for dir: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-			_line(c + dir * 5, c + dir * 14, tint, 1.5)
+			_line(c + dir * (5 + astray), c + dir * (14 + astray), tint, 1.5)
 	if weapons and not drive.weapons.has_nano() and not drive.weapons.can_reach(): # no weapon can turn that far
 		draw_arc(c, 20, 0, TAU, 32, Color(1.0, 0.6, 0.2, 0.8), 1.5, true)
 	if drive.scoped() > 0.0 and not drive.weapons.has_rails():
