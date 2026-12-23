@@ -69,14 +69,28 @@ see the top of the script.
 
 Each has a `server.cfg` next to the program, with its address, port, password and so on.
 
-### The server in Docker
+### Releasing it
 
-Pushing a tag such as `server-v8` has GitHub build the server and publish it as `ghcr.io/alexlovelock22/bay13-server`
-(`.github/workflows/server.yml`). Whoever runs it gets it from there: `docker/UNRAID.md` says how to set that up. The number is
-`VERSION` in `net/link.gd`, and the build stops if they differ. For another release of the same version, add to it:
-`server-v8.1`. It isn't built on every push, as a new `VERSION` shuts out everyone who hasn't got the new game yet.
+Commit and push, then push a tag: `v8.1`, then `v8.2` and so on. The first number is `VERSION` in `net/link.gd`, and the builds stop if
+they differ. GitHub then makes both halves from the same code:
 
-The server needs none of the pictures, so `tools/stand_ins.py` puts tiny ones in their place instead of downloading 2 GB.
+- **The game**, as a [release](https://github.com/AlexLovelock22/bay-13/releases) (`.github/workflows/game.yml`), split up so that
+  people only download what's new. The code is one small file, replaced each time. The art is in others that are never changed: each
+  release adds one with whatever art is new. `game.json` lists what a release needs, much of it kept in older ones, so
+  **don't delete old releases**.
+- **The server**, as `ghcr.io/alexlovelock22/bay13-server` (`.github/workflows/server.yml`). `docker/UNRAID.md` says how to run it.
+
+`server-v8.2` releases only the server, for a fix that doesn't need a new game.
+
+Old copies of changed art stay behind in the older files. When they add up, the build says so: a tag such as `v8.3-fresh` starts again
+with all the art in new files, and everybody downloads the whole game once more. The older releases can go after that.
+
+Neither has our password in it, as anyone can download them: players need a `server.cfg` next to `Bay13.exe`, and the server is told its own.
+
+GitHub allows 10 GB of Git LFS downloads a month. A release fetches about 0.3 GB and any new pictures, twice over: once for each
+half. `tools/stand_ins.py` puts tiny pictures in place of the rest. The first release, and a fresh one, fetch all 2.5 GB.
+
+`python tools/split.py` does the splitting: see the top of it.
 
 ### Reports
 

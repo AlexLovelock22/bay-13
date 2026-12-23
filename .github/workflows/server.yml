@@ -1,9 +1,10 @@
-# Builds the server, checks it can be played on, and publishes it for Docker when a tag such as server-v8 is pushed.
+# Builds the server, checks it can be played on, and publishes it for Docker when a tag such as v8.1 is pushed, along with the game
+# (game.yml), or server-v8.1 for only the server.
 # Run by hand from the Actions page, it does everything but publish.
 name: Server
 on:
   push:
-    tags: ["server-v*"]
+    tags: ["v*", "server-v*"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,10 +28,9 @@ jobs:
         if: github.ref_type == 'tag'
         run: |
           version=$(sed -nE 's/^const VERSION := ([0-9]+).*/\1/p' net/link.gd)
-          case "$GITHUB_REF_NAME" in
-            "server-v$version"|"server-v$version."*) echo "Version $version" ;;
-            *) echo "::error::VERSION in net/link.gd is $version, so the tag should be server-v$version"; exit 1 ;;
-          esac
+          if ! [[ "$GITHUB_REF_NAME" =~ ^(server-)?v$version(\.[0-9]+)?(-fresh)?$ ]]; then
+            echo "::error::VERSION in net/link.gd is $version, so the tag should be v$version.something"; exit 1
+          fi
 
       - name: Big files, without the pictures
         run: |

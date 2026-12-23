@@ -1,0 +1,114 @@
+# Builds the game for Windows, checks it plays, and makes a GitHub release of it when a tag such as v8.1 is pushed. It's split up
+# (tools/split.py) so only what's changed is new. A tag such as v8.2-fresh starts again with all the art in new files.
+# Run by hand from the Actions page, it does everything but publish.
+name: Game
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: game
+env:
+  GODOT: 4.7.2-stable
+  GODOT_SUM: 83decd58fdf67b9d657958a1ae6bf1929c20785315a81effe245874cdc57acb709bf868e00778a96984338c1b29dafdb453c6847747694621c6ecf5da2259993
+  TEMPLATES_SUM: ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079
+  TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'test' }}
+
+jobs:
+  game:
+    runs-on: windows-2025
+    timeout-minutes: 340
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: The tag matches the game's version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(sed -nE 's/^const VERSION := ([0-9]+).*/\1/p' net/link.gd)
+          if ! [[ "$TAG" =~ ^v$version(\.[0-9]+)?(-fresh)?$ ]]; then
+            echo "::error::VERSION in net/link.gd is $version, so the tag should be v$version.something"; exit 1
+          fi
+
+      - name: The last release
+        # Only a plain "not found" means there isn't one. Anything else mustn't pass for it, or everyone downloads the lot again
+        run: |
+          mkdir -p builds && touch builds/.gdignore
+          said=$(curl -sSL --retry 5 -o builds/last.json -w "%{http_code}" https://github.com/$GITHUB_REPOSITORY/releases/latest/download/game.json)
+          case "$said" in
+            200) python -c "import json; print('Last:', json.load(open('builds/last.json'))['version'])" ;;
+            404) rm builds/last.json; echo "There isn't one" ;;
+            *) echo "::error::Couldn't ask what the last release was: $said"; exit 1 ;;
+          esac
+
+      - name: Big files, with only the pictures that are new
+        run: |
+          if [ -f builds/last.json ] && [[ "$TAG" != *-fresh ]]; then
+            git lfs pull --exclude="*.png,*.blend,*.so,art"
+            needs=$(python tools/split.py --needs builds/last.json)
+            echo "New pictures: ${needs:-none}"
+            if [ -n "$needs" ]; then git lfs pull --include="$needs"; fi
+          else
+            git lfs pull --exclude="*.blend,*.so,art"
+          fi
+          python tools/stand_ins.py --really
+
+      - name: Godot, from last time
+        id: godot
+        uses: actions/cache@v6
+        with:
+          path: ~/godot
+          key: godot-windows-${{ env.GODOT }}
+
+      - name: Godot
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          from=https://github.com/godotengine/godot/releases/download/$GODOT
+          mkdir -p ~/godot/editor_data/export_templates/${GODOT/-/.} && cd ~/godot
+          curl -fsSL --retry 3 -o godot.zip $from/Godot_v${GODOT}_win64.exe.zip
+          curl -fsSL --retry 3 -o templates.tpz $from/Godot_v${GODOT}_export_templates.tpz
+          echo "$GODOT_SUM  godot.zip" | sha512sum -c
+          echo "$TEMPLATES_SUM  templates.tpz" | sha512sum -c
+          unzip -q godot.zip
+          mv Godot_v*_console.exe godot_console.exe
+          mv Godot_v*.exe godot.exe
+          touch _sc_
+          unzip -qj templates.tpz templates/version.txt templates/windows_release_x86_64.exe templates/windows_debug_x86_64.exe -d editor_data/export_templates/${GODOT/-/.}
+          rm godot.zip templates.tpz
+
+      - name: Import
+        # Twice: the first time round, the terrain add-on isn't there yet for the scripts that use it
+        run: |
+          ~/godot/godot.exe --headless --path . --import > import.log 2>&1 || true
+          ~/godot/godot.exe --headless --path . --import > import.log 2>&1 || { tail -50 import.log; exit 1; }
+
+      - name: Export
+        run: |
+          mkdir -p builds/Export
+          ~/godot/godot.exe --headless --path . --export-release Game builds/Export/Bay13.exe > export.log 2>&1 || { tail -50 export.log; exit 1; }
+          ls -l builds/Export
+          for file in Bay13.exe Bay13.pck libterrain.windows.release.x86_64.dll; do test -s "builds/Export/$file"; done
+
+      - name: Split
+        run: |
+          if [ -f builds/last.json ]; then last="--last builds/last.json"; fi
+          if [[ "$TAG" == *-fresh ]]; then last="$last --fresh"; fi
+          python tools/split.py builds/Export/Bay13.exe "$TAG" $last | tee split.log
+          test "${PIPESTATUS[0]}" = 0
+
+      - name: Play it
+        run: |
+          python tools/split.py --fetch builds/Release/game.json builds/Release/Bay13
+          bash tools/check_game.sh ~/godot/godot.exe builds/Release/Bay13
+
+      - name: Publish
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf 'Bay 13 %s, for Windows. The game comes in pieces, so only what has changed needs downloading: `game.json` says what goes together.\n\n```\n%s\n```\n' "$TAG" "$(cat split.log)" > notes.md
+          gh release create "$TAG" --verify-tag --latest --title "Bay 13 $TAG" --notes-file notes.md builds/Release/*.gz builds/Release/game.json
