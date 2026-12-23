@@ -34,6 +34,22 @@ jobs:
             echo "::error::VERSION in net/link.gd is $version, so the tag should be v$version.something"; exit 1
           fi
 
+      - name: Everything this needs is here
+        run: |
+          python -c "import sys; print(sys.version); assert sys.version_info >= (3, 11)"
+          type sed grep sort uniq head tail tee timeout curl gh
+
+      - name: Godot, from last time
+        id: godot
+        uses: actions/cache@v6
+        with:
+          path: ~/godot
+          key: godot-windows-${{ env.GODOT }}
+
+      - name: Godot
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: python tools/get_godot.py "$GODOT" ~/godot
+
       - name: The last release
         # Only a plain "not found" means there isn't one. Anything else mustn't pass for it, or everyone downloads the lot again
         run: |
@@ -45,9 +61,28 @@ jobs:
             *) echo "::error::Couldn't ask what the last release was: $said"; exit 1 ;;
           esac
 
-      - name: Big files, with only the pictures that are new
+      - name: Which big files
+        id: big
         run: |
           if [ -f builds/last.json ] && [[ "$TAG" != *-fresh ]]; then
+            echo "all=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "all=yes" >> "$GITHUB_OUTPUT"
+            echo "key=art-$(git lfs ls-files -l | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: All the art, from last time
+        # Only there if this has been tried before. Fetching it takes a quarter of what GitHub allows in a month
+        id: art
+        if: steps.big.outputs.all == 'yes'
+        uses: actions/cache/restore@v6
+        with:
+          path: .git/lfs/objects
+          key: ${{ steps.big.outputs.key }}
+
+      - name: Big files, with only the pictures that are new
+        run: |
+          if [ "${{ steps.big.outputs.all }}" = no ]; then
             git lfs pull --exclude="*.png,*.blend,*.so,art"
             needs=$(python tools/split.py --needs builds/last.json)
             echo "New pictures: ${needs:-none}"
@@ -55,30 +90,16 @@ jobs:
           else
             git lfs pull --exclude="*.blend,*.so,art"
           fi
-          python tools/stand_ins.py --really
 
-      - name: Godot, from last time
-        id: godot
-        uses: actions/cache@v6
+      - name: Keep all the art, in case this has to be tried again
+        if: steps.big.outputs.all == 'yes' && steps.art.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
         with:
-          path: ~/godot
-          key: godot-windows-${{ env.GODOT }}
+          path: .git/lfs/objects
+          key: ${{ steps.big.outputs.key }}
 
-      - name: Godot
-        if: steps.godot.outputs.cache-hit != 'true'
-        run: |
-          from=https://github.com/godotengine/godot/releases/download/$GODOT
-          mkdir -p ~/godot/editor_data/export_templates/${GODOT/-/.} && cd ~/godot
-          curl -fsSL --retry 3 -o godot.zip $from/Godot_v${GODOT}_win64.exe.zip
-          curl -fsSL --retry 3 -o templates.tpz $from/Godot_v${GODOT}_export_templates.tpz
-          echo "$GODOT_SUM  godot.zip" | sha512sum -c
-          echo "$TEMPLATES_SUM  templates.tpz" | sha512sum -c
-          unzip -q godot.zip
-          mv Godot_v*_console.exe godot_console.exe
-          mv Godot_v*.exe godot.exe
-          touch _sc_
-          unzip -qj templates.tpz templates/version.txt templates/windows_release_x86_64.exe templates/windows_debug_x86_64.exe -d editor_data/export_templates/${GODOT/-/.}
-          rm godot.zip templates.tpz
+      - name: Stand-ins for the rest
+        run: python tools/stand_ins.py --really
 
       - name: Import
         # Twice: the first time round, the terrain add-on isn't there yet for the scripts that use it
