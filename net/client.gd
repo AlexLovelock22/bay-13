@@ -247,6 +247,13 @@ func everyone() -> Array[Array]:
 			list.append([number, _others[number].team, entry.robot])
 	return list
 
+## All the lists on screen show of each player besides the scores: when it's different, they need drawing again.
+func lineup() -> Array:
+	var list := [_number, named, team, weapon_of(_number), is_alive(_number)]
+	for number: int in _others:
+		list.append_array([number, _others[number].named, _others[number].team, weapon_of(number), is_alive(number)])
+	return list
+
 func team_of(number: int) -> int:
 	return team if number == _number else _others.get(number, {}).get("team", -1)
 

@@ -10,17 +10,40 @@ const ROUND := 118.0 # how big it is, on a screen 1080 tall
 const SEE := 260.0 # metres: the furthest off anyone's spotted
 const LOOK_EVERY := 0.05 # seconds between looking for one enemy and the next
 const REMEMBER := 1.2 # seconds they're shown after they were last seen
+const ROUND_STEPS := 48
+const POINTER: PackedVector2Array = [Vector2(0, -1.1), Vector2(0.8, 0.9), Vector2(0, 0.45), Vector2(-0.8, 0.9)]
 
 var _client: RCClient
 var _look_in := 0.0
 var _next := 0
 var _seen := {} # number -> [seconds left, where]
+var _back := Control.new() # what's under the map and never moves
+var _lines := Control.new() # what's over it: only how much you're looking at ever changes
+var _dots := Control.new() # everyone
+var _fov := 0.0
+var _way := Transform2D() # from the rim to the picture
+var _marks: Array[Array] = [] # [where on the screen, which way it points or NAN for a dot, how big, colour] each
+var _ways := PackedVector2Array() # round the rim
+var _slices := PackedInt32Array() # the triangles that make the map up
 
 func _init(client: RCClient) -> void:
 	_client = client
 	set_anchors_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	texture_repeat = CanvasItem.TEXTURE_REPEAT_DISABLED
+	process_priority = 80 # after the robots and the camera have moved
+	for i in ROUND_STEPS:
+		_ways.append(Vector2.UP.rotated(i * TAU / ROUND_STEPS))
+		if i > 1:
+			_slices.append_array([0, i - 1, i])
+	for layer: Control in [_back, _lines, _dots]:
+		layer.set_anchors_preset(PRESET_FULL_RECT)
+		layer.mouse_filter = MOUSE_FILTER_IGNORE
+		add_child(layer)
+	_back.show_behind_parent = true
+	_back.draw.connect(_draw_back)
+	_lines.draw.connect(_draw_lines)
+	_dots.draw.connect(_draw_dots)
 
 func _process(delta: float) -> void:
 	visible = _client.arena != null and not _client.over
@@ -30,10 +53,13 @@ func _process(delta: float) -> void:
 		_seen[number][0] -= delta
 		if _seen[number][0] <= 0.0 or not _client.is_alive(number):
 			_seen.erase(number)
-	for who in _client.everyone():
+	var all := _client.everyone()
+	for who in all:
 		if _client.spotted.has(who[0]):
 			_seen[who[0]] = [REMEMBER, who[2].middle()]
-	queue_redraw()
+	var camera := get_viewport().get_camera_3d()
+	if camera:
+		_place(camera, all)
 
 # It asks the world's physics, so it's done in its step.
 func _physics_process(delta: float) -> void:
@@ -56,32 +82,22 @@ func _is_seen(foe: RCRobot) -> bool:
 				return true
 	return false
 
-func _draw() -> void:
-	var camera := get_viewport().get_camera_3d()
-	if not camera:
-		return
+func _middle() -> Vector2:
+	return size - Vector2.ONE * (ROUND + 20.0) * size.y / 1080.0
+
+# Works out where everything on it goes.
+func _place(camera: Camera3D, all: Array[Array]) -> void:
 	var s := size.y / 1080.0
-	var middle := size - Vector2.ONE * (ROUND + 20.0) * s
+	var middle := _middle()
 	var far := ROUND * s
 	var right := camera.global_basis.x
 	var ahead := Vector3.UP.cross(right)
 	var here := _client.mine.robot.middle() if _client.mine and _client.mine.robot else camera.global_position
 	var on_map := here - _client.arena.position
-	draw_circle(middle, far + 5.0 * s, Color(RCUi.RECESS, 0.75), true, -1.0, true)
-	var points := PackedVector2Array()
-	var places := PackedVector2Array()
-	for i in 48:
-		var way := Vector2.UP.rotated(i * TAU / 48.0)
-		var spot := on_map + (right * way.x - ahead * way.y) * RANGE
-		points.append(middle + way * far)
-		places.append(Vector2(spot.x, spot.z) / (MAP * 2.0) + Vector2(0.5, 0.5))
-	draw_colored_polygon(points, Color(0.80, 0.86, 0.92, 0.92), places, PICTURE)
-	var half := deg_to_rad(camera.fov * 0.8)
-	for side: float in [-1.0, 1.0]: # how much of it you're looking at
-		draw_line(middle, middle + Vector2.UP.rotated(half * side) * far, Color(1, 1, 1, 0.22), 1.5 * s, true)
-	draw_arc(middle, far / 2.0, 0, TAU, 48, Color(1, 1, 1, 0.12), 1.0 * s, true)
-	draw_arc(middle, far + 2.0 * s, 0, TAU, 64, RCUi.EDGE, 3.0 * s, true)
-	for who in _client.everyone():
+	var across := RANGE / (MAP * 2.0)
+	_way = Transform2D(Vector2(right.x, right.z) * across, Vector2(ahead.x, ahead.z) * -across, Vector2(on_map.x, on_map.z) / (MAP * 2.0) + Vector2(0.5, 0.5))
+	_marks.clear()
+	for who in all:
 		var ours: bool = who[1] == _client.team
 		if _client.is_me(who[0]) or not ours and not _seen.has(who[0]):
 			continue
@@ -93,23 +109,50 @@ func _draw() -> void:
 		at = middle + at.limit_length(0.94) * far
 		var color := RCMatchHud.OURS if ours else RCMatchHud.THEIRS
 		if past: # beyond the rim
-			draw_circle(at, 3.5 * s, Color(color, 0.75), true, -1.0, true)
+			_marks.append([at, NAN, 3.5 * s, Color(color, 0.75)])
 		elif ours:
-			_pointer(at, _heading(robot, right, ahead), 7.0 * s, color)
+			_marks.append([at, _heading(robot, right, ahead), 7.0 * s, color])
 		else:
 			var fade := clampf(_seen[who[0]][0] / (REMEMBER * 0.5), 0.0, 1.0)
-			draw_circle(at, 7.0 * s, Color(0, 0, 0, 0.55 * fade), true, -1.0, true)
-			draw_circle(at, 5.2 * s, Color(color, fade), true, -1.0, true)
+			_marks.append([at, NAN, 7.0 * s, Color(0, 0, 0, 0.55 * fade)])
+			_marks.append([at, NAN, 5.2 * s, Color(color, fade)])
 	if _client.mine and _client.mine.robot:
-		_pointer(middle, _heading(_client.mine.robot, right, ahead), 9.0 * s, Color.WHITE)
+		_marks.append([middle, _heading(_client.mine.robot, right, ahead), 9.0 * s, Color.WHITE])
+	queue_redraw()
+	_dots.queue_redraw()
+	if camera.fov != _fov:
+		_fov = camera.fov
+		_lines.queue_redraw()
+
+func _draw_back() -> void:
+	var s := size.y / 1080.0
+	_back.draw_circle(_middle(), (ROUND + 5.0) * s, Color(RCUi.RECESS, 0.75), true, -1.0, true)
+
+# The map, turned. Its triangles are ready made, which draw_colored_polygon would work out again every time.
+func _draw() -> void:
+	if not _fov: # there's been no camera to look through yet
+		return
+	var points := Transform2D(0.0, Vector2.ONE * ROUND * size.y / 1080.0, 0.0, _middle()) * _ways
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _slices, points, [Color(0.80, 0.86, 0.92, 0.92)], _way * _ways, [], [], PICTURE.get_rid())
+
+func _draw_lines() -> void:
+	var s := size.y / 1080.0
+	var middle := _middle()
+	var far := ROUND * s
+	var half := deg_to_rad(_fov * 0.8)
+	for side: float in [-1.0, 1.0]: # how much of it you're looking at
+		_lines.draw_line(middle, middle + Vector2.UP.rotated(half * side) * far, Color(1, 1, 1, 0.22), 1.5 * s, true)
+	_lines.draw_arc(middle, far / 2.0, 0, TAU, 48, Color(1, 1, 1, 0.12), 1.0 * s, true)
+	_lines.draw_arc(middle, far + 2.0 * s, 0, TAU, 64, RCUi.EDGE, 3.0 * s, true)
+
+func _draw_dots() -> void:
+	for mark in _marks:
+		if is_nan(mark[1]):
+			_dots.draw_circle(mark[0], mark[2], mark[3], true, -1.0, true)
+			continue
+		for layer: Array in [[1.4, Color(0, 0, 0, 0.6)], [1.0, mark[3]]]:
+			_dots.draw_colored_polygon(Transform2D(mark[1], Vector2.ONE * mark[2] * layer[0], 0.0, mark[0]) * POINTER, layer[1])
 
 static func _heading(robot: RCRobot, right: Vector3, ahead: Vector3) -> float:
 	var way := robot.at.basis.z
 	return atan2(way.dot(right), way.dot(ahead))
-
-func _pointer(at: Vector2, turn: float, big: float, color: Color) -> void:
-	for layer: Array in [[1.4, Color(0, 0, 0, 0.6)], [1.0, color]]:
-		var shape := PackedVector2Array()
-		for point: Vector2 in [Vector2(0, -1.1), Vector2(0.8, 0.9), Vector2(0, 0.45), Vector2(-0.8, 0.9)]:
-			shape.append(at + (point * big * layer[0]).rotated(turn))
-		draw_colored_polygon(shape, layer[1])

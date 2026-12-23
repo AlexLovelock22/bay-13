@@ -13,6 +13,8 @@ const LIST := Vector2(14, 14) # how far in and down each side's list is
 const LIST_WIDE := 232.0
 const ROW := 25.0
 const NEWS := 6.0 # seconds it stays up
+const SLIDE := 0.18 # of them, sliding in
+const FADE := 0.8 # and fading out
 const BOAST := 2.6 # and who you destroyed
 const START := 0.9 # and the word to go
 const STREAK := 3 # destroying this many without being destroyed is worth a mention
@@ -36,6 +38,7 @@ var _over_for := 0.0
 var _marks: RCHitMarks
 var _radar: RCRadar
 var _tags: RCTags
+var _shown := [] # what it said when it was last drawn
 
 func _init(client: RCClient) -> void:
 	_client = client
@@ -93,7 +96,23 @@ func _process(delta: float) -> void:
 		if _client.mine and _client.mine.robot:
 			_fallen = {}
 	_count_down()
-	queue_redraw()
+	# Drawing all this lettering takes longer than moving the robots, so it's only done when it'd look different.
+	var moving := _is_moving()
+	var showing := _showing()
+	showing.append(moving) # so it's drawn once more when it stops
+	if moving or showing != _shown:
+		_shown = showing
+		queue_redraw()
+
+# Whether anything on it is sliding, fading or counting down smoothly.
+func _is_moving() -> bool:
+	return _client.over or _client.is_held() or _started > 0.0 or _joined > 0.0 or not _fallen.is_empty() or _boast.left > 0.0 \
+		or _news.any(func(item: Dictionary) -> bool: return item.age < SLIDE + 0.1 or item.age > NEWS - FADE - 0.1)
+
+# Everything else that _draw() shows.
+func _showing() -> Array:
+	return [_client.limit, _client.score, _client.table, ceili(_client.left), _client.left < 60.0, _news.size(), RCKeys.held("scores"),
+		Engine.get_frames_per_second(), _client.ping(), RCKeys.says("spot"), RCKeys.says("scores"), _client.lineup()]
 
 func _count_down() -> void:
 	var left := ceili(_client.until_start())
@@ -186,8 +205,8 @@ func _draw_news() -> void:
 	var y := LIST.y + _list_tall() + 32.0
 	var font := RCUi.font(600)
 	for item in _news:
-		var seen := clampf((NEWS - item.age) / 0.8, 0.0, 1.0)
-		var slide := pow(1.0 - clampf(item.age / 0.18, 0.0, 1.0), 2.0) * 40.0
+		var seen := clampf((NEWS - item.age) / FADE, 0.0, 1.0)
+		var slide := pow(1.0 - clampf(item.age / SLIDE, 0.0, 1.0), 2.0) * 40.0
 		var whom := fitted(item.whom, 16, 170)
 		var by := fitted(item.by, 16, 170)
 		var whom_wide := font.get_string_size(whom, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
