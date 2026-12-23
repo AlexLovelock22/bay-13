@@ -22,6 +22,8 @@ uniform int blast_count = 0;
 uniform vec4 blasts[32]; // where hoverblades and thrusters blow down on it: x, z, how hard, how wide (RCRiver.BLASTS)
 uniform vec4 boats[16]; // each robot in the water: where it is, x and z, and how it's moving, x and z (RCRiver.BOATS)
 uniform vec4 boat_sizes[16]; // and half how wide it is, how hard it's blowing on the water, and how much of it is under
+uniform int ripple_count = 0;
+uniform vec4 ripples[32]; // where shots went into it: x, z, how many seconds ago, and how big (RCRiver.ripple)
 
 const float SPEED = 0.95; // metres a second, where it's fastest
 const float ROUND = 3.6; // seconds the ripples are carried along before they start again
@@ -55,6 +57,32 @@ vec3 blown(vec2 p, float t) {
 	return sum;
 }
 
+// The ripples spreading from where shots went in: how high, how it slopes along x and z, and how much foam there is.
+vec4 rippled(vec2 p) {
+	vec4 sum = vec4(0.0);
+	for (int i = 0; i < ripple_count; i++) {
+		vec2 rel = p - ripples[i].xy;
+		float age = ripples[i].z;
+		float big = sqrt(ripples[i].w);
+		float front = (2.6 + 1.3 * big) * age + 0.3 * big; // how far the first has got
+		float far_off = dot(rel, rel);
+		if (far_off > (front + 1.5) * (front + 1.5)) {
+			continue;
+		}
+		float r = sqrt(far_off);
+		float k = TAU / (0.75 + 0.45 * big);
+		float left = 1.0 - age / (1.6 + 1.1 * big); // as RCRiver.ripple_life
+		float strong = max(left, 0.0) * min(big, 1.8) / (1.0 + front * 0.09);
+		float band = smoothstep(front + 0.8, front - 0.6, r) * mix(1.0, smoothstep(0.0, front, r), min(age, 1.0)); // it calms from the middle
+		float turn = k * (r - front);
+		sum.x += 0.075 * strong * band * sin(turn);
+		sum.yz += 0.42 * strong * band * cos(turn) * rel / max(r, 0.1);
+		float white = exp(-far_off / (big * big * (0.5 + age * 1.5))) * max(1.0 - age * 0.9, 0.0) * 1.2; // churned up where it went in
+		sum.w = max(sum.w, max(white, band * strong * smoothstep(0.55, 1.0, sin(turn)) * 0.42));
+	}
+	return sum;
+}
+
 // How far off anything standing in it is, in metres: less than 0 is inside.
 float off_solid(vec2 p) {
 	return texture(standing, (p - middle) / size + 0.5).r * 5.0 - 1.0;
@@ -62,7 +90,7 @@ float off_solid(vec2 p) {
 
 void vertex() { // the waves lift and lower it, near enough to see them
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float lift = (waves_at(at.xz, wave_time).x + blown(at.xz, wave_time).x) * (1.0 - smoothstep(150.0, 400.0, distance(at.xz, CAMERA_POSITION_WORLD.xz)));
+	float lift = (waves_at(at.xz, wave_time).x + blown(at.xz, wave_time).x + rippled(at.xz).x) * (1.0 - smoothstep(150.0, 400.0, distance(at.xz, CAMERA_POSITION_WORLD.xz)));
 	VERTEX.y += lift;
 	at.y += lift;
 }
@@ -133,6 +161,9 @@ void fragment() {
 	vec3 blowing = blown(at.xz, wave_time);
 	slope += (waves_at(at.xz, wave_time).yz + blowing.yz) * (1.0 - smoothstep(150.0, 400.0, away));
 	churn = max(churn, min(length(blowing.yz) * 1.2, 1.0));
+	vec4 spreading = rippled(at.xz);
+	slope += spreading.yz;
+	churn = max(churn, spreading.w);
 	slope /= 1.0 + away * 0.014; // or it glitters from far off
 	vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
 

@@ -952,11 +952,18 @@ func shade_ground() -> void:
 	patch.distance_fade_length = 40.0
 	_drawn.add_child(patch)
 
+## The middle of the box it fits in, in the world: middle() is where its weight is.
+func box_middle() -> Vector3:
+	return at * _bounds.get_center()
+
+## How far it goes from there, in a direction in the world.
+func reach(way: Vector3) -> float:
+	var half := _bounds.size / 2.0
+	return absf(at.basis.x.dot(way)) * half.x + absf(at.basis.y.dot(way)) * half.y + absf(at.basis.z.dot(way)) * half.z
+
 ## Where things about it are shown: just over it, whichever way up it is.
 func label_place() -> Vector3:
-	var half := _bounds.size / 2.0
-	var tall := absf(at.basis.x.y) * half.x + absf(at.basis.y.y) * half.y + absf(at.basis.z.y) * half.z
-	return at * _bounds.get_center() + Vector3.UP * (tall + 1.0)
+	return box_middle() + Vector3.UP * (reach(Vector3.UP) + 1.0)
 
 ## Where you look from through the guns' sights, from the seat: just clear of the top of the robot.
 func lookout() -> Vector3:

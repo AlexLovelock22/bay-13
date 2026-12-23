@@ -53,6 +53,8 @@ func plasma_muzzle(_where: Vector3, _dir: Vector3, _color: Color) -> void: pass
 func plasma_burst(_where: Vector3, _out: Vector3, _radius: float, _color: Color, _on := Color.BLACK) -> void: pass
 func bolt(_from: Vector3, _to: Vector3, _hit: Dictionary, _hostile := false) -> void: pass
 func rail(_from: Vector3, _to: Vector3, _hit: Dictionary, _color: Color) -> void: pass
+## The forcefield being hit, by something that spreads that many metres over it. Out is away from it, inwards.
+func spasm(_where: Vector3, _out: Vector3, _size: float, _slam: bool) -> void: pass
 func crackle(_muzzles: Array, _color: Color, _delta: float) -> void: pass
 func sight(_from: Vector3, _to: Vector3, _color: Color) -> void: pass
 func shake(_robot: RCRobot, _strength: float, _time := 0.25) -> void: pass

@@ -295,7 +295,6 @@ func _fire_laser() -> void:
 	fx.sound("laser_fire", 5, muzzle.from, 0.45, 4.0, 40.0, 0.04, 6)
 	if not struck:
 		return
-	fx.sound("laser_hit", 4, struck.position, 0.45, 12.0, 120.0, 0.05, 4)
 	report(arena.land(RCGrid.Part.LASER, _robot, muzzle.from, dir, struck))
 
 # A twin gun's other barrel goes off just after the first, to the same spot. It's only for show: the shot has already counted.
@@ -395,6 +394,8 @@ func _remove(shell: Shell) -> void:
 
 func _explode(from: Vector3, dir: Vector3, struck: Dictionary) -> void:
 	var where: Vector3 = struck.position
+	if struck.has("field"):
+		fx.spasm(where, struck.normal, 11.0, true)
 	fx.plasma_burst(where, struck.get("normal", -dir), tune.plasma_radius, _tint(PLASMA), fx.colour_of(struck))
 	var now := Time.get_ticks_msec() / 1000.0
 	if now - _last_impact > 0.12: # a volley lands almost together: one sound rather than a pile-up

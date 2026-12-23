@@ -112,6 +112,8 @@ const WAVES: Array[Array] = [[0.30, 0.95, 17.0, 0.060, 0.0], [-0.62, 0.78, 8.5, 
 const CALM := 0.55 # and how much slower they go than real ones
 const BLASTS := 32 # hoverblades and thrusters blowing on it, that the shader dents it for
 const BOATS := 16 # robots in the water that the river's shader draws a wake for (maps/river_water.gdshader)
+const RIPPLES := 32 # and places shots have gone in, that it draws ripples from
+static var ripples: Array[Dictionary] = []
 ## The river's material, if anyone's watching: RCArena.draw tells it where robots are in the water.
 static var water_look: ShaderMaterial
 static var water_node: MeshInstance3D # it's a grid round the camera, fine near it and coarse far off, that goes where it goes
@@ -123,6 +125,32 @@ static func wave(x: float, z: float, time: float) -> float:
 		var k: float = TAU / w[2]
 		height += w[3] * sin(k * (w[0] * x + w[1] * z) - sqrt(9.8 * k) * CALM * time + w[4])
 	return height
+
+## Something's gone into the river there: ripples spread from it. Shots landing together share one set.
+static func ripple(at: Vector3, size: float) -> void:
+	var now := clock()
+	for r in ripples:
+		if now - r.born < 0.25 and r.at.distance_squared_to(at) < 0.5 + size * 0.5:
+			r.size = minf(maxf(r.size, size) + minf(r.size, size) * 0.15, 5.0)
+			return
+	if ripples.size() >= RIPPLES:
+		ripples.pop_front()
+	ripples.append({ at = at, born = now, size = size })
+
+## How many seconds they last: the shader has the same.
+static func ripple_life(size: float) -> float:
+	return 1.6 + 1.1 * sqrt(size)
+
+## Tells the shader about them, and forgets any that have died away.
+static func draw_ripples() -> void:
+	var now := clock()
+	ripples = ripples.filter(func(r: Dictionary) -> bool: return now - r.born < ripple_life(r.size))
+	var sent := PackedVector4Array()
+	for r in ripples:
+		sent.append(Vector4(r.at.x, r.at.z, now - r.born, r.size))
+	water_look.set_shader_parameter("ripple_count", sent.size())
+	sent.resize(RIPPLES)
+	water_look.set_shader_parameter("ripples", sent)
 
 ## The waves' time, the same for the physics and the drawing.
 static func clock() -> float:
@@ -321,16 +349,7 @@ static func build(arena: RCArena, solid: StaticBody3D, looks: bool) -> void:
 		node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		arena.add_child(node)
 
-	# Invisible walls round the edge.
-	var walls := BOUNDS.grow(1.0)
-	walls.size.y = RCArena.WALL_HEIGHT
-	for axis in [0, 2]:
-		for end in 2:
-			var wall := walls
-			wall.size[axis] = 1.0
-			if end:
-				wall.position[axis] = walls.end[axis] - 1.0
-			RCRobot.add_box(arena.edge, wall)
+	arena.edge.enclose(RCYard.outline() if arena.map == "yard" else RCField.box(BOUNDS), looks, arena.position.y + WATER)
 
 # The bridges, the fort, the domes and the crates.
 static func _pieces(arena: RCArena, solid: StaticBody3D, looks: bool) -> void:

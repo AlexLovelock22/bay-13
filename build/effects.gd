@@ -12,7 +12,7 @@ const BOLT := Color(0.2, 0.5, 1.0)
 const HOSTILE := Color(1.0, 0.11, 0.05) # enemies' shots
 
 ## The sounds of a fight, and how many versions there are of each.
-const SOUNDS := { laser_fire = 5, laser_hit = 4, rail_fire = 3, rail_empty = 0, rail_reload = 0, plasma_fire = 6, plasma_charge = 0, plasma_reloaded = 0, plasma_trail = 0, plasma_impact = 6, nano_start = 0, nano_mend = 3, nano_grow = 3 }
+const SOUNDS := { laser_fire = 5, laser_hit = 4, rail_fire = 3, rail_empty = 0, rail_reload = 0, plasma_fire = 6, plasma_charge = 0, plasma_reloaded = 0, plasma_trail = 0, plasma_impact = 6, field_hit = 3, field_slam = 0, water_hit = 3, water_blast = 0, nano_start = 0, nano_mend = 3, nano_grow = 3 }
 
 ## How bright glowing things are next to RC26's colours.
 const GLOW := 4.0
@@ -30,6 +30,7 @@ var _dust := _system(1024, -0.6, 3.0, false, false, Vector3.ONE, false)
 var _spray := _system(1536, 9.8, 0.8, false, false, Vector3.ONE, false)
 var _steam := _puff_system(512, -0.5, 1.6, preload("res://build/vapour.gdshader"))
 var _puffs := _puff_system(1536, 0.5, 5.0, preload("res://build/impact.gdshader"))
+var _plumes := _puff_system(2048, 9.8, 0.7, preload("res://build/impact.gdshader")) # white water
 var _bolts := _layer(_streak_mesh(), true)
 var _balls := _layer(_ball_mesh(), false)
 var _beams := _layer(_beam_mesh(), true)
@@ -52,6 +53,7 @@ var _flashes: Array[Dictionary] = []
 var _next_light := 0
 var volume := 1.0 # of everything sound() plays
 var colours: RCColours # what colour everything here is
+var field: RCField # round the map
 var _crackles := [] # this frame's: each a muzzle, or null, and a colour
 var _sighted := false
 var _last := {} # sound -> which version played last
@@ -236,6 +238,30 @@ func splash(where: Vector3, power: float, wide: float) -> void:
 	for i in mini(int(5.0 * power * (1.0 + wide * 0.3)), 14):
 		spray(where + scatter(wide), Vector3.UP * randf_range(0.5, 2.0), 0.15, true)
 
+## Where a shot goes into the river on its way from one place to another, or null if it doesn't.
+func _wets(from: Vector3, to: Vector3) -> Variant:
+	var above := -colours.depth(from) if colours else INF
+	var under := colours.depth(to) if colours else -INF
+	return from.lerp(to, above / (above + under)) if above > 0.0 and under > 0.0 else null
+
+## A shot going into the water: a column thrown up, a crown of drops round it, mist, and ripples spreading from it. Size
+## is about 1 for an SMG's and 4.5 for a plasma shell's.
+func plunge(where: Vector3, size: float, share := 1.0) -> void:
+	var hard := sqrt(size)
+	var white := Color(0.86, 0.92, 0.95)
+	for i in roundi((12.0 + 15.0 * size) * share): # the column: slower bits stay low and wide, so it tapers
+		var fast := pow(randf(), 1.6) # most of it near the bottom, so it stays joined to the water
+		_send(_plumes, where + scatter(0.15 * size) * (1.0 - fast), cone(Vector3.UP, lerpf(24.0, 5.0, fast)) * lerpf(1.5, 11.0, fast) * hard, white * randf_range(0.85, 1.1),
+			(0.70 + 0.45 * fast) * lerpf(0.8, 1.25, clampf(size / 3.0, 0.0, 1.0)), 0.0, lerpf(0.42, 0.24, fast) * randf_range(0.8, 1.2) * hard, randf_range(2.6, 3.8))
+	for i in roundi((8.0 + 16.0 * size) * share):
+		var moving := cone(Vector3.UP, 13.0) * randf_range(4.0, 14.0) * hard
+		if i % 2 == 0:
+			moving = (Vector3.UP * randf_range(0.9, 1.7) + Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)) * randf_range(2.5, 5.0) * hard
+		_send(_spray, where + scatter(0.12 * size), moving, white * 0.85, clampf(moving.y * 0.16, 0.4, 1.8), 3.0, randf_range(0.09, 0.18) * hard, 0.35)
+	for i in roundi((1.0 + 3.0 * size) * share):
+		_send(_steam, where + scatter(0.3 * size), Vector3.UP * randf_range(1.0, 6.0) * hard + scatter(0.9 * size), white, randf_range(0.7, 1.0) + 0.3 * size, 0.0, randf_range(0.25, 0.4) * size + 0.05, randf_range(2.6, 3.8))
+	RCRiver.ripple(where, size)
+
 ## A puff out of a nano healer's exhaust.
 func vapour(where: Vector3, moving: Vector3, hostile_ := false) -> void:
 	_send(_steam, where, moving + scatter(0.12), _blue(Color(0.45, 0.85, 1.1), hostile_), randf_range(0.6, 1.1), 0.0, randf_range(0.08, 0.12), randf_range(3.0, 4.2))
@@ -354,9 +380,15 @@ func plasma_burst(where: Vector3, out: Vector3, radius: float, color: Color, on 
 		_send(_motes, where + out * 0.2, cone(out, 75.0) * randf_range(5.0, 14.0) * big, pale * GLOW, randf_range(0.25, 0.5), 9.0, randf_range(0.08, 0.15), 0.1)
 	for i in roundi(8 * share):
 		_send(_steam, where + out * 0.4 + scatter(0.6 * big), cone(out, 80.0) * randf_range(2.0, 7.0) * big, color.lerp(Color.WHITE, 0.1) * 1.2, randf_range(0.5, 1.1), 0.0, randf_range(0.35, 0.65) * big, randf_range(2.8, 4.2))
-	for i in roundi(5 * share):
+	var under := colours.depth(where) if colours else -INF
+	if under > -radius * 0.4 and colours.over_water(where): # in the river, or just over it
+		var near_it := clampf(1.0 - absf(under) / 12.0, 0.4, 1.0)
+		plunge(where + Vector3.UP * under, radius * near_it, share)
+		if not together:
+			sound("water_blast", 0, where, near_it, 14.0, 140.0, 0.05, 3)
+	for i in roundi(5 * share) if under < 0.0 else 0:
 		puff(where, cone(out, 55.0), on, 1.9 * big)
-	for i in roundi(8 * share):
+	for i in roundi(8 * share) if under < 0.0 else 0:
 		_send(_chips, where + out * 0.15, cone(out, 65.0) * randf_range(4.0, 12.0) * big, on, randf_range(0.6, 1.2), randf_range(6.0, 14.0), randf_range(0.06, 0.13), 0.3)
 	flash(where + out * 0.6, pale, 14.0 * big * share, radius * 4.5, 0.16)
 	flash(where + out * 0.6, color, 10.0 * big * share, radius * 4.0, 0.65)
@@ -376,6 +408,15 @@ func bolt(from: Vector3, to: Vector3, hit: Dictionary, hostile_ := false) -> voi
 	flash(from, Color(1.0, 0.45, 0.35) if hostile_ else Color(0.75, 0.88, 1.0), 1.2, 3.0, 0.05)
 	ball(from + dir * 0.03, Color.WHITE * GLOW, Vector3.ONE * 0.14, Vector3.ONE * 0.05, 0.05)
 	ball(from + dir * 0.14, (Color(1.0, 0.35, 0.22) if hostile_ else Color(0.45, 0.75, 1.0)) * GLOW, Vector3(0.09, 0.09, 0.42), Vector3(0, 0, 0.2), 0.06, facing)
+
+func spasm(where: Vector3, out: Vector3, size: float, slam: bool) -> void:
+	field.hit(where, size, 1.0 if slam else 0.75)
+	sparks(where, out, Color(0.35, 0.8, 1.0), 22 if slam else 4, 10.0 if slam else 7.0, 80.0)
+	flash(where + out * 0.6, Color(0.4, 0.85, 1.0), 6.0 if slam else 1.4, size * 1.4 + 2.0, 0.25 if slam else 0.1)
+	if slam:
+		sound("field_slam", 0, where, clampf(size / 11.0, 0.35, 1.0), 14.0, 120.0, 0.08, 4)
+	else:
+		sound("field_hit", 3, where, 0.5, 10.0, 90.0, 0.08, 5)
 
 ## Static at the muzzles of loaded rail guns, as if overcharged. Call it every frame. An empty one's place is null, so the others keep their own.
 func crackle(muzzles: Array, color: Color, delta: float) -> void:
@@ -408,7 +449,13 @@ func rail(from: Vector3, to: Vector3, hit: Dictionary, color: Color) -> void:
 	sparks(from, dir, color, 16, 9.0, 25.0)
 	flash(from, color, 5.0, 7.0, 0.15)
 	ball(from + dir * 0.1, color * GLOW, Vector3.ONE * 0.45, Vector3.ONE * 0.1, 0.1)
-	if hit:
+	if hit.has("field"):
+		spasm(to, hit.normal, 9.0, true)
+	var meets: Variant = _wets(from, to) if hit else null
+	if meets != null:
+		plunge(meets, 2.8)
+		sound("water_blast", 0, meets, 0.6, 12.0, 120.0, 0.06, 3, null, 1.35)
+	if hit and (meets == null or hit.has("robot")):
 		sparks(to, hit.normal, color, 24, 12.0, 70.0)
 		sparks(to, hit.normal, Color(1.0, 0.85, 0.6), 16, 9.0, 60.0)
 		flash(to, color, 6.0, 8.0, 0.2)
@@ -420,14 +467,17 @@ func _land(bolt_: Dictionary) -> void:
 	var at: Vector3 = hit.position
 	var out: Vector3 = hit.normal
 	var hot: Color = bolt_.color
-	var deep := colours.depth(at) if colours else -INF
-	if deep > 0.0 and bolt_.dir.y < -0.01: # it went into the river: only the water's thrown up
-		var meets: Vector3 = at + bolt_.dir * deep / bolt_.dir.y
-		for i in 5:
-			spray(meets, Vector3.UP * randf_range(2.0, 5.0), 0.09)
-		spray(meets, Vector3.UP * 1.5, 0.12, true)
+	if hit.has("field"):
+		spasm(at, out, 2.6 * clampf(at.distance_to(ear()) / 40.0, 1.0, 2.2), false) # bigger further off, or you'd never see it
 		return
 	var on_robot: bool = hit.get("block") != null
+	var meets: Variant = _wets(bolt_.from, at)
+	if meets != null:
+		plunge(meets, 0.9 * clampf(meets.distance_to(ear()) / 35.0, 1.0, 2.2)) # bigger further off, or you'd never see it
+		sound("water_hit", 3, meets, 0.45, 10.0, 100.0, 0.08, 4)
+		if not on_robot: # it stops at the bottom, out of sight
+			return
+	sound("laser_hit", 4, at, 0.45, 12.0, 120.0, 0.05, 4)
 	var far := clampf(at.distance_to(ear()) / 22.0, 1.0, 2.6) # bigger further off, or you'd never see it
 	var pale := hot.lerp(Color.WHITE, 0.55)
 	ball(at + out * 0.03, pale * GLOW, Vector3.ONE * 0.26 * far, Vector3.ONE * 0.06, 0.07)
@@ -440,6 +490,8 @@ func _land(bolt_: Dictionary) -> void:
 		_send(_chips, at + out * 0.05, cone(out, 60.0) * randf_range(2.0, 5.0), color, randf_range(0.4, 0.8), randf_range(6.0, 14.0), randf_range(0.03, 0.06) * far, 0.3)
 
 func colour_of(hit: Dictionary) -> Color:
+	if hit.has("field"):
+		return Color(0.35, 0.65, 0.85)
 	return colours.of(hit) if colours else Color(0.3, 0.3, 0.3)
 
 ## A quick puff of dust knocked off something: a jet straight out of it, and a skirt along it.
@@ -458,6 +510,8 @@ func clear() -> void:
 	_crackles.clear()
 	_static.visible_instance_count = 0
 	_sight.visible_instance_count = 0
+	field.clear()
+	RCRiver.ripples.clear()
 	for thing in get_children():
 		if thing is AudioStreamPlayer3D or thing is RCPlasmaBall:
 			thing.queue_free()
@@ -468,7 +522,7 @@ func clear() -> void:
 	_live_shells.clear()
 	_live_bursts.clear()
 	_clouds.clear()
-	for system: GPUParticles3D in [_sparks, _motes, _chips, _hover_sparks, _dust, _steam, _puffs]:
+	for system: GPUParticles3D in [_sparks, _motes, _chips, _hover_sparks, _dust, _steam, _puffs, _plumes]:
 		system.restart()
 		system.emitting = false
 

@@ -22,7 +22,7 @@ const LINES := [ # as RCBridges.LINES
 	[Vector2(-80, 132), Vector2(80, 132), 9.0], # south, low down
 ]
 
-## The invisible walls, from the north round to the south: just behind the cliffs round the edge, whose corners are round.
+## The forcefield (build/field.gd), from the north round to the south: just behind the cliffs round the edge, whose corners are round.
 const EDGE := [Vector2(0, -238), Vector2(190, -238), Vector2(232, -226), Vector2(262, -206), Vector2(279, -180), Vector2(283, -150), Vector2(283, -108), Vector2(272, -78), Vector2(259, -56),
 	Vector2(259, 90), Vector2(250, 136), Vector2(224, 174), Vector2(186, 200), Vector2(140, 210), Vector2(112, 212), Vector2(78, 245), Vector2(0, 245)]
 
@@ -192,6 +192,13 @@ static func room_for(spot: Vector2, size: float) -> bool:
 				return false
 	return true
 
+## All the way round, in order.
+static func outline() -> PackedVector2Array:
+	var points := PackedVector2Array(EDGE.slice(1, -1)) # not the two in the middle, which it goes straight past
+	for i in range(EDGE.size() - 2, 0, -1): # the left side's, back up
+		points.append(EDGE[i] * Vector2(-1, 1))
+	return points
+
 static func build(arena: RCArena) -> void:
 	for side: float in [-1, 1]:
 		_wreck(arena, side)
@@ -201,12 +208,6 @@ static func build(arena: RCArena) -> void:
 			trunk.radius = tree.z * 0.03
 			trunk.height = tree.z * 0.6
 			RCRobot.add_shape(arena._solid, trunk, Transform3D(Basis(), Vector3(tree.x * side, RCRiver.ground(tree.x * side, tree.y) + tree.z * 0.27, tree.y)))
-		for i in EDGE.size() - 1:
-			var from := Vector3(EDGE[i].x * side, 0, EDGE[i].y)
-			var to := Vector3(EDGE[i + 1].x * side, 0, EDGE[i + 1].y)
-			var wall := BoxShape3D.new()
-			wall.size = Vector3(from.distance_to(to) + 1.0, RCArena.WALL_HEIGHT, 1.0)
-			RCRobot.add_shape(arena.edge, wall, Transform3D(Basis(Vector3.UP, atan2(from.z - to.z, to.x - from.x)), (from + to) / 2.0))
 
 	# The gap between the halves: open to both bridges, with a little cover.
 	for i in 3:

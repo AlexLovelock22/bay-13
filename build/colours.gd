@@ -95,6 +95,11 @@ func of(hit: Dictionary) -> Color:
 func depth(at: Vector3) -> float:
 	return -INF if _arena.map == "test" else _arena.global_position.y + RCRiver.WATER - at.y
 
+## Whether that's in the river or over it.
+func over_water(at: Vector3) -> bool:
+	var local := at - _arena.global_position
+	return _arena.map != "test" and RCRiver.ground(local.x, local.z) < RCRiver.WATER
+
 func _ground_at(local: Vector3) -> Color:
 	if not _ground:
 		return ROCK

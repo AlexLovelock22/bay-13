@@ -10,7 +10,6 @@ extends Node3D
 const Part = RCGrid.Part
 const PLACE := Vector3(1000, 0, 0)
 const RESPAWN := 4.0 # seconds
-const WALL_HEIGHT := 2000.0 # metres: the invisible walls round the edge
 const HURT_AGAIN := 6.0 # seconds after an ally is whole again
 const GROUND := AABB(Vector3(-115, -1, -95), Vector3(230, 1, 215)) # metres
 const MARKING := Color(0.9, 0.55, 0.08)
@@ -51,7 +50,8 @@ var _boulder_points := {} # mesh -> the corners of what things bump into
 var _crates: Array[RigidBody3D] = []
 var _ray := PhysicsRayQueryParameters3D.new()
 var _solid := StaticBody3D.new()
-var edge := StaticBody3D.new() # the invisible walls round the map. They only stop robots and crates: shots go on into the distance
+var _edge_ray := PhysicsRayQueryParameters3D.new()
+var edge := RCField.new() # the forcefield round the map
 var _crate_look: BoxMesh
 const SUN := Vector3(-48, 150, 0) # which way it points, in degrees. The canyon's shade is worked out for this (tools/build_canyon.gd)
 ## The daylight on each map with a sky: how strong the sun is and how soft its shadows, the light from all round, and how much of the
@@ -82,9 +82,7 @@ func _ready() -> void:
 	_solid.physics_material_override = PhysicsMaterial.new()
 	_solid.physics_material_override.friction = 0.7
 	add_child(_solid)
-	edge.collision_layer = RCRobot.EDGE_LAYER
-	edge.collision_mask = 0
-	edge.physics_material_override = _solid.physics_material_override
+	_edge_ray.collision_mask = RCRobot.EDGE_LAYER
 	add_child(edge)
 
 	sun.rotation_degrees = SUN
@@ -122,6 +120,7 @@ func _ready() -> void:
 		_build_test()
 	if fx is RCEffects:
 		fx.colours = RCColours.new(self)
+		fx.field = edge
 
 ## What the ground's drawn with, on a map with real ground.
 func ground_look() -> ShaderMaterial:
@@ -146,7 +145,7 @@ func _build_test() -> void:
 	var floor_look := ShaderMaterial.new()
 	floor_look.shader = preload("res://build/arena_floor.gdshader")
 	_place_box(Transform3D(Basis(), GROUND.get_center()), GROUND.size, floor_look)
-	for axis in [0, 2]: # a low wall round the edge, with an invisible one above it
+	for axis in [0, 2]: # a low wall round the edge, inside the forcefield
 		for end in 2:
 			var wall := GROUND
 			wall.position.y = -1.0
@@ -154,8 +153,8 @@ func _build_test() -> void:
 			wall.position[axis] = GROUND.end[axis] if end else GROUND.position[axis] - 1.0
 			wall.size[axis] = 1.0
 			_place_box(Transform3D(Basis(), wall.get_center()), wall.size, RCModels.lit(Color(0.07, 0.08, 0.10), 0.0, 0.8))
-			wall.size.y = WALL_HEIGHT
-			RCRobot.add_box(edge, wall)
+
+	edge.enclose(RCField.box(GROUND.grow(-0.05)), fx.draws)
 
 	# A jump ahead, bumps behind, a side slope, and crates to push.
 	box(Vector3(1800, 0, 110), Vector3(1000, 600, 40), RAMP, 15.0)
@@ -496,6 +495,7 @@ func draw(delta: float) -> void:
 	for target in entries:
 		if target.robot:
 			target.robot.draw(delta)
+	edge.draw(delta, entries, fx)
 	if map != "test" and RCRiver.water_look:
 		_wakes()
 
@@ -518,6 +518,7 @@ func _wakes() -> void:
 	if camera and RCRiver.water_node:
 		RCRiver.water_node.global_position = Vector3(camera.global_position.x, position.y + RCRiver.WATER, camera.global_position.z)
 	RCRiver.water_look.set_shader_parameter("wave_time", RCRiver.clock())
+	RCRiver.draw_ripples()
 	RCRiver.water_look.set_shader_parameter("blast_count", blasts.size())
 	blasts.resize(RCRiver.BLASTS)
 	RCRiver.water_look.set_shader_parameter("blasts", blasts)
@@ -540,11 +541,11 @@ func act(delta: float) -> void:
 ## as high as anyone can fly, so it's only ever someone cheating, or a robot that fell through the world.
 func contains(point: Vector3) -> bool:
 	var ground := RCRiver.BOUNDS if map != "test" else GROUND
-	return AABB(ground.position - Vector3(10, 150, 10), ground.size + Vector3(20, 150 + WALL_HEIGHT, 20)).has_point(point - position)
+	return AABB(ground.position - Vector3(10, 150, 10), ground.size + Vector3(20, 150 + RCField.HIGH, 20)).has_point(point - position)
 
 # --- Shooting ---
 
-## What a shot from here meets first: { position, normal, distance, and robot and block, or crate }, or {}.
+## What a shot from here meets first: { position, normal, distance, and robot and block, or crate, or field }, or {}.
 func trace(from: Vector3, dir: Vector3, reach: float, shooter: RCRobot) -> Dictionary:
 	_ray.from = from
 	_ray.to = from + dir * reach
@@ -561,6 +562,12 @@ func trace(from: Vector3, dir: Vector3, reach: float, shooter: RCRobot) -> Dicti
 			if struck:
 				best = struck
 				reach = struck.distance
+	if not best.has("robot"): # the forcefield never saves anyone who's in front of the gun
+		_edge_ray.from = from
+		_edge_ray.to = from + dir * reach
+		hit = get_world_3d().direct_space_state.intersect_ray(_edge_ray)
+		if hit:
+			best = { position = hit.position, normal = hit.normal, distance = from.distance_to(hit.position), field = true }
 	return best
 
 ## What an SMG's shot does from this far off.
