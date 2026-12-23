@@ -49,6 +49,7 @@ class Wheel:
 	var grounded := false
 	var visual_drop := 0.0
 	var spin := 0.0
+	var line := RCTracks.Line.new() # the tracks it's leaving
 
 class Hover:
 	var block: RCGrid.Block
@@ -547,6 +548,8 @@ func drive(delta: float, throttle: float, steer_wanted: float, climb: float) -> 
 		_wheels_follow(delta, throttle, state)
 	elif wheels:
 		_wheel_forces(delta, throttle, state)
+	if wheels and map_at != Vector3.INF and models and not unseen:
+		_leave_tracks(state)
 	if hovers:
 		_hover_forces(delta, throttle, state)
 	if legs.legs:
@@ -780,6 +783,22 @@ func _wheels_follow(delta: float, throttle: float, state: PhysicsDirectBodyState
 		var slip := absf(moving.dot(tread_forward.cross(up))) + absf(moving.dot(tread_forward)) * 0.3
 		if randf() < clampf(slip / 15.0, 0.0, 1.0) * delta * 30.0:
 			fx.dust(mount - up * (wheel.drop + WHEEL_RADIUS), moving * -0.1)
+
+# Its tyres mark the ground, but not a bridge, a roof or the bottom of the river.
+func _leave_tracks(state: PhysicsDirectBodyState3D) -> void:
+	var up := body.transform.basis.y
+	var centre := body.transform.origin + state.center_of_mass
+	for wheel in wheels:
+		var hub := body.transform * wheel.mount
+		var at_ := hub - up * (wheel.drop + WHEEL_RADIUS)
+		var ground := map_at.y + RCRiver.ground(at_.x - map_at.x, at_.z - map_at.z) if wheel.grounded else -INF
+		if absf(at_.y - ground) > 0.5 or ground < water:
+			wheel.line.going = false
+			continue
+		var side := (-body.transform.basis.x).rotated(up, -wheel.steer)
+		var moving := state.linear_velocity + state.angular_velocity.cross(hub - centre)
+		var sliding := absf(moving.dot(side))
+		fx.track(wheel.line, at_, side * TREAD_HALF_WIDTH, 0.75 + sliding * 0.06, (sliding - 1.0) / 4.0)
 
 func _hover_forces(delta: float, throttle: float, state: PhysicsDirectBodyState3D) -> void:
 	var space := state.get_space_state()

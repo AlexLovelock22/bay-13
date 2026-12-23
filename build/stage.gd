@@ -38,6 +38,12 @@ func debris(_where: Vector3, _color: Color, _count: int, _speed: float) -> void:
 func dust(_where: Vector3, _moving: Vector3, _size := 0.11) -> void: pass
 ## A bit of whatever's on the ground there, blown up by hoverblades.
 func clipping(_where: Vector3, _moving: Vector3) -> void: pass
+## A wheel on the ground, leaving tracks: see RCTracks.roll.
+func track(_line: RCTracks.Line, _at: Vector3, _side: Vector3, _hard: float, _skid: float) -> void: pass
+## What the ground of the map is made of, once that's known.
+func set_ground(_look: ShaderMaterial) -> void: pass
+## Pollen and dust over it.
+func fill_air(_look: ShaderMaterial, _arena: RCArena) -> void: pass
 func spray(_where: Vector3, _moving: Vector3, _size := 0.1, _misty := false) -> void: pass
 func splash(_where: Vector3, _power: float, _wide: float) -> void: pass
 func vapour(_where: Vector3, _moving: Vector3, _hostile := false) -> void: pass

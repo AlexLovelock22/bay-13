@@ -25,7 +25,7 @@ const ROWS := {
 		["fps_limit", "FPS limit", [["60", 60], ["120", 120], ["144", 144], ["240", 240], ["None", 0]], 0, "Keeps the graphics card cooler and quieter."],
 		["scale", "Render resolution", [["50%", 0.5], ["67%", 0.67], ["75%", 0.75], ["85%", 0.85], ["100%", 1.0]], 1.0, "Draws the world smaller and enlarges it. Lower is much faster, and softer. Menus stay sharp."],
 		["ground", "Grass and stones", [["Low", 0], ["Medium", 1], ["High", 2]], 2, "How thick they are on the breaker's yard's ground, and how far off you see them."],
-		["effects", "Fight effects", [["Low", 0], ["Medium", 1], ["High", 2]], 2, "How many sparks, scorch marks and ripples there are at once, and how much of the grass hoverblades blow about. Lower helps most in big fights."],
+		["effects", "Fight effects", [["Low", 0], ["Medium", 1], ["High", 2]], 2, "How many sparks, scorch marks, tyre tracks and ripples there are at once, and how much of the grass hoverblades blow about. Lower helps most in big fights."],
 		["smoothing", "Anti-aliasing", [["Off", 0], ["FXAA", 1], ["MSAA 2x", 2], ["MSAA 4x", 4]], 2, "Smooths jagged edges. Both MSAA choices use FXAA as well."],
 	],
 	"ROBOTS": [
@@ -40,7 +40,8 @@ const ROWS := {
 	"ATMOSPHERE": [
 		["shafts", "Light shafts", OFF_ON, true, "Beams through Bay 13's window and under its lamps."],
 		["mist", "Floor mist", OFF_ON, true, "Drifting mist by Bay 13's window and blast door."],
-		["dust", "Dust", OFF_ON, true, "Specks floating in Bay 13's air."],
+		["dust", "Dust in the bay", OFF_ON, true, "Specks floating in Bay 13's air."],
+		["pollen", "Pollen and dust", OFF_ON, true, "Specks drifting over the breaker's yard that catch the sun."],
 		["space", "Space clouds and ships", OFF_ON, true, "Clouds among the asteroids, and a freighter now and then."],
 		["asteroids", "Asteroids", OFF_ON, true, "The ones outside Bay 13's window."],
 	],
@@ -66,9 +67,9 @@ const ROWS := {
 }
 ## What each preset sets. The display settings other than anti-aliasing, the grass and fight effects are left alone.
 const PRESETS := {
-	"Low": { ground = 0, effects = 0, slim = true, smoothing = 1, contact = false, glow = true, shadows = 1, reflections = 0.0, shafts = false, mist = false, dust = false, space = false, asteroids = true },
-	"Medium": { ground = 1, effects = 1, slim = false, smoothing = 1, contact = false, glow = true, shadows = 1, reflections = 0.25, shafts = true, mist = false, dust = true, space = false, asteroids = true },
-	"High": { ground = 2, effects = 2, slim = false, smoothing = 2, contact = true, glow = true, shadows = 2, reflections = 0.5, shafts = true, mist = true, dust = true, space = true, asteroids = true },
+	"Low": { ground = 0, effects = 0, slim = true, smoothing = 1, contact = false, glow = true, shadows = 1, reflections = 0.0, shafts = false, mist = false, dust = false, pollen = false, space = false, asteroids = true },
+	"Medium": { ground = 1, effects = 1, slim = false, smoothing = 1, contact = false, glow = true, shadows = 1, reflections = 0.25, shafts = true, mist = false, dust = true, pollen = true, space = false, asteroids = true },
+	"High": { ground = 2, effects = 2, slim = false, smoothing = 2, contact = true, glow = true, shadows = 2, reflections = 0.5, shafts = true, mist = true, dust = true, pollen = true, space = true, asteroids = true },
 }
 const TIP := "Point at a setting to see what it does."
 const SLIDER_TIP := "Right click a slider to put it back where it started."
@@ -201,6 +202,8 @@ func apply() -> void:
 	if main.has_node("Drive") and main.get_node("Drive").arena:
 		main.get_node("Drive").arena.set_shadows()
 		main.get_node("Drive").arena.fx.set_detail(value("effects"))
+		if main.get_node("Drive").arena.fx.pollen:
+			main.get_node("Drive").arena.fx.pollen.visible = value("pollen")
 		if main.get_node("Drive").active:
 			RCGrass.set_detail(main.get_node("Drive").arena, value("ground"))
 	if main.has_node("Pad"):

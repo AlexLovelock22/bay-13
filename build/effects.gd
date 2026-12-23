@@ -15,11 +15,11 @@ const HOSTILE := Color(1.0, 0.11, 0.05) # enemies' shots
 const SOUNDS := { laser_fire = 5, laser_hit = 4, rail_fire = 3, rail_empty = 0, rail_reload = 0, plasma_fire = 6, plasma_charge = 0, plasma_reloaded = 0, plasma_trail = 0, plasma_impact = 6, field_hit = 3, field_slam = 0, water_hit = 3, water_blast = 0, near_zip = 4, near_crack = 2, nano_start = 0, nano_mend = 3, nano_grow = 3 }
 
 ## For the setting: what share of the sparks, dust and spray there is, how many scorch marks and how long they last, how many ripples
-## shots make, how many robots blow the grass about, and whether the forcefield has its heat haze.
+## shots make, how many tyre tracks and for how long, how many robots blow the grass about, and whether the forcefield has its heat haze.
 const DETAIL := [
-	{ bits = 0.35, marks = 0.24, lasts = 0.6, ripples = 8, washers = 1, haze = false },
-	{ bits = 0.67, marks = 0.5, lasts = 1.0, ripples = 16, washers = 3, haze = true },
-	{ bits = 1.0, marks = 1.0, lasts = 1.0, ripples = 32, washers = 6, haze = true },
+	{ bits = 0.35, marks = 0.24, lasts = 0.6, ripples = 8, tracks = 0.2, stay = 20.0, washers = 1, haze = false },
+	{ bits = 0.67, marks = 0.5, lasts = 1.0, ripples = 16, tracks = 0.5, stay = 40.0, washers = 3, haze = true },
+	{ bits = 1.0, marks = 1.0, lasts = 1.0, ripples = 32, tracks = 1.0, stay = 40.0, washers = 6, haze = true },
 ]
 const CHIP_DRAG := 0.3
 const FALLING := 32 # bits at once that splash when they land
@@ -53,6 +53,8 @@ var _sight := _layer(_beam_mesh(), false, preload("res://build/laser_line.gdshad
 var _bursts := _layer(_quad(), false, preload("res://build/plasma_burst.gdshader"))
 var _rings := _layer(_quad(), false, preload("res://build/plasma_ring.gdshader"))
 var _scorches := RCScorch.new()
+var _tracks: RCTracks # null where there's no dirt
+var pollen: RCPollen # the same
 static var _bits := 1.0 # what share of the sparks, dust and spray is sent
 var _falling: Array[Dictionary] = [] # bits on their way into the river: where they'll go in, how big they are, and in how long
 var _near_wait := 0.0 # until another shot going past you is heard
@@ -226,6 +228,8 @@ func set_detail(level: int) -> void:
 	var much: Dictionary = DETAIL[level]
 	_bits = much.bits
 	_scorches.set_detail(much.marks, much.lasts)
+	if _tracks:
+		_tracks.set_detail(much.tracks, much.stay)
 	RCRiver.most_ripples = much.ripples
 	RCGrass.most_washers = much.washers
 	RCField.hazy = much.haze
@@ -300,6 +304,27 @@ func _drop_in(delta: float) -> void:
 
 func dust(where: Vector3, moving: Vector3, size := 0.11) -> void:
 	_send(_dust, where + scatter(0.08), moving + scatter(0.4) + Vector3(0, 0.4, 0), Color(0.2, 0.19, 0.18), randf_range(0.5, 0.9), 2.0, size, 0.25)
+
+func set_ground(look: ShaderMaterial) -> void:
+	if not _tracks:
+		_tracks = RCTracks.new()
+		add_child(_tracks)
+		set_detail(RCSettings.value("effects"))
+	_tracks.use(look)
+
+func fill_air(look: ShaderMaterial, arena: RCArena) -> void:
+	if not pollen:
+		pollen = RCPollen.new()
+		add_child(pollen)
+		arena.grows.append(pollen.look) # hoverblades blow it about too
+	pollen.use(look, arena)
+	pollen.visible = RCSettings.value("pollen")
+
+func track(line: RCTracks.Line, at: Vector3, side: Vector3, hard: float, skid: float) -> void:
+	if _tracks and at.distance_squared_to(ear()) < RCTracks.SEEN * RCTracks.SEEN:
+		_tracks.roll(line, at, side, hard, skid)
+	else:
+		line.going = false
 
 func clipping(where: Vector3, moving: Vector3) -> void:
 	if colours:
@@ -420,6 +445,8 @@ func ball(where: Vector3, color: Color, from: Vector3, to: Vector3, life: float,
 
 func explosion(where: Vector3, radius: float, color: Color) -> void:
 	var scale_by := radius / 3.0
+	if pollen:
+		pollen.push(where, radius * 1.5)
 	flash(where, color, 14.0 * scale_by, radius * 4.0, 0.35)
 	sparks(where, Vector3.UP, color, roundi(40 * scale_by), 16.0 * scale_by, 180.0)
 	sparks(where, Vector3.UP, Color(1.0, 0.85, 0.6), roundi(20 * scale_by), 9.0 * scale_by, 180.0)
@@ -449,6 +476,8 @@ func plasma_burst(where: Vector3, out: Vector3, radius: float, color: Color, on 
 	var now := Time.get_ticks_msec() / 1000.0
 	var together: int = _last_burst[2] + 1 if now - _last_burst[0] < 0.12 and where.distance_to(_last_burst[1]) < radius * 1.5 else 0
 	_last_burst = [now, where, together]
+	if pollen and not together:
+		pollen.push(where, radius)
 	var share := 1.0 / (1.0 + 0.45 * together) # a volley lands almost at once, and all of it in full would only be white
 	var big := radius / 4.5
 	_plasma(0, Transform3D(Basis().scaled(Vector3.ONE * radius * randf_range(0.95, 1.30)), where + out * radius * 0.22 + scatter(0.25 * together)), color * GLOW * share, randf_range(0.60, 0.80))
@@ -626,6 +655,10 @@ func clear() -> void:
 	field.clear()
 	RCRiver.ripples.clear()
 	_scorches.clear()
+	if _tracks:
+		_tracks.clear()
+	if pollen:
+		pollen.clear()
 	_falling.clear()
 	for thing in get_children():
 		if thing is AudioStreamPlayer3D or thing is RCPlasmaBall:

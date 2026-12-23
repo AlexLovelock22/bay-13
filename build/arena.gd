@@ -395,6 +395,11 @@ func open(practice := true) -> void:
 			RCSun.light(look, self)
 		RCGrass.set_detail(self, RCSettings.value("ground"))
 		fx.set_detail(RCSettings.value("effects")) # each map has its own
+		for look in grows:
+			if look.get_shader_parameter("heights"):
+				fx.set_ground(look)
+				fx.fill_air(look, self)
+				break
 	if not practice:
 		return
 	entries.assign(_practice)
