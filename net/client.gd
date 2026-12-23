@@ -102,7 +102,7 @@ func _connected() -> bool:
 	return _peer and _peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
 
 func _on_connected() -> void:
-	_peer.get_peer(1).set_timeout(0, 4000, 8000)
+	_peer.get_peer(1).set_timeout(0, RCLink.LOADING, RCLink.LOADING) # once inside, SILENCE is much sooner
 	come_in()
 
 func come_in() -> void:

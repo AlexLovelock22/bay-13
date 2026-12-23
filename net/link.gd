@@ -6,6 +6,7 @@ extends Node
 
 const VERSION := 8 # goes up whenever what's said changes, or the map does: a game and a server with different ones can't play together
 const PORT := 8442 # UDP
+const LOADING := 30000 # ms the other side can say nothing: a game stops dead while it loads the map, longest the first time ever
 const RATE := 60.0 # times a second each robot's state is sent
 const NAME_LENGTH := 20
 const PASSWORD_LENGTH := 64

@@ -56,6 +56,8 @@ is, and comes back after a few seconds. Hold Tab for the scores.
 PLAY uses the server in `server.cfg`. Under Advanced, which isn't in the packaged game, you can join any other, or start one on your own computer, which closes by
 itself once everyone has gone; others join with your address, if UDP port 8442 is let through to you. `server.bat` runs one on its own.
 
+`Host for a friend.bat` runs one that friends elsewhere can join: it asks the router to open the port while it runs, and writes the `server.cfg` they need in `builds/Host`.
+
 The server decides what every shot does.
 
 ### Packaging it
@@ -66,6 +68,15 @@ for Linux. Both need sending out again whenever `VERSION` in `net/link.gd` goes 
 see the top of the script.
 
 Each has a `server.cfg` next to the program, with its address, port, password and so on.
+
+### The server in Docker
+
+Pushing a tag such as `server-v8` has GitHub build the server and publish it as `ghcr.io/alexlovelock22/bay13-server`
+(`.github/workflows/server.yml`). Whoever runs it gets it from there: `docker/UNRAID.md` says how to set that up. The number is
+`VERSION` in `net/link.gd`, and the build stops if they differ. For another release of the same version, add to it:
+`server-v8.1`. It isn't built on every push, as a new `VERSION` shuts out everyone who hasn't got the new game yet.
+
+The server needs none of the pictures, so `tools/stand_ins.py` puts tiny ones in their place instead of downloading 2 GB.
 
 ### Reports
 

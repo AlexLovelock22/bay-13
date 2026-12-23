@@ -2,7 +2,8 @@ class_name RCServer
 extends Node
 ## The server: the same test area and robots as the game, with no window, pictures or sound. Run it with server.bat, or
 ##   Godot --headless --path <this folder> res://net/server.tscn -- --port=8442 --fill=6
-## The options can be in server.cfg instead: port, password, players, fill, kills and minutes. The ones on the command line win.
+## The options can be in server.cfg instead: port, password, players, fill, kills and minutes. Or they can be in the environment, as
+## BAY13_PASSWORD and so on, which is how Docker sets them (docker/). Those win over the file, and the command line over both.
 ## Each player's own computer moves their robot and fires its guns, so both answer at once. This checks they could have gone
 ## where they say, and passes it on; and it decides what every shot and beam does, by putting whoever was shot at back to where
 ## the shooter saw them. Bots are driven here.
@@ -63,8 +64,10 @@ var _score := Vector2i.ZERO # by team
 var _left := 0.0 # seconds of this round, or until the next
 var _over := false
 var _until_tell := 0.0
+const SETTLED := 60.0 # seconds after joining: by then their game has loaded
 var _most := MOST_PLAYERS
 var _password := ""
+var asked := {} # options from whatever started it (tools/host.gd). The ones on the command line win
 
 func _ready() -> void:
 	Engine.physics_ticks_per_second = 120
@@ -73,6 +76,11 @@ func _ready() -> void:
 	var file := RCLink.config()
 	for option: String in options.keys():
 		options[option] = str(file.get_value("server", option, options[option]))
+	options.merge(asked, true)
+	for option: String in ["port", "players", "fill", "kills", "minutes", "password"]:
+		var said := OS.get_environment("BAY13_" + option.to_upper()).strip_edges()
+		if said: # one that's left blank doesn't count
+			options[option] = said
 	for option in OS.get_cmdline_user_args():
 		var parts := option.trim_prefix("--").split("=", true, 1)
 		options[parts[0]] = parts[1] if parts.size() > 1 else ""
@@ -94,7 +102,7 @@ func _ready() -> void:
 	multiplayer.multiplayer_peer = _peer
 	multiplayer.peer_connected.connect(func(peer: int) -> void:
 		_strangers[peer] = 0.0
-		_peer.get_peer(peer).set_timeout(0, 4000, 8000)) # a game that crashed is noticed within 8 s
+		_peer.get_peer(peer).set_timeout(0, RCLink.LOADING, RCLink.LOADING))
 	multiplayer.peer_disconnected.connect(_on_gone)
 	_link.hello_heard.connect(_on_hello)
 	_link.state_heard.connect(_on_state)
@@ -188,6 +196,9 @@ func _add(peer: int, named: String, design: PackedInt32Array, team: int) -> Play
 		player.entry.follow = RCFollow.new()
 		player.entry.follow.smooth = false
 		player.past = player.entry.follow
+		get_tree().create_timer(SETTLED).timeout.connect(func() -> void:
+			if player in players:
+				_peer.get_peer(peer).set_timeout(0, 4000, 8000)) # from now on, a game that crashed is noticed within 8 s
 	else:
 		player.past = RCFollow.new()
 	players.append(player)
@@ -558,6 +569,8 @@ func _pass_on() -> void:
 			states.append(player.number)
 			states.append_array(player.news)
 			player.news = PackedByteArray()
+	if not states: # with nobody else about. One byte that's no robot's, as Godot won't deliver an empty list
+		states.append(0)
 	for player in players: # even if there's nothing to say: it's how they know we're still here
 		if player.peer:
 			_link.send_states.rpc_id(player.peer, states)
