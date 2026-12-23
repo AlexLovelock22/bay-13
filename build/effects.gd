@@ -32,6 +32,10 @@ var _static := _layer(QuadMesh.new(), false, preload("res://build/static.gdshade
 var _shells := _layer(BoxMesh.new(), false, preload("res://build/nano_shell.gdshader"), 320)
 var _fields := _layer(QuadMesh.new(), false, preload("res://build/nano_field.gdshader"))
 var _sight := _layer(_beam_mesh(), false, preload("res://build/laser_line.gdshader"))
+var _bursts := _layer(_quad(), false, preload("res://build/plasma_burst.gdshader"))
+var _rings := _layer(_quad(), false, preload("res://build/plasma_ring.gdshader"))
+var _live_plasma := [[], []] # what's in each of those
+var _last_burst := [-1.0, Vector3.ZERO, 0] # when and where, and how many went off together
 var _live_beams: Array[Dictionary] = []
 var _live_bolts: Array[Dictionary] = []
 var _live_balls: Array[Dictionary] = []
@@ -161,6 +165,11 @@ static func _beam_mesh() -> ArrayMesh:
 			st.add_vertex(out * 0.5 + Vector3(0, 0, corner.x - 0.5))
 	st.index()
 	return st.commit()
+
+static func _quad() -> QuadMesh:
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * 2.0
+	return quad
 
 static func _ball_mesh() -> ArrayMesh:
 	var sphere := SphereMesh.new()
@@ -293,6 +302,52 @@ func explosion(where: Vector3, radius: float, color: Color) -> void:
 	for i in roundi(12 * scale_by):
 		dust(where, scatter(4.0 * scale_by), 0.5 * scale_by)
 
+## A bit thrown off a plasma shell as it flies: usually a spark, and now and then a wisp of vapour.
+func fleck(where: Vector3, way: Vector3, color: Color) -> void:
+	var pale := color.lerp(Color.WHITE, randf_range(0.1, 0.6))
+	_send(_sparks, where + scatter(0.15), way * randf_range(8.0, 30.0) + scatter(5.0), pale * GLOW, randf_range(0.15, 0.40), 0.0, randf_range(0.5, 1.1), 0.1)
+	if randf() < 0.4:
+		_send(_steam, where + scatter(0.15), way * 4.0 + scatter(0.8), color * 0.9, randf_range(0.3, 0.6), 0.0, randf_range(0.16, 0.28), randf_range(2.5, 3.6))
+
+func _plasma(kind: int, at: Transform3D, color: Color, life: float) -> void:
+	if _live_plasma[kind].size() < 64:
+		_live_plasma[kind].append({ age = 0.0, life = life, at = at, color = color })
+
+## A plasma shell leaving its cannon.
+func plasma_muzzle(where: Vector3, dir: Vector3, color: Color) -> void:
+	_plasma(0, Transform3D(Basis().scaled(Vector3.ONE * randf_range(1.1, 1.5)), where + dir * 0.3), color * GLOW * 0.7, 0.16)
+	sparks(where, dir, color.lerp(Color.WHITE, 0.4), 12, 14.0, 28.0)
+	flash(where, color, 4.0, 7.0, 0.14)
+
+## A plasma shell going off. Radius is how far it hurts, and out is straight away from what it hit.
+func plasma_burst(where: Vector3, out: Vector3, radius: float, color: Color, on := Color(0.3, 0.3, 0.3)) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	var together: int = _last_burst[2] + 1 if now - _last_burst[0] < 0.12 and where.distance_to(_last_burst[1]) < radius * 1.5 else 0
+	_last_burst = [now, where, together]
+	var share := 1.0 / (1.0 + 0.45 * together) # a volley lands almost at once, and all of it in full would only be white
+	var big := radius / 4.5
+	_plasma(0, Transform3D(Basis().scaled(Vector3.ONE * radius * randf_range(0.95, 1.30)), where + out * radius * 0.22 + scatter(0.25 * together)), color * GLOW * share, randf_range(0.60, 0.80))
+	var aside := out.cross(Vector3.UP if absf(out.y) < 0.9 else Vector3.RIGHT).normalized()
+	var lying := Basis(aside, out.cross(aside).normalized(), out).rotated(out, randf() * TAU)
+	_plasma(1, Transform3D(lying.scaled_local(Vector3.ONE * radius * randf_range(1.0, 1.2)), where + out * 0.07), color * GLOW * share, randf_range(0.9, 1.2))
+	var pale := color.lerp(Color.WHITE, 0.55)
+	sparks(where, out, color, roundi(46 * big * share), 24.0 * big, 88.0)
+	sparks(where, out, pale, roundi(26 * big * share), 15.0 * big, 65.0)
+	for i in roundi(7 * share): # gobs of it, thrown out
+		_send(_motes, where + out * 0.2, cone(out, 75.0) * randf_range(5.0, 14.0) * big, pale * GLOW, randf_range(0.25, 0.5), 9.0, randf_range(0.08, 0.15), 0.1)
+	for i in roundi(8 * share):
+		_send(_steam, where + out * 0.4 + scatter(0.6 * big), cone(out, 80.0) * randf_range(2.0, 7.0) * big, color.lerp(Color.WHITE, 0.1) * 1.2, randf_range(0.5, 1.1), 0.0, randf_range(0.35, 0.65) * big, randf_range(2.8, 4.2))
+	for i in roundi(5 * share):
+		puff(where, cone(out, 55.0), on, 1.9 * big)
+	for i in roundi(8 * share):
+		_send(_chips, where + out * 0.15, cone(out, 65.0) * randf_range(4.0, 12.0) * big, on, randf_range(0.6, 1.2), randf_range(6.0, 14.0), randf_range(0.06, 0.13), 0.3)
+	flash(where + out * 0.6, pale, 14.0 * big * share, radius * 4.5, 0.16)
+	flash(where + out * 0.6, color, 10.0 * big * share, radius * 4.0, 0.65)
+	if me: # you feel it if it's close
+		var near := 1.0 - me.middle().distance_to(where) / (radius * 4.0)
+		if near > 0.0:
+			shaken.emit(2.2 * near * big, 0.35)
+
 ## A laser shot: its muzzle flash, the streak, and (once that gets there) what it does to whatever it hit.
 func bolt(from: Vector3, to: Vector3, hit: Dictionary, hostile_ := false) -> void:
 	var dir := (to - from).normalized()
@@ -362,10 +417,13 @@ func _land(bolt_: Dictionary) -> void:
 	sparks(at, out, hot, 9 if on_robot else 6, 9.0, 70.0)
 	sparks(at, out, pale, 4 if on_robot else 2, 6.0, 45.0)
 	flash(at + out * 0.2, pale, 2.2 if on_robot else 1.2, 4.0, 0.09)
-	var color := colours.of(hit) if colours else Color(0.3, 0.3, 0.3)
+	var color := colour_of(hit)
 	puff(at, out, color, far)
 	for i in 3 if on_robot else 2:
 		_send(_chips, at + out * 0.05, cone(out, 60.0) * randf_range(2.0, 5.0), color, randf_range(0.4, 0.8), randf_range(6.0, 14.0), randf_range(0.03, 0.06) * far, 0.3)
+
+func colour_of(hit: Dictionary) -> Color:
+	return colours.of(hit) if colours else Color(0.3, 0.3, 0.3)
 
 ## A quick puff of dust knocked off something: a jet straight out of it, and a skirt along it.
 func puff(where: Vector3, out: Vector3, color: Color, size := 1.0) -> void:
@@ -388,6 +446,8 @@ func clear() -> void:
 			thing.queue_free()
 	_playing.clear()
 	_live_balls.clear()
+	for kind: Array in _live_plasma:
+		kind.clear()
 	_live_shells.clear()
 	_live_bursts.clear()
 	_clouds.clear()
@@ -447,6 +507,19 @@ func _process(delta: float) -> void:
 		var size: Vector3 = b.from.lerp(b.to, t).max(Vector3.ONE * 0.001)
 		_balls.set_instance_transform(i, b.at.scaled_local(size))
 		_balls.set_instance_color(i, b.color * (1.0 - t * t))
+
+	for kind in 2:
+		var live: Array = _live_plasma[kind]
+		var layer: MultiMesh = [_bursts, _rings][kind]
+		for i in range(live.size() - 1, -1, -1):
+			live[i].age += delta
+			if live[i].age >= live[i].life:
+				live.remove_at(i)
+		layer.visible_instance_count = live.size()
+		for i in live.size():
+			var b: Dictionary = live[i]
+			layer.set_instance_transform(i, b.at)
+			layer.set_instance_color(i, Color(b.color, b.age / b.life))
 
 	_draw_healing(delta)
 

@@ -48,12 +48,18 @@ func exhaust_spark(_where: Vector3, _moving: Vector3, _hostile := false) -> void
 func trail(_where: Vector3, _color: Color, _size := 0.12) -> void: pass
 func flash(_where: Vector3, _color: Color, _energy: float, _radius: float, _life: float) -> void: pass
 func explosion(_where: Vector3, _radius: float, _color: Color) -> void: pass
+func plasma_muzzle(_where: Vector3, _dir: Vector3, _color: Color) -> void: pass
+func plasma_burst(_where: Vector3, _out: Vector3, _radius: float, _color: Color, _on := Color.BLACK) -> void: pass
 func bolt(_from: Vector3, _to: Vector3, _hit: Dictionary, _hostile := false) -> void: pass
 func rail(_from: Vector3, _to: Vector3, _hit: Dictionary, _color: Color) -> void: pass
 func crackle(_muzzles: Array, _color: Color, _delta: float) -> void: pass
 func sight(_from: Vector3, _to: Vector3, _color: Color) -> void: pass
 func shake(_robot: RCRobot, _strength: float, _time := 0.25) -> void: pass
 func clear() -> void: pass
+
+## What colour whatever a shot hit is.
+func colour_of(_hit: Dictionary) -> Color:
+	return Color.BLACK
 
 ## A plasma ball in flight, to be moved about with fly() and then freed. Null if nobody is watching.
 func plasma_ball(_where: Vector3, _color: Color, _with_sound: bool) -> RCPlasmaBall:

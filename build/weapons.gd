@@ -341,8 +341,7 @@ func _fire_cannons() -> void:
 		shell.shown = drawn_from
 		shell.look = fx.plasma_ball(drawn_from, _tint(PLASMA), fired == 0) # one whoosh for the whole volley
 		_shells.append(shell)
-		fx.sparks(drawn_from, muzzle.dir, _tint(PLASMA), 10, 6.0, 30.0)
-		fx.flash(drawn_from, _tint(PLASMA), 3.0, 5.0, 0.12)
+		fx.plasma_muzzle(drawn_from, muzzle.dir, _tint(PLASMA))
 		_robot.body.apply_impulse(-muzzle.dir * _robot.body.mass * 0.25, muzzle.from - _robot.body.global_position)
 		fired += 1
 	if fired:
@@ -371,9 +370,6 @@ func _fly(delta: float) -> void:
 			shell.position += dir * step
 			continue
 		var drawn := shell.position + dir * step + shell.aside * maxf(1.0 - shell.age / shell.settle, 0.0)
-		var mote := 0.05 if shell.aside else 0.2 # close by, through the sights, big ones are just squares
-		fx.trail(shell.shown.lerp(drawn, randf()), _tint(PLASMA), mote)
-		fx.trail(shell.shown.lerp(drawn, randf()), _tint(PLASMA), mote)
 		shell.position += dir * step
 		shell.shown = drawn
 		shell.look.fly(drawn)
@@ -384,11 +380,11 @@ func _tint(color: Color) -> Color:
 
 func _remove(shell: Shell) -> void:
 	if is_instance_valid(shell.look):
-		shell.look.queue_free()
+		shell.look.finish()
 
 func _explode(from: Vector3, dir: Vector3, struck: Dictionary) -> void:
 	var where: Vector3 = struck.position
-	fx.explosion(where, tune.plasma_radius, _tint(PLASMA))
+	fx.plasma_burst(where, struck.get("normal", -dir), tune.plasma_radius, _tint(PLASMA), fx.colour_of(struck))
 	var now := Time.get_ticks_msec() / 1000.0
 	if now - _last_impact > 0.12: # a volley lands almost together: one sound rather than a pile-up
 		_last_impact = now
