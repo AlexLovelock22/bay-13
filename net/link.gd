@@ -4,7 +4,7 @@ extends Node
 ## top, named Link), and hear the other's messages as its signals.
 ## The server believes nothing it's told without checking it first (net/server.gd).
 
-const VERSION := 7 # goes up whenever what's said changes, or the map does: a game and a server with different ones can't play together
+const VERSION := 8 # goes up whenever what's said changes, or the map does: a game and a server with different ones can't play together
 const PORT := 8442 # UDP
 const RATE := 60.0 # times a second each robot's state is sent
 const NAME_LENGTH := 20
@@ -25,6 +25,8 @@ signal hit_counted(destroyed: bool)
 signal shoved(impulse: Vector3, offset: Vector3)
 signal match_heard(over: bool, left: float, limit: int, score: Vector2i, table: PackedInt32Array)
 signal queue_heard(place: int)
+signal spot_heard(peer: int, number: int)
+signal spotted(number: int, left: float)
 signal side_changed(number: int, team: int, place: Transform3D)
 
 func _init() -> void:
@@ -126,6 +128,17 @@ func tell_queue(place: int) -> void:
 @rpc("authority", "call_remote", "reliable")
 func tell_side(number: int, team: int, place: Transform3D) -> void:
 	side_changed.emit(number, team, place)
+
+## An enemy your team can see through walls for this many seconds, however they were spotted.
+@rpc("authority", "call_remote", "reliable")
+func tell_spotted(number: int, left: float) -> void:
+	spotted.emit(number, left)
+
+## The other way: I'm looking at this enemy, and want my team to know where they are.
+@rpc("any_peer", "call_remote", "reliable")
+func try_spot(number: int) -> void:
+	if multiplayer.is_server():
+		spot_heard.emit(multiplayer.get_remote_sender_id(), number)
 
 # --- Robots, as plain numbers ---
 

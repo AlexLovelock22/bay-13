@@ -33,6 +33,7 @@ var left := 0.0 # seconds of this round, or until the next
 var limit := 0
 var score := Vector2i.ZERO
 var table := PackedInt32Array() # four for each player: who, kills, deaths, health given
+var spotted := {} # enemy's number -> seconds left of seeing them through walls
 var _number := -1
 var _whole_round := 0.0 # seconds in this one, if you were here when it began
 var _hurts: Array[Array] = [] # [when, how much] each, until it's known who did it
@@ -75,6 +76,7 @@ func go(address: String, as_name: String, robot: RCDesign) -> void:
 			mine.robot.guns.hit.emit(destroyed))
 	_link.match_heard.connect(_on_match)
 	_link.side_changed.connect(_on_side_changed)
+	_link.spotted.connect(func(number: int, seconds: float) -> void: spotted[number] = seconds)
 	_link.queue_heard.connect(func(position: int) -> void:
 		waiting = position > 0
 		_waited = 0.0
@@ -112,6 +114,10 @@ func _process(delta: float) -> void:
 		if mine and mine.robot:
 			hurt.emit(blow[1], _who_hurt_you())
 	left = maxf(left - delta, 0.0)
+	for number: int in spotted.keys():
+		spotted[number] -= delta
+		if spotted[number] <= 0.0:
+			spotted.erase(number)
 	if inside:
 		_quiet += minf(delta, 0.1) # however long this computer stalls, that's not the server's doing
 		if _quiet > SILENCE:
@@ -167,7 +173,6 @@ func _on_joined(number: int, as_name: String, their_team: int, their_place: Tran
 
 func _set_arena(to: RCArena) -> void:
 	arena = to
-	arena.spawned.connect(_on_spawned)
 	arena.claimed.connect(_on_claimed)
 	arena.struck_you.connect(func(shooter: RCRobot) -> void:
 		_strikes.append([_time_now(), shooter])
@@ -177,10 +182,11 @@ func _set_arena(to: RCArena) -> void:
 		_bring_in(other)
 
 func _bring_in(other: Dictionary) -> void:
-	other.entry = arena.join(other.design, other.team, other.place, RCControls.new(), other.named)
+	other.entry = arena.join(other.design, other.team, other.place, RCControls.new())
 	other.entry.follow = RCFollow.new()
 
 func _on_left(number: int) -> void:
+	spotted.erase(number)
 	if _others.has(number):
 		if _others[number].has("entry"):
 			arena.leave(_others[number].entry)
@@ -245,6 +251,7 @@ func team_of(number: int) -> int:
 	return team if number == _number else _others.get(number, {}).get("team", -1)
 
 func _on_side_changed(number: int, to: int, start: Transform3D) -> void:
+	spotted.erase(number)
 	if number == _number:
 		team = to
 		place = start
@@ -263,20 +270,18 @@ func _on_side_changed(number: int, to: int, start: Transform3D) -> void:
 	entry.team = to
 	entry.place = start
 
-# Their name, over their robot.
-func _on_spawned(entry: RCArena.Entry) -> void:
-	if not entry.named:
-		return
-	var label := Label3D.new()
-	label.text = entry.named
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.fixed_size = true
-	label.pixel_size = 0.0009
-	label.font_size = 30
-	label.outline_size = 8
-	label.modulate = Color(0.45, 0.75, 1.0) if entry.team == team else Color(1.0, 0.42, 0.35)
-	label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	entry.robot.add_label(label)
+## The enemy nearest the middle of the view, if there's one there to be seen: your whole team can see them through walls for a while.
+## False if there wasn't.
+func spot(camera: Camera3D) -> bool:
+	var best := -1
+	var nearest := deg_to_rad(camera.fov) * 0.05
+	for who in everyone():
+		if who[1] != team and arena.in_view(camera.global_transform, who[2], nearest):
+			nearest = RCArena.off_centre(camera.global_transform, who[2])
+			best = who[0]
+	if best >= 0:
+		_link.try_spot.rpc_id(1, best)
+	return best >= 0
 
 # --- Where everyone is ---
 
@@ -340,6 +345,7 @@ func _on_parts_changed(number: int, changes: PackedInt32Array) -> void:
 			_hurts.append([_time_now(), before - entry.robot.wholeness()])
 
 func _on_destroyed(number: int, by: int) -> void:
+	spotted.erase(number)
 	var entry := _entry(number)
 	if entry and entry.robot:
 		entry.robot.hear_destroyed()

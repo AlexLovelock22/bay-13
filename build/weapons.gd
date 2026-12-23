@@ -7,8 +7,9 @@ const CLICKING := 0.15 # seconds between clicks that still count as holding the 
 const MAX_LASERS := 6 # fire in turn; more are spares that step in as these are shot off or can't reach the target
 const MAX_CANNONS := 6 # fire together; the same goes for more
 const MAX_RAILS := 6 # shots in a full load: one a gun
-const REACH := 200.0
-const TWIN_GAP := 0.035 # seconds between a twin gun's two barrels
+const REACH := 1500.0 # metres: from any corner of the map to any other
+const LONGEST := 20.0 # seconds a plasma shell can fly, if it never comes down on anything
+const TWIN_GAP := 0.055 # seconds between a twin gun's two barrels
 const LASER_PUSH := 25.0 # N s
 const RAIL_PUSH := 400.0
 const FORGIVE := deg_to_rad(3.0) # a gun this close to on target shoots straight at it
@@ -370,7 +371,7 @@ func _fly(delta: float) -> void:
 		var dir := shell.velocity.normalized()
 		var step := shell.velocity.length() * delta
 		var struck := arena.trace(shell.position - dir * 0.1, dir, step + 0.1, _robot)
-		if struck or shell.age > 4.0:
+		if struck or shell.age > LONGEST or not arena.contains(shell.position):
 			_shells.remove_at(i)
 			if struck:
 				_explode(shell.position - dir * 0.1, dir, struck)

@@ -3,7 +3,7 @@ extends Control
 ## The match on screen: the score and the time left along the top, both sides' players in the top corners with who destroyed whom
 ## under them, and in the middle whatever's just happened: a round starting, who you destroyed, who destroyed you. All the scores
 ## show while Tab is held, and with the result when a round ends. Your own side is always blue and on the left.
-## The marks for who's shooting you (net/hit_marks.gd) and the radar (net/radar.gd) are on it too.
+## The marks for who's shooting you (net/hit_marks.gd), the radar (net/radar.gd) and the tags over robots (net/tags.gd) are on it too.
 
 const OURS := Color(0.45, 0.75, 1.0)
 const THEIRS := Color(1.0, 0.42, 0.35)
@@ -16,7 +16,6 @@ const NEWS := 6.0 # seconds it stays up
 const BOAST := 2.6 # and who you destroyed
 const START := 0.9 # and the word to go
 const STREAK := 3 # destroying this many without being destroyed is worth a mention
-const TARGET := 1.0 # seconds what you aimed at is still marked
 ## What each player brought, by the kind of weapon on their robot.
 const CLASSES := {
 	RCGrid.Part.LASER: preload("res://icons/smg.svg"), RCGrid.Part.PLASMA: preload("res://icons/plasma.svg"),
@@ -33,11 +32,10 @@ var _fallen := {} # who destroyed you, while you wait to come back
 var _started := 0.0 # seconds left of the word to go
 var _joined := 0.0 # and of what's being played, for someone who came in halfway
 var _counted := 0 # the last number counted out loud
-var _target: RCRobot
-var _target_left := 0.0
 var _over_for := 0.0
 var _marks: RCHitMarks
 var _radar: RCRadar
+var _tags: RCTags
 
 func _init(client: RCClient) -> void:
 	_client = client
@@ -45,6 +43,8 @@ func _init(client: RCClient) -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	_marks = RCHitMarks.new(client)
 	_radar = RCRadar.new(client)
+	_tags = RCTags.new(client)
+	add_child(_tags)
 	add_child(_marks)
 	add_child(_radar)
 	client.destroyed.connect(_on_destroyed)
@@ -93,7 +93,6 @@ func _process(delta: float) -> void:
 		if _client.mine and _client.mine.robot:
 			_fallen = {}
 	_count_down()
-	_find_target(delta)
 	queue_redraw()
 
 func _count_down() -> void:
@@ -106,15 +105,14 @@ func _count_down() -> void:
 			RCSound.play("match_count", RCSound.BAY, 0.6)
 		_counted = left
 
-func _find_target(delta: float) -> void:
-	_target_left -= delta
-	var guns: RCWeapons = _client.mine.robot.guns if _client.mine and _client.mine.robot else null
-	var now: RCRobot = guns.target if guns and is_instance_valid(guns.target) else null
-	if now and now.alive and not (guns.has_nano() and guns._robot.same_side(now)): # nano healers' sights show that themselves
-		_target = now
-		_target_left = TARGET
-	elif _target_left <= 0.0 or not is_instance_valid(_target) or not _target.alive or not guns:
-		_target = null
+## Points out the enemy you're looking at to your team.
+func spot() -> void:
+	if _client.over or not _client.mine or not _client.mine.robot:
+		return
+	if _client.spot(get_viewport().get_camera_3d()):
+		RCSound.play("match_spot", RCSound.BAY, 0.7)
+	else:
+		RCSound.play("menu_no", RCSound.BAY, 0.3)
 
 func _ours() -> int:
 	return _client.score[_client.team]
@@ -129,8 +127,6 @@ func _draw() -> void:
 	if not _client.limit:
 		return
 	_size = size.y / 1080.0
-	if _target and not _client.over:
-		_draw_target()
 	draw_set_transform(Vector2(size.x / 2.0, 0), 0.0, Vector2.ONE * _size)
 	_draw_top()
 	if _client.over: # it has everyone in it
@@ -178,11 +174,11 @@ func _draw_lists() -> void:
 				draw_rect(Rect2(left + 6, y - 17, LIST_WIDE - 12, ROW - 2), Color(color, 0.22))
 			var seen := 1.0 if _client.is_alive(row[0]) else 0.35
 			_icon(_client.weapon_of(row[0]), Vector2(left + 20, y - 6), 17, Color(color.lightened(0.35), seen))
-			RCUi.say(self, _fitted(row[1], 15, LIST_WIDE - 78), Vector2(left + 36, y), 15, Color(1, 1, 1, seen), HORIZONTAL_ALIGNMENT_LEFT)
+			RCUi.say(self, fitted(row[1], 15, LIST_WIDE - 78), Vector2(left + 36, y), 15, Color(1, 1, 1, seen), HORIZONTAL_ALIGNMENT_LEFT)
 			RCUi.say(self, str(row[3]), Vector2(left + LIST_WIDE - 14, y), 16, Color(1, 1, 1, seen), HORIZONTAL_ALIGNMENT_RIGHT, 700)
 
 	var corner := Vector2(-size.x / 2.0 / _size + LIST.x + 2, LIST.y + _list_tall() + 20.0)
-	RCUi.say(self, "%d FPS    %d ms    %s scores    ESC settings" % [Engine.get_frames_per_second(), _client.ping(), RCKeys.says("scores")], corner, 14, Color(PALE, 0.95), HORIZONTAL_ALIGNMENT_LEFT)
+	RCUi.say(self, "%d FPS    %d ms    %s spot    %s scores    ESC settings" % [Engine.get_frames_per_second(), _client.ping(), RCKeys.says("spot"), RCKeys.says("scores")], corner, 14, Color(PALE, 0.95), HORIZONTAL_ALIGNMENT_LEFT)
 
 ## Who destroyed whom, newest first, under the enemies.
 func _draw_news() -> void:
@@ -192,8 +188,8 @@ func _draw_news() -> void:
 	for item in _news:
 		var seen := clampf((NEWS - item.age) / 0.8, 0.0, 1.0)
 		var slide := pow(1.0 - clampf(item.age / 0.18, 0.0, 1.0), 2.0) * 40.0
-		var whom := _fitted(item.whom, 16, 170)
-		var by := _fitted(item.by, 16, 170)
+		var whom := fitted(item.whom, 16, 170)
+		var by := fitted(item.by, 16, 170)
 		var whom_wide := font.get_string_size(whom, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 		var by_wide := font.get_string_size(by, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x if by else 0.0
 		var wide := whom_wide + by_wide + 58.0
@@ -230,7 +226,7 @@ func _draw_boast() -> void:
 	var seen := clampf(_boast.left / 0.5, 0.0, 1.0)
 	var big := lerpf(1.35, 1.0, 1.0 - pow(1.0 - clampf(age / 0.16, 0.0, 1.0), 3.0))
 	RCUi.say(self, "DESTROYED", Vector2(0, 700), 17, Color(RCUi.AMBER, seen), HORIZONTAL_ALIGNMENT_CENTER, 700)
-	RCUi.say(self, _fitted(_boast.named, 34, 420), Vector2(0, 736), roundi(34 * big), Color(1, 1, 1, seen), HORIZONTAL_ALIGNMENT_CENTER, 700, 88)
+	RCUi.say(self, fitted(_boast.named, 34, 420), Vector2(0, 736), roundi(34 * big), Color(1, 1, 1, seen), HORIZONTAL_ALIGNMENT_CENTER, 700, 88)
 	if _streak >= STREAK:
 		RCUi.say(self, "%d IN A ROW" % _streak, Vector2(0, 762), 17, Color(RCUi.CYAN, seen), HORIZONTAL_ALIGNMENT_CENTER, 700)
 
@@ -239,7 +235,7 @@ func _draw_fallen() -> void:
 	RCUi.hazard(self, Rect2(-232, 404, 464, 9), 0.0, RCUi.RED.darkened(0.15))
 	RCUi.say(self, "DESTROYED", Vector2(0, 466), 50, RCUi.RED, HORIZONTAL_ALIGNMENT_CENTER, 700, 88)
 	if _fallen.named:
-		var by := _fitted(_fallen.named, 24, 300)
+		var by := fitted(_fallen.named, 24, 300)
 		var wide := RCUi.font(600).get_string_size(by, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 34.0
 		_icon(_fallen.weapon, Vector2(-wide / 2.0 + 12, 492), 26, THEIRS)
 		RCUi.say(self, by, Vector2(-wide / 2.0 + 34, 501), 24, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
@@ -249,19 +245,6 @@ func _draw_fallen() -> void:
 		RCUi.say(self, "Nobody else had a hand in it", Vector2(0, 503), 18, Color(PALE, 0.8))
 	RCUi.lamps(self, Rect2(-120, 541, 240, 10), 24, 1.0 - _fallen.left / RCArena.RESPAWN, RCUi.CYAN)
 	RCUi.say(self, "Back in %d" % maxi(ceili(_fallen.left), 1), Vector2(0, 572), 15, PALE)
-
-## The name's already over it: this goes underneath.
-func _draw_target() -> void:
-	var camera := get_viewport().get_camera_3d()
-	var top := _target.label_place()
-	if camera.is_position_behind(top):
-		return
-	var seen := clampf(_target_left / TARGET * 2.0, 0.0, 1.0)
-	draw_set_transform(camera.unproject_position(top), 0.0, Vector2.ONE * _size)
-	var color := OURS if _target.team == _client.team else THEIRS
-	draw_rect(Rect2(-47, 17, 94, 11), Color(0, 0, 0, 0.55 * seen))
-	RCUi.lamps(self, Rect2(-45, 19, 92, 7), 10, _target.wholeness(), Color(color, seen))
-	RCUi.say(self, "%d%%" % maxi(floori(_target.wholeness() * 100.0), 1), Vector2(53, 28), 13, Color(color.lightened(0.4), seen), HORIZONTAL_ALIGNMENT_LEFT)
 
 func _draw_result() -> void:
 	var won := _ours() > _theirs()
@@ -283,7 +266,7 @@ func _card(box: Rect2, title: String, row: Array, color: Color, numbers: Array) 
 	RCUi.plate(self, box, Color(RCUi.FRAME, 0.94), Color(color, 0.7), 14)
 	RCUi.say(self, title, box.position + Vector2(20, 28), 15, color, HORIZONTAL_ALIGNMENT_LEFT, 700)
 	_icon(_client.weapon_of(row[0]), box.position + Vector2(36, 66), 34, color.lightened(0.3))
-	RCUi.say(self, _fitted(row[1], 28, 190, 700), box.position + Vector2(62, 76), 28, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 700)
+	RCUi.say(self, fitted(row[1], 28, 190, 700), box.position + Vector2(62, 76), 28, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 700)
 	for i in numbers.size():
 		var x := box.position.x + 300 + i * 68
 		RCUi.say(self, str(numbers[i][1]), Vector2(x, box.position.y + 66), 30, PALE, HORIZONTAL_ALIGNMENT_CENTER, 700, 88)
@@ -309,7 +292,7 @@ func _draw_table(top: float) -> void:
 			if _client.is_me(row[0]):
 				draw_rect(Rect2(left + 8, y - 23, WIDE - 16, 32), Color(color, 0.22))
 			_icon(_client.weapon_of(row[0]), Vector2(left + 30, y - 7), 22, color.lightened(0.35))
-			RCUi.say(self, _fitted(row[1], 19, 200), Vector2(left + 52, y), 19, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
+			RCUi.say(self, fitted(row[1], 19, 200), Vector2(left + 52, y), 19, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
 			for column: Array in [[str(row[3]), 290], [str(row[4]), 362], [str(row[5]) if row[5] else "-", 436]]:
 				RCUi.say(self, column[0], Vector2(left + column[1], y), 19, Color.WHITE)
 
@@ -319,7 +302,7 @@ func _icon(weapon: int, middle: Vector2, big: float, color: Color) -> void:
 		draw_texture_rect(icon, Rect2(middle - Vector2.ONE * big / 2.0, Vector2.ONE * big), false, color)
 
 # Cut short if it's too wide.
-func _fitted(text: String, big: int, wide: float, weight := 600) -> String:
+static func fitted(text: String, big: int, wide: float, weight := 600) -> String:
 	var font := RCUi.font(weight)
 	if font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x <= wide:
 		return text

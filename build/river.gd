@@ -330,7 +330,7 @@ static func build(arena: RCArena, solid: StaticBody3D, looks: bool) -> void:
 			wall.size[axis] = 1.0
 			if end:
 				wall.position[axis] = walls.end[axis] - 1.0
-			RCRobot.add_box(solid, wall)
+			RCRobot.add_box(arena.edge, wall)
 
 # The bridges, the fort, the domes and the crates.
 static func _pieces(arena: RCArena, solid: StaticBody3D, looks: bool) -> void:

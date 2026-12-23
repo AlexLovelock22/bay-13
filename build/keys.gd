@@ -39,7 +39,7 @@ const LIST := {
 	"DRIVING": {
 		ahead = ["Forward", DRIVING, KEY_W], back = ["Back", DRIVING, KEY_S], left = ["Left", DRIVING, KEY_A], right = ["Right", DRIVING, KEY_D],
 		higher = ["Higher / jump", DRIVING, KEY_SPACE], lower_down = ["Lower / crouch", DRIVING, KEY_SHIFT], fire = ["Fire", DRIVING, LMB],
-		second = ["Zoom / heal all", DRIVING, RMB], reload = ["Reload", DRIVING, KEY_R], flip = ["Flip upright", DRIVING, KEY_F],
+		second = ["Zoom / heal all", DRIVING, RMB], reload = ["Reload", DRIVING, KEY_R], spot = ["Spot enemy", DRIVING, KEY_Q], flip = ["Flip upright", DRIVING, KEY_F],
 	},
 	"ANYWHERE": {
 		hide = ["Hide the screen", ALWAYS, KEY_F1], slim = ["Slim models", ALWAYS, KEY_F3], fullscreen = ["Fullscreen", ALWAYS, KEY_F11],

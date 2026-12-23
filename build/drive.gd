@@ -64,7 +64,7 @@ func _ready() -> void:
 	var ball := SphereShape3D.new()
 	ball.radius = 0.15
 	_probe.shape = ball
-	_probe.collision_mask = RCRobot.WORLD_LAYER
+	_probe.collision_mask = RCRobot.WORLD_LAYER | RCRobot.EDGE_LAYER
 	var sound := RCDriveAudio.new()
 	sound.drive = self
 	add_child(sound)
@@ -279,6 +279,8 @@ func _input(event: InputEvent) -> void: # which key is which is in build/keys.gd
 		_swap_sky()
 	elif not looking:
 		return
+	elif RCKeys.is_it(event, "spot") and client:
+		client.hud.spot()
 	elif RCKeys.is_it(event, "fire"):
 		_firing = true
 	elif RCKeys.is_it(event, "second"):

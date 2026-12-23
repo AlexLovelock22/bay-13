@@ -29,6 +29,7 @@ const WORLD_LAYER := 1
 const WEAPON_RADIUS := 0.35 # what bumps into things: the stand and the body of the gun, not the barrel
 const WEAPON_HEIGHT := 0.9
 const ROBOT_LAYER := 2
+const EDGE_LAYER := 4 # the invisible walls round a map
 ## In water. Every robot floats, with this much of its height under; the water holds it back, so wheels on the bed wade
 ## slowly, half floating with little grip, so it paddles too, legs best.
 const FLOAT_DEPTH := 0.25
@@ -80,6 +81,7 @@ class Weapon:
 	var loaded := true # rail guns: whether it has its shot
 
 signal destroyed
+signal wounded # by an enemy
 signal shoved(impulse: Vector3, offset: Vector3) # a shot pushed it, but it's moved by another computer (led)
 
 var tune: RCTuning
@@ -166,7 +168,7 @@ func _init(for_design: RCDesign, tuning: RCTuning, effects: RCStage) -> void:
 		models = RCModels.new(_drawn, true)
 
 	body.collision_layer = ROBOT_LAYER
-	body.collision_mask = WORLD_LAYER | ROBOT_LAYER
+	body.collision_mask = WORLD_LAYER | ROBOT_LAYER | EDGE_LAYER
 	body.can_sleep = false
 	body.linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
 	body.angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
@@ -950,18 +952,11 @@ func shade_ground() -> void:
 	patch.distance_fade_length = 40.0
 	_drawn.add_child(patch)
 
-## Something to show over it wherever it goes.
-func add_label(label: Node3D) -> void:
-	label.position = _over()
-	_drawn.add_child(label)
-
-## Where that is in the world.
+## Where things about it are shown: just over it, whichever way up it is.
 func label_place() -> Vector3:
-	return at * _over()
-
-func _over() -> Vector3:
-	var middle_ := _bounds.get_center()
-	return Vector3(middle_.x, _bounds.end.y + 1.0, middle_.z)
+	var half := _bounds.size / 2.0
+	var tall := absf(at.basis.x.y) * half.x + absf(at.basis.y.y) * half.y + absf(at.basis.z.y) * half.z
+	return at * _bounds.get_center() + Vector3.UP * (tall + 1.0)
 
 ## Where you look from through the guns' sights, from the seat: just clear of the top of the robot.
 func lookout() -> Vector3:
@@ -1045,6 +1040,7 @@ func damage(hurt: Dictionary, by: RCRobot = null) -> int:
 		return -1
 	if by:
 		hurt_by = by.number
+		wounded.emit()
 	var dead: Array[Block] = []
 	for block: Block in hurt:
 		health[block] -= hurt[block]

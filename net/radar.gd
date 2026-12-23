@@ -1,7 +1,7 @@
 class_name RCRadar
 extends Control
 ## The ground round you, bottom right, with whichever way you're looking at the top. Your team's always on it; enemies are only
-## while one of you could see them, and for a moment after.
+## while one of you could see them, and for a moment after, or for as long as they're spotted.
 
 const MAP := 340.0 # metres from the middle to the edge of the picture (tools/map_picture.gd)
 const PICTURE := preload("res://menus/modes/yard_map.webp")
@@ -30,6 +30,9 @@ func _process(delta: float) -> void:
 		_seen[number][0] -= delta
 		if _seen[number][0] <= 0.0 or not _client.is_alive(number):
 			_seen.erase(number)
+	for who in _client.everyone():
+		if _client.spotted.has(who[0]):
+			_seen[who[0]] = [REMEMBER, who[2].middle()]
 	queue_redraw()
 
 # It asks the world's physics, so it's done in its step.
@@ -52,9 +55,6 @@ func _is_seen(foe: RCRobot) -> bool:
 			if here.distance_to(there) < SEE and _client.arena.clear(here, there):
 				return true
 	return false
-
-func can_see(number: int) -> bool:
-	return _seen.has(number)
 
 func _draw() -> void:
 	var camera := get_viewport().get_camera_3d()

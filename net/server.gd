@@ -19,6 +19,7 @@ const TOP_SPEED := 60.0 # m/s: faster than anything can go, falling included
 const LAG := 1.0 # seconds of that they can make up for at once after a bad moment on the line
 const SHY := 5.0 # seconds someone can be connected without saying who they are
 const REWIND := 0.6 # seconds back a shot can be at someone
+const SPOTTED := 45.0 # seconds the other team can see someone through walls, after they're hit or pointed out
 const EMPTY := 60.0 # seconds with nobody in it before it closes, with --until-empty
 
 class Player:
@@ -32,6 +33,7 @@ class Player:
 	var kills := 0
 	var deaths := 0
 	var healed := 0.0
+	var spotted := 0.0 # seconds left of it
 	var epoch := 0
 	var allowance := 0.0 # metres they can have moved by now
 	var past: RCFollow # where they've been lately
@@ -97,6 +99,7 @@ func _ready() -> void:
 	_link.hello_heard.connect(_on_hello)
 	_link.state_heard.connect(_on_state)
 	_link.claim_heard.connect(_on_claim)
+	_link.spot_heard.connect(_on_spot)
 
 	arena = RCArena.new(RCTuning.new(), RCStage.new(), RCModes.MAP)
 	add_child(arena)
@@ -159,6 +162,8 @@ func _on_hello(peer: int, version: int, named: String, numbers: PackedInt32Array
 				var changes := other.entry.robot.all_changes()
 				if changes:
 					_link.change_parts.rpc_id(peer, other.number, changes)
+				if other.spotted > 0.0 and other.entry.team != team:
+					_link.tell_spotted.rpc_id(peer, other.number, other.spotted)
 			if other.peer:
 				_introduce(player, other.peer)
 	_until_tell = 0.0
@@ -353,11 +358,13 @@ func _fit(player: Player) -> void:
 	robot.hurts = not _over
 	player.allowance = TOP_SPEED * LAG
 	player.reloading = 0.0
+	player.spotted = 0.0
 	player.rails = mini(robot.weapons.size(), RCWeapons.MAX_RAILS)
 	player.shots = 1.0
 	if player.peer:
 		robot.guns.hit.connect(func(destroyed: bool) -> void: _link.count_hit.rpc_id(player.peer, destroyed))
 		robot.shoved.connect(func(impulse: Vector3, offset: Vector3) -> void: _link.shove.rpc_id(player.peer, impulse, offset))
+	robot.wounded.connect(_spot.bind(player))
 	robot.destroyed.connect(_on_destroyed.bind(player, robot))
 
 func _on_destroyed(player: Player, robot: RCRobot) -> void:
@@ -374,6 +381,25 @@ func _on_spawned(entry: RCArena.Entry) -> void:
 			player.past.forget()
 			_fit(player)
 			_tell(func(peer: int) -> void: _link.bring_back.rpc_id(peer, player.number, player.epoch))
+
+# --- Spotting ---
+
+func _on_spot(peer: int, number: int) -> void:
+	var by := players.find_custom(func(p: Player) -> bool: return p.peer == peer)
+	var at := players.find_custom(func(p: Player) -> bool: return p.number == number)
+	if by < 0 or at < 0 or players[by].entry.team == players[at].entry.team or not players[by].entry.robot or not players[at].entry.robot:
+		return
+	var state := players[by].past.newest()
+	if state and arena.in_view(state.view(), players[at].entry.robot, 0.2): # they're a little further on than where they were seen
+		_spot(players[at])
+
+func _spot(player: Player) -> void:
+	if _over or player.spotted > SPOTTED - 1.0: # not again for every shot
+		return
+	player.spotted = SPOTTED
+	for other in players:
+		if other.peer and other.entry.team != player.entry.team:
+			_link.tell_spotted.rpc_id(other.peer, player.number, SPOTTED)
 
 # --- Shots ---
 
@@ -495,6 +521,7 @@ func _physics_process(delta: float) -> void:
 		if player.bot and (_over or _left <= _minutes * 60.0 - HOLD):
 			player.bot.step(delta)
 		_ready_guns(player, delta)
+		player.spotted = maxf(player.spotted - delta, 0.0)
 		player.allowance = minf(player.allowance + TOP_SPEED * delta, TOP_SPEED * LAG)
 	arena.step(delta)
 	_until_send -= delta

@@ -16,8 +16,6 @@ static func find(arena: Node3D, solid: Node) -> void:
 	dots.fill(255)
 	for node in solid.get_children():
 		if node is CollisionShape3D:
-			if node.shape is BoxShape3D and node.shape.size.y >= RCArena.WALL_HEIGHT:
-				continue # an invisible wall round the edge
 			var cut := slice(node.shape, node.transform, RCRiver.WATER)
 			if cut.size() > 2:
 				_draw(dots, cut)

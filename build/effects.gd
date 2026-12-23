@@ -2,7 +2,9 @@ class_name RCEffects
 extends RCStage
 ## Sparks, debris, flashes, laser bolts and explosions, after RC26's RCEffects.cpp. Nothing here casts shadows.
 
-const BOLT_SPEED := 500.0 # m/s: the shot lands at once, this is just how fast its streak flies
+const BOLT_SPEED := 1250.0 # m/s: the shot lands at once, this is just how fast its streak flies
+const BOLT_LONGEST := 0.14 # seconds: from further off it flies faster, or it would arrive long after the damage
+const BOLT_FADES := 400.0 # metres: as far as one that hits nothing is drawn
 const BOLT_LENGTH := 20.0
 const LIGHTS := 8
 const BEAM_LIFE := 0.7
@@ -366,10 +368,10 @@ func plasma_burst(where: Vector3, out: Vector3, radius: float, color: Color, on 
 ## A laser shot: its muzzle flash, the streak, and (once that gets there) what it does to whatever it hit.
 func bolt(from: Vector3, to: Vector3, hit: Dictionary, hostile_ := false) -> void:
 	var dir := (to - from).normalized()
-	var length := from.distance_to(to)
+	var length := from.distance_to(to) if hit else minf(from.distance_to(to), BOLT_FADES)
 	var facing := Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT, true)
 	if _live_bolts.size() < 64:
-		_live_bolts.append({ age = 0.0, from = from, dir = dir, facing = facing, length = length, hit = hit, color = HOSTILE if hostile_ else BOLT })
+		_live_bolts.append({ age = 0.0, from = from, dir = dir, facing = facing, length = length, speed = maxf(BOLT_SPEED, length / BOLT_LONGEST), hit = hit, color = HOSTILE if hostile_ else BOLT })
 	sparks(from, dir, Color(1.0, 0.12, 0.06), 2, 4.0, 25.0)
 	flash(from, Color(1.0, 0.45, 0.35) if hostile_ else Color(0.75, 0.88, 1.0), 1.2, 3.0, 0.05)
 	ball(from + dir * 0.03, Color.WHITE * GLOW, Vector3.ONE * 0.14, Vector3.ONE * 0.05, 0.05)
@@ -485,9 +487,9 @@ func _process(delta: float) -> void:
 
 	for i in range(_live_bolts.size() - 1, -1, -1):
 		var b := _live_bolts[i]
-		var was: float = b.age * BOLT_SPEED
+		var was: float = b.age * b.speed
 		b.age += delta
-		var flown: float = b.age * BOLT_SPEED
+		var flown: float = b.age * b.speed
 		if b.hit and was < b.length and flown >= b.length:
 			_land(b)
 		if flown - BOLT_LENGTH >= b.length:
@@ -495,8 +497,8 @@ func _process(delta: float) -> void:
 	_bolts.visible_instance_count = _live_bolts.size()
 	for i in _live_bolts.size():
 		var b := _live_bolts[i]
-		var head: float = minf(b.age * BOLT_SPEED, b.length)
-		var tail: float = maxf(b.age * BOLT_SPEED - BOLT_LENGTH, 0.0)
+		var head: float = minf(b.age * b.speed, b.length)
+		var tail: float = maxf(b.age * b.speed - BOLT_LENGTH, 0.0)
 		_bolts.set_instance_transform(i, Transform3D(b.facing.scaled_local(Vector3(0.22, 0.22, maxf(head - tail, 0.01))), b.from + b.dir * (head + tail) / 2.0))
 		_bolts.set_instance_color(i, b.color * GLOW)
 

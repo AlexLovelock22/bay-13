@@ -1,4 +1,4 @@
-"""Makes the match's own sounds from scratch -> audio/match_*.wav: destroying someone, being hurt badly, the count at the start of
+"""Makes the match's own sounds from scratch -> audio/match_*.wav: destroying someone, being hurt badly, spotting someone, the count at the start of
 a round and how it ended.
 
     python tools/make_match_sounds.py      (needs numpy)
@@ -31,3 +31,5 @@ if __name__ == "__main__":
     t = time(2.4)
     write("match_won", sum(horn(t, hz, at, long) for hz, at, long in ((196, 0, .16), (246.9, .2, .16), (293.7, .4, .9), (392, .4, .9))) + later(clunk(t, .7), .4), .60)
     write("match_lost", sum(horn(t, hz, at, long) for hz, at, long in ((220, 0, .26), (185, .34, .26), (146.8, .68, .8), (110, .68, .8))) + later(clunk(t, .6), .68), .55)
+    t = time(.32)
+    write("match_spot", sum(later(bell(t, hz, .05), d) for hz, d in ((988, 0), (1480, .07))), .45)

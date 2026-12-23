@@ -59,6 +59,9 @@ extends Resource
 @export var thruster_turn_rate := 1.8 ## rad/s, in the air.
 @export_group("Weapons")
 @export var laser_damage := 100.0 ## Per shot, to the one part it hits. A cube has 100 health.
+@export var laser_near := 60.0 ## Metres they do all of that within.
+@export var laser_far := 400.0 ## Metres off by which it's down to its least. They still reach right across the map.
+@export var laser_least := 0.25 ## How much of it that is.
 @export var laser_refire := 0.8 ## Seconds between shots of one SMG. Up to six take turns, so more fire faster.
 @export var laser_spread := 1.6 ## Degrees shots can go astray by, once the trigger's been held a while. The first ones go exactly where you aim.
 @export var laser_steady := 0.3 ## Seconds of holding the trigger before they start to.

@@ -42,6 +42,7 @@ Volumes, mouse sensitivity and field of view are on Esc too.
 | Right click | zoom (rail guns) |
 | R | reload (rail guns) |
 | F | flip upright |
+| Q | spot the enemy you're looking at: your team sees them through walls for 45 seconds |
 | Tab (hold) | scores |
 
 F1 hides the interface and F11 is fullscreen.

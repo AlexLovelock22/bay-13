@@ -34,7 +34,6 @@ class Entry:
 	var robot: RCRobot
 	var wait := 0.0
 	var always_hurt := false # something to practise healing on
-	var named := "" # shown over it, in a match on a server
 	var follow: RCFollow # if it's driven on another computer: what we hear about it
 
 signal spawned(entry: Entry)
@@ -52,6 +51,7 @@ var _boulder_points := {} # mesh -> the corners of what things bump into
 var _crates: Array[RigidBody3D] = []
 var _ray := PhysicsRayQueryParameters3D.new()
 var _solid := StaticBody3D.new()
+var edge := StaticBody3D.new() # the invisible walls round the map. They only stop robots and crates: shots go on into the distance
 var _crate_look: BoxMesh
 const SUN := Vector3(-48, 150, 0) # which way it points, in degrees. The canyon's shade is worked out for this (tools/build_canyon.gd)
 ## The daylight on each map with a sky: how strong the sun is and how soft its shadows, the light from all round, and how much of the
@@ -82,6 +82,10 @@ func _ready() -> void:
 	_solid.physics_material_override = PhysicsMaterial.new()
 	_solid.physics_material_override.friction = 0.7
 	add_child(_solid)
+	edge.collision_layer = RCRobot.EDGE_LAYER
+	edge.collision_mask = 0
+	edge.physics_material_override = _solid.physics_material_override
+	add_child(edge)
 
 	sun.rotation_degrees = SUN
 	sun.light_color = Color(1.0, 0.95, 0.87)
@@ -151,7 +155,7 @@ func _build_test() -> void:
 			wall.size[axis] = 1.0
 			_place_box(Transform3D(Basis(), wall.get_center()), wall.size, RCModels.lit(Color(0.07, 0.08, 0.10), 0.0, 0.8))
 			wall.size.y = WALL_HEIGHT
-			RCRobot.add_box(_solid, wall)
+			RCRobot.add_box(edge, wall)
 
 	# A jump ahead, bumps behind, a side slope, and crates to push.
 	box(Vector3(1800, 0, 110), Vector3(1000, 600, 40), RAMP, 15.0)
@@ -333,9 +337,8 @@ func _ally(where: Vector3, yaw: float, design: RCDesign) -> void:
 	_practice.back().always_hurt = true
 
 ## Puts another robot in the match. Whoever has the controls is in charge of it, until leave().
-func join(design: RCDesign, team: int, place: Transform3D, controls: RCControls, named := "") -> Entry:
+func join(design: RCDesign, team: int, place: Transform3D, controls: RCControls) -> Entry:
 	var entry := Entry.new()
-	entry.named = named
 	entry.design = design
 	entry.team = team
 	entry.place = place
@@ -399,7 +402,7 @@ func open(practice := true) -> void:
 		var crate := RigidBody3D.new()
 		crate.mass = 30.0
 		crate.collision_layer = RCRobot.WORLD_LAYER
-		crate.collision_mask = RCRobot.WORLD_LAYER | RCRobot.ROBOT_LAYER
+		crate.collision_mask = RCRobot.WORLD_LAYER | RCRobot.ROBOT_LAYER | RCRobot.EDGE_LAYER
 		RCRobot.add_box(crate, AABB(Vector3.ONE * -0.4, Vector3.ONE * 0.8))
 		var look := MeshInstance3D.new()
 		look.mesh = _crate_look
@@ -560,11 +563,24 @@ func trace(from: Vector3, dir: Vector3, reach: float, shooter: RCRobot) -> Dicti
 				reach = struck.distance
 	return best
 
+## What an SMG's shot does from this far off.
+func laser_damage(away: float) -> float:
+	return tune.laser_damage * lerpf(1.0, tune.laser_least, clampf((away - tune.laser_near) / (tune.laser_far - tune.laser_near), 0.0, 1.0))
+
 ## Whether nothing but robots is in the way from one point to another.
 func clear(from: Vector3, to: Vector3) -> bool:
 	_ray.from = from
 	_ray.to = to
 	return get_world_3d().direct_space_state.intersect_ray(_ray).is_empty()
+
+## Whether a robot's there to be seen, and within so many radians of the middle of a view.
+func in_view(view: Transform3D, robot: RCRobot, within: float) -> bool:
+	return off_centre(view, robot) < within and (clear(view.origin, robot.middle()) or clear(view.origin, robot.label_place()))
+
+## How far the edge of a robot is from the middle of a view, in radians. 0 or less if the middle's on it.
+static func off_centre(view: Transform3D, robot: RCRobot) -> float:
+	var to := robot.middle() - view.origin
+	return (-view.basis.z).angle_to(to) - atan2(robot.extent, to.length())
 
 ## What a shot does where it hits. From and dir are where it was and which way it was going. Returns how many parts it
 ## destroyed, or -1 if it hurt nothing.
@@ -587,7 +603,7 @@ func land(type: int, shooter: RCRobot, from: Vector3, dir: Vector3, struck: Dict
 	if type == Part.RAIL:
 		destroyed = target.pierce(struck.block, struck.position, dir, tune.rail_damage, tune.rail_depth, shooter)
 	else:
-		destroyed = target.damage({ struck.block: tune.laser_damage }, shooter)
+		destroyed = target.damage({ struck.block: laser_damage(from.distance_to(struck.position)) }, shooter)
 	if target.alive:
 		target.push(shove, struck.position - target.body.global_position)
 	return destroyed

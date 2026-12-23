@@ -206,7 +206,7 @@ static func build(arena: RCArena) -> void:
 			var to := Vector3(EDGE[i + 1].x * side, 0, EDGE[i + 1].y)
 			var wall := BoxShape3D.new()
 			wall.size = Vector3(from.distance_to(to) + 1.0, RCArena.WALL_HEIGHT, 1.0)
-			RCRobot.add_shape(arena._solid, wall, Transform3D(Basis(Vector3.UP, atan2(from.z - to.z, to.x - from.x)), (from + to) / 2.0))
+			RCRobot.add_shape(arena.edge, wall, Transform3D(Basis(Vector3.UP, atan2(from.z - to.z, to.x - from.x)), (from + to) / 2.0))
 
 	# The gap between the halves: open to both bridges, with a little cover.
 	for i in 3:
