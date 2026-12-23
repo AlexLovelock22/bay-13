@@ -15,7 +15,6 @@ var _title := RCUi.text(28, Color.WHITE, 700)
 var _says := RCUi.text(18, Color(0.80, 0.84, 0.87))
 var _keys := RCKeyHints.new()
 var _next: Button
-var _skip: Button
 var _steps: Array[Dictionary] = []
 var _at := -1 # the step it's on, or -1 if it isn't running
 var _part := RCGrid.Part.ROD_2 # the one they unlock and print
@@ -53,9 +52,6 @@ func _make_card() -> void:
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 8)
 	rows.add_child(foot)
-	_skip = RCSettings._button(foot, "Skip the tutorial", _on_skip)
-	_skip.custom_minimum_size = Vector2(160, 34)
-	RCSettings._paint(_skip, false)
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot.add_child(gap)
@@ -219,7 +215,6 @@ func _go_to(step: int) -> void:
 	_title.text = one.title
 	_keys.only = [one.hints] if one.has("hints") else []
 	_keys._lay_out()
-	_skip.visible = step + 1 < _steps.size() and _has_mouse(one)
 	_fill()
 	_card.reset_size()
 	_card.arrive()
@@ -232,10 +227,6 @@ func _end() -> void:
 	hide()
 	_set_seen()
 
-func _on_skip() -> void:
-	_end()
-	_builder.say("The tutorial's in the settings, if you want it later")
-
 ## What it says can change while it's there.
 func _fill() -> void:
 	var one := _steps[_at]
@@ -246,7 +237,7 @@ func _fill() -> void:
 		_says.text = says
 		_next.text = next
 		_next.visible = next != ""
-		_next.get_parent().visible = _next.visible or _skip.visible
+		_next.get_parent().visible = _next.visible
 		_card.reset_size()
 
 func _process(delta: float) -> void:
