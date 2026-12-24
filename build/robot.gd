@@ -1419,7 +1419,7 @@ func _mend() -> void:
 	weapons.assign(_still_on(_every[4]))
 	blades.assign(_still_on(_every[5]))
 	for weapon in weapons: # what was in a gun's way may be gone
-		if near.any(func(b: Block) -> bool: return b == weapon.block or b.cell.distance_squared_to(weapon.block.cell) < pow(RCGrid.WEAPON_REACH[weapon.block.type] + (3.0 if b.type in PLAIN else 9.0), 2)):
+		if near.any(func(b: Block) -> bool: return b == weapon.block or b.cell.distance_squared_to(weapon.block.cell) < pow(RCTiers.reach(weapon.block.kind) + (3.0 if b.type in PLAIN else 9.0), 2)):
 			weapon.limits = RCAimLimits.of(design, weapon.block)
 	_build_body()
 	_arrange()

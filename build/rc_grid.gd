@@ -401,12 +401,13 @@ static func _in_wheel(p: Vector3) -> bool:
 
 ## The cells round a weapon that have to stay empty, from its own cell. Other weapons have to keep out of all its gun
 ## swings through; anything else can be low enough to nest it in.
-static func weapon_zone(type: int, rot: int, for_weapon := false) -> Dictionary:
+static func weapon_zone(kind: int, rot: int, for_weapon := false) -> Dictionary:
+	var type := RCTiers.part_of(kind)
 	if is_blade(type): # it never moves, so its own cells are all it needs
 		return {}
 	var up := rotation_up(rot)
-	var reach: float = WEAPON_REACH[type]
-	var key := [up, type, for_weapon]
+	var reach := RCTiers.reach(kind)
+	var key := [up, RCTiers.shape(kind), for_weapon]
 	if not _zones.has(key):
 		var zone := {}
 		var slope := tan(deg_to_rad(WEAPON_MIN_PITCH))

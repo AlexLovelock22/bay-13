@@ -200,7 +200,8 @@ func _show_ghost(ghost: Node3D, block: Block, material: Material) -> void:
 	if not block:
 		return
 	if RCGrid.WEAPON_REACH.has(block.type):
-		ghost.get_child(3).scale = Vector3.ONE * RCGrid.WEAPON_REACH[block.type]
+		ghost.get_child(3).scale = Vector3.ONE * RCTiers.reach(block.kind)
+		ghost.get_child(3).position.y = RCGrid.CELL * RCTiers.tall(block.kind) / 2.0 # round the gun, however low it is
 	ghost.transform = RCGrid.model_transform(block).scaled_local(Vector3.ONE * 0.98)
 	for i in 3:
 		var node: MeshInstance3D = ghost.get_child(i)

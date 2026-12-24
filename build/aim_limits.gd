@@ -95,7 +95,7 @@ static func of(design: RCDesign, weapon: RCGrid.Block) -> PackedVector2Array:
 	limits.resize(BINS)
 	limits.fill(Vector2(deg_to_rad(RCGrid.WEAPON_MIN_PITCH), deg_to_rad(RCGrid.WEAPON_MAX_PITCH)))
 	var basis := RCGrid.rotation_basis(weapon.rot)
-	var far := ceili(RCGrid.WEAPON_REACH[weapon.type])
+	var far := ceili(RCTiers.reach(weapon.kind))
 	for level in [0, -1]: # beside its base, and the deck it stands on
 		for x in range(-far, far + 1):
 			for y in range(-far, far + 1):

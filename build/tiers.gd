@@ -28,9 +28,10 @@ const NEXT := { RCGrid.Part.MINI_THRUSTER: RCGrid.Part.THRUSTER }
 ##     RCModels.WEAPONS and RCModels.THRUSTERS
 ##   room: the space it takes up if that's different, as an Array of AABBs in cells, from its own cell and before it's turned.
 ##   tall: how many cells high a gun really is, for being hit and bumping into things, if it isn't 2. It still needs the room of one that is.
+##   reach: how much room its gun needs to swing, if that isn't what's in RCGrid.WEAPON_REACH
 ## Settle a tier's room before anyone builds with it: parts of saved robots that no longer fit are dropped.
 static var OWN := {
-	RCGrid.Part.LASER: { pieces = ["Smg1Base", "Smg1Turret", "Smg1Mount"], tall = 1.35, # the SG-01, a small one (tools/make_smg1.py)
+	RCGrid.Part.LASER: { pieces = ["Smg1Base", "Smg1Turret", "Smg1Mount"], tall = 1.35, reach = 1.0, # the SG-01, a small one (tools/make_smg1.py)
 		gun = { hinge = Vector3(0, 0.408, -0.123), muzzle = Vector3(0.087, 0.132, 0.56), twin = true, base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 } },
 }
 
@@ -176,10 +177,14 @@ static func shape(of_kind: int) -> int:
 	return of_kind
 
 static func _has_shape(of_kind: int) -> bool:
-	return OWN.has(of_kind) and (OWN[of_kind].has("pieces") or OWN[of_kind].has("gun") or OWN[of_kind].has("room") or OWN[of_kind].has("tall"))
+	return OWN.has(of_kind) and (OWN[of_kind].has("pieces") or OWN[of_kind].has("gun") or OWN[of_kind].has("room") or OWN[of_kind].has("tall") or OWN[of_kind].has("reach"))
 
 static func tall(of_kind: int) -> float:
 	return own(of_kind, "tall", 2.0)
+
+## How big a ball a gun sweeps, in cells.
+static func reach(of_kind: int) -> float:
+	return own(of_kind, "reach", RCGrid.WEAPON_REACH[part_of(of_kind)])
 
 ## The room it takes up, if it isn't the same as the part's other tiers. Or [].
 static func room(of_kind: int) -> Array:
