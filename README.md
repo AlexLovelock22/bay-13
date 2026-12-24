@@ -2,7 +2,19 @@
 
 Build a robot out of blocks, wheels, hoverblades and guns, then take it out and fight with it. Made with Godot 4.7.
 
-## Running it
+## Play it
+
+**[Download the launcher](https://github.com/AlexLovelock22/bay-13/releases/latest/download/Bay13-Launcher.exe)** (Windows)
+
+1. Download `Bay13-Launcher.exe` from the link above, and run it. It's the only file you need.
+2. It installs the game, which is about 2 GB the first time.
+3. Press PLAY. Next time, open the launcher again: it fetches only what's new, then starts the game.
+
+Windows may say it doesn't recognise the launcher, as it isn't signed. If you're happy to run it, choose **More info**, then **Run anyway**.
+
+## Working on it
+
+To open the project itself, rather than play the game:
 
 1. Install [Git LFS](https://git-lfs.com) before cloning: the models, textures and baked lighting are stored with it.
 2. Open the folder in Godot 4.7.2 or newer. The first time, it takes a few minutes to import everything.
