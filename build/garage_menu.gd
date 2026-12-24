@@ -10,7 +10,7 @@ const LENS := 50.0 # how wide the camera sees, up and down
 const ROOM := AABB(Vector3(-8.0, 0.5, -15.0), Vector3(16.0, 11.5, 32.0)) # where the camera can be without going into a wall
 const ARRIVING := 0.55 # seconds
 const LEAVING := 0.32
-const MOVES := { RCGrid.Part.WHEEL: "Wheels", RCGrid.Part.HOVER: "Hoverblades", RCGrid.Part.LEG: "Walker legs", RCGrid.Part.THRUSTER: "Thrusters", RCGrid.Part.MINI_THRUSTER: "Mini thrusters" }
+const MOVES := { RCGrid.Part.WHEEL: "Wheels", RCGrid.Part.HOVER: "Hoverblades", RCGrid.Part.LEG: "Walker legs", RCGrid.Part.THRUSTER: "Thrusters", RCGrid.Part.MINI_THRUSTER: "Thrusters" }
 
 var _root := Control.new()
 var _bar := RCTopBar.new()
@@ -150,7 +150,7 @@ func _make_info() -> void:
 	_cpu.most = RCGrid.MAX_CPU
 	_cpu.custom_minimum_size.x = 300
 	rows.add_child(_cpu)
-	for about: String in ["CPU", "Parts", "Health", "Weight", "Weapons", "Moves on"]:
+	for about: String in ["CPU", "Robo ranking", "Parts", "Health", "Weight", "Weapons", "Moves on"]:
 		var row := HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rows.add_child(row)
@@ -384,6 +384,8 @@ func _process(delta: float) -> void:
 	if _open:
 		var covered := _is_covered()
 		_bar.waiting = _lobby.waiting()
+		_blueprints.earns = _builder.design.tier()
+		_bar.tier = RCTiers.tier_of(_blueprints._chosen) if _page == "blueprints" else _blueprints.earns
 		_save_drawing()
 		var show_it := not covered and not _builder.bare
 		if show_it != _root.visible:
@@ -604,22 +606,28 @@ func _tell() -> void:
 	var weight := 0.0
 	var many := {}
 	for block: RCGrid.Block in design.blocks.values():
-		health += RCGrid.HEALTH[block.type]
-		weight += RCGrid.MASS[block.type]
-		many[block.type] = many.get(block.type, 0) + 1
+		health += block.health if block != design.seat else RCTiers.seat_health(design.rank)
+		weight += block.mass
+		many[block.kind] = many.get(block.kind, 0) + 1
 	_cpu.value = design.cpu
 	_cpu.color = RCUi.AMBER if design.cpu > RCGrid.MAX_CPU * 0.9 else RCUi.CYAN
 	_facts["CPU"].text = "%d / %d" % [design.cpu, RCGrid.MAX_CPU]
+	_facts["Robo ranking"].text = "T%d   %s" % [design.tier(), RCTiers.says_far(design.rank)]
+	_facts["Robo ranking"].add_theme_color_override("font_color", RCTiers.colour(design.tier()))
 	_facts["Parts"].text = str(design.blocks.size())
 	_facts["Health"].text = _spaced(roundi(health))
 	_facts["Weight"].text = _spaced(roundi(weight)) + " kg"
 	var guns := PackedStringArray()
 	var moves := PackedStringArray()
-	for type: int in many:
+	var kinds := many.keys()
+	kinds.sort()
+	for kind: int in kinds:
+		var type := RCTiers.part_of(kind)
+		var tier := " T%d" % RCTiers.tier_of(kind)
 		if RCGrid.is_weapon(type):
-			guns.append("%d x %s" % [many[type], RCGrid.NAMES[type]])
+			guns.append("%d x %s" % [many[kind], RCTiers.named(kind)])
 		elif MOVES.has(type):
-			moves.append("%d x %s" % [many[type], MOVES[type] if many[type] > 1 else RCGrid.NAMES[type]])
+			moves.append("%d x %s" % [many[kind], (MOVES[type] if many[kind] > 1 else RCGrid.NAMES[type]) + tier])
 	_facts["Weapons"].text = "\n".join(guns) if guns else "None"
 	_facts["Moves on"].text = "\n".join(moves) if moves else "Nothing"
 	var loose := design.disconnected().size() if design.seat else 0

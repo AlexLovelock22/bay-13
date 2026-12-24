@@ -127,7 +127,7 @@ func deny() -> void:
 func refresh() -> void:
 	if not is_node_ready():
 		return
-	_hand.show_part(RCGrid.NAMES[builder.part], RCGrid.CPU[builder.part], inventory.icon(builder.part))
+	_hand.show_part(builder.part, inventory.icon(builder.part))
 	_hand.show_left(builder.left_of(builder.part))
 	var named := builder.robot_name().to_upper()
 	if _name.text != named:

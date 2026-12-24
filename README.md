@@ -25,7 +25,7 @@ Volumes, mouse sensitivity and field of view are on Esc too.
 | Arrow keys, Home | move the robot round the bay (Up is towards the window), and back to the middle |
 | Ctrl+Z / Ctrl+Y | undo / redo |
 | F2 | swap to the test robot and back |
-| T | drive it in the test area, and back: the breaker's yard, with a wall, a big cube and a copy of your own robot to shoot at |
+| T | drive it in the test area, and back: the breaker's yard, with a wall, a big cube and a copy of your own robot to shoot at, and a block of each tier's cubes off to the left |
 | V | while driving on your own: look from the sky, fly round with WASD, Space and Shift, the wheel for how fast, V again to go back |
 | G | the garage: up to 40 saved robots, and where the game starts |
 | E | in the garage: build on the robot that's out |
@@ -54,7 +54,8 @@ is, and comes back after a few seconds. Hold Tab for the scores.
 
 Matches pay bolts for each minute played, each kill, damage and healing, and winning, and tech points for seeing one through (`net/pay.gd`
 has the numbers). You have to hurt or heal somebody to be paid. If you leave early you keep what you've earned so far, but there's nothing
-for winning and no tech points. The server works it out, and it's kept on the player's own computer.
+for winning and no tech points. Tech points come in tiers: you're paid the tier of the robot you played as (every part adds
+to its robot's ranking, and `RANKS` and `MARKS` in `build/tiers.gd` say how much and what each tier takes), and a part is unlocked with points of its own tier. The server works it out, and it's kept on the player's own computer.
 
 PLAY joins our usual server (`USUAL` in `net/link.gd`), unless a `server.cfg` next to the game gives another. Under Advanced you can join any other, or start one on your own computer, which closes by
 itself once everyone has gone; others join with your address, if UDP port 8442 is let through to you. `server.bat` runs one on its own.

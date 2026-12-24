@@ -10,6 +10,7 @@ var weapons := {}  # own cell -> Block, just the weapons
 var blocked_by: Array[Block] = [] # the parts in the way, if that was why_not's last reason
 var seat: Block # the pilot seat, or null while it's off
 var cpu := 0
+var rank := 0 # its robo ranking, in tenths, which says what tier it is: see RCTiers.RANKS
 var lift := 0 # cells it's raised in the build area. Cells are counted from where the pilot seat starts, so those below go negative.
 var slide := Vector2i.ZERO # and how many it's been moved forward and across, from the middle of the bay
 
@@ -22,9 +23,14 @@ func reset() -> void:
 	weapons.clear()
 	seat = null
 	cpu = 0
+	rank = 0
 	lift = 0
 	slide = Vector2i.ZERO
 	add(Block.new(RCGrid.PILOT_CELL, Part.PILOT, RCGrid.PILOT_COLOR))
+
+## Which tier of robot it is, and so which tech points it earns.
+func tier() -> int:
+	return RCTiers.of_rank(rank)
 
 ## Nothing on it but the pilot seat.
 func is_bare() -> bool:
@@ -36,7 +42,8 @@ func add(block: Block) -> void:
 		seat = block
 	if RCGrid.is_weapon(block.type):
 		weapons[block.cell] = block
-	cpu += RCGrid.CPU[block.type]
+	cpu += block.cpu
+	rank += block.rank
 	for c in RCGrid.footprint(block):
 		if RCGrid.build_mask(block, c) != 0:
 			covered.get_or_add(c, []).append(block)
@@ -49,7 +56,8 @@ func remove(cell: Vector3i) -> void:
 	weapons.erase(cell)
 	if block == seat:
 		seat = null
-	cpu -= RCGrid.CPU[block.type]
+	cpu -= block.cpu
+	rank -= block.rank
 	for c in RCGrid.footprint(block):
 		if covered.has(c):
 			covered[c].erase(block)
@@ -163,7 +171,7 @@ func why_not(block: Block, attach_to: Vector3i) -> String:
 		return "Legs only fit on the sides of a block, not the top or bottom"
 	if _mixes(block.type):
 		return "Robots can only use one kind of gun (this one has %ss)" % RCGrid.NAMES[gun_type()]
-	var total: int = cpu + RCGrid.CPU[block.type]
+	var total: int = cpu + block.cpu
 	if total > RCGrid.MAX_CPU:
 		return "Not enough CPU (%d / %d)" % [total, RCGrid.MAX_CPU]
 	if blocks.has(block.cell): # two wedges could share a cell by shape, but parts are told apart by their cell
@@ -177,7 +185,7 @@ func why_not(block: Block, attach_to: Vector3i) -> String:
 	elif block.type == Part.THRUSTER:
 		no_room = "Not enough room for a thruster there: it needs 5 cells by 3 by 3 (turn it: {turn})"
 	elif block.type == Part.MINI_THRUSTER:
-		no_room = "Not enough room for a mini thruster there: it needs 4 cells by 2 by 2 (turn it: {turn})"
+		no_room = "Not enough room for a thruster there: it needs 4 cells by 2 by 2 (turn it: {turn})"
 	elif block.type == Part.ROD_ELBOW:
 		no_room = "Not enough room for the elbow there: it curves through 3 cells by 3 (turn it: {turn})"
 	elif RCGrid.is_rod(block.type):
@@ -459,7 +467,7 @@ func raycast(from: Vector3, dir: Vector3, reach: float, solid := false) -> Dicti
 			tested[block] = true
 			if solid and not RCGrid.is_structural(block.type) and not RCGrid.is_rod(block.type):
 				continue
-			var hit := RCGrid.ray_part(block.type, block.rot, from - Vector3(block.cell), dir)
+			var hit := RCGrid.ray_part(block.kind, block.rot, from - Vector3(block.cell), dir)
 			if hit and (best.is_empty() or hit[0] < best.distance):
 				best = { block = block, distance = hit[0], normal = hit[1] }
 		if best and best.distance <= exit + 1e-4:
@@ -487,7 +495,7 @@ func connected() -> RCDesign:
 ## How far it's raised, and moved if it has been, then each part with the cell it's in. Those are counted from the floor, but
 ## not from where it's been moved to.
 func to_data() -> Array:
-	return [[lift, slide.x, slide.y] if slide else [lift]] + blocks.values().map(func(b: Block) -> Array: return [b.cell.x, b.cell.y, b.cell.z + lift, b.type, b.color, b.rot])
+	return [[lift, slide.x, slide.y] if slide else [lift]] + blocks.values().map(func(b: Block) -> Array: return [b.cell.x, b.cell.y, b.cell.z + lift, b.kind, b.color, b.rot])
 
 ## Whether a row of saved data says where the robot is, rather than being a part.
 static func is_place(row: Variant) -> bool:
@@ -497,7 +505,7 @@ static func is_place(row: Variant) -> bool:
 func from_data(data: Array) -> void:
 	reset()
 	var raised: Array = data.filter(func(d: Variant) -> bool: return is_place(d))
-	var seats: Array = data.filter(func(d: Variant) -> bool: return d is Array and d.size() == 6 and int(d[3]) == Part.PILOT)
+	var seats: Array = data.filter(func(d: Variant) -> bool: return d is Array and d.size() == 6 and RCTiers.is_kind(int(d[3])) and RCTiers.part_of(int(d[3])) == Part.PILOT)
 	if raised:
 		var most := RCGrid.MAX_CELL.z - RCGrid.MIN_CELL.z
 		lift = clampi(int(raised[0][0]), -most, most)
@@ -507,17 +515,17 @@ func from_data(data: Array) -> void:
 	elif seats: # saved when the seat couldn't be moved, so its height says how far the robot is raised
 		lift = clampi(int(seats[0][2]), RCGrid.MIN_CELL.z, RCGrid.MAX_CELL.z) - RCGrid.PILOT_CELL.z
 	if seats:
-		var placed := Block.new(Vector3i(int(seats[0][0]), int(seats[0][1]), int(seats[0][2]) - lift), Part.PILOT, RCGrid.PILOT_COLOR) # it was saved yellow before it had a model
+		var placed := Block.new(Vector3i(int(seats[0][0]), int(seats[0][1]), int(seats[0][2]) - lift), RCTiers.settled(int(seats[0][3])), RCGrid.PILOT_COLOR) # it was saved yellow before it had a model
 		if RCGrid.footprint(placed).all(in_bounds):
 			remove(RCGrid.PILOT_CELL)
 			add(placed)
 	elif raised:
 		remove(RCGrid.PILOT_CELL)
 	for d: Variant in data:
-		if not (d is Array and d.size() == 6):
+		if not (d is Array and d.size() == 6 and RCTiers.is_kind(int(d[3]))):
 			continue
-		var block := Block.new(Vector3i(int(d[0]), int(d[1]), int(d[2]) - lift), int(d[3]), posmod(int(d[4]), RCGrid.PALETTE.size()), posmod(int(d[5]), 24))
-		if not block.type in RCGrid.BUILD_ORDER or cpu + RCGrid.CPU[block.type] > RCGrid.MAX_CPU or blocks.size() >= RCGrid.MAX_BLOCKS:
+		var block := Block.new(Vector3i(int(d[0]), int(d[1]), int(d[2]) - lift), RCTiers.settled(int(d[3])), posmod(int(d[4]), RCGrid.PALETTE.size()), posmod(int(d[5]), 24))
+		if not block.type in RCGrid.BUILD_ORDER or cpu + block.cpu > RCGrid.MAX_CPU or blocks.size() >= RCGrid.MAX_BLOCKS:
 			continue
 		if _mixes(block.type):
 			continue

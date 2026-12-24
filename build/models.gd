@@ -6,7 +6,7 @@ extends RefCounted
 const Part = RCGrid.Part
 const Block = RCGrid.Block
 
-## The models that make up each part (names in parts.glb). A weapon's are its base, its gun, and whatever never moves. Both stand on the same stand.
+## The models that make up each part (names in parts.glb). A weapon's are its base, its gun, and whatever never moves. All but the tier 1 SMG (RCTiers.OWN) stand on the same stand.
 const PIECES := {
 	Part.PILOT: ["PilotSeat"], Part.CUBE: ["Cube"], Part.WEDGE: ["Wedge"], Part.CORNER: ["Corner"], Part.INNER_CORNER: ["InnerCorner"],
 	Part.WHEEL: ["WheelTyre", "WheelSuspension"], Part.HOVER: ["HoverFrame", "HoverRotor"],
@@ -47,7 +47,7 @@ const HOVER_GLOW := 1.1 * LIGHTS
 const HOVER_PIVOT := Vector3(0, 0, 0.06)
 ## Too small for anyone to miss their shadows, on a robot that moves.
 const NO_SHADOW := ["WheelPlate", "WheelKnuckle", "WheelArmUpper", "WheelArmLower", "WheelShockBody", "WheelShockRod", "WheelSpring", "WheelShaft",
-	"PlasmaMount", "PlasmaBase", "HoverRotor", "LegStrutRod", "LegAnkle", "ThrusterPetal", "ThrusterFlame", "NanoFan", "TeslaArcs"]
+	"PlasmaMount", "PlasmaBase", "Smg1Mount", "Smg1Base", "HoverRotor", "LegStrutRod", "LegAnkle", "ThrusterPetal", "ThrusterFlame", "NanoFan", "TeslaArcs"]
 const BEVEL := 0.05 # metres: corners nearer than this are the two sides of one bevel (_with_far)
 const FAR_BLOCK := 0.1 # how wrong Godot should think the simpler blocks are, in metres: on others' robots they take over at about 35 m
 const BLOCKS := ["Cube", "Wedge", "Corner", "InnerCorner"] # these wear by where they are
@@ -174,6 +174,7 @@ static func _load_meshes() -> void:
 		METAL = lit(Color(0.38, 0.40, 0.43), 0.6, 0.4), HULL = lit(Color.WHITE, 0.1, 0.45, true),
 		SKIN = _skin(preload("res://parts/plasma_color.png"), preload("res://parts/plasma_orm.png"), preload("res://parts/plasma_normal.png")),
 		SMGSKIN = _skin(preload("res://parts/smg_color.png"), preload("res://parts/smg_orm.png"), preload("res://parts/smg_normal.png")),
+		SMGONESKIN = _skin(preload("res://parts/smg1_color.png"), preload("res://parts/smg1_orm.png"), preload("res://parts/smg1_normal.png")),
 		RAILSKIN = _skin(preload("res://parts/rail_color.png"), preload("res://parts/rail_orm.png"), preload("res://parts/rail_normal.png")),
 		WHEELSKIN = _skin(preload("res://parts/wheel_color.png"), preload("res://parts/wheel_orm.png"), preload("res://parts/wheel_normal.png")),
 		HOVERSKIN = _skin(preload("res://parts/hover_color.png"), preload("res://parts/hover_orm.png"), preload("res://parts/hover_normal.png")),
@@ -214,6 +215,7 @@ static func _load_meshes() -> void:
 	for type: int in WEAPONS:
 		for piece: String in PIECES[type] if type != Part.NANO else [PIECES[type][1]]: # its stand is the others'
 			glows[piece] = glowing(WEAPONS[type].glow, WEAPONS[type].glow_strength * LIGHTS)
+	glows["Smg1Turret"] = glows["SmgTurret"]
 	_nano_glow = glows["NanoTurret"]
 	glows["NanoBody"] = _nano_glow
 	glows["NanoFan"] = _nano_glow
@@ -514,16 +516,18 @@ static func fill(made: MultiMesh, transforms: Array[Transform3D], colors: Array[
 			made.set_instance_custom_data(i, places[i])
 
 ## Where a part's model sits at rest, from the part's own place.
-static func rest(type: int, model: String) -> Vector3:
+static func rest(kind: int, model: String) -> Vector3:
+	var type := RCTiers.part_of(kind)
 	if RCGrid.is_blade(type):
 		return FLOOR
 	if not WEAPONS.has(type):
 		return HOVER_PIVOT if model == "HoverRotor" else Vector3.ZERO
 	if model == "NanoFan":
-		return FLOOR + WEAPONS[type].hinge + FAN
-	return FLOOR + WEAPONS[type].hinge if model in [PIECES[type][1], "NanoBody"] else FLOOR
+		return FLOOR + RCTiers.gun(kind).hinge + FAN
+	return FLOOR + RCTiers.gun(kind).hinge if model in [RCTiers.pieces(kind)[1], "NanoBody"] else FLOOR
 
-static func _pieces(type: int, driving: bool) -> Array:
+static func _pieces(kind: int, driving: bool) -> Array:
+	var type := RCTiers.part_of(kind)
 	if driving and type == Part.WHEEL:
 		return DRIVE_WHEEL
 	if driving and type == Part.THRUSTER:
@@ -532,7 +536,7 @@ static func _pieces(type: int, driving: bool) -> Array:
 		return DRIVE_MINI_THRUSTER
 	if driving and type == Part.NANO:
 		return DRIVE_NANO
-	return DRIVE_LEG if driving and type == Part.LEG else PIECES[type]
+	return DRIVE_LEG if driving and type == Part.LEG else RCTiers.pieces(kind)
 
 ## Shows a robot. Each part is drawn in the order it's in the design, so whatever moves them can find them.
 func draw(design: RCDesign, driving: bool) -> void:
@@ -553,7 +557,7 @@ func redraw(design: RCDesign, altered: Array, others: Array) -> void:
 	for block: Block in look:
 		if not RCGrid.is_structural(block.type) or block.type == Part.PILOT:
 			continue
-		var model: String = PIECES[block.type][0]
+		var model: String = RCTiers.pieces(block.kind)[0]
 		var shows: bool = design.blocks.get(block.cell) == block and not design.is_buried(block)
 		if shows == _places.has(block):
 			continue
@@ -587,7 +591,7 @@ func wear(block: Block, left: float) -> void:
 func show_wear() -> void:
 	for block: Block in _to_wear:
 		if _places.has(block):
-			_multi[PIECES[block.type][0]].set_instance_color(_places[block], _paint(block))
+			_multi[RCTiers.pieces(block.kind)[0]].set_instance_color(_places[block], _paint(block))
 		for spot: Array in _spots.get(block, []):
 			_multi[spot[0]].set_instance_color(spot[1], _paint(block))
 	_to_wear.clear()
@@ -612,13 +616,13 @@ func _draw_parts(design: RCDesign, driving: bool, parts: Array, but_blocks := fa
 			continue
 		var at := RCGrid.model_transform(block)
 		var color := _paint(block)
-		for model: String in _pieces(block.type, driving):
+		for model: String in _pieces(block.kind, driving):
 			if not transforms.has(model):
 				transforms[model] = [] as Array[Transform3D]
 				colors[model] = [] as Array[Color]
 				places[model] = [] as Array[Color]
 			for copy in PETALS if model == "ThrusterPetal" else 1:
-				transforms[model].append(at.translated_local(rest(block.type, model)))
+				transforms[model].append(at.translated_local(rest(block.kind, model)))
 				colors[model].append(color)
 				if not model in BLOCKS:
 					_spots.get_or_add(block, []).append([model, colors[model].size() - 1])

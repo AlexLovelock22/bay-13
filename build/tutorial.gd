@@ -91,8 +91,8 @@ func _make_steps() -> void:
 			done = func() -> bool: return _garage._page == "blueprints" },
 		{ title = "UNLOCK A PART", page = "blueprints", side = "left", at = _at_blueprint,
 			begin = func() -> void: _garage._blueprints._choose(_part),
-			says = func() -> String: return ("Unlocking costs tech points: yours are in the top corner. Amber parts are ready to unlock, and grey ones need the part before them first.\n\nHold the mouse down on the %s until it's powered up." if _can_unlock \
-				else "Unlocking costs tech points: yours are in the top corner. Hold the mouse down on an amber part to unlock it. Grey ones need the part before them first.\n\nYou've unlocked the %s already, so we'll use that.") % named.call(),
+			says = func() -> String: return ("Unlocking costs tech points of the part's own tier: yours are in the top corner. Amber parts are ready to unlock, and grey ones need the part before them first.\n\nHold the mouse down on the %s until it's powered up." if _can_unlock \
+				else "Unlocking costs tech points of the part's own tier: yours are in the top corner. Hold the mouse down on an amber part to unlock it. Grey ones need the part before them first.\n\nYou've unlocked the %s already, so we'll use that.") % named.call(),
 			next = func() -> String: return "" if _can_unlock else "Next",
 			done = func() -> bool: return _can_unlock and RCStash.is_known(_part) and _garage._blueprints._parts[_part].fill < 0.0 },
 		{ title = "TAKE IT TO THE FORGE", page = "blueprints", side = "left", keys = ["forge"], hints = [[["forge"], "Forge"]],
@@ -122,12 +122,13 @@ func _make_steps() -> void:
 			says = func() -> String: return "Here you put parts on your robot. Have a look round: the mouse turns you.\n\nThen press %s to open your inventory, to select a part to build with." % RCKeys.says("inventory"),
 			done = func() -> bool: return _builder._hud.inventory.is_open() },
 		{ title = "PICK A PART", side = "beside",
+			begin = func() -> void: _builder._hud.inventory._show_tier(1),
 			at = func() -> Dictionary: return { use = [_rect(_builder._hud.inventory._tiles[_to_pick()])] },
 			says = func() -> String: return ("Here's the %s you printed." if _to_pick() == _part and RCStash.many(_part) > _had else "Everything you can build with is in here, like the %s.") % RCGrid.NAMES[_to_pick()].to_lower() + " Click it to pick it up.",
 			done = func() -> bool: return not _builder._hud.inventory.is_open() },
 		{ title = "READY TO BUILD", side = "corner", leaving = true, keys = ["garage"] + FLY,
 			hints = [[["garage"], "Garage"]],
-			says = func() -> String: return "The %s is in your hands now, ready to go on. That can wait for later.\n\nPress %s to go back to the garage. Your robot saves itself." % [RCGrid.NAMES[_builder.part].to_lower(), RCKeys.says("garage")],
+			says = func() -> String: return "The %s is in your hands now, ready to go on. That can wait for later.\n\nPress %s to go back to the garage. Your robot saves itself." % [RCGrid.NAMES[RCTiers.part_of(_builder.part)].to_lower(), RCKeys.says("garage")],
 			done = func() -> bool: return _garage.is_open() and _garage._coming >= 1.0 },
 		{ title = "THAT'S EVERYTHING", page = "garage", side = "below", keys = ["test_area", "multiplayer"], next = "Finish",
 			at = func() -> Dictionary: return { use = [_tab("battle"), _tab("test")] },
@@ -178,7 +179,7 @@ func _pick_part() -> void:
 			_part = part
 			return
 	for part: int in parts:
-		if RCStash.state(part) == RCStash.OPEN and RCStash.tech >= RCStash.tech_cost(part):
+		if RCStash.state(part) == RCStash.OPEN and RCStash.can_pay(part):
 			_part = part
 			_can_unlock = true
 			return

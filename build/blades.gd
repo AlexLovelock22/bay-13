@@ -126,7 +126,7 @@ func _bite(weapon: RCRobot.Weapon, touched: Dictionary) -> void:
 	fx.shake(_robot, 0.7, 0.2)
 	fx.shake(struck.robot, 1.0, 0.25)
 	(struck.robot as RCRobot).show_surge(struck.block, tune.tesla_spread, fx.hostile(_robot))
-	_guns.report(arena.land(RCGrid.Part.TESLA, _robot, touched.from, touched.dir, struck))
+	_guns.report(arena.land(weapon.block.kind, _robot, touched.from, touched.dir, struck))
 
 func _show(delta: float) -> void:
 	var arcs := _robot.models.multi("TeslaArcs").get_rid()

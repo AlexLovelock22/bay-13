@@ -206,14 +206,14 @@ func update(delta: float, seen: Dictionary, view: Transform3D, aim_point: Vector
 			if beam.foe:
 				attacking = true
 				var hurt: Dictionary = _harm.get_or_add(beam.foe, {})
-				hurt[beam.foe_part] = hurt.get(beam.foe_part, 0.0) + tune.nano_damage * delta
+				hurt[beam.foe_part] = hurt.get(beam.foe_part, 0.0) + tune.nano_damage * RCTiers.strength(beam.gun.block.kind) * delta
 		else:
 			beam.tail = beam.tail and not beam.patient
 			beam.on = beam.patient != null and beam.gun != null and _lined_up(beam)
 		if beam.on and beam.patient:
 			on += 1.0
 			if beam.patient.wholeness() < 1.0:
-				_doses[beam.patient] = _doses.get(beam.patient, 0.0) + tune.nano_heal * delta
+				_doses[beam.patient] = _doses.get(beam.patient, 0.0) + tune.nano_heal * RCTiers.strength(beam.gun.block.kind) * delta
 			if not was:
 				fx.sound("nano_start", 0, _robot.middle(), 0.35, 4.0, 40.0, 0.06, 3)
 		_show(beam, delta)

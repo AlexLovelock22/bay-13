@@ -94,6 +94,7 @@ shared modelling tools. Both guns stand on the plasma's stand: new guns should t
 
 SG-12 for comparison: about 11,000 triangles without the stand, 2K texture, 1.5 mm per pixel.
 RG-16: about 27,500 without the stand, 3K texture, 1.2 mm per pixel.
+SG-01, the tier 1 SMG: about 21,300 with a small stand of its own, 2K texture, 1.3 mm per pixel. `FINE` in `bake_part.py` scales its wear down.
 
 Big glowing areas look flat. Break them up: a thin hot line or rings with dark metal between (RG-16's coil), or a ring round a
 dark middle (its muzzle).

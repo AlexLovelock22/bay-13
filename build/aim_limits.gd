@@ -14,16 +14,18 @@ const BESIDE_LOWEST := 8.0 # degrees: a shape right beside the base has to leave
 const BESIDE_HIGHEST := 45.0
 const LIFT_RATE := 3.0 # how fast a gun lifts over something as it turns, next to how fast it turns
 
-static var _undersides := {} # weapon type -> [front, tail]: the lowest the gun comes, by distance from its hinge and from its middle
-static var _sweeps := {} # weapon type -> [where its stand is, where any of it can ever be]: rings round it, by radius and height
+static var _undersides := {} # weapon (RCTiers.shape) -> [front, tail]: the lowest the gun comes, by distance from its hinge and from its middle
+static var _sweeps := {} # the same -> [where its stand is, where any of it can ever be]: rings round it, by radius and height
 static var _fits := {}
 static var _parts := {} # a part next to a weapon -> what it stops: [bin, lowest, highest] in a row
 
 ## Measures every gun while the game loads, so the first drive doesn't wait for it.
 static func warm_up() -> void:
 	for type: int in RCModels.WEAPONS:
-		_underside(type)
-		_sweep(type)
+		for tier in range(1, RCTiers.COUNT + 1):
+			if RCTiers.exists(RCTiers.kind(type, tier)):
+				_underside(RCTiers.shape(RCTiers.kind(type, tier)))
+				_sweep(RCTiers.shape(RCTiers.kind(type, tier)))
 
 ## Whether a block fits round a weapon by its shape, where a whole cube might not: above the base it has to miss
 ## everywhere the gun can ever be. Beside the base the gun lifts over it, so it only has to leave enough aim.
@@ -31,7 +33,7 @@ static func fits(weapon: RCGrid.Block, block: RCGrid.Block) -> bool:
 	if not RCGrid.is_structural(block.type) or block.type == RCGrid.Part.PILOT:
 		return false
 	var offset := block.cell - weapon.cell
-	var key := [weapon.type, weapon.rot, offset, block.type, block.rot]
+	var key := [RCTiers.shape(weapon.kind), weapon.rot, offset, block.type, block.rot]
 	if not _fits.has(key):
 		_fits[key] = _has_room(weapon, block, offset)
 	return _fits[key]
@@ -39,7 +41,7 @@ static func fits(weapon: RCGrid.Block, block: RCGrid.Block) -> bool:
 static func _has_room(weapon: RCGrid.Block, block: RCGrid.Block, offset: Vector3i) -> bool:
 	var to_weapon := RCGrid.rotation_basis(weapon.rot).transposed()
 	var level := roundi((to_weapon * Vector3(offset)).z)
-	var keep_out: Dictionary = _sweep(weapon.type)[1 if level > 0 else 0]
+	var keep_out: Dictionary = _sweep(RCTiers.shape(weapon.kind))[1 if level > 0 else 0]
 	var to_block := RCGrid.rotation_basis(block.rot).transposed()
 	var touching := 0
 	for x in 11:
@@ -68,24 +70,24 @@ static func _has_room(weapon: RCGrid.Block, block: RCGrid.Block, offset: Vector3
 static func _ring(x: float, y: float, up: float) -> Vector2i:
 	return Vector2i(int(Vector2(x, y).length() / RING), floori(up / RING))
 
-static func _sweep(type: int) -> Array:
-	if not _sweeps.has(type):
+static func _sweep(shape: int) -> Array:
+	if not _sweeps.has(shape):
 		RCModels._load_meshes()
 		var stand := {}
-		for p in RCModels.full[RCModels.PIECES[type][0]].get_faces():
+		for p in RCModels.full[RCTiers.pieces(shape)[0]].get_faces():
 			stand[_ring(p.x, p.z, p.y + RCModels.FLOOR.y)] = true
 		var points := {}
-		for p in RCModels.full[RCModels.PIECES[type][1]].get_faces():
+		for p in RCModels.full[RCTiers.pieces(shape)[1]].get_faces():
 			points[Vector3i((Vector3(absf(p.x), p.y, p.z) / 0.03).round())] = p
 		var all := stand.duplicate()
-		var hinge: Vector3 = RCModels.WEAPONS[type].hinge + RCModels.FLOOR
+		var hinge: Vector3 = RCTiers.gun(shape).hinge + RCModels.FLOOR
 		for degrees in range(int(RCGrid.WEAPON_MIN_PITCH), int(RCGrid.WEAPON_MAX_PITCH) + 1, 2):
 			var tilt := Basis(Vector3.RIGHT, -deg_to_rad(degrees))
 			for p: Vector3 in points.values():
 				var at := tilt * p + hinge
 				all[_ring(at.x, at.z, at.y)] = true
-		_sweeps[type] = [stand, all]
-	return _sweeps[type]
+		_sweeps[shape] = [stand, all]
+	return _sweeps[shape]
 
 ## Lowest and highest tilt for each way round, in radians. Counted from the weapon's front.
 static func of(design: RCDesign, weapon: RCGrid.Block) -> PackedVector2Array:
@@ -122,11 +124,11 @@ static func at(limits: PackedVector2Array, yaw: float) -> Vector2:
 
 # What one part in one cell stops.
 static func _stopped_by(weapon: RCGrid.Block, offset: Vector3i, part: RCGrid.Block, level: int) -> PackedFloat32Array:
-	var key := [weapon.type, weapon.rot, offset, part.type, part.rot, weapon.cell + offset - part.cell]
+	var key := [RCTiers.shape(weapon.kind), weapon.rot, offset, RCTiers.shape(part.kind), part.rot, weapon.cell + offset - part.cell]
 	if _parts.has(key):
 		return _parts[key]
-	var underside: Array = _underside(weapon.type)
-	var hinge: Vector3 = RCModels.WEAPONS[weapon.type].hinge + RCModels.FLOOR
+	var underside: Array = _underside(RCTiers.shape(weapon.kind))
+	var hinge: Vector3 = RCTiers.gun(weapon.kind).hinge + RCModels.FLOOR
 	var basis := RCGrid.rotation_basis(weapon.rot)
 	var middle := basis.transposed() * Vector3(offset)
 	var lowest := {}
@@ -137,7 +139,7 @@ static func _stopped_by(weapon: RCGrid.Block, offset: Vector3i, part: RCGrid.Blo
 			var x := middle.x + lerpf(-0.49, 0.49, i / (SAMPLES - 1.0))
 			var y := middle.y + lerpf(-0.49, 0.49, j / (SAMPLES - 1.0))
 			var from := Vector3(x, y, level + 1.5)
-			var hit := RCGrid.ray_part(part.type, part.rot, basis * from + Vector3(weapon.cell - part.cell), basis * Vector3(0, 0, -1))
+			var hit := RCGrid.ray_part(part.kind, part.rot, basis * from + Vector3(weapon.cell - part.cell), basis * Vector3(0, 0, -1))
 			if not hit or hit[0] > 1.99:
 				continue
 			var up := minf(from.z - hit[0], level + 0.5) * RCGrid.CELL - hinge.y
@@ -176,15 +178,15 @@ static func _stopped_by(weapon: RCGrid.Block, offset: Vector3i, part: RCGrid.Blo
 	return stops
 
 # The gun held level, seen from its hinge: the lowest angle it fills, in front and behind.
-static func _underside(type: int) -> Array:
-	if _undersides.has(type):
-		return _undersides[type]
+static func _underside(shape: int) -> Array:
+	if _undersides.has(shape):
+		return _undersides[shape]
 	RCModels._load_meshes()
 	var rough: Array[PackedFloat32Array] = [PackedFloat32Array(), PackedFloat32Array()]
 	for side in rough:
 		side.resize(ALONG * ACROSS)
 		side.fill(INF)
-	var corners: PackedVector3Array = RCModels.full[RCModels.PIECES[type][1]].get_faces()
+	var corners: PackedVector3Array = RCModels.full[RCTiers.pieces(shape)[1]].get_faces()
 	for i in range(0, corners.size(), 3):
 		var a := corners[i]
 		var ab := corners[i + 1] - a
@@ -209,5 +211,5 @@ static func _underside(type: int) -> Array:
 					for c in range(maxi(column - 1, 0), mini(column + 2, ACROSS)):
 						least = minf(least, rough[side][r * ACROSS + c])
 				smooth[side][row * ACROSS + column] = least
-	_undersides[type] = smooth
+	_undersides[shape] = smooth
 	return smooth

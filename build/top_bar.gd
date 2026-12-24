@@ -26,6 +26,13 @@ var coming := 1.0: ## 0 is out of sight above the screen.
 		if coming != to:
 			coming = to
 			queue_redraw()
+var tier := 1: ## Which tier of tech points it shows.
+	set(to):
+		if tier != to:
+			tier = to
+			_purse[0] = float(RCStash.points(to))
+			_gain[0] = 0.0
+			queue_redraw()
 var _over := ""
 var _down := ""
 var _warm := {} # tab -> how lit up it is, 0 to 1
@@ -144,12 +151,12 @@ func _process(delta: float) -> void:
 		RCStash.load_it()
 		if _stash >= 0:
 			for i in 2:
-				_gain[i] = maxf(_gain[i], float(roundi(_purse[i]) != [RCStash.tech, RCStash.bolts][i]))
+				_gain[i] = maxf(_gain[i], float(roundi(_purse[i]) != [RCStash.points(tier), RCStash.bolts][i]))
 		else:
-			_purse = [float(RCStash.tech), float(RCStash.bolts)]
+			_purse = [float(RCStash.points(tier)), float(RCStash.bolts)]
 		_stash = RCStash.version
 	for i in 2:
-		var amount: float = [RCStash.tech, RCStash.bolts][i]
+		var amount: float = [RCStash.points(tier), RCStash.bolts][i]
 		if _purse[i] != amount or _gain[i] > 0.0:
 			_purse[i] = lerpf(_purse[i], amount, 1.0 - exp(-7.0 * delta)) if absf(_purse[i] - amount) > 0.6 else amount
 			_gain[i] = move_toward(_gain[i], 0.0, delta * 2.0)
@@ -278,9 +285,9 @@ func _draw_purse() -> void:
 	draw_polyline(PackedVector2Array([shape[0], shape[3], shape[2]]), RCUi.EDGE, 2.0, true)
 	for i in 2:
 		var at := Vector2(x + [10.0, 116.0][i], y + 23.0)
-		RCCoin.draw(self, i, at, 13.0 + 3.0 * _gain[i], 1.0 + _gain[i])
+		RCCoin.draw(self, i, at, 13.0 + 3.0 * _gain[i], 1.0 + _gain[i], tier)
 		draw_string(RCUi.font(700), at + Vector2(20, 2), RCCoin.spaced(roundi(_purse[i])), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)
-		draw_string(RCUi.font(600), at + Vector2(20, 14), ["TECH POINTS", "BOLTS"][i], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.62, 0.68, 0.72))
+		draw_string(RCUi.font(600), at + Vector2(20, 14), ["T%d POINTS" % tier, "BOLTS"][i], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.62, 0.68, 0.72))
 
 ## The game's name painted by one end of the rail, and how fast it's running.
 func _draw_ends() -> void:

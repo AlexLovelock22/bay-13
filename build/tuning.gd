@@ -58,13 +58,13 @@ extends Resource
 @export var thruster_upright := 7.0 ## How firmly they keep it level in the air.
 @export var thruster_turn_rate := 1.8 ## rad/s, in the air.
 @export_group("Weapons") # what's more than a part has left always goes on to those joined to it: RCRobot._route()
-@export var laser_damage := 100.0 ## Per shot, to the part it hits. A cube has 200 health.
+@export var laser_damage := 100.0 ## Per shot, to the part it hits, if tier 1 fired as slowly as tier 5: it does 62, and tier 5 does 506 (RCTiers.strength). A cube has 200 health.
 @export var laser_shared := 0.5 ## And this much of that again, shared out between the parts joined to it.
 @export var laser_reach := 1 ## How many parts out that goes, less in each. Further if there are only a few.
 @export var laser_near := 60.0 ## Metres they do all of that within.
 @export var laser_far := 400.0 ## Metres off by which it's down to its least. They still reach right across the map.
 @export var laser_least := 0.57 ## How much of it that is: what takes 2 shots up close takes 3.5 from there.
-@export var laser_refire := 0.8 ## Seconds between shots of one SMG. Up to six take turns, so more fire faster.
+@export var laser_refire := 0.8 ## Seconds between shots of one tier 5 SMG. Lower tiers are quicker, down to 0.5 (RCTiers.SLOWER). Up to six take turns, so more fire faster.
 @export var laser_spread := 1.6 ## Degrees shots can go astray by, once the trigger's been held a while. The first ones go exactly where you aim.
 @export var laser_steady := 0.3 ## Seconds of holding the trigger before they start to.
 @export var laser_unsteady := 1.0 ## Seconds from then until it's at its worst.

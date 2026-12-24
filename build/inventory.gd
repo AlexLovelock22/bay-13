@@ -10,6 +10,7 @@ const SECTIONS := {
 	"WEAPONS": [Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO, Part.TESLA],
 }
 const ROD := "Very light, and only its two ends take other parts. Look anywhere along it to build on from its free end. Easy to break, and whatever it alone was holding falls off."
+const THRUSTER := "Pushes the way it points, so turn it before you place it ({turn}). Forward ones fire on {ahead}, backward ones on {back}, upward ones on {higher}. One off to a side turns the robot, and helps it steer. Heavy robots need more of them."
 const ABOUT := {
 	Part.PILOT: "Where you sit. Every robot needs one, and everything has to connect to it. Goes on top of a block, or on the front of one.",
 	Part.CUBE: "The basic building block. Everything else fixes to its faces.",
@@ -23,9 +24,9 @@ const ABOUT := {
 	Part.WHEEL: "Fixes to the left or right side of a block. Front wheels steer, back ones help.",
 	Part.HOVER: "Fixes to the side of a block and holds the robot off the ground. {^higher} and {lower_down} change the height.",
 	Part.LEG: "Fixes to the side of a block and stands two cells below it. Walks over rough ground, faster the longer it keeps going. {^higher} jumps, {lower_down} crouches.",
-	Part.THRUSTER: "Pushes the way it points, so turn it before you place it ({turn}). Forward ones fire on {ahead}, backward ones on {back}, upward ones on {higher}. One off to a side turns the robot, and helps it steer. Heavy robots need more of them.",
-	Part.MINI_THRUSTER: "The small version: about a third of the push, for a third of the room. Works just like the big one, and is handy for turning, for lifting a light robot, or for filling a gap.",
-	Part.LASER: "Hits at once, hurting the part it hits most and those round it a little, and swivels as fast as you can aim. Up to six take turns, so more of them fire faster. Hold {second} to zoom.",
+	Part.THRUSTER: "The big one: 5 cells by 3 by 3. " + THRUSTER,
+	Part.MINI_THRUSTER: THRUSTER,
+	Part.LASER: "Hits at once, hurting the part it hits most and those round it a little, and swivels as fast as you can aim. Up to six take turns, so more of them fire faster. Low tiers fire quickest; high ones hit harder. Hold {second} to zoom.",
 	Part.PLASMA: "Lobs shells that explode. Up to six fire together, then take 4 seconds to reload. Medium swivel speed. Hold {second} to zoom.",
 	Part.RAIL: "A sniper's gun: one click, one shot, punching deep into a small spot. Each holds one shot, up to six in all. {^reload} reloads the lot in 15 seconds. Swivels slowly; hold {second} to zoom.",
 	Part.NANO: "Heals other robots, and grows back the parts they've lost. Up to six beams at once. {^fire} puts them all on one ally; {second} shares them between every hurt ally in range. {^fire} also burns enemies, more slowly than it heals.",
@@ -39,7 +40,7 @@ signal picked(part: int)
 signal deleted # the whole robot, once they've said they're sure
 signal closed
 
-static var _icons := {} # part -> its picture
+static var _icons := {} # kind -> its picture. Tiers that look the same share one
 
 var _tiles := {} # part -> RCPartTile
 var _headings: Array[Control] = []
@@ -56,8 +57,11 @@ var _bars: Array[RCGauge] = []
 var _amounts: Array[Label] = []
 var _amounts_shown: Array[float] = [0.0, 0.0, 0.0]
 var _budget := RCGauge.new(60, 16.0)
+var _rank := RCUi.text(18, Color.WHITE, 600)
 var _budget_text := RCUi.text(17, Color.WHITE, 600)
-var _held := Part.CUBE
+var _tiers := RCTierRow.new()
+var _tier := 1 # the one that's shown
+var _held := Part.CUBE # a kind, as are these
 var _shown := -1 # the part that's being described
 var _back_in := -1.0 # seconds till it goes back to the one in hand
 var _armed := -1
@@ -74,10 +78,14 @@ static func _text(size_: int, color: Color) -> Label:
 static func _box(back: Color, border := Color.TRANSPARENT, margin := 10) -> StyleBoxFlat:
 	return RCUi.box(back, border, margin)
 
+## What a part's for, and how that tier of it is better.
+static func about(kind: int) -> String:
+	return RCTiers.better(kind) + RCKeys.fill(ABOUT[RCTiers.part_of(kind)])
+
 ## Puts a part's models in there, and says how much room they take.
 static func pieces(part: int, into: Node3D) -> AABB:
 	var bounds := AABB()
-	for model: String in RCModels.PIECES[part]:
+	for model: String in RCTiers.pieces(part):
 		var node := MeshInstance3D.new()
 		node.mesh = RCModels.meshes[model]
 		node.position = RCModels.rest(part, model)
@@ -87,16 +95,18 @@ static func pieces(part: int, into: Node3D) -> AABB:
 	return bounds
 
 ## A picture of a part, taken once by a little studio of its own.
-func icon(part: int) -> Texture2D:
+func icon(kind: int) -> Texture2D:
+	var part := RCTiers.shape(kind)
 	if not _icons.has(part):
 		var models := Node3D.new()
 		var bounds := pieces(part, models)
 		var from := Vector3(-0.75, 0.6, 1.0).normalized()
-		if part == Part.WHEEL:
+		var type := RCTiers.part_of(part)
+		if type == Part.WHEEL:
 			from = Vector3(-1.0, 0.4, 0.7).normalized()
-		elif part == Part.LEG or RCGrid.is_rod(part):
+		elif type == Part.LEG or RCGrid.is_rod(type):
 			from = Vector3(-1.0, 0.35, 0.45).normalized()
-		var room := studio(Vector2i(ICON, ICON), bounds, from, 2.3 if RCGrid.is_structural(part) or RCGrid.is_rod(part) else 1.65)
+		var room := studio(Vector2i(ICON, ICON), bounds, from, 2.3 if RCGrid.is_structural(type) or RCGrid.is_rod(type) else 1.65)
 		room.add_child(models)
 		add_child(room)
 		_icons[part] = ImageTexture.new()
@@ -156,6 +166,8 @@ func _ready() -> void:
 	var hint := _text(16, QUIET)
 	hint.text = "Click a part to build with it    Q: close"
 	top.add_child(hint)
+	top.add_child(_tiers)
+	_tiers.picked.connect(_show_tier)
 	_delete = RCSettings._button(top, "Delete robot", ask_delete.bind(false))
 	_delete.custom_minimum_size.x = 130
 	RCConfirm.redden(_delete, 0.45)
@@ -194,7 +206,7 @@ func _ready() -> void:
 		row.add_child(named)
 		var bar := RCGauge.new(20)
 		bar.color = stat[2]
-		bar.most = stat[1].values().max()
+		bar.most = stat[1].values().max() * (RCTiers.strength(RCTiers.kind(0, RCTiers.COUNT)) if stat[0] == "HEALTH" else 1.0)
 		bar.size_flags_horizontal = SIZE_EXPAND_FILL
 		row.add_child(bar)
 		var amount := RCUi.text(18, Color.WHITE, 600)
@@ -203,6 +215,14 @@ func _ready() -> void:
 		row.add_child(amount)
 		_bars.append(bar)
 		_amounts.append(amount)
+
+	var ranked := HBoxContainer.new()
+	side.add_child(ranked)
+	var ranking := RCUi.text(15, QUIET, 600)
+	ranking.text = "ROBO RANKING"
+	ranking.size_flags_horizontal = SIZE_EXPAND_FILL
+	ranked.add_child(ranking)
+	ranked.add_child(_rank)
 
 	# The robot's CPU, and what this part would add to it.
 	var budget := HBoxContainer.new()
@@ -261,10 +281,10 @@ func ask_delete(alone: bool) -> void:
 
 func _tile(part: int) -> RCPartTile:
 	var tile := RCPartTile.new(part, icon(part))
-	tile.pressed.connect(func() -> void: picked.emit(part))
+	tile.pressed.connect(func() -> void: picked.emit(tile.part))
 	tile.mouse_entered.connect(func() -> void:
 		_back_in = -1.0
-		_describe(part))
+		_describe(tile.part))
 	tile.mouse_exited.connect(func() -> void: _back_in = 0.25)
 	_tiles[part] = tile
 	return tile
@@ -289,22 +309,15 @@ func open(held: int, design: RCDesign, endless := false) -> void:
 	_cpu = design.cpu
 	_counts = {}
 	for block: RCGrid.Block in design.blocks.values():
-		_counts[block.type] = _counts.get(block.type, 0) + 1
+		_counts[block.kind] = _counts.get(block.kind, 0) + 1
+	_held = held
+	_tier = RCTiers.tier_of(held)
+	_set_tiles(0.12)
 	var down := 0
 	for section: String in SECTIONS:
 		var line := _headings[down]
 		line.offset_transform_scale = Vector2(0, 1)
 		RCUi.move(line, Tween.TRANS_CUBIC).tween_property(line, "offset_transform_scale:x", 1.0, 0.45).set_delay(0.1 + 0.05 * down)
-		var along := 0
-		for part: int in SECTIONS[section]:
-			var tile: RCPartTile = _tiles[part]
-			tile.locked = _locked(part)
-			tile.disabled = tile.locked
-			tile.held = part == held
-			tile.count = _counts.get(part, 0)
-			tile.left = _left(part)
-			tile.roll_up(0.12 + 0.035 * (along + down))
-			along += 1
 		down += 1
 	_budget.empty()
 	_budget.value = _cpu
@@ -324,6 +337,35 @@ func open(held: int, design: RCDesign, endless := false) -> void:
 	_panel.arrive()
 	_fade(1.0, 0.2)
 
+# Every part, in the tier that's shown. Their shutters roll up one after another, from this long after.
+func _set_tiles(after: float) -> void:
+	_tiers.show_tier(_tier, func(tier: int) -> bool: return _endless or tier == 1 or SECTIONS.values().any(func(list: Array) -> bool:
+		return list.any(func(part: int) -> bool: return RCStash.many(RCTiers.kind(part, tier)) > 0)))
+	var down := 0
+	for section: String in SECTIONS:
+		var along := 0
+		for part: int in SECTIONS[section]:
+			var tile: RCPartTile = _tiles[part]
+			var kind := RCTiers.kind(part, _tier)
+			tile.visible = RCTiers.exists(kind)
+			tile.show_kind(kind, icon(kind))
+			tile.locked = _locked(kind)
+			tile.disabled = tile.locked
+			tile.held = kind == _held
+			tile.count = _counts.get(kind, 0)
+			tile.left = _left(kind)
+			tile.roll_up(after + 0.035 * (along + down))
+			along += 1
+		down += 1
+
+func _show_tier(tier: int) -> void:
+	if tier == _tier:
+		return
+	_tier = tier
+	_set_tiles(0.0)
+	var kind := RCTiers.at(RCTiers.part_of(_shown), tier)
+	_describe(kind if kind >= 0 else RCTiers.kind(Part.CUBE, tier))
+
 func close() -> void:
 	if not _open:
 		return
@@ -341,31 +383,36 @@ func _fade(to: float, seconds: float) -> void:
 
 ## How many more of it could go on.
 func _left(part: int) -> int:
-	return maxi(RCStash.many(part) - _counts.get(part, 0), 0) if not (_endless or RCStash.is_endless(part)) else RCStash.MOST
+	return maxi(RCStash.many(part) - _counts.get(part, 0), 0) if not (_endless or RCStash.is_endless(part) and RCStash.is_known(part)) else RCStash.MOST
 
 # Robots carry one kind of gun, and one pilot seat, and no more of anything than there are.
-func _locked(part: int) -> bool:
-	return not _left(part) or part == Part.PILOT and _seated or RCGrid.is_weapon(part) and not RCGrid.is_blade(part) and _armed >= 0 and _armed != part
+func _locked(kind: int) -> bool:
+	var part := RCTiers.part_of(kind)
+	return not _left(kind) or part == Part.PILOT and _seated or RCGrid.is_weapon(part) and not RCGrid.is_blade(part) and _armed >= 0 and _armed != part
 
 func _describe(part: int) -> void:
 	if part == _shown:
 		return
 	_shown = part
 	_view.show_part(part, true)
-	_name.text = RCGrid.NAMES[part].to_upper()
-	_about.text = RCKeys.fill(ABOUT[part])
-	if part == Part.PILOT and _seated:
+	_name.text = RCTiers.named(part).to_upper()
+	_about.text = about(part)
+	_rank.text = "+" + RCTiers.says_rank(RCTiers.rank(part))
+	_rank.add_theme_color_override("font_color", RCTiers.colour(RCTiers.tier_of(part)).lightened(0.2))
+	if RCTiers.part_of(part) == Part.PILOT and _seated:
 		_about.text = RCKeys.fill("This robot has its pilot seat. Take the seat off with {remove}, then put it somewhere else.")
-	elif not RCStash.many(part):
+	elif _left(part) == 0 and not RCStash.is_known(part) and RCStash.is_endless(part):
+		_about.text = "Unlock its blueprint first. After that there's no end to them."
+	elif not _endless and not RCStash.many(part):
 		_about.text = "You have its blueprint, but none to build with. Print some in the Forge." if RCStash.is_known(part) else "Unlock its blueprint first, then print some in the Forge."
 	elif not _left(part):
 		_about.text = "All %d of yours are on this robot. Print more in the Forge." % RCStash.many(part)
 	elif _locked(part):
 		_about.text = "Robots carry one kind of gun. Remove this robot's %ss to use these." % RCGrid.NAMES[_armed]
-	elif part == Part.LEG:
+	elif RCTiers.part_of(part) == Part.LEG:
 		_about.text += " Carries %d kg." % RCGrid.LEG_CARRY
 	_about.add_theme_color_override("font_color", RCUi.AMBER if _locked(part) else QUIET)
-	_budget.extra = 0.0 if _locked(part) else float(RCGrid.CPU[part])
+	_budget.extra = 0.0 if _locked(part) else float(RCTiers.cpu(part))
 	_budget_text.text = "%d / %d" % [_cpu, RCGrid.MAX_CPU] + ("   +%d" % _budget.extra if _budget.extra else "")
 	# The words write themselves out and the numbers run up.
 	if _reading:
@@ -375,7 +422,7 @@ func _describe(part: int) -> void:
 	_about.visible_ratio = 0.0
 	_reading.tween_property(_name, "visible_ratio", 1.0, 0.16)
 	_reading.tween_property(_about, "visible_ratio", 1.0, 0.35).set_delay(0.05)
-	var worth: Array[float] = [RCGrid.CPU[part], RCGrid.HEALTH[part], RCGrid.MASS[part]]
+	var worth: Array[float] = [RCTiers.cpu(part), RCTiers.health(part), RCTiers.mass(part)]
 	for i in 3:
 		_bars[i].value = worth[i]
 		_reading.tween_method(_count.bind(i), _amounts_shown[i], worth[i], 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)

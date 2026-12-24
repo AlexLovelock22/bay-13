@@ -17,7 +17,7 @@ const INK := Color(0.05, 0.055, 0.065) # on the plate
 const MENDED := Color(0.45, 0.95, 0.62)
 const LOST := Color(1.0, 0.10, 0.08)
 
-static var _portraits := {} # part -> its picture
+static var _portraits := {} # kind (RCTiers.shape) -> its picture
 
 var drive: RCDrive
 var _robot: RCRobot
@@ -56,8 +56,13 @@ func _process(delta: float) -> void:
 		_gain = 0.0
 		_knock = 0.0
 		_named = drive.robot_name().to_upper()
-		_tier = RCGrid.tier(_robot.parts.reduce(func(sum: int, b: RCGrid.Block) -> int: return sum + RCGrid.CPU[b.type], 0))
-		_part = maxi(_robot.design.weapon_type(), RCGrid.Part.PILOT)
+		_tier = _robot.design.tier()
+		var armed := _robot.design.weapon_type()
+		_part = RCGrid.Part.PILOT
+		for weapon: RCGrid.Block in _robot.design.weapons.values():
+			if weapon.type == armed:
+				_part = RCTiers.shape(weapon.kind)
+				break
 		_take_portrait(_part)
 	_time += delta
 	var now := _robot.wholeness()
@@ -129,7 +134,7 @@ func _frame() -> void:
 	_shade([Vector2(long, 17), Vector2(last + 9, 17), Vector2(last - 3, 36), Vector2(long - 12, 36)], Color(0.24, 0.27, 0.30, 0.92), Color(0.15, 0.17, 0.19, 0.92))
 	_shade([Vector2(20, 17), Vector2(long + 9, 17), Vector2(long - 3, 36), Vector2(20, 36)], Color(0.07, 0.08, 0.095, 0.95), Color(0.035, 0.04, 0.05, 0.95))
 	_strip.draw_string(font, Vector2(52, 31), _named, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, WHITE)
-	_strip.draw_string(RCUi.font(600, 88), Vector2(long + 13, 31), tier, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, RCUi.AMBER)
+	_strip.draw_string(RCUi.font(600, 88), Vector2(long + 13, 31), tier, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, RCTiers.colour(_tier))
 
 # As much of a brick as is between two shares of the robot's health.
 func _brick(i: int, from: float, to: float, color: Color) -> void:

@@ -213,7 +213,7 @@ func _mode() -> Dictionary:
 func _tell() -> void:
 	var design: RCDesign = $"../Builder".design
 	_robot.text = RCGarage.name_of(RCGarage.current())
-	_robot_about.text = "%d / %d CPU    %d parts" % [design.cpu, RCGrid.MAX_CPU, design.blocks.size()] if design.seat else "It needs a pilot seat before it can fight"
+	_robot_about.text = "T%d    %d / %d CPU    %d parts" % [design.tier(), design.cpu, RCGrid.MAX_CPU, design.blocks.size()] if design.seat else "It needs a pilot seat before it can fight"
 	_robot_about.add_theme_color_override("font_color", RCInventory.QUIET if design.seat else RCUi.RED)
 	_robot_kind.texture = RCMatchHud.CLASSES.get(design.weapon_type())
 	var x := 116.0 if _robot_kind.texture else 52.0

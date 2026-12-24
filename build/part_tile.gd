@@ -5,7 +5,7 @@ extends Button
 const PLATE := 48.0 # how tall the name plate is
 const HALF := 0.46
 
-var part := 0
+var part := 0 # its kind: the part and its tier
 var picture: Texture2D
 var count := 0
 var held := false
@@ -39,6 +39,13 @@ func _init(of: int, icon_: Texture2D) -> void:
 			_speed += 5.0) # the shutter rattles
 	mouse_exited.connect(func() -> void: _settled = false)
 	button_down.connect(func() -> void: _press = 1.0)
+
+## Another tier of the same part.
+func show_kind(kind: int, icon_: Texture2D) -> void:
+	part = kind
+	picture = icon_
+	_settled = false
+	queue_redraw()
 
 ## Shut, and then open after this long.
 func roll_up(after: float) -> void:
@@ -87,22 +94,23 @@ func _draw() -> void:
 		var shine := Color(1, 1, 1, 0.16 * sin(_sweep * PI))
 		draw_colored_polygon(PackedVector2Array([Vector2(x + 24, 3), Vector2(x + 40, 3), Vector2(x + 16, floor_), Vector2(x, floor_)]), shine)
 	_draw_shutter(floor_)
+	RCTierRow.badge(self, Vector2(size.x - 3, 3), RCTiers.tier_of(part), 22.0)
 
 	_plate.bg_color = RCUi.ARMOUR.darkened(0.36) if locked else RCUi.ARMOUR.darkened(0.10).lerp(Color.WHITE, glow * 0.9)
 	draw_style_box(_plate, Rect2(3, floor_, size.x - 6, PLATE - 3))
 	draw_rect(Rect2(3, floor_, size.x - 6, 3), RCUi.EDGE.lerp(RCUi.CYAN, glow))
-	draw_string(RCUi.font(700, 90), Vector2(12, floor_ + 22), RCGrid.NAMES[part].to_upper(), HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 16, RCUi.INK)
+	draw_string(RCUi.font(700, 90), Vector2(12, floor_ + 22), RCGrid.NAMES[RCTiers.part_of(part)].to_upper(), HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 16, RCUi.INK)
 	if shop:
 		_draw_price(floor_ + 34)
 		return _draw_clamps()
-	draw_string(RCUi.font(600), Vector2(12, floor_ + 39), "%d CPU" % RCGrid.CPU[part], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(RCUi.INK, 0.8))
+	draw_string(RCUi.font(600), Vector2(12, floor_ + 39), "%d CPU" % RCTiers.cpu(part), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(RCUi.INK, 0.8))
 	if left < RCStash.MOST or count:
 		draw_string(RCUi.font(700 if left < RCStash.MOST else 600), Vector2(12, floor_ + 39), "%d LEFT" % left if left < RCStash.MOST else "%d FITTED" % count, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 28, 13, Color(RCUi.INK, 0.8))
 	_draw_clamps()
 
 func _draw_price(y: float) -> void:
 	var own := RCStash.many(part)
-	if RCStash.is_endless(part):
+	if RCStash.is_endless(part) and RCStash.is_known(part):
 		draw_string(RCUi.font(600), Vector2(12, y + 5), "FREE", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(RCUi.INK, 0.8))
 		return
 	if RCStash.is_known(part):

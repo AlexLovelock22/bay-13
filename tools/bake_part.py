@@ -1,7 +1,7 @@
 """Paints a weapon: unwraps art/<name>.blend and bakes worn paint, grime, edge wear, panel lines and markings
 -> parts/<name>_color.png (alpha: how much the robot's paint colour shows), <name>_orm.png, <name>_normal.png.
 
-    blender -b art/smg.blend --python tools/bake_part.py -- smg          (or plasma, rail, wheel, hover, buildgun, seat, leg, thruster, minithruster, rod, nano, tesla)
+    blender -b art/smg.blend --python tools/bake_part.py -- smg          (or smg1, plasma, rail, wheel, hover, buildgun, seat, leg, thruster, minithruster, rod, nano, tesla)
 
 The look of each material is in paint(), the same for every weapon. The markings come from tools/<name>_markings.py.
 Saves the .blend with its new UVs.
@@ -12,15 +12,16 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT, ART = os.path.join(ROOT, "parts"), os.path.join(ROOT, "art")
 NAME = sys.argv[sys.argv.index("--") + 1]
-SIZE = {"plasma": 4096, "smg": 2048, "rail": 3072, "wheel": 3072, "hover": 2048, "buildgun": 2048, "seat": 3072, "leg": 4096, "thruster": 4096, "minithruster": 3072, "rod": 2048, "nano": 3072, "tesla": 4096}[NAME]
+SIZE = {"plasma": 4096, "smg": 2048, "smg1": 2048, "rail": 3072, "wheel": 3072, "hover": 2048, "buildgun": 2048, "seat": 3072, "leg": 4096, "thruster": 4096, "minithruster": 3072, "rod": 2048, "nano": 3072, "tesla": 4096}[NAME]
 objs = [o for o in bpy.data.objects if o.type == "MESH" and not o.name.startswith("OTHER")]   # those are only there to shade the rest
 # Where the markings go on SHELL: rolled round the plasma's drum (axis height, from, to), or laid on the others from
 # the sides and above (axis height, from, to, height of each band).
 DRUM = (0.205, -0.14, 0.36)
 CLEAN = NAME in ("wheel", "hover")
 WORN = 0.0 if CLEAN or NAME in ("buildgun", "seat", "leg", "thruster", "minithruster", "rod") else 1.0                                    # how much paint is chipped off
+FINE = {"smg1": 0.75}.get(NAME, 1.0)                                        # how big its wear is: small parts get finer chips and grime
 WHEEL = 1.50                                                              # seen along its axle: the width of its markings
-FLAT = {"smg": (0.185, -0.50, 1.10, 0.50), "rail": (0.205, -0.55, 1.64, 0.60), "buildgun": (0.0, -0.45, 0.45, 0.50), "seat": (0.5, -0.25, 0.75, 1.50), "leg": (-0.665, -0.38, 1.52, 2.47), "thruster": (0.40, -1.25, 1.25, 1.30), "minithruster": (0.20, -1.05, 0.80, 0.90), "rod": (-0.170, -0.25, 0.25, 0.60), "nano": (0.30, -0.50, 1.30, 1.00), "tesla": (0.0, 0.0, 2.0, 0.50)}
+FLAT = {"smg": (0.185, -0.50, 1.10, 0.50), "smg1": (0.132, -0.225, 0.375, 0.375), "rail": (0.205, -0.55, 1.64, 0.60), "buildgun": (0.0, -0.45, 0.45, 0.50), "seat": (0.5, -0.25, 0.75, 1.50), "leg": (-0.665, -0.38, 1.52, 2.47), "thruster": (0.40, -1.25, 1.25, 1.30), "minithruster": (0.20, -1.05, 0.80, 0.90), "rod": (-0.170, -0.25, 0.25, 0.60), "nano": (0.30, -0.50, 1.30, 1.00), "tesla": (0.0, 0.0, 2.0, 0.50)}
 
 
 def image(name, size=SIZE):
@@ -62,11 +63,11 @@ def paint(m, marks, dents):
     where = new("ShaderNodeTexCoord").outputs["Object"]
     def noise(scale, detail=5.0, stretch=(1, 1, 1), shift=0.0):
         at = new("ShaderNodeMapping", Vector=where, Scale=stretch, Location=(shift, shift, shift)).outputs[0]
-        return new("ShaderNodeTexNoise", Vector=at, Scale=scale, Detail=detail, Roughness=.62).outputs[0]
+        return new("ShaderNodeTexNoise", Vector=at, Scale=scale / FINE, Detail=detail, Roughness=.62).outputs[0]
     geo = new("ShaderNodeNewGeometry")
     bevel = nt.nodes.new("ShaderNodeBevel")
     bevel.samples = 8
-    bevel.inputs["Radius"].default_value = .005
+    bevel.inputs["Radius"].default_value = .005 * FINE
     dot = nt.nodes.new("ShaderNodeVectorMath")
     dot.operation = "DOT_PRODUCT"
     put(dot.inputs[0], bevel.outputs[0])
@@ -74,7 +75,7 @@ def paint(m, marks, dents):
     edge = ramp(math_("SUBTRACT", 1.0, dot.outputs["Value"]), .0, .12)
     ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
     ao.samples = 16
-    ao.inputs["Distance"].default_value = .07
+    ao.inputs["Distance"].default_value = .07 * FINE
     open_ = ao.outputs["AO"]
     blotch, fine, streak = noise(9), noise(70, shift=3), noise(16, 6, (2.2, 2.2, .35), 7)
     # Paint chips along edges, and a few scattered ones; grime where it's closed in and in streaks.
@@ -131,7 +132,7 @@ def paint(m, marks, dents):
         height = math_("SUBTRACT", height, math_("MULTIPLY", chip, .5))
     elif name == "HAZARD":
         xyz = new("ShaderNodeSeparateXYZ", Vector=where).outputs
-        stripe = math_("GREATER_THAN", math_("FRACT", math_("MULTIPLY", math_("ADD", math_("ADD", xyz[0], xyz[1]), xyz[2] if CLEAN else 0.0), 38.0)), .5)
+        stripe = math_("GREATER_THAN", math_("FRACT", math_("MULTIPLY", math_("ADD", math_("ADD", xyz[0], xyz[1]), xyz[2] if CLEAN else 0.0), 38.0 / FINE)), .5)
         color = mix(math_("MULTIPLY", grime, .8), mix(stripe, (.78, .42, .02), (.02, .02, .02)), (.10, .085, .07))
         color = mix(chip, color, (.10, .10, .10))
         rough, metal = .6, math_("MULTIPLY", chip, .6)
@@ -158,7 +159,7 @@ def paint(m, marks, dents):
             word = math_("MULTIPLY", math_("SUBTRACT", 1.0, raised.outputs["Color"]), math_("MULTIPLY", out_, math_("LESS_THAN", xyz[0], -.4)))
             height = math_("ADD", math_("MULTIPLY", noise(260, 2, shift=5), .35), math_("MULTIPLY", word, 1.6))
             color = mix(math_("MULTIPLY", word, .6), color, (.15, .15, .153))
-    bump = new("ShaderNodeBump", Height=height, Distance=.0012, Strength=.8, Normal=bevel.outputs[0])
+    bump = new("ShaderNodeBump", Height=height, Distance=.0012 * FINE, Strength=.8, Normal=bevel.outputs[0])
     shade = new("ShaderNodeCombineColor", Red=open_, Green=rough, Blue=metal).outputs[0]
     surface = new("ShaderNodeBsdfPrincipled", Normal=bump.outputs[0])
     put(surface.inputs["Base Color"], color)

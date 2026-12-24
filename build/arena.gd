@@ -1,7 +1,7 @@
 class_name RCArena
 extends Node3D
 ## Where robots drive and fight: a map (build/river.gd), and the match on it. The test area's the same place, the breaker's
-## yard, with three targets that just stand there.
+## yard, with targets that just stand there.
 ## Made the first time it's needed, well away from the hangar; its robots are fresh on every visit.
 ## It runs the match: who's in it, their teams, coming back after being destroyed, and what shots hit. It has no idea
 ## who is in charge of each robot, or whether anyone is watching.
@@ -12,6 +12,8 @@ const RESPAWN := 4.0 # seconds
 ## middle of the map, all on the flat ground of the left base, and turned to face each other.
 const TEST_START := Vector2(-212, -24)
 const TARGETS: Array[Vector2] = [Vector2(-217, 25), Vector2(-205, 25), Vector2(-212, 9)]
+## And a block of each tier's cubes, tier 1 first, in a row off to your left as you start. The last is nearer, off the bank beside it.
+const TIER_TARGETS: Array[Vector2] = [Vector2(-177, -35.6), Vector2(-177, -30.3), Vector2(-177, -25), Vector2(-177, -19.7), Vector2(-180, -13)]
 
 const FOES := 0 # teams
 const YOURS := 1
@@ -28,7 +30,7 @@ class Entry:
 
 signal spawned(entry: Entry)
 signal struck_you(shooter: RCRobot) # someone else's shot landed on you, as it looks from here
-signal claimed(type: int, from: Vector3, dir: Vector3, struck: Dictionary) # your shot hit something, but the server decides what that does
+signal claimed(kind: int, from: Vector3, dir: Vector3, struck: Dictionary) # your shot hit something, but the server decides what that does
 
 var tune: RCTuning
 var map := "yard" # one of RCRiver.SITES
@@ -223,6 +225,8 @@ func put_targets(yours: RCDesign) -> void:
 	var designs := [_wall(), _cube(), yours]
 	for i in designs.size():
 		join(designs[i], FOES, _on_base(TARGETS[i], PI), null)
+	for i in TIER_TARGETS.size():
+		join(_tier_block(i + 1), FOES, _on_base(TIER_TARGETS[i], -PI / 2), null)
 
 ## Where you start with them.
 func test_start() -> Transform3D:
@@ -244,6 +248,9 @@ func _spawn(target: Entry) -> void:
 	var design := RCDesign.new() # a copy: it loses parts as they're shot off
 	design.remove(design.seat.cell)
 	for block: RCGrid.Block in target.design.blocks.values():
+		if block == target.design.seat: # its own, as it's as strong as this robot's tier
+			block = RCGrid.Block.new(block.cell, block.kind, block.color, block.rot)
+			block.health = RCTiers.seat_health(target.design.rank)
 		design.add(block)
 	target.robot = RCRobot.new(design, tune, fx)
 	target.robot.team = target.team
@@ -400,38 +407,40 @@ static func off_centre(view: Transform3D, robot: RCRobot) -> float:
 	return (-view.basis.z).angle_to(to) - atan2(robot.extent, to.length())
 
 ## What a shot does where it hits. From and dir are where it was and which way it was going. Returns how many parts it
-## destroyed, or -1 if it hurt nothing.
-func land(type: int, shooter: RCRobot, from: Vector3, dir: Vector3, struck: Dictionary) -> int:
+## destroyed, or -1 if it hurt nothing. Kind is the gun's part and tier.
+func land(kind: int, shooter: RCRobot, from: Vector3, dir: Vector3, struck: Dictionary) -> int:
+	var type := RCTiers.part_of(kind)
+	var strength := RCTiers.strength(kind)
 	if not hurts:
 		if shooter == fx.me:
-			claimed.emit(type, from, dir, struck)
+			claimed.emit(kind, from, dir, struck)
 		elif fx.me and (struck.get("robot") == fx.me or type == Part.PLASMA and struck.position.distance_to(fx.me.middle()) < tune.plasma_radius + fx.me.extent):
 			struck_you.emit(shooter)
 		return -1
 	if type == Part.PLASMA:
-		return blast(struck.position, shooter)
-	var shove := dir * (RCWeapons.RAIL_PUSH if type == Part.RAIL else RCWeapons.TESLA_PUSH if type == Part.TESLA else RCWeapons.LASER_PUSH)
+		return blast(struck.position, shooter, strength)
+	var shove := dir * (RCWeapons.RAIL_PUSH if type == Part.RAIL else RCWeapons.TESLA_PUSH if type == Part.TESLA else RCWeapons.LASER_PUSH * RCTiers.pace(kind))
 	var target: RCRobot = struck.get("robot")
 	if not target:
 		return -1
 	var destroyed: int
 	if type == Part.RAIL:
-		destroyed = target.pierce(struck.block, struck.position, dir, tune.rail_damage, tune.rail_depth, shooter)
+		destroyed = target.pierce(struck.block, struck.position, dir, tune.rail_damage * strength, tune.rail_depth, shooter)
 	elif type == Part.TESLA:
-		destroyed = target.surge(struck.block, struck.position, dir, tune.tesla_damage, tune.tesla_held, tune.tesla_depth, tune.tesla_spread, shooter)
+		destroyed = target.surge(struck.block, struck.position, dir, tune.tesla_damage * strength, tune.tesla_held, tune.tesla_depth, tune.tesla_spread, shooter)
 	else:
-		var hit := laser_damage(from.distance_to(struck.position))
+		var hit := laser_damage(from.distance_to(struck.position)) * strength
 		destroyed = target.surge(struck.block, struck.position, dir, hit * (1.0 + tune.laser_shared), 1.0 / (1.0 + tune.laser_shared), 0.0, tune.laser_reach, shooter)
 	if target.alive:
 		target.push(shove, struck.position - target.body.global_position)
 	return destroyed
 
 ## A plasma shell going off. Returns how many parts it destroyed, or -1 if it hurt nothing.
-func blast(where: Vector3, shooter: RCRobot) -> int:
+func blast(where: Vector3, shooter: RCRobot, strength := 1.0) -> int:
 	var destroyed := -1
 	for target in entries:
 		if target.robot:
-			destroyed = maxi(destroyed, target.robot.blast(where, tune.plasma_radius, tune.plasma_damage, 3.0, 0.4, shooter))
+			destroyed = maxi(destroyed, target.robot.blast(where, tune.plasma_radius, tune.plasma_damage * strength, 3.0, 0.4, shooter))
 	return destroyed
 
 # --- Robots to fight ---
@@ -475,6 +484,26 @@ static func _wall() -> RCDesign:
 	var d := RCDesign.new()
 	_fill(d, Vector3i(-3, -3, 1), Vector3i(1, 3, 1), Part.CUBE, _plain(0))
 	_fill(d, Vector3i(2, -7, 1), Vector3i(2, 7, 15), Part.CUBE, func(_x: int, y: int, z: int) -> int: return 0 if posmod(y + z, 2) == 0 else 4)
+	return d
+
+## A block of one tier's cubes, in about that tier's colour, with "T1" to "T5" on its front and back in painted cubes. It's chequered
+## everywhere else, and right through, to show how big a hole is. The seat's towards the back, so there are cubes to get through first.
+const TIER_PAINT: Array[int] = [0, 4, 5, 6, 2] # in RCGrid.PALETTE
+const LETTERS := { "T": ["###", ".#.", ".#.", ".#.", ".#."], "1": [".#.", "##.", ".#.", ".#.", "###"], "2": ["###", "..#", "###", "#..", "###"],
+	"3": ["###", "..#", "###", "..#", "###"], "4": ["#.#", "#.#", "###", "..#", "..#"], "5": ["###", "#..", "###", "..#", "###"] }
+static func _tier_block(tier: int) -> RCDesign:
+	var d := RCDesign.new()
+	var paint := TIER_PAINT[tier - 1]
+	var ink := 7 if paint == 0 else 0
+	_fill(d, Vector3i(-2, -4, 1), Vector3i(4, 4, 7), RCTiers.kind(Part.CUBE, tier), func(x: int, y: int, z: int) -> int:
+		if x > -2 and x < 4:
+			return paint if posmod(x + y + z, 2) == 0 else 7
+		var across := 3 - y * signi(x) # from the left of the "T", as you look at that side
+		var down := 6 - z
+		if down < 0 or down > 4 or across < 0 or across > 6 or across == 3:
+			return paint
+		var letter: Array = LETTERS["T" if across < 3 else str(tier)]
+		return ink if letter[down][across % 4] == "#" else paint)
 	return d
 
 ## And a big solid cube, with the seat inside it. Their chequers show how big a hole is.

@@ -20,7 +20,9 @@ var _shop := RCPlate.new()
 var _side := RCPlate.new()
 var _grid := GridContainer.new()
 var _tabs := {} # section -> its button
-var _tiles := {} # part -> RCPartTile
+var _tiles := {} # part -> RCPartTile, showing the tier that's chosen
+var _tiers := RCTierRow.new(46.0)
+var _tier := 1
 var _machine := RCMachine.new()
 var _modes := {} # "print" or "scrap" -> its button
 var _mode := "print"
@@ -40,7 +42,7 @@ var _other: Button
 var _note := RCUi.text(18, RCUi.CYAN, 700)
 var _test := HBoxContainer.new()
 var _section := "ALL"
-var _chosen := Part.LEG
+var _chosen: int = Part.WHEEL # its kind: the part and its tier
 var _version := -1
 var _icons: Callable
 
@@ -76,6 +78,13 @@ func _make_shop() -> void:
 		button.custom_minimum_size = Vector2(104, 36)
 		button.size_flags_vertical = SIZE_SHRINK_CENTER
 		_tabs[section] = button
+	var gap := Control.new()
+	gap.size_flags_horizontal = SIZE_EXPAND_FILL
+	top.add_child(gap)
+	top.add_child(_tiers)
+	_tiers.picked.connect(func(tier: int) -> void:
+		var kind := RCTiers.at(RCTiers.part_of(_chosen), tier)
+		_choose(kind if kind >= 0 else RCTiers.kind(SECTIONS[_section][0], tier)))
 	_grid.columns = ACROSS
 	_grid.add_theme_constant_override("h_separation", 12)
 	_grid.add_theme_constant_override("v_separation", 12)
@@ -87,7 +96,7 @@ func _make_shop() -> void:
 		tile.custom_minimum_size.y = 158
 		tile.pressed.connect(func() -> void:
 			RCSound.menu("press")
-			_choose(part))
+			_choose(tile.part))
 		tile.mouse_entered.connect(RCSound.menu.bind("point"))
 		_grid.add_child(tile)
 		_tiles[part] = tile
@@ -167,7 +176,7 @@ static func make_test_row(page: Control, row: HBoxContainer) -> void:
 	var label := RCUi.text(14, RCInventory.QUIET, 600)
 	label.text = "TESTING"
 	row.add_child(label)
-	for one: Array in [["+ Points and bolts", RCStash.give.bind(50, 5000)], ["Start over", RCStash.start_over]]:
+	for one: Array in [["+ Points and bolts", RCStash.give.bind(PackedInt32Array([50, 50, 50, 50, 50]), 5000)], ["Start over", RCStash.start_over]]:
 		var button := RCSettings._button(row, one[0], one[1])
 		button.custom_minimum_size = Vector2(120, 28)
 		button.add_theme_font_size_override("font_size", 13)
@@ -184,10 +193,10 @@ func open(part := -1) -> void:
 	_place()
 	modulate.a = 0.0
 	RCUi.move(self, Tween.TRANS_LINEAR).tween_property(self, "modulate:a", 1.0, 0.12)
-	if part >= 0 and not part in SECTIONS[_section]:
+	if part >= 0 and not RCTiers.part_of(part) in SECTIONS[_section]:
 		_section = "ALL"
 	_show_section(_section)
-	_choose(part if part in RCGrid.BUILD_ORDER else _chosen, true)
+	_choose(part if RCTiers.part_of(part) in RCGrid.BUILD_ORDER else _chosen, true)
 	_shop.arrive()
 	_side.arrive()
 
@@ -216,7 +225,7 @@ func _show_section(section: String) -> void:
 	var along := 0
 	for part: int in _tiles:
 		var tile: RCPartTile = _tiles[part]
-		tile.visible = part in SECTIONS[section]
+		tile.visible = part in SECTIONS[section] and RCTiers.exists(RCTiers.kind(part, _tier))
 		if tile.visible:
 			tile.roll_up(0.08 + 0.025 * along)
 			along += 1
@@ -226,12 +235,22 @@ func _choose(part: int, again := false) -> void:
 		return
 	_chosen = part
 	_amount = 1
+	_tier = RCTiers.tier_of(part)
+	_dress_tiles()
 	for one: int in _tiles:
-		_tiles[one].held = one == part
+		_tiles[one].held = _tiles[one].part == part
 		_tiles[one]._settled = false
 	_hold.let_go()
 	_machine.show_part(part)
 	_tell()
+
+func _dress_tiles() -> void:
+	_tiers.show_tier(_tier, func(tier: int) -> bool: return RCGrid.BUILD_ORDER.any(func(part: int) -> bool: return RCStash.is_known(RCTiers.kind(part, tier))))
+	for part: int in _tiles:
+		var kind := RCTiers.kind(part, _tier)
+		_tiles[part].visible = part in SECTIONS[_section] and RCTiers.exists(kind)
+		_tiles[part].show_kind(kind, _icons.call(kind))
+		_tiles[part].locked = not RCStash.is_known(kind)
 
 func _set_mode(to: String) -> void:
 	if _machine.is_running() or to == _mode:
@@ -265,10 +284,10 @@ func _tell() -> void:
 	var endless := RCStash.is_endless(part)
 	for one: String in _modes:
 		RCSettings._paint(_modes[one], one == _mode)
-	_name.text = RCGrid.NAMES[part].to_upper()
-	_stats.text = "%d CPU    %d health    %d kg" % [RCGrid.CPU[part], RCGrid.HEALTH[part], RCGrid.MASS[part]]
-	_own.text = "NO LIMIT" if endless else "%d OWNED" % RCStash.many(part) + ("   %d SPARE" % RCStash.spare(part) if _mode == "scrap" else "")
-	_about.text = RCKeys.fill(RCInventory.ABOUT[part])
+	_name.text = RCTiers.named(part).to_upper()
+	_stats.text = "%d CPU    +%s ranking    %d health    %d kg" % [RCTiers.cpu(part), RCTiers.says_rank(RCTiers.rank(part)), roundi(RCTiers.health(part)), RCTiers.mass(part)]
+	_own.text = "NO LIMIT" if endless and known else "%d OWNED" % RCStash.many(part) + ("   %d SPARE" % RCStash.spare(part) if _mode == "scrap" else "")
+	_about.text = RCInventory.about(part)
 	_amount = clampi(_amount, 1, _most())
 	_many.text = str(_amount)
 	_hold.gain = _mode == "scrap"
@@ -302,8 +321,9 @@ func _on_finished() -> void:
 	_own.pivot_offset = _own.size / 2.0
 	_own.scale = Vector2(1.4, 1.4)
 	_own.create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).tween_property(_own, "scale", Vector2.ONE, 0.35)
-	_tiles[_chosen]._sweep = 0.0
-	_tiles[_chosen]._settled = false
+	var tile: RCPartTile = _tiles[RCTiers.part_of(_chosen)]
+	tile._sweep = 0.0
+	tile._settled = false
 
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
@@ -323,22 +343,20 @@ func _process(delta: float) -> void:
 		_again_in = 0.0
 	if _version != RCStash.version:
 		_version = RCStash.version
-		for part: int in _tiles:
-			_tiles[part].locked = not RCStash.is_known(part)
-			_tiles[part]._settled = false
+		_dress_tiles()
 		if not _machine.is_running():
 			_machine.show_part(_chosen)
 			_tell()
 
 ## The keys that are for this page. False if it's for something else.
 func key(event: InputEventKey) -> bool:
-	var list: Array = SECTIONS[_section]
+	var list: Array = SECTIONS[_section].filter(func(part: int) -> bool: return RCTiers.exists(RCTiers.kind(part, _tier)))
 	for way: Array in [["fly_left", KEY_LEFT, -1], ["fly_right", KEY_RIGHT, 1], ["fly_ahead", KEY_UP, -ACROSS], ["fly_back", KEY_DOWN, ACROSS]]:
 		if event.keycode == way[1] or RCKeys.is_it(event, way[0]):
-			var to: int = list.find(_chosen) + way[2]
+			var to: int = list.find(RCTiers.part_of(_chosen)) + way[2]
 			if to >= 0 and to < list.size():
 				RCSound.menu("point")
-				_choose(list[to])
+				_choose(RCTiers.kind(list[to], _tier))
 			return true
 	if event.keycode in [KEY_EQUAL, KEY_KP_ADD, KEY_MINUS, KEY_KP_SUBTRACT]:
 		_add(1 if event.keycode in [KEY_EQUAL, KEY_KP_ADD] else -1)

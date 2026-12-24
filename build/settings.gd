@@ -62,6 +62,7 @@ const ROWS := {
 	"VIEW": [
 		["view", "Field of view, driving", WIDE, 90.0, "How much you see from side to side, on a widescreen monitor. Sights always zoom in just as far."],
 		["bay_view", "Field of view, building", WIDE, 107.0, "The same, in the bay."],
+		["tree", "Tech tree", [["Compact", "compact"], ["Every tier", "full"]], "full", "Every tier has a box of its own, or each part has one box with its five tiers inside."],
 		["hints", "Key hints, building", [["Off", "off"], ["A few", "few"], ["All", "all"]], "few", "The keys along the bottom of the screen in the bay. They're always all on the Controls tab."],
 	],
 }

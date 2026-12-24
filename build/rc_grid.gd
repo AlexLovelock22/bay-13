@@ -5,7 +5,6 @@ enum Part { PILOT, CUBE, WHEEL, HOVER, LASER, PLASMA, WEDGE, CORNER, INNER_CORNE
 
 const CELL := 0.5
 const MAX_CPU := 1511
-const TIERS := 5
 const MAX_BLOCKS := 1600
 const PILOT_CELL := Vector3i(0, 0, 1) # where the seat starts, and what left and right are mirrored across
 const PILOT_COLOR := 0
@@ -17,11 +16,11 @@ const MIN_CELL := Vector3i(-12, -12, 0)
 const MAX_CELL := Vector3i(12, 12, 24)
 const DIRS: Array[Vector3i] = [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]
 const UPS: Array[Vector3i] = [Vector3i(0, 0, 1), Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, -1)]
-const NAMES := { Part.PILOT: "Pilot Seat", Part.CUBE: "Cube", Part.WHEEL: "Wheel", Part.HOVER: "Hoverblade", Part.WEDGE: "Wedge", Part.CORNER: "Corner", Part.INNER_CORNER: "Inner Corner", Part.LASER: "SMG", Part.PLASMA: "Plasma Cannon", Part.RAIL: "Rail Gun", Part.LEG: "Walker Leg", Part.THRUSTER: "Thruster", Part.MINI_THRUSTER: "Mini Thruster", Part.ROD_2: "Aerorod 2", Part.ROD_3: "Aerorod 3", Part.ROD_4: "Aerorod 4", Part.ROD_ELBOW: "Aerorod Elbow", Part.NANO: "Nano Healer", Part.TESLA: "Tesla Blade" }
+const NAMES := { Part.PILOT: "Pilot Seat", Part.CUBE: "Cube", Part.WHEEL: "Wheel", Part.HOVER: "Hoverblade", Part.WEDGE: "Wedge", Part.CORNER: "Corner", Part.INNER_CORNER: "Inner Corner", Part.LASER: "SMG", Part.PLASMA: "Plasma Cannon", Part.RAIL: "Rail Gun", Part.LEG: "Walker Leg", Part.THRUSTER: "Thruster", Part.MINI_THRUSTER: "Thruster", Part.ROD_2: "Aerorod 2", Part.ROD_3: "Aerorod 3", Part.ROD_4: "Aerorod 4", Part.ROD_ELBOW: "Aerorod Elbow", Part.NANO: "Nano Healer", Part.TESLA: "Tesla Blade" }
 const CPU := { Part.PILOT: 0, Part.CUBE: 1, Part.WHEEL: 15, Part.HOVER: 20, Part.WEDGE: 1, Part.CORNER: 1, Part.INNER_CORNER: 1, Part.LASER: 30, Part.PLASMA: 45, Part.RAIL: 60, Part.LEG: 25, Part.THRUSTER: 40, Part.MINI_THRUSTER: 15, Part.ROD_2: 1, Part.ROD_3: 2, Part.ROD_4: 3, Part.ROD_ELBOW: 3, Part.NANO: 40, Part.TESLA: 50 }
 const MASS := { Part.PILOT: 40.0, Part.CUBE: 10.0, Part.WHEEL: 20.0, Part.HOVER: 15.0, Part.WEDGE: 6.0, Part.CORNER: 3.0, Part.INNER_CORNER: 9.0, Part.LASER: 15.0, Part.PLASMA: 30.0, Part.RAIL: 35.0, Part.LEG: 40.0, Part.THRUSTER: 60.0, Part.MINI_THRUSTER: 22.0, Part.ROD_2: 5.0, Part.ROD_3: 6.0, Part.ROD_4: 7.0, Part.ROD_ELBOW: 8.0, Part.NANO: 20.0, Part.TESLA: 45.0 } # kg
 const LEG_CARRY := 750.0 # kg each leg can hold up. A robot too heavy for its legs drags its belly.
-## An SMG's shot does 100 up close (RCTuning.laser_damage), so these are how many of them each takes.
+## A tier 1 SMG does 125 a second up close, 62 a shot (RCTuning.laser_damage, RCTiers.strength).
 const HEALTH := { Part.PILOT: 400.0, Part.CUBE: 200.0, Part.WHEEL: 120.0, Part.HOVER: 190.0, Part.WEDGE: 140.0, Part.CORNER: 80.0, Part.INNER_CORNER: 180.0, Part.LASER: 350.0, Part.PLASMA: 600.0, Part.RAIL: 480.0, Part.LEG: 240.0, Part.THRUSTER: 260.0, Part.MINI_THRUSTER: 110.0, Part.ROD_2: 200.0, Part.ROD_3: 200.0, Part.ROD_4: 200.0, Part.ROD_ELBOW: 200.0, Part.NANO: 390.0, Part.TESLA: 790.0 }
 const BUILD_ORDER: Array[int] = [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW, Part.WHEEL, Part.HOVER, Part.LEG, Part.THRUSTER, Part.MINI_THRUSTER, Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO, Part.TESLA]
 ## Paint colours, linear.
@@ -59,11 +58,24 @@ const TO_GODOT := Basis(Vector3(0, 0, 1), Vector3(-1, 0, 0), Vector3(0, 1, 0))
 
 class Block:
 	var cell: Vector3i
-	var type: int
+	var type: int # which part it is, whatever its tier
 	var color: int
 	var rot: int
-	func _init(c: Vector3i, t: int, col := 0, r := 0) -> void:
-		cell = c; type = t; color = col; rot = r
+	var kind: int # which part and tier (RCTiers). These come from that:
+	var tier: int
+	var health: float
+	var cpu: int
+	var rank: int
+	var mass: float
+	func _init(c: Vector3i, k: int, col := 0, r := 0) -> void:
+		cell = c; kind = k; color = col; rot = r
+		type = RCTiers.part_of(k)
+		tier = RCTiers.tier_of(k)
+		if RCTiers.is_kind(k):
+			health = RCTiers.health(k)
+			cpu = RCTiers.cpu(k)
+			rank = RCTiers.rank(k)
+			mass = RCTiers.mass(k)
 
 static var _bases: Array[Basis] = []
 static var _faces := {}
@@ -106,10 +118,6 @@ static func takes(block: Block, cell: Vector3i, dir: Vector3i) -> bool:
 
 static func is_thruster(type: int) -> bool:
 	return THRUSTERS.has(type)
-
-## How big a robot is, from 1 to TIERS, by its CPU. It's only for show.
-static func tier(cpu: int) -> int:
-	return clampi(ceili(float(cpu) * TIERS / MAX_CPU), 1, TIERS)
 
 static func is_weapon(type: int) -> bool:
 	return type == Part.LASER or type == Part.PLASMA or type == Part.RAIL or type == Part.NANO or is_blade(type)
@@ -215,6 +223,8 @@ static func hides_behind(block: Block, dir: Vector3i) -> bool:
 static func footprint(block: Block) -> Array[Vector3i]:
 	var out := rotation_up(block.rot)
 	var cells: Array[Vector3i] = []
+	if RCTiers.room(block.kind):
+		return _cells_of(block)
 	match block.type:
 		Part.HOVER:
 			var across := Vector3i(out.y, out.x, 0)
@@ -264,12 +274,32 @@ static func footprint(block: Block) -> Array[Vector3i]:
 				cells.append(block.cell + out)
 	return cells
 
+# The same for a tier with room of its own: every cell any of it is in.
+static func _cells_of(block: Block) -> Array[Vector3i]:
+	var cells: Array[Vector3i] = []
+	for box: AABB in RCTiers.room(block.kind):
+		var turned := _turned(box, block.rot).grow(-0.001)
+		var low := Vector3i(turned.position.round())
+		var high := Vector3i(turned.end.round())
+		for x in range(low.x, high.x + 1):
+			for y in range(low.y, high.y + 1):
+				for z in range(low.z, high.z + 1):
+					if not block.cell + Vector3i(x, y, z) in cells:
+						cells.append(block.cell + Vector3i(x, y, z))
+	return cells
+
+static func _turned(box: AABB, rot: int) -> AABB:
+	return Transform3D(rotation_basis(rot), Vector3.ZERO) * box
+
 static func wheel_side(block: Block) -> int:
 	return -1 if rotation_up(block.rot).y < 0 else 1
 
 ## Which of a cell's 4x4x4 sub-cells a part keeps others out of: just its shape, so a wedge can tuck into a hoverblade's
 ## corner, or beside a wheel's suspension.
 static func build_mask(block: Block, cell: Vector3i) -> int:
+	var room := RCTiers.room(block.kind)
+	if room:
+		return _room_mask(block, cell - block.cell, room)
 	if block.type == Part.PILOT or block.type == Part.CUBE or block.type == Part.LEG or is_weapon(block.type):
 		return -1 # all 64 bits (cells outside the footprint are never asked for)
 	var offset := cell - block.cell
@@ -308,6 +338,19 @@ static func build_mask(block: Block, cell: Vector3i) -> int:
 					mask |= 1 << (x + 4 * y + 16 * z)
 	_masks[key] = mask
 	return mask
+
+static func _room_mask(block: Block, offset: Vector3i, room: Array) -> int:
+	var key := [block.kind, block.rot, offset]
+	if not _masks.has(key):
+		var boxes := room.map(func(box: AABB) -> AABB: return _turned(box, block.rot))
+		var mask := 0
+		for i in 64:
+			@warning_ignore("integer_division")
+			var p := Vector3(offset) + (Vector3(i % 4, i / 4 % 4, i / 16) + Vector3(0.5, 0.5, 0.5)) / 4.0 - Vector3(0.5, 0.5, 0.5)
+			if boxes.any(func(box: AABB) -> bool: return box.has_point(p)):
+				mask |= 1 << i
+		_masks[key] = mask
+	return _masks[key]
 
 ## Whether a thruster fills a point, in cells from its own: x the way it pushes, z away from the block it's on.
 static func _in_thruster(p: Vector3) -> bool:
@@ -414,6 +457,9 @@ static func model_transform(block: Block) -> Transform3D:
 
 ## The box around a part: its middle from its own cell, and size, in cells.
 static func box_of(block: Block) -> AABB:
+	var its_own := RCTiers.room(block.kind)
+	if its_own:
+		return its_own.map(func(box: AABB) -> AABB: return _turned(box, block.rot)).reduce(func(all: AABB, box: AABB) -> AABB: return all.merge(box))
 	var middle := Vector3.ZERO
 	var size := Vector3.ONE
 	match block.type:
@@ -452,7 +498,7 @@ static func mirror_cell(c: Vector3i) -> Vector3i:
 	return Vector3i(c.x, 2 * PILOT_CELL.y - c.y, c.z)
 
 static func mirror_block(block: Block) -> Block:
-	var m := Block.new(mirror_cell(block.cell), block.type, block.color, block.rot)
+	var m := Block.new(mirror_cell(block.cell), block.kind, block.color, block.rot)
 	if is_side_mounted(block.type):
 		var out := rotation_up(block.rot)
 		m.rot = make_rotation(Vector3i(out.x, -out.y, out.z), 0)
@@ -491,11 +537,18 @@ static func _bar(out: Vector3, from: Vector2, to: Vector2, wide: float, deep: fl
 	return planes
 
 ## Convex solids of a part as planes (normal, distance), in cells from its own cell.
-static func hulls(type: int, rot: int) -> Array:
-	var key := type * 32 + rot
+static func hulls(kind: int, rot: int) -> Array:
+	var key := kind * 32 + rot
 	if _hulls.has(key):
 		return _hulls[key]
+	var type := RCTiers.part_of(kind)
 	var list := []
+	if RCTiers.room(kind):
+		for box: AABB in RCTiers.room(kind):
+			var turned := _turned(box, rot)
+			list.append(_box(turned.get_center(), turned.size / 2.0))
+		_hulls[key] = list
+		return list
 	var b := rotation_basis(rot)
 	match type:
 		Part.PILOT:
@@ -567,7 +620,8 @@ static func hulls(type: int, rot: int) -> Array:
 				list.append(planes.map(func(plane: Plane) -> Plane: return Plane(b * plane.normal, plane.d)))
 		Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO:
 			var up := Vector3(rotation_up(rot))
-			list.append(_box(up / 2.0, Vector3(0.5, 0.5, 0.5) + up.abs() / 2.0))
+			var more := (RCTiers.tall(kind) - 1.0) / 2.0
+			list.append(_box(up * more, Vector3(0.5, 0.5, 0.5) + up.abs() * more))
 		_:
 			var planes := _box(Vector3.ZERO, Vector3(0.5, 0.5, 0.5))
 			match type:
@@ -599,9 +653,9 @@ static func _box(middle: Vector3, half: Vector3) -> Array[Plane]:
 	return planes
 
 ## Where a ray (in cells, from a part's own cell) enters a part: [distance, normal], or [] if it misses.
-static func ray_part(type: int, rot: int, from: Vector3, dir: Vector3) -> Array:
+static func ray_part(kind: int, rot: int, from: Vector3, dir: Vector3) -> Array:
 	var best := []
-	for planes: Array in hulls(type, rot):
+	for planes: Array in hulls(kind, rot):
 		var near := 0.0
 		var far := INF
 		var normal := Vector3.ZERO

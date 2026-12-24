@@ -27,7 +27,7 @@ var home := false # the garage (build/garage_menu.gd) is open: just the robot, a
 var robot := Node3D.new()  # everything the robot is drawn with; hidden while driving, which draws its own
 var models: RCModels
 var design := RCDesign.new()
-var part: int = Part.CUBE
+var part: int = Part.CUBE # its kind: the part and its tier (RCTiers)
 var turns := 0
 var _part_before: int = Part.CUBE # what was in hand before the pilot seat
 var mirror := true
@@ -61,7 +61,7 @@ var _again_in := 0.0
 var _gliding := Vector3.ZERO # m/s, on its way to a new place
 var _slide_in := 0.0
 var _slid := false # whether the arrow key being held has moved it yet: all of it is undone at once
-var _fitted := {} # part -> how many are on it
+var _fitted := {} # kind -> how many are on it
 var _testing := false # building the F2 robot rather than one from the garage
 var _file: String: # the robot that's being built
 	get: return TEST_SAVE if _testing else RCGarage.path(RCGarage.current())
@@ -74,8 +74,8 @@ func _ready() -> void:
 	_hud.builder = self
 	add_child(_hud)
 	_hud.inventory.picked.connect(func(chosen: int) -> void:
-		if chosen == Part.PILOT:
-			_hold_seat()
+		if RCTiers.part_of(chosen) == Part.PILOT:
+			_hold_seat(chosen)
 		part = chosen
 		show_inventory(false)
 		_changed_selection())
@@ -110,13 +110,13 @@ func _ready() -> void:
 
 ## Shows the design as it is now.
 func _rebuild() -> void:
-	if part == Part.PILOT and design.seat: # it's on: back to what was in hand
+	if RCTiers.part_of(part) == Part.PILOT and design.seat: # it's on: back to what was in hand
 		part = _part_before
 		_gun.hold(part)
 	models.draw(design, false)
 	_fitted.clear()
 	for block: Block in design.blocks.values():
-		_fitted[block.type] = _fitted.get(block.type, 0) + 1
+		_fitted[block.kind] = _fitted.get(block.kind, 0) + 1
 	var boxes: Array[Transform3D] = []
 	for block in design.disconnected():
 		boxes.append(_box_transform(block, 1.02))
@@ -125,8 +125,8 @@ func _rebuild() -> void:
 	_dirty = true
 
 ## How many more of a part there are to put on. The test robot isn't short of anything.
-func left_of(type: int) -> int:
-	return RCStash.MOST if _testing or RCStash.is_endless(type) else maxi(RCStash.many(type) - _fitted.get(type, 0), 0)
+func left_of(kind: int) -> int:
+	return RCStash.MOST if _testing or RCStash.is_endless(kind) and RCStash.is_known(kind) else maxi(RCStash.many(kind) - _fitted.get(kind, 0), 0)
 
 ## Some have been scrapped, so what's been undone could need more than there are.
 func forget_undone() -> void:
@@ -204,9 +204,9 @@ func _show_ghost(ghost: Node3D, block: Block, material: Material) -> void:
 	ghost.transform = RCGrid.model_transform(block).scaled_local(Vector3.ONE * 0.98)
 	for i in 3:
 		var node: MeshInstance3D = ghost.get_child(i)
-		var pieces: Array = RCModels.PIECES[block.type]
+		var pieces: Array = RCTiers.pieces(block.kind)
 		node.mesh = RCModels.meshes[pieces[i]] if i < pieces.size() else null
-		node.position = RCModels.rest(block.type, pieces[i]) if i < pieces.size() else Vector3.ZERO
+		node.position = RCModels.rest(block.kind, pieces[i]) if i < pieces.size() else Vector3.ZERO
 		node.material_override = material
 
 var _ok := _light(Color(0.05, 0.45, 0.10), true)
@@ -451,13 +451,13 @@ func _aim() -> void:
 					nearest = away
 					_target_anchor = end[0]
 					out = end[1]
-		_target = Block.new(_target_anchor + out, part, 0, _rotation_for(part, out))
-		if part == Part.PILOT:
+		_target = Block.new(_target_anchor + out, part, 0, _rotation_for(RCTiers.part_of(part), out))
+		if RCTiers.part_of(part) == Part.PILOT:
 			_target = Block.new(RCDesign.seat_cell(_target_anchor, out), part, RCGrid.PILOT_COLOR)
 		_target_reason = design.why_not(_target, _target_anchor)
 		_target_blocked_by = design.blocked_by
 		if not _target_reason and left_of(part) < 1:
-			_target_reason = "None left. Print more in the Forge ({forge})"
+			_target_reason = "None left. Print more in the Forge ({forge})" if RCStash.is_known(part) else "You haven't unlocked that tier ({blueprints})"
 		if not _target_reason:
 			reflected = _mirror_target()
 	elif active and design.blocks.is_empty(): # nothing to aim at: the seat goes where it starts
@@ -529,7 +529,7 @@ func _remove() -> void:
 	_shimmer(block, true)
 	design.remove(block.cell)
 	if block.type == Part.PILOT: # take it in hand, to put it somewhere else
-		_hold_seat()
+		_hold_seat(block.kind)
 		_hud.say("Now put the pilot seat somewhere else")
 	elif mirror:
 		var other: Block = design.blocks.get(RCGrid.mirror_cell(block.cell))
@@ -538,10 +538,10 @@ func _remove() -> void:
 			_shimmer(other, true)
 	_edited()
 
-func _hold_seat() -> void:
-	if part != Part.PILOT:
+func _hold_seat(kind: int) -> void:
+	if RCTiers.part_of(part) != Part.PILOT:
 		_part_before = part
-	part = Part.PILOT
+	part = kind
 	_gun.hold(part)
 
 func say(text: String) -> void:
@@ -557,7 +557,7 @@ func has_seat() -> bool:
 func _pick() -> void:
 	if _hit and aim_distance <= REACH:
 		if _hit.block.type != Part.PILOT:
-			part = _hit.block.type
+			part = _hit.block.kind
 			turns = _hit.block.rot % 4
 		_changed_selection()
 
@@ -696,7 +696,7 @@ func _save_robot() -> void:
 func _load_robot() -> void:
 	_read_robot()
 	if not design.seat:
-		_hold_seat()
+		_hold_seat(Part.PILOT)
 
 func _read_robot() -> void:
 	var from := _file

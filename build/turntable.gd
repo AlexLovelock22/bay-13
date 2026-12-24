@@ -39,7 +39,7 @@ func show_part(part: int, again := false) -> void:
 	for node: MeshInstance3D in _stand.get_children():
 		node.position -= bounds.get_center()
 		node.material_overlay = _shine
-	_camera.position = Vector3(0, 0.42, 1).normalized() * bounds.size.length() * (3.1 if RCGrid.is_structural(part) and part != RCGrid.Part.PILOT else 2.15)
+	_camera.position = Vector3(0, 0.42, 1).normalized() * bounds.size.length() * (3.1 if RCGrid.is_structural(RCTiers.part_of(part)) and RCTiers.part_of(part) != RCGrid.Part.PILOT else 2.15)
 	_camera.look_at(Vector3.ZERO)
 	_stand.rotation.y = -2.2
 	_spin = 11.0

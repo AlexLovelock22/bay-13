@@ -154,7 +154,7 @@ func _exit_tree() -> void:
 	_bank()
 
 func _on_paid(what: PackedInt32Array, final: bool) -> void:
-	if what.size() != RCPay.SIZE:
+	if what.size() != RCPay.SIZE or what[RCPay.TIER] < 1 or what[RCPay.TIER] > RCTiers.COUNT:
 		return
 	pay = what
 	_unpaid = true
@@ -168,7 +168,7 @@ func _bank() -> int:
 	_unpaid = false
 	var bolts := RCPay.bolts(pay)
 	if bolts or pay[RCPay.POINTS]:
-		RCStash.give(pay[RCPay.POINTS], bolts)
+		RCStash.give(RCPay.tech(pay), bolts)
 	return bolts
 
 func robots() -> int:
@@ -358,16 +358,16 @@ func called(number: int) -> String:
 	return named if number == _number else _others.get(number, {}).get("named", "")
 
 ## Tells the server what your shot hit. It works out for itself what that does.
-func _on_claimed(type: int, from: Vector3, dir: Vector3, struck: Dictionary) -> void:
+func _on_claimed(kind: int, from: Vector3, dir: Vector3, struck: Dictionary) -> void:
 	var robot: RCRobot = struck.get("robot")
 	if robot:
 		for number: int in _others:
 			var entry := _entry(number)
 			if entry and entry.robot == robot:
-				_link.claim.rpc_id(1, type, from, dir, number, entry.follow.shown())
+				_link.claim.rpc_id(1, kind, from, dir, number, entry.follow.shown())
 				return
-	elif type == RCGrid.Part.PLASMA:
-		_link.claim.rpc_id(1, type, from, dir, -1, 0.0)
+	elif RCTiers.part_of(kind) == RCGrid.Part.PLASMA:
+		_link.claim.rpc_id(1, kind, from, dir, -1, 0.0)
 
 func _on_parts_changed(number: int, changes: PackedInt32Array) -> void:
 	var entry := _entry(number)

@@ -206,7 +206,7 @@ func _place_part() -> void:
 			else:
 				node.material_overlay = _hot
 		_wide = Vector2(bounds.size.x, bounds.size.z).length()
-		_grow = minf(1.62 / _wide, 1.18 / bounds.size.y) * (0.72 if RCGrid.is_structural(_part) and _part != RCGrid.Part.PILOT else 1.0)
+		_grow = minf(1.62 / _wide, 1.18 / bounds.size.y) * (0.72 if RCGrid.is_structural(RCTiers.part_of(_part)) and RCTiers.part_of(_part) != RCGrid.Part.PILOT else 1.0)
 		_tall = bounds.size.y * _grow
 	_wide *= _grow
 
@@ -328,7 +328,7 @@ func _collect(wait := false) -> void:
 	WorkerThreadPool.wait_for_task_completion(_task)
 	_task = -1
 	var done := []
-	var from: Array = RCModels.PIECES[_working_on]
+	var from: Array = RCTiers.pieces(_working_on)
 	for bit in _working.bits:
 		var mesh := ArrayMesh.new()
 		for which: int in bit.surfaces:

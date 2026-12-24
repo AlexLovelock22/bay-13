@@ -10,7 +10,8 @@ const MAX_RAILS := 6 # shots in a full load: one a gun
 const REACH := 1500.0 # metres: from any corner of the map to any other
 const LONGEST := 20.0 # seconds a plasma shell can fly, if it never comes down on anything
 const TWIN_GAP := 0.055 # seconds between a twin gun's two barrels
-const LASER_PUSH := 25.0 # N s
+const LASER_PUSH := 25.0 # N s, for a tier 5 SMG. Quicker ones push less with each shot (RCTiers.pace)
+const LASER_SHAKE := 0.25 # the same goes for this (RCTiers.shake)
 const RAIL_PUSH := 400.0
 const TESLA_PUSH := 150.0
 const FORGIVE := deg_to_rad(3.0) # a gun this close to on target shoots straight at it
@@ -22,6 +23,7 @@ const RAIL := Color(0.08, 0.65, 1.0)
 signal hit(destroyed: bool)
 
 class Shell:
+	var kind: int # of the cannon it's from
 	var position: Vector3
 	var velocity: Vector3
 	var age := 0.0
@@ -51,7 +53,8 @@ var _was_firing := false
 var _smothered := 0.0 # seconds left to say so, after firing with every gun blocked by the robot itself
 var next_gun: RCRobot.Weapon = null # the rail gun that would fire now
 var _rail_clicked := false # a click that hasn't been answered yet
-var _next_laser := 0
+var _turns := {} # SMG (its block) -> when its next turn is, in seconds of firing. Whichever's is soonest goes next
+var _turn := 0.0 # and when the last one's was
 var _second_bolts: Array[Dictionary] = []
 var _shells: Array[Shell] = []
 var _last_impact := -1.0
@@ -279,6 +282,10 @@ func _seen_from(weapon: RCRobot.Weapon, muzzle: Vector3) -> Vector3:
 	var lower := 1.0 + 0.12 * (_robot.weapons.find(weapon) % 3) # so a volley isn't all on top of itself
 	return _view * Vector3(side * half * 1.5 * lower, -half * 1.5 * lower, -AHEAD)
 
+## Seconds between the shots of one SMG.
+func refire(gun: RCRobot.Weapon) -> float:
+	return tune.laser_refire * RCTiers.pace(gun.block.kind)
+
 func _fire_laser() -> void:
 	if _laser_wait > 0.0:
 		return
@@ -294,10 +301,21 @@ func _fire_laser() -> void:
 	var active := ready.size()
 	if active == 0:
 		return
-	var gun: RCRobot.Weapon = ready[_next_laser % active][0]
-	var muzzle: Dictionary = ready[_next_laser % active][1]
-	_next_laser = (_next_laser + 1) % active
-	_laser_wait += tune.laser_refire / active # carries the remainder over, so the rate doesn't depend on the frame rate
+	# They take turns, each as often as its own tier fires, so a quick one doesn't hurry a slow one along.
+	var next: Array = ready[0]
+	var soonest := INF
+	var rate := 0.0 # shots a second between them
+	for one: Array in ready:
+		rate += 1.0 / refire(one[0])
+		var turn := maxf(_turns.get(one[0].block, 0.0), _turn) # one that's sat out doesn't get to catch up
+		if turn < soonest:
+			soonest = turn
+			next = one
+	var gun: RCRobot.Weapon = next[0]
+	var muzzle: Dictionary = next[1]
+	_turn = soonest
+	_turns[gun.block] = soonest + refire(gun)
+	_laser_wait += 1.0 / rate # carries the remainder over, so the rate doesn't depend on the frame rate
 	var dir := RCStage.cone(muzzle.dir, spread())
 	var struck := arena.trace(muzzle.from, dir, REACH, _robot)
 	if muzzle.blocked and (not struck or muzzle.blocked.distance <= struck.distance):
@@ -306,11 +324,11 @@ func _fire_laser() -> void:
 	fx.bolt(muzzle.from if muzzle.blocked else _seen_from(gun, muzzle.from), to, struck, fx.hostile(_robot))
 	if gun.info.get("twin", false) and not muzzle.blocked:
 		_second_bolts.append({ gun = gun, to = to, wait = TWIN_GAP })
-	fx.shake(_robot, 0.25)
+	fx.shake(_robot, LASER_SHAKE * RCTiers.shake(gun.block.kind))
 	fx.sound("laser_fire", 5, muzzle.from, 0.45, 4.0, 40.0, 0.04, 6)
 	if not struck:
 		return
-	report(arena.land(RCGrid.Part.LASER, _robot, muzzle.from, dir, struck))
+	report(arena.land(gun.block.kind, _robot, muzzle.from, dir, struck))
 
 # A twin gun's other barrel goes off just after the first, to the same spot. It's only for show: the shot has already counted.
 func _fire_second_barrels(delta: float) -> void:
@@ -343,7 +361,7 @@ func _fire_rail() -> void:
 	if not struck:
 		return
 	fx.sound("plasma_impact", 6, struck.position, 0.8, 12.0, 120.0, 0.03)
-	report(arena.land(RCGrid.Part.RAIL, _robot, muzzle.from, muzzle.dir, struck))
+	report(arena.land(gun.block.kind, _robot, muzzle.from, muzzle.dir, struck))
 
 func _fire_cannons() -> void:
 	var fired := 0
@@ -358,6 +376,7 @@ func _fire_cannons() -> void:
 			fx.sparks(muzzle.blocked.position, muzzle.blocked.normal, _tint(PLASMA), 8, 4.0, 30.0)
 			continue
 		var shell := Shell.new()
+		shell.kind = weapon.block.kind
 		shell.position = muzzle.from
 		shell.velocity = muzzle.dir * tune.plasma_speed
 		var drawn_from := _seen_from(weapon, muzzle.from)
@@ -388,7 +407,7 @@ func _fly(delta: float) -> void:
 		if struck or shell.age > LONGEST or not arena.contains(shell.position):
 			_shells.remove_at(i)
 			if struck:
-				_explode(shell.position - dir * 0.1, dir, struck)
+				_explode(shell.kind, shell.position - dir * 0.1, dir, struck)
 			_remove(shell)
 			continue
 		if not shell.look:
@@ -407,7 +426,7 @@ func _remove(shell: Shell) -> void:
 	if is_instance_valid(shell.look):
 		shell.look.finish()
 
-func _explode(from: Vector3, dir: Vector3, struck: Dictionary) -> void:
+func _explode(kind: int, from: Vector3, dir: Vector3, struck: Dictionary) -> void:
 	var where: Vector3 = struck.position
 	if struck.has("field"):
 		fx.spasm(where, struck.normal, 11.0, true)
@@ -417,7 +436,7 @@ func _explode(from: Vector3, dir: Vector3, struck: Dictionary) -> void:
 	if now - _last_impact > 0.12: # a volley lands almost together: one sound rather than a pile-up
 		_last_impact = now
 		fx.sound("plasma_impact", 6, where, 1.0, 12.0, 120.0, 0.03)
-	report(arena.land(RCGrid.Part.PLASMA, _robot, from, dir, struck))
+	report(arena.land(kind, _robot, from, dir, struck))
 
 ## What a shot did: -1 nothing, or how many parts it destroyed.
 func report(destroyed: int) -> void:

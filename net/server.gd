@@ -29,6 +29,7 @@ class Player:
 	var named := ""
 	var slot := 0 # their place in the line their team starts in
 	var design: PackedInt32Array
+	var tier := 1 # of their robot, and so of the tech points they're paid
 	var entry: RCArena.Entry
 	var bot: RCWanderer
 	var kills := 0
@@ -192,7 +193,9 @@ func _add(peer: int, named: String, design: PackedInt32Array, team: int) -> Play
 	player.design = design
 	while players.any(func(p: Player) -> bool: return p.entry.team == team and p.slot == player.slot):
 		player.slot += 1
-	player.entry = arena.join(RCLink.unpack(design), team, RCArena.start_of(team, player.slot), RCControls.new())
+	var robot := RCLink.unpack(design)
+	player.tier = robot.tier()
+	player.entry = arena.join(robot, team, RCArena.start_of(team, player.slot), RCControls.new())
 	if peer:
 		player.entry.follow = RCFollow.new()
 		player.entry.follow.smooth = false
@@ -384,7 +387,7 @@ func _tell_pay() -> void:
 		_count_healing(player)
 		var there := player.played >= _ran * RCPay.THERE
 		var won := _score[player.entry.team] > _score[1 - player.entry.team]
-		_link.wages.rpc_id(player.peer, RCPay.reckon(player.played, player.kills, player.work, there, won, _over), _over)
+		_link.wages.rpc_id(player.peer, RCPay.reckon(player.played, player.kills, player.work, there, won, _over, player.tier), _over)
 
 func _tell(message: Callable) -> void:
 	for player in players:
@@ -448,24 +451,26 @@ func _spot(player: Player) -> void:
 
 # --- Shots ---
 
-func _on_claim(peer: int, type: int, from: Vector3, dir: Vector3, number: int, seen: float) -> void:
+func _on_claim(peer: int, kind: int, from: Vector3, dir: Vector3, number: int, seen: float) -> void:
 	for player in players:
 		if player.peer == peer:
-			_judge(player, type, from, dir, number, seen)
+			_judge(player, kind, from, dir, number, seen)
 			return
 
-func _judge(player: Player, type: int, from: Vector3, dir: Vector3, number: int, seen: float) -> void:
+func _judge(player: Player, kind: int, from: Vector3, dir: Vector3, number: int, seen: float) -> void:
 	var robot := player.entry.robot
+	var type := RCTiers.part_of(kind)
 	if not robot or type == RCGrid.Part.NANO:
 		return
 	var biting := RCGrid.is_blade(type)
 	var used := robot.blades if biting else robot.weapons
-	if not used or used[0].block.type != type:
+	if not used or used[0].block.type != type or not robot.parts.any(func(b: RCGrid.Block) -> bool: return b.kind == kind):
 		return
 	if not from.is_finite() or not dir.is_finite() or not is_finite(seen) or dir.length_squared() < 0.5:
 		return
 	dir = dir.normalized()
-	if (player.bites if biting else player.shots) < 1.0 or type == RCGrid.Part.RAIL and player.rails <= 0:
+	var cost := RCTiers.pace(kind) # shots are counted in the slowest SMG's
+	if (player.bites if biting else player.shots) < cost or type == RCGrid.Part.RAIL and player.rails <= 0:
 		return # faster than its guns can fire
 	var away := from.distance_to(robot.middle())
 	if away > (RCWeapons.REACH * 2.0 if type == RCGrid.Part.PLASMA else robot.extent + 5.0):
@@ -476,10 +481,10 @@ func _judge(player: Player, type: int, from: Vector3, dir: Vector3, number: int,
 	if biting:
 		player.bites -= 1.0
 	else:
-		player.shots -= 1.0
+		player.shots -= cost
 	if type == RCGrid.Part.RAIL:
 		player.rails -= 1
-	robot.guns.report(arena.land(type, robot, from, struck.dir, struck))
+	robot.guns.report(arena.land(kind, robot, from, struck.dir, struck))
 	_count_all_harm()
 
 # What the shot hits, with the one it was aimed at where the shooter saw them. Where it hits is moved along with them to now.

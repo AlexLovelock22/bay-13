@@ -207,7 +207,7 @@ func _draw_earned() -> void:
 	RCUi.plate(self, Rect2(-wide / 2.0 - 14, 87, wide + 28, 28), Color(RCUi.RECESS, 0.6), Color(RCUi.EDGE, 0.4), 8)
 	var lit := _gained / GAIN
 	RCCoin.price(self, RCCoin.BOLTS, _earned, Vector2(-wide / 2.0, 101), big, PALE.lerp(RCUi.AMBER, lit), 1.0 + 0.5 * lit)
-	RCCoin.price(self, RCCoin.TECH, _due(), Vector2(-wide / 2.0 + bolts + 22.0, 101), big, Color(PALE, 1.0 if _due() else 0.5), 1.0 if _due() else 0.2)
+	RCCoin.price(self, RCCoin.TECH, _due(), Vector2(-wide / 2.0 + bolts + 22.0, 101), big, Color(PALE, 1.0 if _due() else 0.5), 1.0 if _due() else 0.2, _client.pay[RCPay.TIER] if _client.pay else 0)
 
 ## Who's on each side, best first: their weapon, their name and their kills. Faded while they're destroyed.
 func _draw_lists() -> void:
@@ -338,10 +338,13 @@ func _draw_pay(top: float) -> void:
 		RCUi.say(self, parts[i][0], Vector2(x, top + 80), 12, Color(PALE, 0.7 * seen))
 	draw_rect(Rect2(122, top + 18, 2, 68), Color(RCUi.EDGE, 0.8))
 	var counted := clampf((_over_for - PAY_FROM - parts.size() * PAY_EACH) / PAY_COUNT, 0.0, 1.0)
+	var tier := pay[RCPay.TIER]
 	var y := top + 36.0
-	for one: Array in [[RCCoin.BOLTS, RCStash.bolts, whole], [RCCoin.TECH, RCStash.tech, pay[RCPay.POINTS]]]:
+	for one: Array in [[RCCoin.BOLTS, RCStash.bolts, whole, 0], [RCCoin.TECH, RCStash.points(tier), pay[RCPay.POINTS], tier]]:
 		var left: int = one[2] - roundi(one[2] * counted) # still to go in
-		RCCoin.price(self, one[0], one[1] - left, Vector2(146, y), 26, Color.WHITE, 1.0 + 0.5 * sin(counted * PI))
+		RCCoin.price(self, one[0], one[1] - left, Vector2(146, y), 26, Color.WHITE, 1.0 + 0.5 * sin(counted * PI), one[3])
+		if one[3]:
+			RCUi.say(self, "T%d" % one[3], Vector2(154 + RCCoin.price_width(one[1] - left, 26), y + 8), 16, RCTiers.colour(one[3]), HORIZONTAL_ALIGNMENT_LEFT, 700)
 		if counted > 0.0:
 			RCUi.say(self, "+%d" % one[2], Vector2(WIDE - 14, y + 8), 22, Color(RCUi.AMBER, counted), HORIZONTAL_ALIGNMENT_RIGHT, 700)
 		y += 36.0

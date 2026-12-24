@@ -197,15 +197,15 @@ func hold(part: int) -> void:
 func _show_part() -> void:
 	var part := _part
 	_appear = 0.0
-	_name.text = RCGrid.NAMES[part].to_upper()
+	_name.text = RCGrid.NAMES[RCTiers.part_of(part)].to_upper()
 	var longest := 0
 	for word in _name.text.split(" "):
 		longest = maxi(longest, word.length())
 	_name.add_theme_font_size_override("font_size", 46 if longest < 8 else 29)
-	_cost.text = "%d CPU" % RCGrid.CPU[part]
+	_cost.text = "T%d   %d CPU" % [RCTiers.tier_of(part), RCTiers.cpu(part)]
 	_display.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var bounds := AABB()
-	var pieces: Array = RCModels.PIECES[part]
+	var pieces: Array = RCTiers.pieces(part)
 	for i in _shown.size():
 		_shown[i].mesh = RCModels.meshes[pieces[i]] if i < pieces.size() else null
 		if i < pieces.size():

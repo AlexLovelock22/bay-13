@@ -13,6 +13,7 @@ var says := "":
 		says = to
 		queue_redraw()
 var kind := RCCoin.TECH
+var tier := 0 # which tech points
 var amount := 0:
 	set(to):
 		amount = to
@@ -109,4 +110,4 @@ func _draw() -> void:
 	draw_string(RCUi.font(700), Vector2(20, size.y / 2.0 + 6.5), says, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, ink)
 	if gain:
 		draw_string(RCUi.font(700), Vector2(size.x - 38 - RCCoin.price_width(amount, 21), size.y / 2.0 + 7.5), "+", HORIZONTAL_ALIGNMENT_LEFT, -1, 21, ink)
-	RCCoin.price(self, kind, amount, Vector2(size.x - 20 - RCCoin.price_width(amount, 21), size.y / 2.0), 21, Color.WHITE.lerp(RCUi.INK, smoothstep(0.8, 0.9, charge)) if enough else Color(1.0, 0.72, 0.68), 1.0 if enough else 0.3)
+	RCCoin.price(self, kind, amount, Vector2(size.x - 20 - RCCoin.price_width(amount, 21), size.y / 2.0), 21, Color.WHITE.lerp(RCUi.INK, smoothstep(0.8, 0.9, charge)) if enough else Color(1.0, 0.72, 0.68), 1.0 if enough else 0.3, tier)

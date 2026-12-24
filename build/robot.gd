@@ -27,7 +27,7 @@ const BANK_SPREAD := 1.0
 const GRAVITY := 9.8
 const WORLD_LAYER := 1
 const WEAPON_RADIUS := 0.35 # what bumps into things: the stand and the body of the gun, not the barrel
-const WEAPON_HEIGHT := 0.9
+const WEAPON_HEIGHT := 0.9 # for one that's two cells tall
 const ROBOT_LAYER := 2
 const EDGE_LAYER := 4 # the invisible walls round a map
 ## In water. Every robot floats, with this much of its height under; the water holds it back, so wheels on the bed wade
@@ -186,7 +186,7 @@ func _init(for_design: RCDesign, tuning: RCTuning, effects: RCStage) -> void:
 	_bounds = AABB(RCGrid.cell_to_godot(Vector3(design.seat.cell)), Vector3.ZERO)
 	parts.assign(design.blocks.values())
 	for block in parts:
-		health[block] = RCGrid.HEALTH[block.type]
+		health[block] = block.health
 		var box := RCGrid.box_of(block)
 		box.position += Vector3(block.cell)
 		_bounds = _bounds.merge(in_metres(box))
@@ -211,8 +211,8 @@ func _init(for_design: RCDesign, tuning: RCTuning, effects: RCStage) -> void:
 			Part.THRUSTER, Part.MINI_THRUSTER:
 				var thruster := Thruster.new()
 				thruster.block = block
-				thruster.info = RCModels.THRUSTERS[block.type]
-				thruster.power = thruster.info.power
+				thruster.info = RCTiers.own(block.kind, "thruster", RCModels.THRUSTERS[block.type])
+				thruster.power = thruster.info.power * RCTiers.thrust(block.kind)
 				thruster.size = 1.0 if block.type == Part.THRUSTER else 0.75
 				thruster.root = RCGrid.model_transform(block)
 				thruster.push = thruster.root.basis.z
@@ -222,7 +222,7 @@ func _init(for_design: RCDesign, tuning: RCTuning, effects: RCStage) -> void:
 				var weapon := Weapon.new()
 				weapon.block = block
 				weapon.root = RCGrid.model_transform(block)
-				weapon.info = RCModels.WEAPONS[block.type]
+				weapon.info = RCTiers.gun(block.kind)
 				weapon.level = weapon.root.basis.inverse()
 				weapon.limits = RCAimLimits.of(design, block)
 				weapons.append(weapon)
@@ -279,7 +279,7 @@ func _build_body() -> void:
 			_counted[block] = true
 		else:
 			_counted.erase(block)
-		_mass += RCGrid.MASS[block.type] if on else -RCGrid.MASS[block.type]
+		_mass += block.mass if on else -block.mass
 		for c in solid_cells(block):
 			cells_changed = true
 			_solid[c] = _solid.get(c, 0) + (1 if on else -1)
@@ -327,7 +327,7 @@ func _build_body() -> void:
 			_solid_low = minf(_solid_low, (thruster.root * box).position.y)
 		if made:
 			_other_shapes[thruster.block] = made
-		var weight: float = pow(RCGrid.CELL, 3) * RCGrid.MASS[thruster.block.type] / RCGrid.MASS[Part.CUBE]
+		var weight: float = pow(RCGrid.CELL, 3) * thruster.block.mass / RCGrid.MASS[Part.CUBE]
 		volume += weight
 		balance += thruster.mount * weight
 	# Weapons bump into things too, whichever way they're turned, but don't count towards the balance: the handling is the
@@ -338,15 +338,16 @@ func _build_body() -> void:
 		if RCGrid.is_blade(block.type):
 			_add_blade(block)
 			continue
-		var place := RCGrid.model_transform(block).translated_local(RCModels.FLOOR + Vector3.UP * WEAPON_HEIGHT / 2.0)
+		var tall := WEAPON_HEIGHT * RCTiers.tall(block.kind) / 2.0
+		var place := RCGrid.model_transform(block).translated_local(RCModels.FLOOR + Vector3.UP * tall / 2.0)
 		if not _other_shapes.has(block):
 			var drum := CylinderShape3D.new()
 			drum.radius = WEAPON_RADIUS
-			drum.height = WEAPON_HEIGHT
+			drum.height = tall
 			add_shape(body, drum, place)
 			_other_shapes[block] = [body.get_child(-1)]
 		var up := absf(place.basis.y.y)
-		_solid_low = minf(_solid_low, place.origin.y - WEAPON_HEIGHT / 2.0 * up - WEAPON_RADIUS * sqrt(maxf(1.0 - up * up, 0.0)))
+		_solid_low = minf(_solid_low, place.origin.y - tall / 2.0 * up - WEAPON_RADIUS * sqrt(maxf(1.0 - up * up, 0.0)))
 	# So do legs' thighs. Their feet don't: they're placed, not bumped (build/legs.gd).
 	for leg in legs.legs:
 		if _other_shapes.has(leg.block):
@@ -409,7 +410,7 @@ func _add_rod(block: Block) -> float:
 	var ends := RCGrid.rod_ends(block)
 	for end: Array in ends:
 		_solid_low = minf(_solid_low, RCGrid.cell_to_godot(Vector3(end[0])).y - 0.15)
-	return pow(RCGrid.CELL, 3) * RCGrid.MASS[block.type] / RCGrid.MASS[Part.CUBE]
+	return pow(RCGrid.CELL, 3) * block.mass / RCGrid.MASS[Part.CUBE]
 
 ## How the wheels steer and how easily the robot leans: needs its centre of mass, so the body has to be in the world.
 func _arrange() -> void:
@@ -1240,7 +1241,7 @@ func _break(block: Block) -> void:
 # Has it drawn as damaged as it is.
 func _show_wear(block: Block) -> void:
 	if models:
-		models.wear(block, health[block] / RCGrid.HEALTH[block.type])
+		models.wear(block, health[block] / block.health)
 
 # --- Being healed ---
 
@@ -1270,7 +1271,7 @@ func heal(amount: float) -> Array[Vector3]:
 	for block: Block in health:
 		if _nano <= 0.0:
 			break
-		var needs: float = RCGrid.HEALTH[block.type] - health[block]
+		var needs: float = block.health - health[block]
 		var given := minf(needs, _nano)
 		if needs > 0.0 and needs <= _nano:
 			mended.append(RCGrid.cell_to_godot(Vector3(block.cell)))
@@ -1287,7 +1288,7 @@ func heal(amount: float) -> Array[Vector3]:
 			_nano = 0.0
 			break
 		var block := _lost[next]
-		var cost: float = RCGrid.HEALTH[block.type]
+		var cost: float = block.health
 		if _nano < cost:
 			break
 		_nano -= cost
@@ -1325,7 +1326,7 @@ func all_changes() -> PackedInt32Array:
 	var list := PackedInt32Array()
 	for i in parts.size():
 		var left: float = health.get(parts[i], 0.0)
-		if left < RCGrid.HEALTH[parts[i].type]:
+		if left < parts[i].health:
 			list.append(i << 16 | clampi(ceili(left), 0, 65535))
 	return list
 
@@ -1345,13 +1346,13 @@ func hear_changes(list: PackedInt32Array) -> Array[Vector3]:
 				_break(block)
 				_damaged = true
 		elif health.has(block):
-			if health[block] < left and left >= RCGrid.HEALTH[block.type]:
+			if health[block] < left and left >= block.health:
 				mended.append(RCGrid.cell_to_godot(Vector3(block.cell)))
-			health[block] = left
+			health[block] = minf(left, block.health) # it was rounded up
 			_show_wear(block)
 		else:
 			_lost.erase(block)
-			grown.append(_grow(block, left))
+			grown.append(_grow(block, minf(left, block.health)))
 			_damaged = true
 	changed.clear()
 	_count_health()
@@ -1377,7 +1378,7 @@ func parts_near(spot: Vector3, reach: float) -> Array[Vector3]:
 ## The part that heal() is mending, on the robot: a damaged one, or where the next will grow back. Any part if it's whole.
 func sore_spot() -> Vector3:
 	for block: Block in health:
-		if health[block] < RCGrid.HEALTH[block.type]:
+		if health[block] < block.health:
 			return RCGrid.cell_to_godot(Vector3(block.cell))
 	if _lost:
 		_sort_lost()
@@ -1486,8 +1487,8 @@ func _draw_weapons() -> void:
 	if not weapons or not models:
 		return
 	var type := weapons[0].block.type
-	if not RCDesign.MIX_WEAPONS: # all the same kind, so there's nothing to look up for each
-		var pieces: Array = RCModels.PIECES[type]
+	if not RCDesign.MIX_WEAPONS and weapons.all(func(w: Weapon) -> bool: return is_same(w.info, weapons[0].info)): # they all look the same, so there's nothing to look up for each
+		var pieces: Array = RCTiers.pieces(weapons[0].block.kind)
 		var healing := type == Part.NANO
 		var guns_drawn := models.multi("NanoBody" if healing else pieces[1]).get_rid()
 		var fans := models.multi("NanoFan").get_rid() if healing else RID()
@@ -1505,7 +1506,7 @@ func _draw_weapons() -> void:
 		return
 	var drawn := {} # model -> how many so far
 	for weapon in weapons:
-		var pieces: Array = RCModels.PIECES[weapon.block.type]
+		var pieces: Array = RCTiers.pieces(weapon.block.kind)
 		var healing := weapon.block.type == Part.NANO
 		var model: String = "NanoBody" if healing else pieces[1]
 		var i: int = drawn.get(model, 0)

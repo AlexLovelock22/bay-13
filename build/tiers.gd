@@ -1,0 +1,201 @@
+class_name RCTiers
+## Every part comes in five tiers, or fewer (STARTS and ENDS). A part and its tier together are its kind, in one number: the part (RCGrid.Part), and 100 more for
+## each tier after the first. So a tier 1 part's kind is just its number, and robots saved before there were tiers are tier 1.
+##
+## What a tier does better is worked out here. Anything else about it is the same as the part's, unless it's given its own in OWN.
+
+const COUNT := 5
+const STEP := 100
+const STRONGER := 1.5 # each tier has this many times the last one's health, and its damage or healing
+const FASTER := 1.1 # and thrusters push this many times as hard
+## SMGs go from quick and weak to slower and hard-hitting: each tier takes this many times as long between shots as the last, and each shot does
+## that much more on top of STRONGER, so what they do in a second still goes up by STRONGER. Tier 5 fires at RCTuning.laser_refire, the slowest.
+const SLOWER := 1.125
+const SHAKIER := 1.33 # and each shot shakes the view this many times as much. Tier 5's is RCWeapons.LASER_SHAKE
+const COLOURS: Array[Color] = [Color(0.60, 0.67, 0.72), Color(0.36, 0.78, 0.40), Color(0.26, 0.62, 1.0), Color(0.72, 0.42, 1.0), Color(1.0, 0.66, 0.16)]
+
+## The first tier there is of a part, if it isn't tier 1. It's unlocked after the same tier of the part before it (RCStash.TREE).
+const STARTS := { RCGrid.Part.ROD_3: 2, RCGrid.Part.ROD_ELBOW: 3, RCGrid.Part.ROD_4: 4, RCGrid.Part.LEG: 3, RCGrid.Part.RAIL: 2, RCGrid.Part.NANO: 3, RCGrid.Part.TESLA: 4, RCGrid.Part.THRUSTER: 5 }
+## And the last, if it isn't tier 5.
+const ENDS := { RCGrid.Part.PILOT: 1, RCGrid.Part.MINI_THRUSTER: 4 }
+## A part whose tiers carry on as another part's, as they're not the same shape. To the player they're one part.
+const NEXT := { RCGrid.Part.MINI_THRUSTER: RCGrid.Part.THRUSTER }
+
+## Kind -> whatever that tier of that part has of its own:
+##   health, cpu, mass, tech, bolts: numbers, as in RCGrid and RCStash, and rank, as in RANKS
+##   strength, thrust: how many times what's in RCTuning
+##   pieces: its models, as in RCModels.PIECES (they need loading there too), and gun or thruster: what goes with them, as in
+##     RCModels.WEAPONS and RCModels.THRUSTERS
+##   room: the space it takes up if that's different, as an Array of AABBs in cells, from its own cell and before it's turned.
+##   tall: how many cells high a gun really is, for being hit and bumping into things, if it isn't 2. It still needs the room of one that is.
+## Settle a tier's room before anyone builds with it: parts of saved robots that no longer fit are dropped.
+static var OWN := {
+	RCGrid.Part.LASER: { pieces = ["Smg1Base", "Smg1Turret", "Smg1Mount"], tall = 1.35, # the SG-01, a small one (tools/make_smg1.py)
+		gun = { hinge = Vector3(0, 0.408, -0.123), muzzle = Vector3(0.087, 0.132, 0.56), twin = true, base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 } },
+}
+
+static func kind(part: int, tier: int) -> int:
+	return part + STEP * (tier - 1)
+
+static func part_of(of_kind: int) -> int:
+	return of_kind % STEP
+
+static func tier_of(of_kind: int) -> int:
+	@warning_ignore("integer_division")
+	return of_kind / STEP + 1
+
+static func is_kind(number: int) -> bool:
+	return number >= 0 and tier_of(number) <= COUNT and RCGrid.NAMES.has(part_of(number))
+
+## The first kind there is of a part.
+static func first(part: int) -> int:
+	return kind(part, STARTS.get(part, 1))
+
+static func last(part: int) -> int:
+	return kind(part, ENDS.get(part, COUNT))
+
+## The part that has the first tiers of the ones this is one of. See NEXT.
+static func head(part: int) -> int:
+	for before: int in NEXT:
+		if NEXT[before] == part:
+			return before
+	return part
+
+## That tier of a part, whichever part it's really one of, or -1 if there isn't one.
+static func at(part: int, tier: int) -> int:
+	var one := head(part)
+	while one >= 0:
+		if exists(kind(one, tier)):
+			return kind(one, tier)
+		one = NEXT.get(one, -1)
+	return -1
+
+## Whether there's that tier of that part.
+static func exists(of_kind: int) -> bool:
+	return is_kind(of_kind) and of_kind >= first(part_of(of_kind)) and of_kind <= last(part_of(of_kind))
+
+## A saved kind as it is now, or -1 if it isn't one. A tier there isn't of it becomes the nearest there is, so nothing goes missing.
+static func settled(number: int) -> int:
+	return clampi(number, first(part_of(number)), last(part_of(number))) if is_kind(number) else -1
+
+static func own(of_kind: int, what: String, otherwise: Variant) -> Variant:
+	return OWN[of_kind].get(what, otherwise) if OWN.has(of_kind) else otherwise
+
+static func named(of_kind: int) -> String:
+	if first(part_of(of_kind)) == last(part_of(of_kind)) and not part_of(of_kind) in NEXT.values(): # there's only the one
+		return RCGrid.NAMES[part_of(of_kind)]
+	return "%s T%d" % [RCGrid.NAMES[part_of(of_kind)], tier_of(of_kind)]
+
+static func colour(tier: int) -> Color:
+	return COLOURS[tier - 1]
+
+# --- A whole robot's ---
+
+## Each part adds to its robot's robo ranking, and how much that comes to says which tier the robot is. This is what tier 1 parts give,
+## in tenths, so that lots of them add up exactly. A gun gives a lot and a cube a little, as there are so many more cubes.
+const RANKS := { RCGrid.Part.PILOT: 0, RCGrid.Part.CUBE: 2, RCGrid.Part.WEDGE: 2, RCGrid.Part.CORNER: 2, RCGrid.Part.INNER_CORNER: 2,
+	RCGrid.Part.ROD_2: 2, RCGrid.Part.ROD_3: 4, RCGrid.Part.ROD_4: 6, RCGrid.Part.ROD_ELBOW: 6,
+	RCGrid.Part.WHEEL: 80, RCGrid.Part.HOVER: 80, RCGrid.Part.LEG: 120, RCGrid.Part.MINI_THRUSTER: 60, RCGrid.Part.THRUSTER: 160,
+	RCGrid.Part.LASER: 120, RCGrid.Part.PLASMA: 180, RCGrid.Part.RAIL: 240, RCGrid.Part.NANO: 160, RCGrid.Part.TESLA: 200 }
+const RANK_STEP := 3 # each tier of a part gives this many times the last one's
+## The ranking a robot needs to be tier 2, 3 and so on. Enough tier 1 parts make a tier 2 robot, which is how anyone starts to earn
+## tier 2 points, but however many there are they can't make a tier 3 one: the most that fit in RCGrid.MAX_CPU come to about 800. As both
+## go up by RANK_STEP, it's the same for the tiers after.
+const MARKS: Array[int] = [200, 900, 2700, 8100]
+
+## In tenths, like everything about ranking but MARKS.
+static func rank(of_kind: int) -> int:
+	return own(of_kind, "rank", RANKS[part_of(of_kind)] * roundi(pow(RANK_STEP, tier_of(of_kind) - 1)))
+
+## Which tier of robot that ranking makes.
+static func of_rank(ranking: int) -> int:
+	var tier := 1
+	while tier < COUNT and ranking >= MARKS[tier - 1] * 10:
+		tier += 1
+	return tier
+
+## A part's: "12" or "0.2".
+static func says_rank(ranking: int) -> String:
+	@warning_ignore("integer_division")
+	return RCCoin.spaced(ranking / 10) + (".%d" % (ranking % 10) if ranking % 10 else "")
+
+## A robot's, and what the next tier takes: "64 / 200". There's nothing after the last.
+static func says_far(ranking: int) -> String:
+	@warning_ignore("integer_division")
+	var whole := RCCoin.spaced(ranking / 10)
+	return whole if of_rank(ranking) == COUNT else "%s / %s" % [whole, RCCoin.spaced(MARKS[of_rank(ranking) - 1])]
+
+# --- What each is like ---
+
+static func health(of_kind: int) -> float:
+	return own(of_kind, "health", RCGrid.HEALTH[part_of(of_kind)] * pow(STRONGER, tier_of(of_kind) - 1))
+
+## The pilot seat's, in a robot of that ranking. There's only one tier of seat, so it's as strong as the robot's tier, or it'd be the weak spot
+## of every good one.
+static func seat_health(ranking: int) -> float:
+	return RCGrid.HEALTH[RCGrid.Part.PILOT] * pow(STRONGER, of_rank(ranking) - 1)
+
+static func cpu(of_kind: int) -> int:
+	return own(of_kind, "cpu", RCGrid.CPU[part_of(of_kind)])
+
+static func mass(of_kind: int) -> float:
+	return own(of_kind, "mass", RCGrid.MASS[part_of(of_kind)])
+
+## How many times the damage in RCTuning it does, or healing. An SMG's is for each shot.
+static func strength(of_kind: int) -> float:
+	return own(of_kind, "strength", pow(STRONGER, tier_of(of_kind) - 1) * pace(of_kind))
+
+## How long an SMG takes between shots, next to a tier 5 one. 1 for everything else.
+static func pace(of_kind: int) -> float:
+	return pow(SLOWER, tier_of(of_kind) - COUNT) if part_of(of_kind) == RCGrid.Part.LASER else 1.0
+
+## How much each of an SMG's shots shakes the view, next to a tier 5 one's.
+static func shake(of_kind: int) -> float:
+	return pow(SHAKIER, tier_of(of_kind) - COUNT)
+
+static func thrust(of_kind: int) -> float:
+	return own(of_kind, "thrust", pow(FASTER, tier_of(of_kind) - 1))
+
+## Next to the big thruster's at tier 1.
+static func push(of_kind: int) -> float:
+	return thrust(of_kind) * own(of_kind, "thruster", RCModels.THRUSTERS[part_of(of_kind)]).power
+
+static func pieces(of_kind: int) -> Array:
+	return own(of_kind, "pieces", RCModels.PIECES[part_of(of_kind)])
+
+static func gun(of_kind: int) -> Dictionary:
+	return own(of_kind, "gun", RCModels.WEAPONS[part_of(of_kind)])
+
+## The first kind that's the same shape as this one, so what's worked out from that needn't be done again for each tier.
+static func shape(of_kind: int) -> int:
+	if _has_shape(of_kind):
+		return of_kind
+	for tier in range(1, COUNT + 1):
+		if not _has_shape(kind(part_of(of_kind), tier)):
+			return kind(part_of(of_kind), tier)
+	return of_kind
+
+static func _has_shape(of_kind: int) -> bool:
+	return OWN.has(of_kind) and (OWN[of_kind].has("pieces") or OWN[of_kind].has("gun") or OWN[of_kind].has("room") or OWN[of_kind].has("tall"))
+
+static func tall(of_kind: int) -> float:
+	return own(of_kind, "tall", 2.0)
+
+## The room it takes up, if it isn't the same as the part's other tiers. Or [].
+static func room(of_kind: int) -> Array:
+	return own(of_kind, "room", [])
+
+## How it's better than the first tier there is of it, in words. "" for that one.
+static func better(of_kind: int) -> String:
+	var part := part_of(of_kind)
+	var from := first(head(part))
+	if of_kind == from:
+		return ""
+	var says := PackedStringArray(["+%d%% health" % roundi((health(of_kind) / health(from) - 1.0) * 100)])
+	if part == RCGrid.Part.LASER:
+		says.append("+%d%% damage a shot, but %d%% fewer shots" % [roundi((strength(of_kind) / strength(from) - 1.0) * 100), roundi((1.0 - pace(from) / pace(of_kind)) * 100)])
+	elif RCGrid.is_weapon(part):
+		says.append("+%d%% %s" % [roundi((strength(of_kind) / strength(from) - 1.0) * 100), "healing" if part == RCGrid.Part.NANO else "damage"])
+	elif RCGrid.is_thruster(part):
+		says.append("+%d%% thrust" % roundi((push(of_kind) / push(from) - 1.0) * 100))
+	return "Next to T%d: %s. " % [tier_of(from), " and ".join(says)]
