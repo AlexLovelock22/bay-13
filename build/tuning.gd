@@ -73,6 +73,7 @@ extends Resource
 @export var plasma_damage := 150.0 ## At the middle of the blast, fading to nothing at its edge.
 @export var plasma_radius := 4.5 ## Metres its blast reaches.
 @export var plasma_refire := 4.0 ## Seconds between volleys. The charging sound lasts 4.
+@export var plasma_ragged := 0.1 ## Seconds after the click by which a whole volley's gone. Two shells go at once, and the rest whenever they like before then.
 @export var plasma_speed := 120.0 ## m/s.
 @export var plasma_swivel := 150.0 ## Degrees per second: just over a second to turn right round.
 @export var rail_damage := 800.0 ## Per shot. Spent on the part it hits, then the ones just behind it. A cube has 200 health.

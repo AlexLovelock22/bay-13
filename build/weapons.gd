@@ -6,6 +6,7 @@ extends Node3D
 const CLICKING := 0.15 # seconds between clicks that still count as holding the trigger, or clicking fast would keep an SMG exact
 const MAX_LASERS := 6 # fire in turn; more are spares that step in as these are shot off or can't reach the target
 const MAX_CANNONS := 6 # fire together; the same goes for more
+const AT_ONCE := 2 # of them always go at once. The rest straggle (RCTuning.plasma_ragged)
 const MAX_RAILS := 6 # shots in a full load: one a gun
 const REACH := 1500.0 # metres: from any corner of the map to any other
 const LONGEST := 20.0 # seconds a plasma shell can fly, if it never comes down on anything
@@ -56,6 +57,8 @@ var _rail_clicked := false # a click that hasn't been answered yet
 var _turns := {} # SMG (its block) -> when its next turn is, in seconds of firing. Whichever's is soonest goes next
 var _turn := 0.0 # and when the last one's was
 var _second_bolts: Array[Dictionary] = []
+var _late: Array[Dictionary] = [] # plasma cannons that have yet to fire their part of the volley
+var _volley := 0 # shells that have gone in this one
 var _shells: Array[Shell] = []
 var _last_impact := -1.0
 var _reload_sound := false
@@ -219,6 +222,7 @@ func update(delta: float, controls: RCControls) -> void:
 	var due := firing and _shot_due()
 	if _robot.led and not due and not has_nano() and _unaimed < _robot.gap: # too far off, or out of view, to tell
 		_fire_second_barrels(delta)
+		_fire_late_cannons(delta)
 		if has_rails():
 			_show_rails(delta)
 		return
@@ -241,6 +245,7 @@ func update(delta: float, controls: RCControls) -> void:
 	if has_rails():
 		_pick_rail(delta, _rail_clicked)
 	_fire_second_barrels(delta)
+	_fire_late_cannons(delta)
 	if firing:
 		if _robot.weapons[0].block.type == RCGrid.Part.LASER:
 			_fire_laser()
@@ -364,36 +369,68 @@ func _fire_rail() -> void:
 	report(arena.land(gun.block.kind, _robot, muzzle.from, muzzle.dir, struck))
 
 func _fire_cannons() -> void:
-	var fired := 0
+	var ready: Array[RCRobot.Weapon] = []
 	for weapon in _robot.weapons:
-		if fired >= MAX_CANNONS:
+		if ready.size() >= MAX_CANNONS:
 			break
 		if not weapon.in_arc:
 			continue
-		var muzzle := _muzzle(weapon)
 		_plasma_wait = tune.plasma_refire
-		if muzzle.blocked: # boxed in by the robot's own blocks: the shot fizzles against them
-			fx.sparks(muzzle.blocked.position, muzzle.blocked.normal, _tint(PLASMA), 8, 4.0, 30.0)
-			continue
-		var shell := Shell.new()
-		shell.kind = weapon.block.kind
-		shell.position = muzzle.from
-		shell.velocity = muzzle.dir * tune.plasma_speed
-		var drawn_from := _seen_from(weapon, muzzle.from)
-		shell.aside = drawn_from - shell.position
-		shell.settle = maxf(muzzle.from.distance_to(aim_point) / tune.plasma_speed, 0.05) # when it gets there, so it looks dead straight
-		shell.shown = drawn_from
-		shell.look = fx.plasma_ball(drawn_from, _tint(PLASMA), fired == 0) # one whoosh for the whole volley
-		_shells.append(shell)
-		fx.plasma_muzzle(drawn_from, muzzle.dir, _tint(PLASMA))
-		_robot.body.apply_impulse(-muzzle.dir * _robot.body.mass * 0.25, muzzle.from - _robot.body.global_position)
-		fired += 1
-	if fired:
-		_sound_on_robot("plasma_fire", 6)
-		fx.shake(_robot, minf(0.5 + 0.08 * (fired - 1), 1.0))
+		var muzzle := _muzzle(weapon)
+		if muzzle.blocked:
+			_fizzle(muzzle.blocked)
+		else:
+			ready.append(weapon)
+	ready.shuffle() # so it isn't always the same ones that go first
+	_volley = 0
+	_late.clear()
+	for i in ready.size():
+		if i < AT_ONCE:
+			_launch(ready[i])
+		else:
+			_late.append({ gun = ready[i], wait = randf_range(0.0, tune.plasma_ragged) })
 	if _plasma_wait > 0.0:
 		_sound_on_robot("plasma_charge")
 		_reload_sound = true
+
+# The rest of a volley, each from wherever its gun is and points by then.
+func _fire_late_cannons(delta: float) -> void:
+	for i in range(_late.size() - 1, -1, -1):
+		var next := _late[i]
+		next.wait -= delta
+		if next.wait > 0.0:
+			continue
+		_late.remove_at(i)
+		if next.gun in _robot.weapons: # not shot off in the meantime
+			_launch(next.gun)
+
+func _launch(weapon: RCRobot.Weapon) -> void:
+	var muzzle := _muzzle(weapon)
+	if muzzle.blocked:
+		_fizzle(muzzle.blocked)
+		return
+	var shell := Shell.new()
+	shell.kind = weapon.block.kind
+	shell.position = muzzle.from
+	shell.velocity = muzzle.dir * tune.plasma_speed
+	var drawn_from := _seen_from(weapon, muzzle.from)
+	shell.aside = drawn_from - shell.position
+	shell.settle = maxf(muzzle.from.distance_to(aim_point) / tune.plasma_speed, 0.05) # when it gets there, so it looks dead straight
+	shell.shown = drawn_from
+	shell.look = fx.plasma_ball(drawn_from, _tint(PLASMA), _volley == 0) # one whoosh for the whole volley
+	_shells.append(shell)
+	fx.plasma_muzzle(drawn_from, muzzle.dir, _tint(PLASMA))
+	_robot.body.apply_impulse(-muzzle.dir * _robot.body.mass * 0.25, muzzle.from - _robot.body.global_position)
+	if _volley == 0:
+		_sound_on_robot("plasma_fire", 6)
+	elif _volley >= AT_ONCE: # quieter, or six of them would be deafening
+		fx.sound("plasma_fire", 6, muzzle.from, 0.4, 4.0, 60.0, 0.06, 5)
+	fx.shake(_robot, minf(0.5 + 0.08 * _volley, 1.0))
+	_volley += 1
+
+# Boxed in by the robot's own blocks: the shot goes no further than them.
+func _fizzle(blocked: Dictionary) -> void:
+	fx.sparks(blocked.position, blocked.normal, _tint(PLASMA), 8, 4.0, 30.0)
 
 # Shells fly nearly straight at first, then gravity eases in, so long shots need lobbing.
 func _fly(delta: float) -> void:
