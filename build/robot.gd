@@ -1196,12 +1196,19 @@ func damage(hurt: Dictionary, by: RCRobot = null, spare := 0.0) -> int:
 		wounded.emit()
 		_route(hurt, spare)
 	var dead: Array[Block] = []
+	var taken := 0.0
+	var worst: Block
 	for block: Block in hurt:
+		taken += minf(hurt[block], health[block])
+		if not worst or hurt[block] > hurt[worst]:
+			worst = block
 		health[block] -= hurt[block]
 		changed[block] = true
 		_show_wear(block)
 		if health[block] <= 0.0:
 			dead.append(block)
+	if by and by.guns:
+		by.guns.dealt.emit(self, taken, RCGrid.cell_to_godot(Vector3(worst.cell)))
 	wake()
 	_count_health()
 	if dead.is_empty():

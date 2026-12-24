@@ -39,6 +39,7 @@ var _mine: RCArena.Entry
 var _crosshair := RCCrosshair.new()
 var sights := CanvasLayer.new()
 var _status := RCStatus.new()
+var _numbers := RCDamageNumbers.new()
 var _probe := PhysicsShapeQueryParameters3D.new()
 var _firing := false
 var _second := false # right click held
@@ -68,6 +69,7 @@ func _ready() -> void:
 	sound.drive = self
 	add_child(sound)
 	add_child(sights)
+	sights.add_child(_numbers)
 	_crosshair.drive = self
 	_crosshair.hide()
 	sights.add_child(_crosshair)
@@ -120,6 +122,7 @@ func start(online: RCClient = null) -> void:
 		_mine = arena.join(client.design, client.team, client.place, controls)
 		client.mine = _mine
 		client.arena = arena
+		client.dealt.connect(_numbers.add)
 		sights.add_child(client.hud)
 	else:
 		_mine = arena.join(_builder.design.connected(), RCArena.YOURS, arena.test_start(), controls)
@@ -163,6 +166,7 @@ func stop() -> void:
 		client = null
 	_set_running(false)
 	_crosshair.hide()
+	_numbers.clear()
 	arena.leave(_mine)
 	_mine = null
 	_fx.me = null
@@ -190,6 +194,7 @@ func _on_spawned(entry: RCArena.Entry) -> void:
 			_camera._pitch = -10.0
 			_pivot = _seat()
 		entry.robot.guns.hit.connect(_crosshair.show_hit)
+		entry.robot.guns.dealt.connect(_numbers.add)
 
 # Up into the sky, high over the middle, to fly round and look at the map from above. And back down to the robot.
 func _toggle_sky() -> void:

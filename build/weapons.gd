@@ -22,6 +22,7 @@ const PLASMA := Color(0.3, 0.45, 1.0)
 const RAIL := Color(0.08, 0.65, 1.0)
 
 signal hit(destroyed: bool)
+signal dealt(to: RCRobot, amount: float, place: Vector3) ## Health taken off them, and the part that lost most, on the robot.
 
 class Shell:
 	var kind: int # of the cannon it's from

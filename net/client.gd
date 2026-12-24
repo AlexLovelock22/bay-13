@@ -12,6 +12,7 @@ signal begun ## You're in: team, place and design are set.
 signal queued(position: int) ## There's no room yet. 0: there is now, so set design to the robot to bring, and call come_in().
 signal destroyed(number: int, by: int) ## By is -1 if it was nobody.
 signal hurt(share: float, from: RCRobot) ## You lost this much of your robot, 0 to 1, to whoever that was. Null if it can't be told.
+signal dealt(to: RCRobot, amount: float, place: Vector3) ## As RCWeapons.dealt: what your shots did.
 signal round_begun
 signal round_over
 signal ended(why: String) ## It couldn't get in, or it's over. Why is empty if you left yourself.
@@ -76,6 +77,10 @@ func go(address: String, as_name: String, robot: RCDesign) -> void:
 	_link.hit_counted.connect(func(destroyed: bool) -> void:
 		if mine and mine.robot:
 			mine.robot.guns.hit.emit(destroyed))
+	_link.wounds_told.connect(func(number: int, amount: float, at: Vector3) -> void:
+		var entry := _entry(number)
+		if entry and entry.robot:
+			dealt.emit(entry.robot, amount, at))
 	_link.match_heard.connect(_on_match)
 	_link.side_changed.connect(_on_side_changed)
 	_link.spotted.connect(func(number: int, seconds: float) -> void: spotted[number] = seconds)

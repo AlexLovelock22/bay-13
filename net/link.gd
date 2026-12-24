@@ -30,6 +30,7 @@ signal spot_heard(peer: int, number: int)
 signal spotted(number: int, left: float)
 signal side_changed(number: int, team: int, place: Transform3D)
 signal paid(pay: PackedInt32Array, final: bool)
+signal wounds_told(number: int, amount: float, place: Vector3)
 
 func _init() -> void:
 	name = "Link"
@@ -146,6 +147,11 @@ func try_spot(number: int) -> void:
 @rpc("authority", "call_remote", "reliable")
 func wages(pay: PackedInt32Array, final: bool) -> void:
 	paid.emit(pay, final)
+
+## How much health your shots have just taken off someone, and which part lost most: where it is on their robot.
+@rpc("authority", "call_remote", "reliable")
+func wounds(number: int, amount: float, place: Vector3) -> void:
+	wounds_told.emit(number, amount, place)
 
 # --- Robots, as plain numbers ---
 

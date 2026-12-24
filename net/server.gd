@@ -39,6 +39,7 @@ class Player:
 	var work := 0.0 # damage and healing they've done in it, in whole robots
 	var whole := 1.0 # how much of their robot there was when it was last looked at
 	var spotted := 0.0 # seconds left of it
+	var dealt := {} # number -> [how much damage they've done them, where], until they're told
 	var epoch := 0
 	var allowance := 0.0 # metres they can have moved by now
 	var past: RCFollow # where they've been lately
@@ -410,12 +411,25 @@ func _fit(player: Player) -> void:
 	player.bites = 1.0
 	if player.peer:
 		robot.guns.hit.connect(func(destroyed: bool) -> void: _link.count_hit.rpc_id(player.peer, destroyed))
+		robot.guns.dealt.connect(_note_damage.bind(player))
 		robot.shoved.connect(func(impulse: Vector3, offset: Vector3) -> void: _link.shove.rpc_id(player.peer, impulse, offset))
 	robot.wounded.connect(_spot.bind(player))
 	robot.destroyed.connect(_on_destroyed.bind(player, robot))
 
+func _note_damage(to: RCRobot, amount: float, place: Vector3, by: Player) -> void:
+	var before: float = by.dealt[to.number][0] if by.dealt.has(to.number) else 0.0
+	by.dealt[to.number] = [before + amount, place]
+
+# All of it since the last time in one go, however many shots that was.
+func _tell_damage() -> void:
+	for player in _people():
+		for number: int in player.dealt:
+			_link.wounds.rpc_id(player.peer, number, player.dealt[number][0], player.dealt[number][1])
+		player.dealt.clear()
+
 func _on_destroyed(player: Player, robot: RCRobot) -> void:
 	var by := robot.hurt_by
+	_tell_damage() # while there's still a robot to show it on
 	_count_healing(player)
 	_count_harm(player, robot)
 	player.news = PackedByteArray()
@@ -609,6 +623,7 @@ func _keep_order(delta: float) -> void:
 			get_tree().quit()
 
 func _pass_on() -> void:
+	_tell_damage()
 	var states := PackedByteArray()
 	for player in players:
 		if player.entry.robot and player.entry.robot.changed:
