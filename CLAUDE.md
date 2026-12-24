@@ -1,0 +1,58 @@
+# Notes for Claude
+
+Bay 13 is a game after 2014's Robocraft: build a robot, fight 6 against 6. Godot 4.7.2, GDScript. `README.md` has the controls, how
+matches, servers and releases work, and where things are. `art/STYLE_GUIDE.md` is the look: read it before making any model.
+
+## Working here
+
+- The player decides what's fun; you do the building. Explain things in plain words, and say what to look at in the game.
+- **Commit or push only when asked.** Straight to `main` is fine. A tag starts a release: only when asked.
+- Match the code that's there: tabs, `RC` class names, short comments that say why. Files have mixed line endings, so keep each one's own.
+- Several chats can be editing this folder at once. Look at `git status` first, make small edits, and commit only your own lines.
+- This repository is public: no passwords, addresses or anything personal in it.
+- New scripts with a `class_name` need `godot --headless --path . --import` before a run from the command line knows about them. Commit the
+  `.uid` files too.
+
+## Testing
+
+- **Never test on the player's own robots and bolts.** They're in `%APPDATA%\Godot\app_userdata\RC26 Hangar`. Copy the project somewhere else
+  (without `.git`, `art`, `builds`) and change `config/name` in the copy's `project.godot`, which gives it a folder of its own.
+- Does it run, and can it be played on:
+  `godot --headless --path . res://net/server.tscn -- --port=9000 --fill=3 --until-empty`, then
+  `godot --headless --path . --script tools/check_server.gd -- 127.0.0.1:9000`, which should say CHECK PASSED.
+- `--headless` for anything that doesn't need a picture, and one game window at a time.
+- `VERSION` in `net/link.gd` goes up when messages between game and server change, or the map does, if that version's been released.
+
+## How it stands (24 December 2026)
+
+Just finished, and the newest things to break:
+
+- **Tiers** (`build/tiers.gd`). A part and its tier are one number, its kind: the part, and 100 more for each tier after the first. `STARTS`,
+  `ENDS` and `NEXT` say which tiers a part has. `OWN` gives one tier of a part its own model or numbers.
+- **Robo ranking**, in the same file. Every part adds to it (`RANKS`, in tenths; three times as much each tier) and `MARKS` says what each
+  tier takes: 150, 900, 2700, 8100. Keep it so that a robot of only one tier's parts can get into the next tier, but never past it.
+  The pilot seat's health goes by the robot's tier, so changing `MARKS` changes that too.
+- **Tech points come in tiers** (`build/stash.gd`, `net/pay.gd`): a match pays the tier of the robot you played as, and a blueprint costs its own
+  tier's. The tree's layout is `BRANCHES` in `build/blueprints.gd`.
+- **The tier line** along the bottom while building (`build/rank_bar.gd`), **damage numbers** (`build/damage_numbers.gd`) and the **loading curtain**
+  (`build/curtain.gd`).
+- **SMGs**: tier 1 is quickest and weakest a shot, with the least shake, and each tier's slower and harder. Tier 5 is as slow as they should get.
+  Only tier 1 has its own model so far (SG-01); the rest share the SG-12.
+
+## What's next
+
+Agreed, but not started. Ask before starting one:
+
+1. Match players by tier: T1 against T1, now and then two tiers together (T1 and T2, or T4 and T5). Matches take anyone for now.
+2. Models for each tier: smaller thrusters for T1 to T3 first, then the other SMGs. Tesla blades could have more arcs with each tier.
+3. Tech points for things done in battle, not only for finishing. Which things, and how many, isn't decided.
+4. Balance: nobody's played much with T4 and T5 thrusters, teslas and rails since tiers came in, and they're a good deal stronger.
+5. Speed. The processor is what holds matches back, not the graphics card. In order: drawing on its own thread (`--render-thread separate`
+   saved 0.5 to 1.4 ms a frame, but `build/report.gd`'s timing calls stall it, and it needs a long test); the robots' driving and aiming code
+   (about 0.7 ms); far mountains (1.3 million triangles, about 0.2 ms). Measure again first. Texture sizes: talk about it before doing any.
+
+## On another computer
+
+- The `.bat` files say where Godot and Blender are on the main computer, near the top. Change them there, but don't commit that.
+- Saved robots, bolts, unlocked parts and settings aren't in Git, so a new computer starts afresh. `builds/` isn't either, and nothing needs it.
+- Pull before starting and push when done, so the two computers don't drift apart.
