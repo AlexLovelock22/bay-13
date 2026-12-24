@@ -2,6 +2,7 @@ extends Node
 ## The first thing that runs: goes on to the game, or to the server if that's what this is. The server is either its own
 ## download (tools/package.py) or this same program started with --serve.
 
+const BAY := "res://bay13.tscn"
 const PACKS := "res://packs.json" # which files the art's in, newest first. Only a game split up by tools/split.py has one
 
 func _ready() -> void:
@@ -18,7 +19,27 @@ func _ready() -> void:
 		return
 	# Not the project's own name: that's also the folder robots and settings are kept in, so changing it would lose them.
 	get_window().title = "Bay 13"
-	get_tree().change_scene_to_file.call_deferred("res://bay13.tscn")
+	_as_set()
+	# Not by name: this file's read before the art's been found, and the curtain needs some of it.
+	load("res://build/curtain.gd").across("Bay 13", "", PackedStringArray([BAY]), { "The garage and your robots": _go_in }, "bay", true)
+
+# Behind the curtain.
+func _go_in() -> void:
+	var bay: Node = load(BAY).instantiate()
+	get_tree().root.add_child(bay)
+	get_tree().current_scene = bay
+	queue_free()
+
+# The settings that would show if they waited for the menu (build/settings.gd), which takes a good part of the game to load.
+func _as_set() -> void:
+	var file := ConfigFile.new()
+	file.load("user://settings.cfg")
+	if file.get_value("graphics", "fullscreen", false):
+		get_window().mode = Window.MODE_EXCLUSIVE_FULLSCREEN
+	Engine.max_fps = maxi(roundi(DisplayServer.screen_get_refresh_rate()), 60) # there's loading to do, so no more than can be seen
+	for group: Array in [[&"Master", "volume"], [RCSound.BAY, "volume_bay"]]:
+		var loud: Variant = file.get_value("graphics", group[1], 1.0)
+		RCSound.set_volume(group[0], clampf(loud, 0.0, 1.0) if loud is float else 1.0)
 
 ## Which couldn't be used. What's already found is never replaced, so the newest of anything is the one that counts.
 func _find_art() -> PackedStringArray:

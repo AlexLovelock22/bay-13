@@ -236,7 +236,8 @@ func open(at_once := false) -> void:
 		_coming = 1.0
 	_root.show()
 	_cpu.empty()
-	RCSound.menu("open")
+	if not at_once:
+		RCSound.menu("open")
 	_settle()
 
 func _take_over() -> void:
@@ -294,8 +295,7 @@ func _go_drive() -> void:
 	if not _builder.has_seat():
 		RCUi.shake(_info)
 		return
-	close()
-	_drive.start()
+	_drive.go(null, close)
 
 ## Whether another menu's open over it. Home gets out of the way, but keeps the camera.
 func _is_covered() -> bool:

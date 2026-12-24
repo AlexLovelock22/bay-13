@@ -330,6 +330,8 @@ static func paths() -> Dictionary:
 ## Makes it in the arena: what robots bump into, and, if anyone is watching, what it looks like.
 static func build(arena: RCArena, solid: StaticBody3D, looks: bool) -> void:
 	_source()
+	# Out of the world while it's put together: in it, everything it's made of is worked out again for each shape that's added.
+	PhysicsServer3D.body_set_space(solid.get_rid(), RID())
 	_ground(arena, solid, looks)
 	if PIECES:
 		_pieces(arena, solid, looks)
@@ -350,6 +352,7 @@ static func build(arena: RCArena, solid: StaticBody3D, looks: bool) -> void:
 		node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		arena.add_child(node)
 
+	PhysicsServer3D.body_set_space(solid.get_rid(), solid.get_world_3d().space)
 	arena.edge.enclose(RCYard.outline() if arena.map == "yard" else RCField.box(BOUNDS), looks, arena.position.y + WATER)
 
 # The bridges, the fort, the domes and the crates.
@@ -542,8 +545,7 @@ static func _rocks(arena: RCArena, solid: StaticBody3D, ground_look: ShaderMater
 		many.transform_format = MultiMesh.TRANSFORM_3D
 		many.mesh = meshes[batch.z]
 		many.instance_count = all.size()
-		for i in all.size():
-			many.set_instance_transform(i, Transform3D(all[i].basis, all[i].origin - middle))
+		many.buffer = _placed(all, middle)
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = many
 		node.position = middle
@@ -553,6 +555,21 @@ static func _rocks(arena: RCArena, solid: StaticBody3D, ground_look: ShaderMater
 		if batch.w == 0:
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		arena.add_child(node)
+
+# Where they all are, from the middle, as a MultiMesh keeps it. Handing it over all at once is far quicker than one at a time.
+static func _placed(all: Array, middle: Vector3) -> PackedFloat32Array:
+	var made := PackedFloat32Array()
+	made.resize(all.size() * 12)
+	var k := 0
+	for one: Transform3D in all:
+		var at := one.origin - middle
+		for row in 3:
+			made[k] = one.basis.x[row]
+			made[k + 1] = one.basis.y[row]
+			made[k + 2] = one.basis.z[row]
+			made[k + 3] = at[row]
+			k += 4
+	return made
 
 ## What grows there. Only looks: robots drive through it.
 static func _plants(arena: RCArena, ground_look: ShaderMaterial) -> void:
@@ -594,8 +611,7 @@ static func _plants(arena: RCArena, ground_look: ShaderMaterial) -> void:
 		many.transform_format = MultiMesh.TRANSFORM_3D
 		many.mesh = meshes[batch.z]
 		many.instance_count = all.size()
-		for i in all.size():
-			many.set_instance_transform(i, Transform3D(all[i].basis, all[i].origin - middle))
+		many.buffer = _placed(all, middle)
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = many
 		node.position = middle

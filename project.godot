@@ -12,6 +12,8 @@ config_version=5
 
 config/name="RC26 Hangar"
 run/main_scene="res://start.tscn"
+boot_splash/bg_color=Color(0.018, 0.0261, 0.036, 1)
+boot_splash/show_image=false
 config/features=PackedStringArray("4.7", "Forward Plus")
 run/flush_stdout_on_print=true
 

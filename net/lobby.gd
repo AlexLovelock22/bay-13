@@ -358,6 +358,14 @@ func _set_busy(on: bool) -> void:
 		button.disabled = on
 
 func _on_begun() -> void:
+	if $"../Builder".has_seat():
+		_drive.go(_client, _clear_the_way)
+	else:
+		_clear_the_way()
+		_client.leave("Your robot needs a pilot seat to play.")
+
+# Everything that's open closes.
+func _clear_the_way() -> void:
 	_line.hide()
 	var settings: RCSettings = $".."._settings
 	if settings.is_open():
@@ -366,10 +374,6 @@ func _on_begun() -> void:
 	if _drive.active: # passing the time in the test area
 		_drive.stop()
 	_hide()
-	if $"../Builder".has_seat():
-		_drive.start(_client)
-	else:
-		_client.leave("Your robot needs a pilot seat to play.")
 
 func _on_ended(why: String) -> void:
 	if _client and _client.kept:

@@ -80,6 +80,25 @@ func _ready() -> void:
 
 # --- Coming and going ---
 
+## The same as start, behind a curtain, which is only there a moment if the map's been loaded already. What's to be done first is done once that's across.
+func go(online: RCClient = null, first := Callable()) -> void:
+	if active and not online or not _builder.has_seat():
+		return
+	if online: # it hears nothing until it has a map to put it on
+		get_tree().multiplayer_poll = false
+		online.process_mode = Node.PROCESS_MODE_DISABLED
+	while RCCurtain.is_up():
+		await get_tree().process_frame
+	var work := func() -> void:
+		if first: # in the same breath, or the garage thinks nobody's gone anywhere and opens again
+			first.call()
+		start(online)
+		if online:
+			online.process_mode = Node.PROCESS_MODE_INHERIT
+			get_tree().multiplayer_poll = true
+	RCCurtain.across("Breaker's Yard", "Team deathmatch" if online else "Test area", PackedStringArray() if arena else RCMapFiles.LIST,
+		{ "Putting the yard together": _make_arena, "Everyone's robots" if online else "Your robot": work }, "yard")
+
 ## In the test area, or in a match on a server. Both are on RCModes.MAP.
 func start(online: RCClient = null) -> void:
 	if active or not _builder.has_seat():
@@ -90,12 +109,7 @@ func start(online: RCClient = null) -> void:
 		if node is Node3D and node.visible and not node in [self, _builder, _camera, $"../Lightmap"]:
 			node.hide()
 			_hidden.append(node)
-	if not arena:
-		_fx = RCEffects.new()
-		_fx.shaken.connect(shake)
-		arena = RCArena.new(tune, _fx, RCModes.MAP)
-		arena.spawned.connect(_on_spawned)
-		add_child(arena)
+	_make_arena()
 	_set_sky(true)
 	RCHangarStore.put_away($"../Hangar")
 	client = online
@@ -128,6 +142,15 @@ func start(online: RCClient = null) -> void:
 	_crosshair.show()
 	_set_running(true)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _make_arena() -> void:
+	if arena:
+		return
+	_fx = RCEffects.new()
+	_fx.shaken.connect(shake)
+	arena = RCArena.new(tune, _fx, RCModes.MAP)
+	arena.spawned.connect(_on_spawned)
+	add_child(arena)
 
 func stop() -> void:
 	if not active:
@@ -255,7 +278,7 @@ func _input(event: InputEvent) -> void: # which key is which is in build/keys.gd
 	if not active:
 		if not RCKeys.is_it(event, "test_area") or _camera.held and ($"../Lobby".is_open() or $"../Garage".is_open()):
 			return
-		start()
+		go()
 	elif RCKeys.is_it(event, "leave"):
 		stop()
 	elif RCKeys.is_it(event, "reload") and weapons and weapons.has_rails():
