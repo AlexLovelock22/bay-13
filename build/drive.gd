@@ -155,6 +155,15 @@ func _make_arena() -> void:
 	arena.spawned.connect(_on_spawned)
 	add_child(arena)
 
+## The same as stop, behind a curtain. What's to be done after that is done before it leaves.
+func back(after := Callable()) -> void:
+	while RCCurtain.is_up():
+		await get_tree().process_frame
+	RCCurtain.across("Bay 13", "", PackedStringArray(), { "The bay": func() -> void:
+		stop()
+		if after:
+			after.call() })
+
 func stop() -> void:
 	if not active:
 		return
@@ -285,7 +294,7 @@ func _input(event: InputEvent) -> void: # which key is which is in build/keys.gd
 			return
 		go()
 	elif RCKeys.is_it(event, "leave"):
-		stop()
+		back()
 	elif RCKeys.is_it(event, "reload") and weapons and weapons.has_rails():
 		controls.reload = true
 		if client:

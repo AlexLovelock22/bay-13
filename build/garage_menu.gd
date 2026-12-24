@@ -376,7 +376,7 @@ func _look_round(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if not is_open():
 		if _return and not _drive.active:
-			open()
+			open(RCCurtain.is_up()) # already there as it leaves
 		return
 	if _version != RCKeys.version:
 		_version = RCKeys.version

@@ -382,8 +382,8 @@ func _on_ended(why: String) -> void:
 	_line.hide()
 	_set_busy(false)
 	if _drive.active and _drive.client:
-		_drive.stop()
-		$"../Builder".say(why)
+		_drive.client = null # it's about to go, before the drive's over
+		_drive.back($"../Builder".say.bind(why))
 	elif is_open():
 		_says.text = why
 		if not why:
