@@ -1,6 +1,6 @@
 class_name RCBuildHud
 extends CanvasLayer
-## What you see while building: crosshair, the part you're holding, the robot's CPU, the controls and messages.
+## What you see while building: crosshair, the part you're holding, the robot's CPU and tier, the controls and messages.
 
 signal said(text: String)
 
@@ -17,6 +17,7 @@ var _hand := RCHand.new()
 var _name := RCUi.text(15, RCUi.INK, 700)
 var _gauge := RCGauge.new(24, 10.0)
 var _cpu := RCUi.text(13, Color.WHITE, 600)
+var _rank := RCRankBar.new()
 var _parts := RCUi.text(13, Color.WHITE, 600)
 var _mirror := RCUi.text(13, Color.WHITE, 600)
 var _away := 1.0 # 1 while the bottom's out of sight
@@ -82,6 +83,10 @@ func _ready() -> void:
 	hints.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_tray.add_child(hints)
 
+	root.add_child(_rank)
+	_rank.climbed.connect(func(tier: int) -> void:
+		say("TIER %d ROBOT" % tier)
+		RCSound.play("nano_grow_1", RCSound.BAY, 0.5, 0.8))
 	root.add_child(_hand)
 	root.add_child(inventory)
 	_tray.minimum_size_changed.connect(_tray.reset_size) # it only grows by itself
@@ -91,7 +96,9 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	if not visible:
-		_away = 1.0 # so it comes in again
+		if _away != 1.0:
+			_away = 1.0 # so it comes in again
+			_rank.start_over()
 		return
 	if reason.text != _reason_before:
 		_reason_before = reason.text
@@ -109,12 +116,16 @@ func _settle() -> void:
 	var by := minf(view.y / 1080.0, view.x / (_tray.size.x + 40.0))
 	var drop := _away * _away * 260.0 * by
 	_tray.scale = Vector2.ONE * by
-	_tray.position = Vector2((view.x - _tray.size.x * by) / 2.0, view.y - (_tray.size.y + 12.0) * by + drop)
+	_rank.scale = Vector2.ONE * by
+	_rank.size = Vector2(view.x / by, RCRankBar.TALL)
+	_rank.position = Vector2(0, view.y - RCRankBar.TALL * by + drop)
+	var under := RCRankBar.TALL + 10.0
+	_tray.position = Vector2((view.x - _tray.size.x * by) / 2.0, view.y - (_tray.size.y + under) * by + drop)
 	# Beside the controls, or above them if there's no room.
 	_hand.scale = Vector2.ONE * by * 0.72
 	var hand := _hand.custom_minimum_size * _hand.scale
 	var beside := view.x - hand.x - 24.0 * by > _tray.position.x + _tray.size.x * by
-	_hand.position = view - hand - Vector2(18, 18.0 if beside else _tray.size.y + 24.0) * by + Vector2(_away * _away * 400.0 * by, 0)
+	_hand.position = view - hand - Vector2(18, under + 6.0 if beside else _tray.size.y + under + 12.0) * by + Vector2(_away * _away * 400.0 * by, 0)
 
 static func _pop(what: Control) -> void:
 	what.offset_transform_scale = Vector2(0.6, 0.6)
@@ -133,9 +144,11 @@ func refresh() -> void:
 	if _name.text != named:
 		_name.text = named
 		_pop(_name)
+		_rank.start_over()
 	_gauge.value = builder.design.cpu
 	_gauge.color = RCUi.AMBER if builder.design.cpu > RCGrid.MAX_CPU * 0.9 else RCUi.CYAN
 	_cpu.text = "CPU %d / %d" % [builder.design.cpu, RCGrid.MAX_CPU]
+	_rank.show_rank(builder.design.rank, RCTiers.rank(builder.part) if builder.left_of(builder.part) else 0)
 	_parts.text = "PARTS %d" % builder.design.blocks.size()
 	var mirror := "MIRROR ON" if builder.mirror else "MIRROR OFF"
 	if _mirror.text != mirror:

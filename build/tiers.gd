@@ -93,15 +93,15 @@ static func colour(tier: int) -> Color:
 
 ## Each part adds to its robot's robo ranking, and how much that comes to says which tier the robot is. This is what tier 1 parts give,
 ## in tenths, so that lots of them add up exactly. A gun gives a lot and a cube a little, as there are so many more cubes.
-const RANKS := { RCGrid.Part.PILOT: 0, RCGrid.Part.CUBE: 2, RCGrid.Part.WEDGE: 2, RCGrid.Part.CORNER: 2, RCGrid.Part.INNER_CORNER: 2,
-	RCGrid.Part.ROD_2: 2, RCGrid.Part.ROD_3: 4, RCGrid.Part.ROD_4: 6, RCGrid.Part.ROD_ELBOW: 6,
+const RANKS := { RCGrid.Part.PILOT: 0, RCGrid.Part.CUBE: 3, RCGrid.Part.WEDGE: 3, RCGrid.Part.CORNER: 3, RCGrid.Part.INNER_CORNER: 3,
+	RCGrid.Part.ROD_2: 3, RCGrid.Part.ROD_3: 6, RCGrid.Part.ROD_4: 9, RCGrid.Part.ROD_ELBOW: 9,
 	RCGrid.Part.WHEEL: 80, RCGrid.Part.HOVER: 80, RCGrid.Part.LEG: 120, RCGrid.Part.MINI_THRUSTER: 60, RCGrid.Part.THRUSTER: 160,
 	RCGrid.Part.LASER: 120, RCGrid.Part.PLASMA: 180, RCGrid.Part.RAIL: 240, RCGrid.Part.NANO: 160, RCGrid.Part.TESLA: 200 }
 const RANK_STEP := 3 # each tier of a part gives this many times the last one's
 ## The ranking a robot needs to be tier 2, 3 and so on. Enough tier 1 parts make a tier 2 robot, which is how anyone starts to earn
 ## tier 2 points, but however many there are they can't make a tier 3 one: the most that fit in RCGrid.MAX_CPU come to about 800. As both
 ## go up by RANK_STEP, it's the same for the tiers after.
-const MARKS: Array[int] = [200, 900, 2700, 8100]
+const MARKS: Array[int] = [150, 900, 2700, 8100]
 
 ## In tenths, like everything about ranking but MARKS.
 static func rank(of_kind: int) -> int:
@@ -114,16 +114,16 @@ static func of_rank(ranking: int) -> int:
 		tier += 1
 	return tier
 
-## A part's: "12" or "0.2".
+## A part's: "12" or "0.3".
 static func says_rank(ranking: int) -> String:
 	@warning_ignore("integer_division")
 	return RCCoin.spaced(ranking / 10) + (".%d" % (ranking % 10) if ranking % 10 else "")
 
-## A robot's, and what the next tier takes: "64 / 200". There's nothing after the last.
-static func says_far(ranking: int) -> String:
+## A robot's, and what the next tier takes: "64 / 150". There's nothing after the last. Tier is the one to say it for, if it isn't the robot's own.
+static func says_far(ranking: int, tier := of_rank(ranking)) -> String:
 	@warning_ignore("integer_division")
 	var whole := RCCoin.spaced(ranking / 10)
-	return whole if of_rank(ranking) == COUNT else "%s / %s" % [whole, RCCoin.spaced(MARKS[of_rank(ranking) - 1])]
+	return whole if tier == COUNT else "%s / %s" % [whole, RCCoin.spaced(MARKS[tier - 1])]
 
 # --- What each is like ---
 
