@@ -30,6 +30,8 @@ var _message_left := 0.0
 var _copy: Button
 var _delete: Button
 var _build: Button
+var _accent: Button
+var _accents: RCAccentStrip
 var _shade := ColorRect.new()
 var _sure := RCConfirm.new()
 var _pictures := {} # key -> [what it was taken of, the picture]
@@ -66,6 +68,14 @@ func _ready() -> void:
 	_make_strip()
 	_make_pages()
 	_make_bar()
+	_accents = RCAccentStrip.new(_builder)
+	_root.add_child(_accents)
+	_accents.chosen.connect(func() -> void:
+		_builder.keep()
+		_fill_tile(_tile_of(RCGarage.current())))
+	_accents.closed.connect(func() -> void:
+		_low.visible = _page == "garage"
+		_accent.queue_redraw())
 	_message.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_message.add_theme_stylebox_override("normal", RCUi.box(Color(RCUi.FRAME, 0.9), RCUi.AMBER.darkened(0.25), 9, 9))
 	_message.hide()
@@ -105,6 +115,7 @@ func show_page(to: String, part := -1) -> void:
 	if to == _page:
 		return
 	_name.release_focus()
+	_accents.close()
 	if _page_now():
 		_page_now().close()
 	_page = to
@@ -172,6 +183,12 @@ func _make_info() -> void:
 	_build.custom_minimum_size.y = 46
 	_build.add_theme_font_size_override("font_size", 19)
 	RCSettings._paint(_build, true)
+	_accent = RCSettings._button(rows, "Accent colour", _choose_accent)
+	_accent.custom_minimum_size.y = 38
+	RCSettings._paint(_accent, false)
+	_accent.draw.connect(func() -> void: # the one it has, before the name, and its key after
+		_accent.draw_style_box(RCUi.box(RCGrid.PALETTE[_builder.design.accent].linear_to_srgb(), RCUi.ARMOUR, 0, 5), Rect2(12, 8, 34, _accent.size.y - 16))
+		RCUi.key_cap(_accent, RCKeys.says("accent").to_upper(), Vector2(_accent.size.x / 2.0 + 62.0, _accent.size.y / 2.0), Color(1, 1, 1, 0.75)))
 	var pair := HBoxContainer.new()
 	pair.add_theme_constant_override("separation", 7)
 	rows.add_child(pair)
@@ -181,6 +198,15 @@ func _make_info() -> void:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		RCSettings._paint(button, false)
 	RCConfirm.redden(_delete, 0.45)
+
+## Swaps the robots along the bottom for the colours.
+func _choose_accent() -> void:
+	if _accents.is_open():
+		_accents.close()
+		return
+	_name.release_focus()
+	_low.hide()
+	_accents.open()
 
 func _make_strip() -> void:
 	_root.add_child(_low)
@@ -210,7 +236,7 @@ func is_open() -> bool:
 
 ## Whether the keys are going into the robot's name, or there's a question to answer.
 func is_busy() -> bool:
-	return is_open() and (not _open or _page != "garage" or _name.has_focus() or _sure.visible)
+	return is_open() and (not _open or _page != "garage" or _name.has_focus() or _sure.visible or _accents.is_open())
 
 func open(at_once := false) -> void:
 	if _open:
@@ -264,6 +290,7 @@ func _go(then := Callable()) -> void:
 	_then = then
 
 func _leave_menu() -> void:
+	_accents.close()
 	_rename()
 	_name.release_focus()
 	_open = false
@@ -327,6 +354,10 @@ func _input(event: InputEvent) -> void:
 		return
 	if not _open:
 		return
+	if _accents.is_open():
+		if not key.echo and (key.keycode == KEY_ESCAPE or RCKeys.is_it(key, "accent")):
+			_accents.close()
+		return
 	if _page != "garage":
 		if key.echo and not key.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]:
 			return
@@ -352,6 +383,9 @@ func _input(event: InputEvent) -> void:
 		_go_build()
 	elif RCKeys.is_it(key, "inventory"):
 		_go_inventory()
+	elif RCKeys.is_it(key, "accent"):
+		if _page == "garage":
+			_choose_accent()
 	elif RCKeys.is_it(key, "multiplayer"):
 		_go_battle()
 	elif RCKeys.is_it(key, "delete"):
@@ -381,6 +415,7 @@ func _process(delta: float) -> void:
 	if _version != RCKeys.version:
 		_version = RCKeys.version
 		_build.queue_redraw()
+		_accent.queue_redraw()
 	if _open:
 		var covered := _is_covered()
 		_bar.waiting = _lobby.waiting()
@@ -601,6 +636,7 @@ func _step(by: int) -> void:
 ## What there is to know about the one that's out.
 func _tell() -> void:
 	var design := _builder.design
+	_accent.queue_redraw()
 	_name.text = RCGarage.name_of(RCGarage.current())
 	var health := 0.0
 	var weight := 0.0

@@ -82,6 +82,12 @@ static func _box(back: Color, border := Color.TRANSPARENT, margin := 10) -> Styl
 static func about(kind: int) -> String:
 	return RCTiers.better(kind) + RCKeys.fill(ABOUT[RCTiers.part_of(kind)])
 
+## Paints a model that's by itself: blocks and rods are their tier's colour. The rest are left white, as they could be any robot's.
+static func tint(node: MeshInstance3D, kind: int) -> void:
+	if not RCGrid.takes_accent(RCTiers.part_of(kind)):
+		var paint := RCTiers.PAINT[RCTiers.tier_of(kind) - 1]
+		node.set_instance_shader_parameter("tint", Vector3(paint.r, paint.g, paint.b))
+
 ## Puts a part's models in there, and says how much room they take.
 static func pieces(part: int, into: Node3D) -> AABB:
 	var bounds := AABB()
@@ -89,6 +95,7 @@ static func pieces(part: int, into: Node3D) -> AABB:
 		var node := MeshInstance3D.new()
 		node.mesh = RCModels.meshes[model]
 		node.position = RCModels.rest(part, model)
+		tint(node, part)
 		into.add_child(node)
 		var box := AABB(node.mesh.get_aabb().position + node.position, node.mesh.get_aabb().size)
 		bounds = box if bounds.size == Vector3.ZERO else bounds.merge(box)
@@ -96,7 +103,7 @@ static func pieces(part: int, into: Node3D) -> AABB:
 
 ## A picture of a part, taken once by a little studio of its own.
 func icon(kind: int) -> Texture2D:
-	var part := RCTiers.shape(kind)
+	var part := RCTiers.shape(kind) if RCGrid.takes_accent(RCTiers.part_of(kind)) else kind # blocks and rods are their tier's colour
 	if not _icons.has(part):
 		var models := Node3D.new()
 		var bounds := pieces(part, models)

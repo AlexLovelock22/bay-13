@@ -80,6 +80,7 @@ func _ready() -> void:
 		show_inventory(false)
 		_changed_selection())
 	_hud.inventory.closed.connect(show_inventory.bind(false))
+	_hud.accents.closed.connect(_free_view)
 	_hud.inventory.deleted.connect(func() -> void:
 		show_inventory(false)
 		_clear())
@@ -272,6 +273,7 @@ func _make_helpers() -> void:
 func set_active(on: bool) -> void:
 	if not on:
 		show_inventory(false)
+		_hud.accents.close()
 	active = on
 	_glide()
 	_mirror_line.visible = on and mirror
@@ -285,6 +287,7 @@ func set_active(on: bool) -> void:
 
 func set_bare(on: bool) -> void:
 	show_inventory(false)
+	_hud.accents.close()
 	bare = on
 	_show_tools()
 
@@ -315,7 +318,38 @@ func show_inventory(on: bool) -> void:
 		_hud.inventory.close()
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
+## The swatches (build/accent_strip.gd), which hold the camera still too, but leave the robot in view to try them on.
+func _show_accents() -> void:
+	_camera.held = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_camera.set_cull_mask_value(13, false) # HELPER_LAYER: nothing in front of it
+	_hud.accents.open()
+
+func _free_view() -> void:
+	_show_tools()
+	_camera.held = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+## Shows the robot in that accent colour, without keeping it.
+func show_accent(color: int) -> void:
+	design.paint(color)
+	models.draw(design, false)
+
+func set_accent(color: int) -> void:
+	if color == design.accent:
+		return
+	_remember()
+	_redo.clear()
+	show_accent(color)
+	_dirty = true
+	_save_in = 1.0
+
 func _input(event: InputEvent) -> void:
+	if _hud.accents.is_open():
+		if event is InputEventKey and event.is_pressed() and not event.is_echo() and (RCKeys.is_it(event, "accent") or event.keycode == KEY_ESCAPE):
+			_hud.accents.close()
+			get_viewport().set_input_as_handled()
+			return
 	if bare or home or locked or _camera.held and not _hud.inventory.is_open(): # another menu is open
 		return
 	var open := _hud.inventory.is_open()
@@ -329,7 +363,7 @@ func _input(event: InputEvent) -> void:
 	if event.is_pressed() and _control(event):
 		get_viewport().set_input_as_handled()
 
-const HERE: Array[String] = ["place", "remove", "copy", "turn", "turn_back", "mirror", "raise", "lower", "centre", "undo", "redo", "delete", "test_robot"]
+const HERE: Array[String] = ["place", "remove", "copy", "turn", "turn_back", "mirror", "raise", "lower", "centre", "undo", "redo", "delete", "accent", "test_robot"]
 
 ## Does what a key or button is for (build/keys.gd). False if it isn't for anything here.
 func _control(event: InputEvent) -> bool:
@@ -360,6 +394,7 @@ func _control(event: InputEvent) -> bool:
 		"raise": _raise(1)
 		"lower": _raise(-1)
 		"centre": _centre()
+		"accent": _show_accents()
 		"test_robot": _swap_robot()
 		"mirror":
 			mirror = not mirror
@@ -452,9 +487,9 @@ func _aim() -> void:
 					nearest = away
 					_target_anchor = end[0]
 					out = end[1]
-		_target = Block.new(_target_anchor + out, part, 0, _rotation_for(RCTiers.part_of(part), out))
+		_target = Block.new(_target_anchor + out, part, design.accent, _rotation_for(RCTiers.part_of(part), out))
 		if RCTiers.part_of(part) == Part.PILOT:
-			_target = Block.new(RCDesign.seat_cell(_target_anchor, out), part, RCGrid.PILOT_COLOR)
+			_target = Block.new(RCDesign.seat_cell(_target_anchor, out), part, design.accent)
 		_target_reason = design.why_not(_target, _target_anchor)
 		_target_blocked_by = design.blocked_by
 		if not _target_reason and left_of(part) < 1:
@@ -462,7 +497,7 @@ func _aim() -> void:
 		if not _target_reason:
 			reflected = _mirror_target()
 	elif active and design.blocks.is_empty(): # nothing to aim at: the seat goes where it starts
-		_target = Block.new(RCGrid.PILOT_CELL, part, RCGrid.PILOT_COLOR)
+		_target = Block.new(RCGrid.PILOT_CELL, part, design.accent)
 		_target_reason = design.why_not(_target, RCGrid.PILOT_CELL)
 		_target_blocked_by = []
 	_show_ghost(_ghost, _target, _bad if _target_reason else _ok)
@@ -677,6 +712,7 @@ func robot_name() -> String:
 func _open_robot() -> void:
 	_undo.clear()
 	_redo.clear()
+	design.accent = 0
 	design.reset()
 	_load_robot()
 	_rebuild()

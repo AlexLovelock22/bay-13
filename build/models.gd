@@ -598,7 +598,7 @@ func show_wear() -> void:
 
 # Its paint, with how much of its health is left as the alpha, for the shaders to scorch it by.
 func _paint(block: Block) -> Color:
-	return Color(RCGrid.PALETTE[block.color], _worn.get(block, 1.0))
+	return Color(block.paint(), _worn.get(block, 1.0))
 
 func _place_block(made: MultiMesh, i: int, block: Block) -> void:
 	_places[block] = i

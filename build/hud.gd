@@ -8,6 +8,7 @@ var builder: RCBuilder
 var loose := 0
 var reason := _label(17, RCUi.RED) # why the part won't go there
 var inventory := RCInventory.new()
+var accents: RCAccentStrip
 var crosshair := RCBuildCrosshair.new()
 var _reason_before := ""
 var _message := _label(20, RCUi.AMBER)
@@ -89,6 +90,8 @@ func _ready() -> void:
 		RCSound.play("nano_grow_1", RCSound.BAY, 0.5, 0.8))
 	root.add_child(_hand)
 	root.add_child(inventory)
+	accents = RCAccentStrip.new(builder)
+	root.add_child(accents)
 	_tray.minimum_size_changed.connect(_tray.reset_size) # it only grows by itself
 	_tray.resized.connect(_settle)
 	get_viewport().size_changed.connect(_settle)

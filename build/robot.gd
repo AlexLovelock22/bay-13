@@ -1237,7 +1237,7 @@ func push(impulse: Vector3, offset: Vector3) -> void:
 
 func _break(block: Block) -> void:
 	var where := at * RCGrid.cell_to_godot(Vector3(block.cell))
-	fx.debris(where, RCGrid.PALETTE[block.color], 8, 4.0)
+	fx.debris(where, block.paint(), 8, 4.0)
 	fx.sparks(where, Vector3.UP, Color(1.0, 0.55, 0.15), 8, 6.0, 90.0)
 	design.remove(block.cell)
 	health.erase(block)
@@ -1401,7 +1401,7 @@ func _die() -> void:
 	alive = false
 	fx.explosion(middle(), 5.0, Color(1.0, 0.45, 0.1))
 	for block: Block in design.blocks.values():
-		fx.debris(at * RCGrid.cell_to_godot(Vector3(block.cell)), RCGrid.PALETTE[block.color], 3, 8.0)
+		fx.debris(at * RCGrid.cell_to_godot(Vector3(block.cell)), block.paint(), 3, 8.0)
 	destroyed.emit()
 
 ## Those of some wheels, legs and so on whose parts are still there, in the order the robot is drawn in.

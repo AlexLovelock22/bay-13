@@ -3,11 +3,11 @@ extends Control
 ## The controls along the bottom, as keys that go down when you press them. Just a few, unless the settings say all of them or none.
 
 ## Rows of: the controls (or a key), what they do. Their keys come from build/keys.gd.
-const FEW := [[[["inventory"], "Inventory"], [["garage"], "Garage"], [["test_area"], "Test area"], [["multiplayer"], "Multiplayer"], [[KEY_ESCAPE], "Settings and all controls"]]]
+const FEW := [[[["inventory"], "Inventory"], [["accent"], "Accent colour"], [["garage"], "Garage"], [["test_area"], "Test area"], [["multiplayer"], "Multiplayer"], [[KEY_ESCAPE], "Settings and all controls"]]]
 const ALL := [
 	[[["place"], "Place, hold to repeat"], [["remove"], "Remove"], [["copy"], "Copy"], [["turn"], "Turn"], [["mirror"], "Mirror"], [["raise", "lower"], "Raise / lower"],
 		[["slide_ahead", "slide_back", "slide_left", "slide_right"], "Move robot"], [["centre"], "Centre"], [["undo", "redo"], "Undo / redo"]],
-	[[["fly_ahead", "fly_left", "fly_back", "fly_right"], "Move"], [["fly_up", "fly_down"], "Up / down"], [["inventory"], "Inventory"], [["garage"], "Garage"], [["delete"], "Delete robot"],
+	[[["fly_ahead", "fly_left", "fly_back", "fly_right"], "Move"], [["fly_up", "fly_down"], "Up / down"], [["inventory"], "Inventory"], [["accent"], "Accent colour"], [["garage"], "Garage"], [["delete"], "Delete robot"],
 		[["test_robot"], "Test robot"], [["test_area"], "Test area"], [["multiplayer"], "Multiplayer"]],
 ]
 const TALL := 18.0

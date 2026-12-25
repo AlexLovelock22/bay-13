@@ -34,6 +34,7 @@ Volumes, mouse sensitivity and field of view are on Esc too.
 | Left / right / middle click | place / remove / copy a part |
 | Wheel or R | turn the part |
 | Q | parts inventory |
+| C | accent colour, here or in the garage: one for the robot's guns, seat, and wheels, legs, hoverblades or thrusters. Blocks are always their tier's colour |
 | M | mirror on or off |
 | . and , | raise or lower the robot |
 | Arrow keys, Home | move the robot round the bay (Up is towards the window), and back to the middle |

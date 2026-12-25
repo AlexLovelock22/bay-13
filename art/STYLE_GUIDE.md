@@ -9,6 +9,8 @@ Heavy equipment that has been used, repaired and repainted. Chunky and readable 
 - **Shape:** a few big, simple forms. Smooth round drums set against angular armour. Every part has one signature feature (PC-08: the four flared vents).
 - **Function shows:** you can see what turns, what tilts, what holds it up and where the energy is.
 - **Colour:** roughly 60% painted armour, 30% dark metal, 10% or less glow and accents.
+- **Two paints:** blocks and rods are their tier's colour (`PAINT` in `build/tiers.gd`): white, cyan, pink, red, charcoal. Every other part's
+  armour is the robot's one accent colour (`PALETTE` in `build/rc_grid.gd`), chosen by the player.
 - **Glow means energy.** Cyan is the main colour, amber a small second one. It sits inside something (behind a cage, in a recess), never as a loose sticker.
 - **Wear tells a story:** chips on edges, grime in corners, streaks running down. No random scratches everywhere.
 

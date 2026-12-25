@@ -7,7 +7,7 @@ const CELL := 0.5
 const MAX_CPU := 1511
 const MAX_BLOCKS := 1600
 const PILOT_CELL := Vector3i(0, 0, 1) # where the seat starts, and what left and right are mirrored across
-const PILOT_COLOR := 0
+
 ## The pilot seat: cells forward, across and up, from its own cell at the bottom of its back. Parts only fix to it
 ## underneath, and at the middle of its back.
 const SEAT := Vector3i(2, 1, 3)
@@ -23,9 +23,11 @@ const LEG_CARRY := 750.0 # kg each leg can hold up. A robot too heavy for its le
 ## A tier 1 SMG does 125 a second up close, 62 a shot (RCTuning.laser_damage, RCTiers.strength).
 const HEALTH := { Part.PILOT: 400.0, Part.CUBE: 200.0, Part.WHEEL: 120.0, Part.HOVER: 190.0, Part.WEDGE: 140.0, Part.CORNER: 80.0, Part.INNER_CORNER: 180.0, Part.LASER: 350.0, Part.PLASMA: 600.0, Part.RAIL: 480.0, Part.LEG: 240.0, Part.THRUSTER: 260.0, Part.MINI_THRUSTER: 110.0, Part.ROD_2: 200.0, Part.ROD_3: 200.0, Part.ROD_4: 200.0, Part.ROD_ELBOW: 200.0, Part.NANO: 390.0, Part.TESLA: 790.0 }
 const BUILD_ORDER: Array[int] = [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW, Part.WHEEL, Part.HOVER, Part.LEG, Part.THRUSTER, Part.MINI_THRUSTER, Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO, Part.TESLA]
-## Paint colours, linear.
+## Accent colours, linear. Each robot has one (RCDesign.accent). They're saved by their place here, so add new ones to the end.
 const PALETTE: Array[Color] = [Color(0.75, 0.75, 0.78), Color(0.80, 0.08, 0.06), Color(0.95, 0.38, 0.04), Color(0.95, 0.75, 0.05),
-	Color(0.15, 0.65, 0.15), Color(0.08, 0.30, 0.85), Color(0.45, 0.15, 0.70), Color(0.04, 0.04, 0.05)]
+	Color(0.15, 0.65, 0.15), Color(0.08, 0.30, 0.85), Color(0.45, 0.15, 0.70), Color(0.04, 0.04, 0.05),
+	Color(0.02, 0.36, 0.33), Color(0.90, 0.22, 0.46), Color(0.50, 0.85, 0.06), Color(0.02, 0.05, 0.22), Color(0.36, 0.17, 0.06), Color(0.24, 0.25, 0.27)]
+const PALETTE_NAMES: Array[String] = ["White", "Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Black", "Teal", "Pink", "Lime", "Navy", "Bronze", "Grey"]
 ## A weapon stands two cells tall on whatever face it's on. Its gun turns all the way round, but only tilts this far (degrees
 ## from the face), and sweeps a ball this big round the middle of its second cell, where nothing else may be built.
 const WEAPON_MIN_PITCH := -28.0
@@ -59,7 +61,8 @@ const TO_GODOT := Basis(Vector3(0, 0, 1), Vector3(-1, 0, 0), Vector3(0, 1, 0))
 class Block:
 	var cell: Vector3i
 	var type: int # which part it is, whatever its tier
-	var color: int
+	var color: int # in PALETTE: its robot's accent. Blocks and rods don't show it, as they're their tier's colour
+	var own_paint := -1 # in PALETTE: for the test area's targets, whose blocks are painted. It isn't saved
 	var rot: int
 	var kind: int # which part and tier (RCTiers). These come from that:
 	var tier: int
@@ -76,6 +79,11 @@ class Block:
 			cpu = RCTiers.cpu(k)
 			rank = RCTiers.rank(k)
 			mass = RCTiers.mass(k)
+	## What colour it is, linear.
+	func paint() -> Color:
+		if own_paint >= 0:
+			return RCGrid.PALETTE[own_paint]
+		return RCGrid.PALETTE[color] if RCGrid.takes_accent(type) else RCTiers.PAINT[tier - 1]
 
 static var _bases: Array[Basis] = []
 static var _faces := {}
@@ -92,6 +100,10 @@ static func godot_to_cell(p: Vector3) -> Vector3:
 
 static func is_structural(type: int) -> bool:
 	return type != Part.WHEEL and type != Part.HOVER and type != Part.LEG and not is_thruster(type) and not is_rod(type) and not is_weapon(type)
+
+## Whether it's painted in the robot's accent colour. The rest, blocks and rods, are their tier's (RCTiers.PAINT).
+static func takes_accent(type: int) -> bool:
+	return type == Part.PILOT or not is_structural(type) and not is_rod(type)
 
 static func is_side_mounted(type: int) -> bool:
 	return type == Part.WHEEL or type == Part.HOVER or type == Part.LEG

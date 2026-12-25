@@ -273,7 +273,7 @@ func _input(event: InputEvent) -> void:
 	if key.pressed and not key.echo and key.keycode == KEY_ESCAPE:
 		if is_open():
 			close()
-		elif has_node("../Builder") and $"../Builder"._hud.inventory.is_open():
+		elif has_node("../Builder") and ($"../Builder"._hud.inventory.is_open() or $"../Builder"._hud.accents.is_open()):
 			return # closes that instead
 		elif has_node("../Lobby") and ($"../Lobby".is_open() or $"../Garage".is_busy()):
 			return

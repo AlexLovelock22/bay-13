@@ -360,6 +360,7 @@ func _shatter() -> void:
 	for made: Dictionary in _smashed[_part]:
 		var node := MeshInstance3D.new()
 		node.mesh = made.mesh
+		RCInventory.tint(node, _part)
 		for i in made.mesh.get_surface_count():
 			if not made.mesh.surface_get_material(i):
 				node.set_surface_override_material(i, _raw)

@@ -12,7 +12,10 @@ const FASTER := 1.1 # and thrusters push this many times as hard
 ## that much more on top of STRONGER, so what they do in a second still goes up by STRONGER. Tier 5 fires at RCTuning.laser_refire, the slowest.
 const SLOWER := 1.125
 const SHAKIER := 1.33 # and each shot shakes the view this many times as much. Tier 5's is RCWeapons.LASER_SHAKE
-const COLOURS: Array[Color] = [Color(0.60, 0.67, 0.72), Color(0.36, 0.78, 0.40), Color(0.26, 0.62, 1.0), Color(0.72, 0.42, 1.0), Color(1.0, 0.66, 0.16)]
+## Each tier has its colour: white, cyan, pink, red and charcoal. PAINT is what blocks and rods of it are painted, linear, and COLOURS is
+## what menus say it in, which is lighter for charcoal, to be read on their dark plates.
+const PAINT: Array[Color] = [Color(0.75, 0.75, 0.78), Color(0.04, 0.55, 0.78), Color(0.90, 0.24, 0.49), Color(0.58, 0.02, 0.015), Color(0.052, 0.055, 0.062)]
+const COLOURS: Array[Color] = [Color(0.86, 0.89, 0.92), Color(0.25, 0.82, 0.95), Color(1.0, 0.50, 0.74), Color(0.95, 0.25, 0.22), Color(0.50, 0.55, 0.62)]
 
 ## The first tier there is of a part, if it isn't tier 1. It's unlocked after the same tier of the part before it (RCStash.TREE).
 const STARTS := { RCGrid.Part.ROD_3: 2, RCGrid.Part.ROD_ELBOW: 3, RCGrid.Part.ROD_4: 4, RCGrid.Part.LEG: 3, RCGrid.Part.RAIL: 2, RCGrid.Part.NANO: 3, RCGrid.Part.TESLA: 4, RCGrid.Part.THRUSTER: 5 }

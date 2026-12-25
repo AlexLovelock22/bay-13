@@ -9,6 +9,7 @@ var covered := {} # cell -> Array of the Blocks touching it
 var weapons := {}  # own cell -> Block, just the weapons
 var blocked_by: Array[Block] = [] # the parts in the way, if that was why_not's last reason
 var seat: Block # the pilot seat, or null while it's off
+var accent := 0 # what colour its guns, seat and whatever moves it are, in RCGrid.PALETTE. There's one for the whole robot
 var cpu := 0
 var rank := 0 # its robo ranking, in tenths, which says what tier it is: see RCTiers.RANKS
 var lift := 0 # cells it's raised in the build area. Cells are counted from where the pilot seat starts, so those below go negative.
@@ -26,7 +27,7 @@ func reset() -> void:
 	rank = 0
 	lift = 0
 	slide = Vector2i.ZERO
-	add(Block.new(RCGrid.PILOT_CELL, Part.PILOT, RCGrid.PILOT_COLOR))
+	add(Block.new(RCGrid.PILOT_CELL, Part.PILOT, accent))
 
 ## Which tier of robot it is, and so which tech points it earns.
 func tier() -> int:
@@ -35,6 +36,13 @@ func tier() -> int:
 ## Nothing on it but the pilot seat.
 func is_bare() -> bool:
 	return blocks.size() == 1 and seat != null
+
+## Gives the whole robot that accent colour.
+func paint(to: int) -> void:
+	accent = to
+	for block: Block in blocks.values():
+		if RCGrid.takes_accent(block.type):
+			block.color = to
 
 func add(block: Block) -> void:
 	blocks[block.cell] = block
@@ -501,8 +509,28 @@ func to_data() -> Array:
 static func is_place(row: Variant) -> bool:
 	return row is Array and (row.size() == 1 or row.size() == 3)
 
+# The accent colour of a saved robot. Each part has it, so if they differ it's what most have. The seat only counts if there's nothing else
+# to go by, as it was saved in another colour once.
+static func _accent_in(data: Array) -> int:
+	var many := {}
+	var seats := 0
+	for d: Variant in data:
+		if not (d is Array and d.size() == 6 and RCTiers.is_kind(int(d[3])) and RCGrid.takes_accent(RCTiers.part_of(int(d[3])))):
+			continue
+		var color := posmod(int(d[4]), RCGrid.PALETTE.size())
+		if RCTiers.part_of(int(d[3])) == Part.PILOT:
+			seats = color
+		else:
+			many[color] = many.get(color, 0) + 1
+	var most := seats
+	for color: int in many:
+		if many[color] > many.get(most, 0):
+			most = color
+	return most
+
 ## Loads saved data, dropping anything that overlaps or isn't a part we have.
 func from_data(data: Array) -> void:
+	accent = _accent_in(data)
 	reset()
 	var raised: Array = data.filter(func(d: Variant) -> bool: return is_place(d))
 	var seats: Array = data.filter(func(d: Variant) -> bool: return d is Array and d.size() == 6 and RCTiers.is_kind(int(d[3])) and RCTiers.part_of(int(d[3])) == Part.PILOT)
@@ -515,7 +543,7 @@ func from_data(data: Array) -> void:
 	elif seats: # saved when the seat couldn't be moved, so its height says how far the robot is raised
 		lift = clampi(int(seats[0][2]), RCGrid.MIN_CELL.z, RCGrid.MAX_CELL.z) - RCGrid.PILOT_CELL.z
 	if seats:
-		var placed := Block.new(Vector3i(int(seats[0][0]), int(seats[0][1]), int(seats[0][2]) - lift), RCTiers.settled(int(seats[0][3])), RCGrid.PILOT_COLOR) # it was saved yellow before it had a model
+		var placed := Block.new(Vector3i(int(seats[0][0]), int(seats[0][1]), int(seats[0][2]) - lift), RCTiers.settled(int(seats[0][3])), accent)
 		if RCGrid.footprint(placed).all(in_bounds):
 			remove(RCGrid.PILOT_CELL)
 			add(placed)
@@ -524,7 +552,7 @@ func from_data(data: Array) -> void:
 	for d: Variant in data:
 		if not (d is Array and d.size() == 6 and RCTiers.is_kind(int(d[3]))):
 			continue
-		var block := Block.new(Vector3i(int(d[0]), int(d[1]), int(d[2]) - lift), RCTiers.settled(int(d[3])), posmod(int(d[4]), RCGrid.PALETTE.size()), posmod(int(d[5]), 24))
+		var block := Block.new(Vector3i(int(d[0]), int(d[1]), int(d[2]) - lift), RCTiers.settled(int(d[3])), accent, posmod(int(d[5]), 24))
 		if not block.type in RCGrid.BUILD_ORDER or cpu + block.cpu > RCGrid.MAX_CPU or blocks.size() >= RCGrid.MAX_BLOCKS:
 			continue
 		if _mixes(block.type):

@@ -445,7 +445,8 @@ func blast(where: Vector3, shooter: RCRobot, strength := 1.0) -> int:
 
 # --- Robots to fight ---
 
-# Adds a part unless something's there already. Wheels and hoverblades stick out from the block beside them.
+# Adds a part unless something's there already. Wheels and hoverblades stick out from the block beside them. Blocks can be painted for as
+# long as they're here: -1 leaves them their tier's colour, as they always are once they've been saved or sent.
 static func _add(d: RCDesign, x: int, y: int, z: int, type: int, color: int) -> void:
 	var cell := Vector3i(x, y, z - 1) # the pilot seat stands on the bottom deck
 	if d.blocks.has(cell) or d.covered.get(cell, []).has(d.blocks[RCGrid.PILOT_CELL]):
@@ -455,7 +456,12 @@ static func _add(d: RCDesign, x: int, y: int, z: int, type: int, color: int) -> 
 		for out: Vector3i in RCGrid.DIRS:
 			if out.z == 0 and not (type == Part.WHEEL and out.y == 0) and d.blocks.has(cell - out) and RCGrid.is_structural(d.blocks[cell - out].type):
 				rot = RCGrid.make_rotation(out, 0)
-	d.add(RCGrid.Block.new(cell, type, color, rot))
+	var block := RCGrid.Block.new(cell, type, 0, rot)
+	if RCGrid.takes_accent(block.type):
+		block.color = color
+	else:
+		block.own_paint = color
+	d.add(block)
 
 static func _fill(d: RCDesign, from: Vector3i, to: Vector3i, type: int, color: Callable) -> void:
 	for x in range(from.x, to.x + 1):
@@ -469,9 +475,9 @@ static func _plain(color: int) -> Callable:
 ## A big wheeled tank: two decks, a turret, a sloped nose and six wheels.
 static func _heavy_tank() -> RCDesign:
 	var d := RCDesign.new()
-	_fill(d, Vector3i(-4, -2, 1), Vector3i(4, 2, 2), Part.CUBE, func(_x: int, y: int, z: int) -> int: return 4 if z == 2 and absi(y) == 2 else 0)
-	_fill(d, Vector3i(5, -2, 1), Vector3i(5, 2, 2), Part.WEDGE, _plain(4))
-	_fill(d, Vector3i(-1, -1, 3), Vector3i(1, 1, 4), Part.CUBE, _plain(4))
+	_fill(d, Vector3i(-4, -2, 1), Vector3i(4, 2, 2), Part.CUBE, _plain(-1))
+	_fill(d, Vector3i(5, -2, 1), Vector3i(5, 2, 2), Part.WEDGE, _plain(-1))
+	_fill(d, Vector3i(-1, -1, 3), Vector3i(1, 1, 4), Part.CUBE, _plain(-1))
 	_add(d, 1, -1, 5, Part.PLASMA, 7)
 	_add(d, 1, 1, 5, Part.PLASMA, 7)
 	for x in [-3, 0, 3]:
@@ -486,24 +492,23 @@ static func _wall() -> RCDesign:
 	_fill(d, Vector3i(2, -7, 1), Vector3i(2, 7, 15), Part.CUBE, func(_x: int, y: int, z: int) -> int: return 0 if posmod(y + z, 2) == 0 else 4)
 	return d
 
-## A block of one tier's cubes, in about that tier's colour, with "T1" to "T5" on its front and back in painted cubes. It's chequered
+## A block of one tier's cubes, in that tier's colour, with "T1" to "T5" on its front and back in painted cubes. It's chequered
 ## everywhere else, and right through, to show how big a hole is. The seat's towards the back, so there are cubes to get through first.
-const TIER_PAINT: Array[int] = [0, 4, 5, 6, 2] # in RCGrid.PALETTE
 const LETTERS := { "T": ["###", ".#.", ".#.", ".#.", ".#."], "1": [".#.", "##.", ".#.", ".#.", "###"], "2": ["###", "..#", "###", "#..", "###"],
 	"3": ["###", "..#", "###", "..#", "###"], "4": ["#.#", "#.#", "###", "..#", "..#"], "5": ["###", "#..", "###", "..#", "###"] }
 static func _tier_block(tier: int) -> RCDesign:
 	var d := RCDesign.new()
-	var paint := TIER_PAINT[tier - 1]
-	var ink := 7 if paint == 0 else 0
+	var ink := 7 if tier < 4 else 0 # black, or white on the dark ones
+	var other := 7 if tier < 5 else 0 # the rest of the chequers
 	_fill(d, Vector3i(-2, -4, 1), Vector3i(4, 4, 7), RCTiers.kind(Part.CUBE, tier), func(x: int, y: int, z: int) -> int:
 		if x > -2 and x < 4:
-			return paint if posmod(x + y + z, 2) == 0 else 7
+			return -1 if posmod(x + y + z, 2) == 0 else other
 		var across := 3 - y * signi(x) # from the left of the "T", as you look at that side
 		var down := 6 - z
 		if down < 0 or down > 4 or across < 0 or across > 6 or across == 3:
-			return paint
+			return -1
 		var letter: Array = LETTERS["T" if across < 3 else str(tier)]
-		return ink if letter[down][across % 4] == "#" else paint)
+		return ink if letter[down][across % 4] == "#" else -1)
 	return d
 
 ## And a big solid cube, with the seat inside it. Their chequers show how big a hole is.

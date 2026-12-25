@@ -57,7 +57,7 @@ func _init(arena: RCArena) -> void:
 func of(hit: Dictionary) -> Color:
 	var block: RCGrid.Block = hit.get("block")
 	if block:
-		var paint: Color = RCGrid.PALETTE[block.color]
+		var paint := block.paint()
 		return paint if RCGrid.is_structural(block.type) else paint.lerp(METAL, 0.45) # the rest are part bare metal
 	var at: Vector3 = hit.position
 	var local := at - _arena.global_position

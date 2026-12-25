@@ -6,6 +6,8 @@ uniform sampler2D mask_map : hint_default_black, filter_linear_mipmap_anisotropi
 uniform sampler2D normal_map : hint_normal, filter_linear_mipmap_anisotropic;
 uniform sampler2D noise_map : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 
+instance uniform vec3 tint = vec3(1.0); // for one by itself in a menu, which has no COLOR of its own (RCInventory.tint)
+
 uniform float grime : hint_range(0.0, 1.0) = 0.35;
 uniform float mottling : hint_range(0.0, 1.0) = 0.4; // how uneven the paint is
 uniform float bolted : hint_range(0.0, 1.0) = 0.3; // how many blocks have bolts
@@ -36,7 +38,7 @@ void fragment() {
 	dirt = clamp(dirt, 0.0, 0.85);
 
 	vec3 paint = vec3(0.91, 0.895, 0.85) * (1.0 + (0.5 - noise.r) * mottling * 0.25) * mix(0.975, 1.02, place.z);
-	paint = mix(paint * COLOR.rgb, vec3(0.085, 0.072, 0.058), dirt);
+	paint = mix(paint * COLOR.rgb * tint, vec3(0.085, 0.072, 0.058), dirt);
 	vec3 metal = mix(vec3(0.13, 0.127, 0.122), vec3(0.24, 0.235, 0.225), noise.g);
 	float worn = pow(1.0 - clamp(COLOR.a, 0.0, 1.0), 0.5);
 	float burnt = clamp(worn * mix(0.75, 1.3, noise.r) + (noise.g - 0.5) * 0.35 * worn, 0.0, 1.0);

@@ -33,7 +33,7 @@ const LIST := {
 		redo = ["Redo", BUILDING, KEY_MASK_CTRL | KEY_Y, KEY_MASK_CTRL | KEY_MASK_SHIFT | KEY_Z],
 	},
 	"OPEN": {
-		inventory = ["Inventory", BUILDING, KEY_Q], garage = ["Garage", BUILDING, KEY_G], edit = ["Edit robot", BUILDING, KEY_E], forge = ["Forge", BUILDING, KEY_F], blueprints = ["Blueprints", BUILDING, KEY_B], delete = ["Delete robot", BUILDING, KEY_DELETE],
+		inventory = ["Inventory", BUILDING, KEY_Q], garage = ["Garage", BUILDING, KEY_G], edit = ["Edit robot", BUILDING, KEY_E], forge = ["Forge", BUILDING, KEY_F], blueprints = ["Blueprints", BUILDING, KEY_B], accent = ["Accent colour", BUILDING, KEY_C], delete = ["Delete robot", BUILDING, KEY_DELETE],
 		test_robot = ["Test robot", BUILDING, KEY_F2],
 	},
 	"DRIVING": {
