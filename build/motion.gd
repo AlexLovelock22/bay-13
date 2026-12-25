@@ -1,6 +1,6 @@
 class_name RCMotion
 extends RefCounted
-## How a part moves, drawn as arcs with arrows round it when you look at one while building, instead of a box. Wheels and legs so far. Guns have a
+## How a part moves, drawn as arcs with arrows round it when you look at one while building, instead of a box. Wheels, legs and thrusters so far. Guns have a
 ## ring of their own (RCBuilder).
 
 const THICK := 0.008 # metres, from the middle of a line to its edge
@@ -12,26 +12,42 @@ const STEER := 0.8 # and to the one it steers along, just outside the rim
 
 const STEP := 2.32 # and from a leg's mount out to the arc it steps along: just past its knee
 const STEP_UP := 0.85 # and how far above its mount that is
+const PUSH := 0.6 # how far the arrow for a thruster's push comes out of its back, next to how long it is
 
 static var _meshes := {}
 
 static func has(type: int) -> bool:
-	return type == RCGrid.Part.WHEEL or type == RCGrid.Part.LEG
+	return type == RCGrid.Part.WHEEL or type == RCGrid.Part.LEG or RCGrid.is_thruster(type)
 
-## The arcs for a part, round its model's middle. A wheel's rim faces -X, and a leg's knee +Z.
-static func of(type: int, steer_angle: float) -> Mesh:
-	var key := [type, steer_angle]
+## The arcs for a part, round its model's middle. A wheel's rim faces -X, and a leg's knee and a thruster's nose +Z.
+static func of(kind: int, steer_angle: float) -> Mesh:
+	var type := RCTiers.part_of(kind)
+	var key := [RCTiers.shape(kind), steer_angle]
 	if not _meshes.has(key):
 		var points := SurfaceTool.new()
 		points.begin(Mesh.PRIMITIVE_TRIANGLES)
 		if type == RCGrid.Part.LEG:
 			var each_way := (RCGrid.LEG_GAP + 1) / 2.0 * RCGrid.CELL
 			_arc(points, Vector3.UP * STEP_UP, Vector3.BACK, Vector3.RIGHT, STEP, asin(each_way / STEP))
+		elif RCGrid.is_thruster(type):
+			var box: AABB = RCModels.meshes[RCTiers.pieces(kind)[0]].get_aabb()
+			var hole: Vector3 = RCTiers.own(kind, "thruster", RCModels.THRUSTERS[type]).nozzle
+			_arrow(points, hole, Vector3(hole.x, hole.y, box.position.z - box.size.z * PUSH))
 		else:
 			_arc(points, Vector3.LEFT * ROLL_OUT, Vector3.UP, Vector3.BACK, ROLL, deg_to_rad(ROLL_EACH_WAY))
 			_arc(points, Vector3.ZERO, Vector3.LEFT, Vector3.BACK, STEER, deg_to_rad(steer_angle))
 		_meshes[key] = points.commit()
 	return _meshes[key]
+
+# A straight arrow along Z, with its point at the far end.
+static func _arrow(points: SurfaceTool, from: Vector3, to: Vector3) -> void:
+	var neck := to - (to - from).normalized() * ARROW.y
+	var rings: Array = [[from, 0.0], [from, THICK], [neck, THICK], [neck, ARROW.x], [to, 0.0]]
+	for i in rings.size() - 1:
+		for side in 6:
+			for one: Array in [[i, side], [i + 1, side], [i + 1, side + 1], [i, side], [i + 1, side + 1], [i, side + 1]]:
+				var round_it: float = one[1] * TAU / 6.0
+				points.add_vertex(rings[one[0]][0] + Vector3(cos(round_it), sin(round_it), 0) * rings[one[0]][1])
 
 # An arc round a point, as far each way from one direction towards another, with an arrow at both ends.
 static func _arc(points: SurfaceTool, middle: Vector3, top: Vector3, along: Vector3, radius: float, each_way: float) -> void:

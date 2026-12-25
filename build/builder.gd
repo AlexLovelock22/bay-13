@@ -41,8 +41,8 @@ var _ghost: Node3D
 var _mirror_ghost: Node3D
 var _hover_box: MeshInstance3D
 var _hover_ring: MeshInstance3D # instead of that round a gun: how far it swings
-var _hover_motion: MeshInstance3D # and round a wheel or leg: how it moves
-var _steps := MultiMesh.new() # the same for a leg being placed, and those near it on that side
+var _hover_motion: MeshInstance3D # and round a wheel, leg or thruster: how it moves
+var _steps := MultiMesh.new() # the same for a leg or thruster being placed, and the legs near it on that side
 var _mirror_line: MeshInstance3D
 var _hud: RCBuildHud
 var _gun := RCBuildGun.new()
@@ -528,7 +528,7 @@ func _aim() -> void:
 			_hover_ring.transform = RCGrid.model_transform(_hit.block) * _ring_place(_hit.block.kind)
 		elif moves:
 			_hover_motion.transform = RCGrid.model_transform(_hit.block)
-			_hover_motion.mesh = RCMotion.of(_hit.block.type, _drive.tune.max_steer_angle)
+			_hover_motion.mesh = RCMotion.of(_hit.block.kind, _drive.tune.max_steer_angle)
 		else:
 			_hover_box.transform = _box_transform(_hit.block, 1.01)
 	if in_reach and _takes_parts(_hit.block.type):
@@ -571,17 +571,22 @@ func _aim() -> void:
 	_hud.reason.text = telling
 	_hud.crosshair.blocked = _target_reason != "" or in_reach and not _takes_parts(_hit.block.type) # an X is enough to say nothing goes on a gun
 
-## Where legs step, while placing one, to see how it fits in beside the others.
+## Where legs step, while placing one, to see how it fits in beside the others. And which way a thruster will push.
 func _show_steps(reflected: Block) -> void:
 	var places: Array[Transform3D] = []
 	if _target and _target.type == Part.LEG and RCGrid.rotation_up(_target.rot).z == 0:
-		_steps.mesh = RCMotion.of(Part.LEG, 0.0)
+		_steps.mesh = RCMotion.of(_target.kind, 0.0)
 		places.append(RCGrid.model_transform(_target))
 		if reflected:
 			places.append(RCGrid.model_transform(reflected))
 		for block: Block in design.blocks.values():
 			if block.type == Part.LEG and RCGrid.rotation_up(block.rot) == RCGrid.rotation_up(_target.rot) and block.cell.distance_squared_to(_target.cell) <= 100:
 				places.append(RCGrid.model_transform(block))
+	elif _target and RCGrid.is_thruster(_target.type):
+		_steps.mesh = RCMotion.of(_target.kind, 0.0)
+		places.append(RCGrid.model_transform(_target))
+		if reflected:
+			places.append(RCGrid.model_transform(reflected))
 	_steps.instance_count = places.size()
 	for i in places.size():
 		_steps.set_instance_transform(i, places[i])
