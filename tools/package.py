@@ -47,9 +47,13 @@ wait a minute first: the file to send then has "crashed" in its name. Nothing is
 SERVER_CFG = """[server]
 ; UDP, not TCP
 port={port}
-; the most people at once: 12 at most. Anyone else waits in a queue
+; the most matches at once
+matches=5
+; the most people in each: 12 at most
 players=12
-; bots make each side up to this many: 0 for none, 6 at most
+; seconds the first in a tier's queue waits for others before a match starts
+wait=30
+; bots make each side up to this many: 0 for none, 6 at most. There are fewer if it's too busy to keep up
 fill=6
 ; a team wins with this many kills, or by being ahead after this many minutes
 kills=20

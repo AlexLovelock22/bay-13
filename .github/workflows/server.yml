@@ -84,7 +84,7 @@ jobs:
 
       - name: Play on it
         run: |
-          docker run -d --name server -p 8442:8442/udp -e BAY13_FILL=0 server
+          docker run -d --name server -p 8442:8442/udp -e BAY13_FILL=0 -e BAY13_WAIT=3 server
           sleep 8
           ~/godot/godot --headless --path . --script res://tools/check_server.gd -- 127.0.0.1:8442 2>&1 | tee join.log
           docker stop -t 5 server

@@ -9,7 +9,8 @@ const BLAME := 0.15 # seconds to wait before saying who hurt you: others are sho
 const SILENCE := 5.0 # seconds without a word before the server's taken to be gone
 
 signal begun ## You're in: team, place and design are set.
-signal queued(position: int) ## There's no room yet. 0: there is now, so set design to the robot to bring, and call come_in().
+signal queued(position: int) ## You're in your tier's queue. 0: there is now, so set design to the robot to bring, and call come_in().
+signal news_heard(news: PackedInt32Array) ## While you're in the queue (RCNews).
 signal destroyed(number: int, by: int) ## By is -1 if it was nobody.
 signal hurt(share: float, from: RCRobot) ## You lost this much of your robot, 0 to 1, to whoever that was. Null if it can't be told.
 signal dealt(to: RCRobot, amount: float, place: Vector3) ## As RCWeapons.dealt: what your shots did.
@@ -89,6 +90,7 @@ func go(address: String, as_name: String, robot: RCDesign) -> void:
 		waiting = position > 0
 		_waited = 0.0
 		queued.emit(position))
+	_link.news_heard.connect(news_heard.emit)
 	_link.shoved.connect(func(impulse: Vector3, offset: Vector3) -> void:
 		if mine and mine.robot:
 			mine.robot.body.apply_impulse(impulse, offset))

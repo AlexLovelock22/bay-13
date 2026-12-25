@@ -4,7 +4,7 @@ extends Node
 ## top, named Link), and hear the other's messages as its signals.
 ## The server believes nothing it's told without checking it first (net/server.gd).
 
-const VERSION := 10 # goes up whenever what's said changes, or the map does: a game and a server with different ones can't play together
+const VERSION := 11 # goes up whenever what's said changes, or the map does: a game and a server with different ones can't play together
 const PORT := 8442 # UDP
 const USUAL := "mc.sconch.cc:8442" # the server PLAY joins, unless a server.cfg says otherwise
 const LOADING := 30000 # ms the other side can say nothing: a game stops dead while it loads the map, longest the first time ever
@@ -31,6 +31,8 @@ signal spotted(number: int, left: float)
 signal side_changed(number: int, team: int, place: Transform3D)
 signal paid(pay: PackedInt32Array, final: bool)
 signal wounds_told(number: int, amount: float, place: Vector3)
+signal watch_heard(peer: int, version: int)
+signal news_heard(news: PackedInt32Array)
 
 func _init() -> void:
 	name = "Link"
@@ -122,7 +124,8 @@ func shove(impulse: Vector3, offset: Vector3) -> void:
 func tell_match(over: bool, left: float, limit: int, score: Vector2i, table: PackedInt32Array) -> void:
 	match_heard.emit(over, left, limit, score, table)
 
-## Their place in the queue, from 1. 0 is come in: say hello again, with the robot they have now.
+## Their place in their tier's queue, from 1. 0 is come in: say hello again, with the robot they have now. They can say it while they wait, too, if
+## their robot's tier has changed.
 @rpc("authority", "call_remote", "reliable")
 func tell_queue(place: int) -> void:
 	queue_heard.emit(place)
@@ -152,6 +155,17 @@ func wages(pay: PackedInt32Array, final: bool) -> void:
 @rpc("authority", "call_remote", "reliable")
 func wounds(number: int, amount: float, place: Vector3) -> void:
 	wounds_told.emit(number, amount, place)
+
+## The other way: I'm not playing, but I'd like the news.
+@rpc("any_peer", "call_remote", "reliable")
+func yard_watch(version: int) -> void:
+	if multiplayer.is_server():
+		watch_heard.emit(multiplayer.get_remote_sender_id(), version)
+
+## How many are in each tier's queue and matches (RCNews), for anyone who isn't playing.
+@rpc("authority", "call_remote", "reliable")
+func yard_news(news: PackedInt32Array) -> void:
+	news_heard.emit(news)
 
 # --- Robots, as plain numbers ---
 

@@ -12,8 +12,10 @@
   <Category>GameServers:</Category>
   <ExtraParams>--restart=unless-stopped</ExtraParams>
   <Config Name="Game port" Target="8442" Default="8442" Mode="udp" Description="UDP, not TCP. Let it through the router too" Type="Port" Display="always" Required="true" Mask="false">8442</Config>
-  <Config Name="Bots" Target="BAY13_FILL" Default="6" Mode="" Description="They make each side up to this many: 0 for none, 6 at most" Type="Variable" Display="always" Required="false" Mask="false">6</Config>
-  <Config Name="Players" Target="BAY13_PLAYERS" Default="12" Mode="" Description="The most people at once: 12 at most. Anyone else queues" Type="Variable" Display="always" Required="false" Mask="false">12</Config>
+  <Config Name="Bots" Target="BAY13_FILL" Default="6" Mode="" Description="They make each side up to this many: 0 for none, 6 at most. There are fewer if it's too busy to keep up" Type="Variable" Display="always" Required="false" Mask="false">6</Config>
+  <Config Name="Matches" Target="BAY13_MATCHES" Default="5" Mode="" Description="The most at once" Type="Variable" Display="always" Required="false" Mask="false">5</Config>
+  <Config Name="Wait" Target="BAY13_WAIT" Default="30" Mode="" Description="Seconds the first in a tier's queue waits for others before a match starts" Type="Variable" Display="always" Required="false" Mask="false">30</Config>
+  <Config Name="Players" Target="BAY13_PLAYERS" Default="12" Mode="" Description="The most people in each match: 12 at most" Type="Variable" Display="always" Required="false" Mask="false">12</Config>
   <Config Name="Kills" Target="BAY13_KILLS" Default="20" Mode="" Description="A team wins with this many" Type="Variable" Display="always" Required="false" Mask="false">20</Config>
   <Config Name="Minutes" Target="BAY13_MINUTES" Default="15" Mode="" Description="Or by being ahead after this long" Type="Variable" Display="always" Required="false" Mask="false">15</Config>
 </Container>

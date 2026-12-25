@@ -628,6 +628,13 @@ func _pick(key: String) -> void:
 	var fall := robot.create_tween().set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 	fall.tween_property(robot, "position:y", 0.0, 0.42)
 
+## The same from a menu that's open over this one, or with this shut. What's here has to know, or it'd give the robot the last one's name.
+func bring(key: String) -> void:
+	if _open:
+		_pick(key)
+	else:
+		_builder.build(key)
+
 func _step(by: int) -> void:
 	var robots := RCGarage.keys()
 	var to := clampi(robots.find(RCGarage.current()) + by, 0, robots.size() - 1)

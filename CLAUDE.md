@@ -36,6 +36,9 @@ Just finished, and the newest things to break:
   tier's. The tree's layout is `BRANCHES` in `build/blueprints.gd`.
 - **The tier line** along the bottom while building (`build/rank_bar.gd`), **damage numbers** (`build/damage_numbers.gd`) and the **loading curtain**
   (`build/curtain.gd`).
+- **Matches by tier**: `net/server.gd` has the queues and says who goes where, and each `net/match.gd` is one match, in a world of its own. Bots are
+  most of the server's work, so it times them and has fewer when there are several matches (`_share`). While you aren't playing the game keeps a line
+  open (`net/watch.gd`) for the board on the BATTLE screen (`net/queue_board.gd`). `--wait=3` is quicker for testing.
 - **Colours**: blocks and rods are always their tier's (`PAINT` in `build/tiers.gd`), and everything else is the robot's one accent colour
   (`RCDesign.accent`, saved in each part's colour), picked with C (`build/accent_strip.gd`). Add accents to the end of `PALETTE` only.
 - **SMGs**: tier 1 is quickest and weakest a shot, with the least shake, and each tier's slower and harder. Tier 5 is as slow as they should get.

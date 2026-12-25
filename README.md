@@ -64,7 +64,13 @@ F1 hides the interface and F11 is fullscreen.
 ## Multiplayer
 
 Press N while building, pick a mode and press PLAY. Team deathmatch is the only one you can play so far (`build/modes.gd`), in the breaker's yard: 6 against 6, first to 20 kills, or whoever's ahead after 15 minutes.
-People come and go as they like, bots fill the gaps, and if it's full there's a queue. A robot is destroyed when its pilot seat
+Your robot's tier decides which match you get. If there's one going with room you're straight in. If not you wait in that tier's queue, and the first
+one there starts a 30 second countdown to a new match. A queue with fewer than 4 people when it's done goes in with the tier above or below, if there's
+anyone there, but nobody ever meets a robot more than one tier from their own. The board on that screen shows how many are online, and in each tier's
+queue and matches. Click a tier there for your robots of it.
+
+People come and go as they like, and bots of the match's tier fill the gaps: fewer of them if the server has so many matches going that it couldn't
+keep up. A robot is destroyed when its pilot seat
 is, and comes back after a few seconds. Hold Tab for the scores.
 
 Matches pay bolts for each minute played, each kill, damage and healing, and winning, and tech points for seeing one through (`net/pay.gd`

@@ -1,11 +1,14 @@
 class_name RCLobby
 extends CanvasLayer
 ## The BATTLE screen, on N while building: pick a mode (build/modes.gd) and play it. That joins the match on the usual server, or
-## its queue, where you can go on building until there's room. There's also Advanced, for joining any other server and starting one
+## the queue for your robot's tier, where you can go on building until its match starts. A board shows how many are in each tier's
+## (net/queue_board.gd). There's also Advanced, for joining any other server and starting one
 ## on this computer. It's always there while the game's being made. In the game people have, it takes the old code: SECRET.
 
 const FILE := "user://multiplayer.cfg"
 const SECRET: Array[Key] = [KEY_UP, KEY_UP, KEY_DOWN, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_LEFT, KEY_RIGHT]
+const SETTLE := 3.0 # seconds your robot has to have been another tier before you change queues
+const SWAPPED := 1.2 # and if you picked another one here. The server won't hear of it sooner (RCServer.AGAIN)
 const BOTS: Array[int] = [0, 3, 6] # each side made up to this many
 
 static var in_the_making := OS.is_debug_build() ## Not the game that people have: Advanced is hidden there.
@@ -33,8 +36,11 @@ var _says := RCUi.text(18, Color(0.84, 0.88, 0.91))
 var _bots := 6
 var _bot_buttons: Array[Button] = []
 var _go: Array[Button] = []
-var _line := RCInventory._text(20, RCInventory.ACCENT) # shown over everything while in the queue
+var _line := RCInventory._text(20, RCInventory.ACCENT) # shown over everything but this screen while in the queue
 var _client: RCClient
+var _board := RCQueueBoard.new()
+var _watch: RCWatch
+var _changed := 0.0 # seconds your robot's been a different tier from the queue you're in
 
 @onready var _drive: RCDrive = $"../Drive"
 
@@ -58,6 +64,13 @@ func _ready() -> void:
 	var file := ConfigFile.new()
 	file.load(FILE)
 	_usual = RCLink.config()
+	_watch = RCWatch.new(str(_usual.get_value("join", "address", RCLink.USUAL)))
+	_watch.changed.connect(func() -> void:
+		if not _client:
+			_board.trying = _watch.trying
+			_board.news = _watch.news)
+	add_child(_watch)
+	_watch.start()
 	_address.text = file.get_value("multiplayer", "address", "127.0.0.1")
 	_bots = file.get_value("multiplayer", "fill", 6)
 	_mark()
@@ -88,6 +101,8 @@ func _make_page() -> void:
 	_page.add_child(_cards)
 	_cards.chosen.connect(func(_mode: int) -> void: _tell())
 	_cards.played.connect(_on_play)
+	_page.add_child(_board)
+	_board.picked.connect(_bring)
 	_page.add_child(_play)
 	_play.pressed.connect(_on_play)
 	_says.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -178,7 +193,9 @@ func _place() -> void:
 	_leave.size = Vector2(170, 40)
 	_leave.position = Vector2(wide - 48 - 170, 40)
 	_cards.position = Vector2(48, 112)
-	_cards.size = Vector2(wide - 96, tall - 112 - 196)
+	_cards.size = Vector2(wide - 96 - RCQueueBoard.WIDE - 24, tall - 112 - 196)
+	_board.position = Vector2(wide - 48 - RCQueueBoard.WIDE, 112)
+	_board.size = Vector2(RCQueueBoard.WIDE, tall - 112 - 196)
 	_play.size = _play.custom_minimum_size
 	_play.position = Vector2(wide - 48 - _play.size.x, tall - 154)
 	_says.size = Vector2(500, 100)
@@ -200,6 +217,7 @@ func open() -> void:
 	_place()
 	if _more:
 		_show_advanced(false)
+	_board.look()
 	_cards.arrive()
 	RCSound.menu("open")
 	$"../Camera".held = true
@@ -219,11 +237,14 @@ func _tell() -> void:
 	var x := 116.0 if _robot_kind.texture else 52.0
 	_robot.position.x = x
 	_robot_about.position.x = x
+	_board.tier = design.tier()
 	if not _client:
-		_says.text = "Bots fill any gaps, and you can leave whenever you like." if _mode().ready else "This one isn't ready to play yet."
+		_says.text = "Your robot's T%d, so it plays T%d matches. Bots fill any gaps, and you can leave whenever you like." % [design.tier(), design.tier()] if _mode().ready else "This one isn't ready to play yet."
 	_set_busy(_client != null)
 
 func _process(delta: float) -> void:
+	if waiting():
+		_keep_place(delta)
 	if not is_open():
 		return
 	var look: ShaderMaterial = _back.material
@@ -235,6 +256,30 @@ func _process(delta: float) -> void:
 		_fade = 0.0
 	_fade = minf(_fade + delta / 0.5, 1.0)
 	look.set_shader_parameter("blend", _fade)
+	if _board.news:
+		_board.queue_redraw() # it counts down
+
+## Brings another robot from the garage.
+func _bring(key: String) -> void:
+	$"../Garage".bring(key)
+	_changed = SETTLE - SWAPPED
+	_board.show_tier($"../Builder".design.tier())
+	_tell()
+
+# In the queue, which has to be the one for the robot that's out now.
+func _keep_place(delta: float) -> void:
+	var design: RCDesign = $"../Builder".design
+	var tier := _client.design.tier()
+	_changed = _changed + delta if design.seat and design.tier() != tier else 0.0
+	if _changed > SETTLE:
+		_changed = 0.0
+		_client.design = design.connected()
+		tier = _client.design.tier()
+		_client.come_in()
+	_line.visible = not is_open() # the board says it there
+	var news := _board.news
+	var many := news.queued(tier) if news else 0
+	_line.text = "T%d queue" % tier + (": %d waiting    %s" % [many, news.says(tier)] if many else "")
 
 func waiting() -> bool:
 	return _client and _client.waiting
@@ -242,9 +287,7 @@ func waiting() -> bool:
 ## Gives up on joining, too, but stays in the queue.
 func close() -> void:
 	if _client and not waiting():
-		var leaving := _client
-		_client = null
-		leaving.leave()
+		_client.leave()
 	RCSound.menu("close")
 	_hide()
 
@@ -301,17 +344,17 @@ func _on_play() -> void:
 	else:
 		_connect_to(str(_usual.get_value("join", "address", RCLink.USUAL)))
 
-# There's no room, or there is now.
+# There's no match to go straight into, or there is now.
 func _on_queued(position: int) -> void:
 	var builder: RCBuilder = $"../Builder"
-	_line.visible = position > 0
 	if position == 0:
+		_line.hide()
 		if builder.design.seat:
 			_client.design = builder.design.connected() # it may have changed since
 		_client.come_in()
 		return
-	_line.text = "Queue: %d%s in line" % [position, "th" if position / 10 % 10 == 1 else { 1: "st", 2: "nd", 3: "rd" }.get(position % 10, "th")]
-	_says.text = "The match is full, so you're in the queue. Close this and keep building: you'll be taken in, with the robot you have then, as soon as there's room."
+	var tier := _client.design.tier()
+	_says.text = "You're in the T%d queue. Bots fill any gaps when it starts. Close this and keep building if you like: you'll be taken in with the robot you have then." % tier
 	_set_busy(true)
 
 func _host() -> void:
@@ -320,7 +363,7 @@ func _host() -> void:
 	if _server < 0 or not OS.is_process_running(_server):
 		# The same program, with no window. It closes by itself once everyone has gone.
 		var project := PackedStringArray() if OS.has_feature("template") else PackedStringArray(["--path", ProjectSettings.globalize_path("res://")])
-		_server = OS.create_process(OS.get_executable_path(), PackedStringArray(["--headless"]) + project + PackedStringArray(["--", "--serve", "--until-empty", "--port=%d" % RCLink.PORT, "--fill=%d" % _bots]))
+		_server = OS.create_process(OS.get_executable_path(), PackedStringArray(["--headless"]) + project + PackedStringArray(["--", "--serve", "--until-empty", "--port=%d" % RCLink.PORT, "--fill=%d" % _bots, "--wait=5"]))
 		if _server < 0:
 			_says.text = "Couldn't start a server."
 			return
@@ -342,11 +385,13 @@ func _connect_to(address: String) -> void:
 	file.save(FILE)
 	_set_busy(true)
 	_says.text = "Joining..."
+	_watch.stop() # there's only the one line
 	_client = RCClient.new()
 	_client.begun.connect(_on_begun)
 	_client.ended.connect(_on_ended)
 	add_child(_client)
 	_client.queued.connect(_on_queued)
+	_client.news_heard.connect(func(numbers: PackedInt32Array) -> void: _board.news = RCNews.read(numbers))
 	_client.go(address, RCPlayer.named(), builder.design.connected())
 
 func _set_busy(on: bool) -> void:
@@ -379,6 +424,7 @@ func _on_ended(why: String) -> void:
 	if _client and _client.kept:
 		why = (why + " " if why else "") + "You earned %s bolts in that match." % RCCoin.spaced(_client.kept)
 	_client = null
+	_watch.start()
 	_line.hide()
 	_set_busy(false)
 	if _drive.active and _drive.client:
