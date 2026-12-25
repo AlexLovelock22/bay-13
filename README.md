@@ -7,7 +7,7 @@ Build a robot out of blocks, wheels, hoverblades and guns, then take it out and 
 **[Download the launcher](https://github.com/AlexLovelock22/bay-13/releases/latest/download/Bay13-Launcher.exe)** (Windows)
 
 1. Download `Bay13-Launcher.exe` from the link above, and run it. It's the only file you need.
-2. Press **INSTALL**. It's about 2 GB the first time.
+2. Press **INSTALL**. It's about 3 GB the first time.
 3. Press **PLAY**.
 
 Keep the launcher, and start the game from it each time. When there's a new version it says so, and downloads only what's changed.
