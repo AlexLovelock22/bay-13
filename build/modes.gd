@@ -4,21 +4,20 @@ extends RefCounted
 
 const MAP := "yard" ## Where they're all played: one of RCRiver.SITES. A game and its server have to agree, so RCLink.VERSION goes up with it.
 
-## `ready` is whether a server can run it yet: only then can it be played.
+## `ready` is whether a server can run it yet: only then can it be played. `shut` puts tape across it, and `look` is whose pictures it has if not
+## its own: the arena's are there for when it opens.
 const LIST: Array[Dictionary] = [
 	{ key = "deathmatch", name = "TEAM DEATHMATCH", tag = "PLAY NOW", ready = true, pictures = 2,
 		facts = ["6 V 6", "FIRST TO 20", "15 MINUTES", "BREAKER'S YARD"],
 		about = "Destroy the other team's robots. The first side to 20 wins, or whoever's ahead when the time runs out." },
-	{ key = "arena", name = "BATTLE ARENA", tag = "IN THE WORKS", ready = false, pictures = 2,
+	{ key = "arena", name = "BATTLE ARENA", tag = "COMING SOON", ready = false, shut = true, look = "soon", pictures = 1,
 		facts = ["6 V 6", "TWO BASES", "BREAKER'S YARD"],
 		about = "Take the ground between the two bases and hold it, then break into the enemy's and destroy their reactor." },
-	{ key = "soon", name = "COMING SOON", tag = "LOCKED", ready = false, pictures = 1,
-		facts = [], about = "Something else is being built behind this door." },
 ]
 
 static var _pictures := {}
 
 static func pictures(mode: Dictionary) -> Array:
 	if not _pictures.has(mode.key):
-		_pictures[mode.key] = range(1, mode.pictures + 1).map(func(i: int) -> Texture2D: return load("res://menus/modes/%s_%d.webp" % [mode.key, i]))
+		_pictures[mode.key] = range(1, mode.pictures + 1).map(func(i: int) -> Texture2D: return load("res://menus/modes/%s_%d.webp" % [mode.get("look", mode.key), i]))
 	return _pictures[mode.key]

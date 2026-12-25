@@ -52,11 +52,10 @@ Just finished, and the newest things to break:
 
 Agreed, but not started. Ask before starting one:
 
-1. Match players by tier: T1 against T1, now and then two tiers together (T1 and T2, or T4 and T5). Matches take anyone for now.
-2. Models for each tier: smaller thrusters for T1 to T3 first, then the other SMGs. Tesla blades could have more arcs with each tier.
-3. Tech points for things done in battle, not only for finishing. Which things, and how many, isn't decided.
-4. Balance: nobody's played much with T4 and T5 thrusters, teslas and rails since tiers came in, and they're a good deal stronger.
-5. Speed. The processor is what holds matches back, not the graphics card. In order: drawing on its own thread (`--render-thread separate`
+1. Models for each tier: smaller thrusters for T1 to T3 first, then the other SMGs. Tesla blades could have more arcs with each tier.
+2. Tech points for things done in battle, not only for finishing. Which things, and how many, isn't decided.
+3. Balance: nobody's played much with T4 and T5 thrusters, teslas and rails since tiers came in, and they're a good deal stronger.
+4. Speed. The processor is what holds matches back, not the graphics card. In order: drawing on its own thread (`--render-thread separate`
    saved 0.5 to 1.4 ms a frame, but `build/report.gd`'s timing calls stall it, and it needs a long test); the robots' driving and aiming code
    (about 0.7 ms); far mountains (1.3 million triangles, about 0.2 ms). Measure again first. Texture sizes: talk about it before doing any.
 

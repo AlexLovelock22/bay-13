@@ -116,7 +116,7 @@ class Card extends Control:
 		mouse_filter = MOUSE_FILTER_IGNORE
 		_look.shader = preload("res://build/mode_card.gdshader")
 		_look.set_shader_parameter("lean", LEAN)
-		_look.set_shader_parameter("shut", 0.0 if mode.key != "soon" else 1.0)
+		_look.set_shader_parameter("shut", float(mode.has("shut")))
 		_picture.material = _look
 		_picture.mouse_filter = MOUSE_FILTER_IGNORE
 		_picture.show_behind_parent = true
@@ -183,7 +183,7 @@ class Card extends Control:
 		var y := 24.0
 		var x := _left(y) + 24.0
 		var slip := LEAN * tall / size.y
-		var back := RCUi.CYAN if mode.ready else RCUi.HAZARD if mode.key != "soon" else Color(0.55, 0.60, 0.64)
+		var back := RCUi.CYAN if mode.ready else RCUi.HAZARD
 		draw_colored_polygon(PackedVector2Array([Vector2(x + slip, y), Vector2(x + wide + slip, y), Vector2(x + wide, y + tall), Vector2(x, y + tall)]), back.lerp(RCUi.FRAME, 0.35 * (1.0 - maxf(open, warm))))
 		draw_string(RCUi.font(700), Vector2(x + 16, y + 19.5), says, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, RCUi.INK)
 

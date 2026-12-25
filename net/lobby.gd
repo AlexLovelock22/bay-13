@@ -193,7 +193,8 @@ func _place() -> void:
 	_leave.size = Vector2(170, 40)
 	_leave.position = Vector2(wide - 48 - 170, 40)
 	_cards.position = Vector2(48, 112)
-	_cards.size = Vector2(wide - 96 - RCQueueBoard.WIDE - 24, tall - 112 - 196)
+	# The board leans with the cards, so it starts where the last one's foot has made room for it.
+	_cards.size = Vector2(wide - 96 - RCQueueBoard.WIDE + RCModeCards.LEAN - RCModeCards.GAP, tall - 112 - 196)
 	_board.position = Vector2(wide - 48 - RCQueueBoard.WIDE, 112)
 	_board.size = Vector2(RCQueueBoard.WIDE, tall - 112 - 196)
 	_play.size = _play.custom_minimum_size
