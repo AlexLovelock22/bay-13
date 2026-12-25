@@ -32,9 +32,10 @@ const PALETTE_NAMES: Array[String] = ["White", "Red", "Orange", "Yellow", "Green
 ## from the face), and sweeps a ball this big round the middle of its second cell, where nothing else may be built.
 const WEAPON_MIN_PITCH := -28.0
 const WEAPON_MAX_PITCH := 90.0
-const WEAPON_REACH := { Part.LASER: 2.5, Part.PLASMA: 1.9, Part.RAIL: 3.0, Part.NANO: 2.5 } # cells
-## Parts no higher than a weapon's base may go in that ball from this many cells out. The gun lifts over them (RCAimLimits).
-const WEAPON_NEST := { Part.LASER: 2, Part.PLASMA: 2, Part.RAIL: 3, Part.NANO: 2 }
+## How big that ball is, from its middle, in cells: the one number to change to let parts nearer a gun or keep them further off. Nothing that
+## touches it can be placed, and nothing else about the gun matters. A gun with a small one can still clip parts higher than its base, as it only
+## lifts over lower ones (RCAimLimits). A tier can have its own (reach in RCTiers.OWN). F4 shows it. Saved robots keep parts that are in the way.
+const WEAPON_REACH := { Part.LASER: 2.2, Part.PLASMA: 1.9, Part.RAIL: 3.0, Part.NANO: 2.5 }
 ## A walker leg's joints as it stands: how far out from the middle of its cell and how far up, in metres (tools/leg_rig.py).
 const LEG_HIP := Vector2(0.683, 0.0)
 const LEG_KNEE := Vector2(1.8512, 0.8488)
@@ -90,7 +91,6 @@ static var _faces := {}
 static var _face_masks := {} # for blocks_touch()
 static var _masks := {}
 static var _hulls := {}
-static var _zones := {}
 
 static func cell_to_godot(c: Vector3) -> Vector3:
 	return TO_GODOT * (c * CELL) + Vector3(0, CELL * 0.5, 0)
@@ -394,11 +394,13 @@ static func _in_mini_thruster(p: Vector3) -> bool:
 	return p.x < 1.2 + 0.33 * p.z and 0.861 * absf(p.y) + 0.509 * p.z < 1.07 and 0.24 * p.x + 0.971 * p.z < 1.31
 
 ## Whether a wheel ever reaches a point, in cells: x along the robot from the axle, y out from the block it's on, z up.
-## Counts the tyre steered as far as it goes, and the suspension arms swinging up and down.
+## Counts the tyre steered as far as it goes, and the suspension arms swinging down. Swinging up on a hard bump, the top one can go 10 cm
+## into the cell above the mount, but that's left free: a block belongs there.
 static func _in_wheel(p: Vector3) -> bool:
 	if p.y < 1.48: # the suspension: one cell across, and further up and down the nearer it is to the tyre
 		var swing := clampf((p.y - 0.21) / 0.99, 0.0, 1.0)
-		if p.x < 0.5 and p.z < 0.5 + 0.4 * swing and p.z > -0.5 - 0.8 * swing:
+		var top := 0.5 if p.y < 1.0 else 0.5 + 0.4 * swing
+		if p.x < 0.5 and p.z < top and p.z > -0.5 - 0.8 * swing:
 			return true
 	var from_middle := Vector2(p.y - 2.625, p.x)
 	if absf(p.z) > 1.5 or from_middle.length() > 1.9:
@@ -411,42 +413,11 @@ static func _in_wheel(p: Vector3) -> bool:
 			return true
 	return false
 
-## The cells round a weapon that have to stay empty, from its own cell. Other weapons have to keep out of all its gun
-## swings through; anything else can be low enough to nest it in.
-static func weapon_zone(kind: int, rot: int, for_weapon := false) -> Dictionary:
-	var type := RCTiers.part_of(kind)
-	if is_blade(type): # it never moves, so its own cells are all it needs
-		return {}
-	var up := rotation_up(rot)
-	var reach := RCTiers.reach(kind)
-	var key := [up, RCTiers.shape(kind), for_weapon]
-	if not _zones.has(key):
-		var zone := {}
-		var slope := tan(deg_to_rad(WEAPON_MIN_PITCH))
-		for x in range(-4, 5):
-			for y in range(-4, 5):
-				for z in range(-4, 5):
-					var c := Vector3i(x, y, z)
-					var level := c.x * up.x + c.y * up.y + c.z * up.z
-					var aside := (c - up * level).abs()
-					if not for_weapon and level <= 0 and maxi(aside.x, maxi(aside.y, aside.z)) >= WEAPON_NEST[type]:
-						continue
-					if c != Vector3i.ZERO and c != up and _swings_through(Vector3(c - up), Vector3(up), slope, reach):
-						zone[c] = true
-		_zones[key] = zone
-	return _zones[key]
-
-# Tries a cell's corners, edges, faces and middle, just inside it, so one that only touches the edge doesn't count.
-static func _swings_through(from_pivot: Vector3, up: Vector3, slope: float, reach: float) -> bool:
-	for x in [-0.45, 0.0, 0.45]:
-		for y in [-0.45, 0.0, 0.45]:
-			for z in [-0.45, 0.0, 0.45]:
-				var d := from_pivot + Vector3(x, y, z)
-				var height := d.dot(up)
-				var across := sqrt(maxf(d.length_squared() - height * height, 0.0))
-				if d.length_squared() <= reach * reach and height >= slope * across:
-					return true
-	return false
+## Whether a gun can swing through a point, in cells from the middle of what it sweeps.
+static func in_sweep(d: Vector3, up: Vector3, slope: float, reach: float) -> bool:
+	var height := d.dot(up)
+	var across := sqrt(maxf(d.length_squared() - height * height, 0.0))
+	return d.length_squared() <= reach * reach and height >= slope * across
 
 ## The middle of a part's model from its own cell, in cells: a wheel's tyre, a hoverblade's pad.
 static func model_offset(block: Block) -> Vector3:
@@ -456,6 +427,10 @@ static func model_offset(block: Block) -> Vector3:
 	return Vector3.ZERO
 
 static func model_basis(block: Block) -> Basis:
+	return TO_GODOT * part_basis(block) * TO_GODOT.transposed()
+
+## How a part's model is turned, in cells. Some parts only ever turn to face out.
+static func part_basis(block: Block) -> Basis:
 	var b := rotation_basis(block.rot)
 	match block.type:
 		Part.PILOT: b = Basis()
@@ -463,7 +438,7 @@ static func model_basis(block: Block) -> Basis:
 		Part.HOVER, Part.LEG:
 			var out := rotation_up(block.rot)
 			b = Basis(Vector3(0, 0, 1), atan2(out.y, out.x))
-	return TO_GODOT * b * TO_GODOT.transposed()
+	return b
 
 static func model_transform(block: Block) -> Transform3D:
 	return Transform3D(model_basis(block), cell_to_godot(Vector3(block.cell) + model_offset(block)))

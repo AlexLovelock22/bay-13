@@ -25,6 +25,7 @@ const LIST := {
 	"PARTS": {
 		place = ["Place", BUILDING, LMB], remove = ["Remove", BUILDING, RMB], copy = ["Copy", BUILDING, MMB],
 		turn = ["Turn", BUILDING, KEY_R, WHEEL_UP], turn_back = ["Turn back", BUILDING, WHEEL_DOWN], mirror = ["Mirror", BUILDING, KEY_M],
+		shapes = ["Show hitboxes", BUILDING, KEY_F4],
 	},
 	"YOUR ROBOT": {
 		raise = ["Raise", BUILDING, KEY_PERIOD], lower = ["Lower", BUILDING, KEY_COMMA], slide_ahead = ["To the window", BUILDING, KEY_UP],

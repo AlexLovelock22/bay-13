@@ -21,7 +21,7 @@ const ROBOT_LAYER := 1 << 1
 const HELPER_LAYER := 1 << 12 # ghosts and outlines: not in the pad's reflection
 
 var active := false
-var bare := false # F1: just the robot, with no UI, ghosts or outlines, and clicks change nothing
+var bare := false # F1: just the robot, with no UI, ghosts or outlines (but F4's hitboxes, if they're on), and clicks change nothing
 var locked := false # the tutorial (build/tutorial.gd) is showing them round: look, but don't touch
 var home := false # the garage (build/garage_menu.gd) is open: just the robot, as with F1
 var robot := Node3D.new()  # everything the robot is drawn with; hidden while driving, which draws its own
@@ -39,9 +39,11 @@ var _loose_boxes: MultiMeshInstance3D
 var _ghost: Node3D
 var _mirror_ghost: Node3D
 var _hover_box: MeshInstance3D
+var _hover_ring: MeshInstance3D # instead of that round a gun: how far it swings
 var _mirror_line: MeshInstance3D
 var _hud: RCBuildHud
 var _gun := RCBuildGun.new()
+var _shapes: RCShapeView # F4: the room parts take up. Made when it's first wanted
 
 var _target: Block       # what a click would place, or null
 var _target_anchor: Vector3i
@@ -115,6 +117,8 @@ func _rebuild() -> void:
 		part = _part_before
 		_gun.hold(part)
 	models.draw(design, false)
+	if _shapes and _shapes.visible:
+		_shapes.show_robot(design)
 	_fitted.clear()
 	for block: Block in design.blocks.values():
 		_fitted[block.kind] = _fitted.get(block.kind, 0) + 1
@@ -182,18 +186,23 @@ func _make_ghost() -> Node3D:
 	for i in 3:
 		var node := _helper(null, null)
 		node.reparent(ghost, false)
-	# How far a weapon's gun reaches: one cell here, stretched to fit in _show_ghost.
+	_make_ring().reparent(ghost, false)
+	add_child(ghost)
+	ghost.hide()
+	return ghost
+
+## How far a weapon's gun reaches: one cell here, stretched to fit by _ring_place.
+func _make_ring() -> MeshInstance3D:
 	var ring := TorusMesh.new()
 	ring.outer_radius = RCGrid.CELL
 	ring.inner_radius = ring.outer_radius - 0.01
 	ring.rings = 64
 	ring.ring_segments = 6
-	var reach := _helper(ring, _light(Color(0.1, 1.0, 1.2)))
-	reach.position.y = RCGrid.CELL
-	reach.reparent(ghost, false)
-	add_child(ghost)
-	ghost.hide()
-	return ghost
+	return _helper(ring, _light(Color(0.1, 1.0, 1.2)))
+
+## Where a weapon's ring goes, from its model: round the gun, however low that is.
+static func _ring_place(kind: int) -> Transform3D:
+	return Transform3D(Basis.from_scale(Vector3.ONE * RCTiers.reach(kind)), Vector3(0, RCGrid.CELL * RCTiers.tall(kind) / 2.0, 0))
 
 func _show_ghost(ghost: Node3D, block: Block, material: Material) -> void:
 	ghost.visible = block != null
@@ -201,8 +210,7 @@ func _show_ghost(ghost: Node3D, block: Block, material: Material) -> void:
 	if not block:
 		return
 	if RCGrid.WEAPON_REACH.has(block.type):
-		ghost.get_child(3).scale = Vector3.ONE * RCTiers.reach(block.kind)
-		ghost.get_child(3).position.y = RCGrid.CELL * RCTiers.tall(block.kind) / 2.0 # round the gun, however low it is
+		ghost.get_child(3).transform = _ring_place(block.kind)
 	ghost.transform = RCGrid.model_transform(block).scaled_local(Vector3.ONE * 0.98)
 	for i in 3:
 		var node: MeshInstance3D = ghost.get_child(i)
@@ -219,7 +227,7 @@ var _blocking := ShaderMaterial.new()
 ## Parts in the way of what's being placed fade to red, with a ring for the room a weapon needs.
 func _show_blocking(delta: float) -> void:
 	var blocking: Array[Block] = []
-	if _target_reason and active:
+	if _target_reason and active and not (_shapes and _shapes.visible and _shapes.is_clashing()): # that shows it better
 		blocking = _target_blocked_by
 	for block in blocking:
 		if not _in_way.has(block):
@@ -250,6 +258,8 @@ func _make_helpers() -> void:
 	var red: ShaderMaterial = white.duplicate()
 	red.set_shader_parameter("color", Color(1, 0.1, 0.05))
 	_hover_box = _helper(BoxMesh.new(), white)
+	_hover_ring = _make_ring()
+	_hover_ring.hide()
 	var box := BoxMesh.new()
 	box.material = red
 	_loose = MultiMesh.new()
@@ -280,6 +290,8 @@ func set_active(on: bool) -> void:
 	_show_tools()
 	robot.visible = on
 	_loose_boxes.visible = on
+	if _shapes and not on:
+		_shapes.hide()
 	if not on:
 		_show_blocking(0.0)
 	_hud.refresh()
@@ -290,6 +302,7 @@ func set_bare(on: bool) -> void:
 	_hud.accents.close()
 	bare = on
 	_show_tools()
+	_dirty = true
 
 func set_home(on: bool) -> void:
 	home = on
@@ -300,6 +313,7 @@ func _show_tools() -> void:
 	_hud.visible = active and not bare and not home
 	_gun.visible = _hud.visible
 	_camera.set_cull_mask_value(13, not bare and not home) # HELPER_LAYER
+	_camera.set_cull_mask_value(15, not home) # RCShapeView.LAYER
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_EXIT_TREE:
@@ -323,6 +337,7 @@ func _show_accents() -> void:
 	_camera.held = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_camera.set_cull_mask_value(13, false) # HELPER_LAYER: nothing in front of it
+	_camera.set_cull_mask_value(15, false)
 	_hud.accents.open()
 
 func _free_view() -> void:
@@ -350,6 +365,10 @@ func _input(event: InputEvent) -> void:
 			_hud.accents.close()
 			get_viewport().set_input_as_handled()
 			return
+	if bare and active and not home and not locked and not event.is_echo() and RCKeys.is_it(event, "shapes"):
+		_show_shapes()
+		get_viewport().set_input_as_handled()
+		return
 	if bare or home or locked or _camera.held and not _hud.inventory.is_open(): # another menu is open
 		return
 	var open := _hud.inventory.is_open()
@@ -363,7 +382,7 @@ func _input(event: InputEvent) -> void:
 	if event.is_pressed() and _control(event):
 		get_viewport().set_input_as_handled()
 
-const HERE: Array[String] = ["place", "remove", "copy", "turn", "turn_back", "mirror", "raise", "lower", "centre", "undo", "redo", "delete", "accent", "test_robot"]
+const HERE: Array[String] = ["place", "remove", "copy", "turn", "turn_back", "mirror", "shapes", "raise", "lower", "centre", "undo", "redo", "delete", "accent", "test_robot"]
 
 ## Does what a key or button is for (build/keys.gd). False if it isn't for anything here.
 func _control(event: InputEvent) -> bool:
@@ -400,6 +419,7 @@ func _control(event: InputEvent) -> bool:
 			mirror = not mirror
 			_mirror_line.visible = mirror
 			_changed_selection()
+		"shapes": _show_shapes()
 		"delete":
 			if design.is_bare():
 				_hud.say("There's nothing to delete")
@@ -407,6 +427,17 @@ func _control(event: InputEvent) -> bool:
 				show_inventory(true)
 				_hud.inventory.ask_delete(true)
 	return true
+
+func _show_shapes() -> void:
+	if not _shapes:
+		_shapes = RCShapeView.new()
+		_shapes.hide()
+		add_child(_shapes)
+	_shapes.visible = not _shapes.visible
+	if _shapes.visible:
+		_shapes.show_robot(design)
+		_hud.say("Hitboxes: parts can't overlap each other or a gun's yellow")
+	_dirty = true
 
 func _changed_selection() -> void:
 	_dirty = true
@@ -459,6 +490,10 @@ func _hold(delta: float) -> void:
 func _rotation_for(type: int, dir: Vector3i) -> int:
 	return RCGrid.make_rotation(dir, 0 if RCGrid.is_side_mounted(type) else turns)
 
+## Whether anything can ever be fixed to that kind of part. Looking at a gun, wheel or the like, there's nothing to preview or say no to.
+static func _takes_parts(type: int) -> bool:
+	return RCGrid.is_structural(type) or RCGrid.is_rod(type) # the seat counts as the first
+
 func _aim() -> void:
 	var view := _camera.global_transform
 	var from := RCGrid.godot_to_cell(view.origin - position)
@@ -469,9 +504,15 @@ func _aim() -> void:
 	_target_reason = ""
 	var reflected: Block
 	var in_reach: bool = active and _hit and aim_distance <= REACH
-	_hover_box.visible = in_reach
+	var swings: bool = in_reach and RCGrid.WEAPON_REACH.has(_hit.block.type)
+	_hover_box.visible = in_reach and not swings
+	_hover_ring.visible = swings
 	if in_reach:
-		_hover_box.transform = _box_transform(_hit.block, 1.01)
+		if swings:
+			_hover_ring.transform = RCGrid.model_transform(_hit.block) * _ring_place(_hit.block.kind)
+		else:
+			_hover_box.transform = _box_transform(_hit.block, 1.01)
+	if in_reach and _takes_parts(_hit.block.type):
 		var out := RCGrid.normal_to_dir(_hit.normal)
 		_target_anchor = _hit.block.cell
 		if _hit.block.type == Part.PILOT: # it has several cells: the one you're looking at
@@ -502,8 +543,12 @@ func _aim() -> void:
 		_target_blocked_by = []
 	_show_ghost(_ghost, _target, _bad if _target_reason else _ok)
 	_show_ghost(_mirror_ghost, reflected, _mirrored)
+	if _shapes and _shapes.visible:
+		_shapes.show_held(design, null if bare else _target, null if bare else reflected)
+		_ghost.hide() # they shine too brightly to see where it would go through something
+		_mirror_ghost.hide()
 	_hud.reason.text = RCKeys.fill(_target_reason)
-	_hud.crosshair.blocked = _target_reason != ""
+	_hud.crosshair.blocked = _target_reason != "" or in_reach and not _takes_parts(_hit.block.type) # an X is enough to say nothing goes on a gun
 
 ## The other half of what a click would place, or null if there's none or it doesn't fit.
 func _mirror_target() -> Block:

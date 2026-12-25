@@ -52,9 +52,8 @@ func add(block: Block) -> void:
 		weapons[block.cell] = block
 	cpu += block.cpu
 	rank += block.rank
-	for c in RCGrid.footprint(block):
-		if RCGrid.build_mask(block, c) != 0:
-			covered.get_or_add(c, []).append(block)
+	for at: Vector3i in RCShapes.of(block):
+		covered.get_or_add(block.cell + at, []).append(block)
 
 func remove(cell: Vector3i) -> void:
 	var block: Block = blocks.get(cell)
@@ -66,7 +65,8 @@ func remove(cell: Vector3i) -> void:
 		seat = null
 	cpu -= block.cpu
 	rank -= block.rank
-	for c in RCGrid.footprint(block):
+	for at: Vector3i in RCShapes.of(block):
+		var c := block.cell + at
 		if covered.has(c):
 			covered[c].erase(block)
 			if covered[c].is_empty():
@@ -190,22 +190,19 @@ func why_not(block: Block, attach_to: Vector3i) -> String:
 		no_room = "Not enough room for a %s there" % RCGrid.NAMES[block.type].to_lower()
 	elif block.type == Part.PILOT:
 		no_room = "Not enough room for the pilot seat there (it's two cells long and three tall)"
-	elif block.type == Part.THRUSTER:
-		no_room = "Not enough room for a thruster there: it needs 5 cells by 3 by 3 (turn it: {turn})"
-	elif block.type == Part.MINI_THRUSTER:
-		no_room = "Not enough room for a thruster there: it needs 4 cells by 2 by 2 (turn it: {turn})"
+	elif RCGrid.is_thruster(block.type):
+		no_room = "Not enough room for a thruster there (turn it: {turn})"
 	elif block.type == Part.ROD_ELBOW:
-		no_room = "Not enough room for the elbow there: it curves through 3 cells by 3 (turn it: {turn})"
+		no_room = "Not enough room for the elbow there: it curves round to the side (turn it: {turn})"
 	elif RCGrid.is_rod(block.type):
 		no_room = "Not enough room there: that rod is %d cells long" % RCGrid.RODS[block.type]
 	elif RCGrid.is_blade(block.type):
-		no_room = "Not enough room for a tesla blade there: it needs 11 cells by 6 in front of the block (turn it: {turn})"
+		no_room = "Not enough room for a tesla blade there (turn it: {turn})"
 	elif RCGrid.is_weapon(block.type):
 		no_room = "Not enough room for a weapon there (it stands two cells tall)"
-	for c in RCGrid.footprint(block):
-		var mask := RCGrid.build_mask(block, c)
-		if mask == 0:
-			continue
+	var shape := RCShapes.of(block)
+	for at: Vector3i in shape:
+		var c := block.cell + at
 		if block.type == Part.LEG: # its foot may stand outside the build area
 			if not in_bounds(block.cell) or c.z > _high().z:
 				return "Outside the build area"
@@ -214,7 +211,7 @@ func why_not(block: Block, attach_to: Vector3i) -> String:
 		elif not in_bounds(c):
 			return no_room if no_room else "Outside the build area"
 		for other: Block in covered.get(c, []):
-			if RCGrid.build_mask(other, c) & mask:
+			if RCShapes.clash(RCShapes.of(other)[c - other.cell], shape[at]):
 				blocked_by = _in_the_way(block)
 				if no_room:
 					return no_room
@@ -222,26 +219,29 @@ func why_not(block: Block, attach_to: Vector3i) -> String:
 	if block.type in [Part.WEDGE, Part.CORNER, Part.INNER_CORNER] and not would_hold(block):
 		return "That way round it only touches by an edge (turn it: {turn})"
 	# Weapons need room to swing and shoot.
-	if RCGrid.is_weapon(block.type):
-		for offset: Vector3i in RCGrid.weapon_zone(block.kind, block.rot, true):
-			for other: Block in covered.get(block.cell + offset, []):
-				if not _crowds(block, offset, other):
-					continue
-				blocked_by = _in_the_way(block)
-				return "Too close to %s: a weapon needs room to swing (the ring)" % ("another weapon" if RCGrid.is_weapon(other.type) else "other parts")
+	for other in _swung_through(block):
+		blocked_by = _in_the_way(block)
+		return "Too close to %s: a weapon needs room to swing (the ring)" % ("another weapon" if RCGrid.is_weapon(other.type) else "other parts")
 	for weapon: Block in weapons.values():
-		var zone := RCGrid.weapon_zone(weapon.kind, weapon.rot, RCGrid.is_weapon(block.type))
-		for c in RCGrid.footprint(block):
-			if zone.has(c - weapon.cell) and RCGrid.build_mask(block, c) != 0 and _crowds(weapon, c - weapon.cell, block):
-				blocked_by = _in_the_way(block)
-				return "That's in a weapon's line of fire"
+		if RCShapes.swings_through(weapon, block):
+			blocked_by = _in_the_way(block)
+			return "That's in a weapon's line of fire"
 	if blocks.size() >= RCGrid.MAX_BLOCKS:
 		return "Block limit reached (%d)" % RCGrid.MAX_BLOCKS
 	return ""
 
-## Whether a part in a cell a weapon's gun swings through is too close to it: another gun always is.
-static func _crowds(weapon: Block, offset: Vector3i, other: Block) -> bool:
-	return (RCGrid.is_weapon(other.type) and not RCGrid.is_blade(other.type)) or (RCGrid.weapon_zone(weapon.kind, weapon.rot).has(offset) and not RCAimLimits.fits(weapon, other))
+## The parts a weapon's gun would swing through. None if it isn't a weapon.
+func _swung_through(weapon: Block) -> Array[Block]:
+	var found := {}
+	var swing := RCShapes.swing_of(weapon)
+	for at: Vector3i in swing:
+		var c := weapon.cell + at
+		for other: Block in covered.get(c, []):
+			if not found.has(other) and RCShapes.clash(RCShapes.whole(other)[c - other.cell], swing[at]):
+				found[other] = true
+	var list: Array[Block] = []
+	list.assign(found.keys())
+	return list
 
 ## Every part that keeps another from going there: those it would touch, those a weapon would swing into, and weapons
 ## that would swing into it.
@@ -249,19 +249,17 @@ func _in_the_way(block: Block) -> Array[Block]:
 	var found := {}
 	if blocks.has(block.cell):
 		found[blocks[block.cell]] = true
-	for c in RCGrid.footprint(block):
-		var mask := RCGrid.build_mask(block, c)
+	var shape := RCShapes.of(block)
+	for at: Vector3i in shape:
+		var c := block.cell + at
 		for other: Block in covered.get(c, []):
-			if RCGrid.build_mask(other, c) & mask:
+			if RCShapes.clash(RCShapes.of(other)[c - other.cell], shape[at]):
 				found[other] = true
-		for weapon: Block in weapons.values():
-			if mask != 0 and RCGrid.weapon_zone(weapon.kind, weapon.rot, RCGrid.is_weapon(block.type)).has(c - weapon.cell) and _crowds(weapon, c - weapon.cell, block):
-				found[weapon] = true
-	if RCGrid.is_weapon(block.type):
-		for offset: Vector3i in RCGrid.weapon_zone(block.kind, block.rot, true):
-			for other: Block in covered.get(block.cell + offset, []):
-				if _crowds(block, offset, other):
-					found[other] = true
+	for weapon: Block in weapons.values():
+		if RCShapes.swings_through(weapon, block):
+			found[weapon] = true
+	for other in _swung_through(block):
+		found[other] = true
 	var list: Array[Block] = []
 	list.assign(found.keys())
 	return list
@@ -557,7 +555,9 @@ func from_data(data: Array) -> void:
 			continue
 		if _mixes(block.type):
 			continue
-		var fits := in_bounds(block.cell) and not blocks.has(block.cell) and RCGrid.footprint(block).all(func(c: Vector3i) -> bool:
-			return covered.get(c, []).all(func(o: Block) -> bool: return RCGrid.build_mask(o, c) & RCGrid.build_mask(block, c) == 0))
+		var shape := RCShapes.of(block)
+		var fits := in_bounds(block.cell) and not blocks.has(block.cell) and shape.keys().all(func(at: Vector3i) -> bool:
+			var c := block.cell + at
+			return covered.get(c, []).all(func(o: Block) -> bool: return not RCShapes.clash(RCShapes.of(o)[c - o.cell], shape[at])))
 		if fits:
 			add(block)

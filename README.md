@@ -40,6 +40,7 @@ Volumes, mouse sensitivity and field of view are on Esc too.
 | Arrow keys, Home | move the robot round the bay (Up is towards the window), and back to the middle |
 | Ctrl+Z / Ctrl+Y | undo / redo |
 | F2 | swap to the test robot and back |
+| F4 | show hitboxes: the room each part really takes up. Parts can go anywhere these don't overlap, and guns also need their yellow kept clear. With F1, they're all that's shown |
 | T | drive it in the test area, and back: the breaker's yard, with a wall, a big cube and a copy of your own robot to shoot at, and a block of each tier's cubes off to the left |
 | V | while driving on your own: look from the sky, fly round with WASD, Space and Shift, the wheel for how fast, V again to go back |
 | G | the garage: up to 40 saved robots, and where the game starts |

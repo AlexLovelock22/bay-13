@@ -34,7 +34,7 @@ const NEXT := { RCGrid.Part.MINI_THRUSTER: RCGrid.Part.THRUSTER }
 ##   reach: how much room its gun needs to swing, if that isn't what's in RCGrid.WEAPON_REACH
 ## Settle a tier's room before anyone builds with it: parts of saved robots that no longer fit are dropped.
 static var OWN := {
-	RCGrid.Part.LASER: { pieces = ["Smg1Base", "Smg1Turret", "Smg1Mount"], tall = 1.35, reach = 1.0, # the SG-01, a small one (tools/make_smg1.py)
+	RCGrid.Part.LASER: { pieces = ["Smg1Base", "Smg1Turret", "Smg1Mount"], tall = 1.35, reach = 0.9, # the SG-01, a small one (tools/make_smg1.py)
 		gun = { hinge = Vector3(0, 0.408, -0.123), muzzle = Vector3(0.087, 0.132, 0.56), twin = true, base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 } },
 }
 

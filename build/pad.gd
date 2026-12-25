@@ -32,7 +32,7 @@ func _ready() -> void:
 	_view.mesh_lod_threshold = 4.0
 	add_child(_view)
 	_view.add_child(_mirror)
-	_mirror.cull_mask = _camera.cull_mask & ~(FLOOR_LAYER | RCBuilder.HELPER_LAYER | RCBuildGun.LAYER)
+	_mirror.cull_mask = _camera.cull_mask & ~(FLOOR_LAYER | RCBuilder.HELPER_LAYER | RCBuildGun.LAYER | RCShapeView.LAYER)
 	var env: Environment = $"../Environment".environment.duplicate()
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR # the pad itself gets tonemapped
 	env.tonemap_exposure = 1.0

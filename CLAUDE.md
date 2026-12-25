@@ -41,6 +41,10 @@ Just finished, and the newest things to break:
   open (`net/watch.gd`) for the board on the BATTLE screen (`net/queue_board.gd`). `--wait=3` is quicker for testing.
 - **Colours**: blocks and rods are always their tier's (`PAINT` in `build/tiers.gd`), and everything else is the robot's one accent colour
   (`RCDesign.accent`, saved in each part's colour), picked with C (`build/accent_strip.gd`). Add accents to the end of `PALETTE` only.
+- **What fits where** (`build/shapes.gd`): parts fit if their models don't go through each other, and F4 while building shows the shapes it goes
+  by. They're measured from the models, so after changing one run `tools/bake_shapes.gd` (its top says how); `-- --check` says if it's needed.
+  Legs and wheels count as they stand, not as they swing or steer. Making a shape bigger drops parts from saved robots.
+  Round a gun, nothing may touch the ball it swings in, and `WEAPON_REACH` in `build/rc_grid.gd` (or `reach` in `RCTiers.OWN`) is how big that is.
 - **SMGs**: tier 1 is quickest and weakest a shot, with the least shake, and each tier's slower and harder. Tier 5 is as slow as they should get.
   Only tier 1 has its own model so far (SG-01); the rest share the SG-12.
 
