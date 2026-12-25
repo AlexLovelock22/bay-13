@@ -33,6 +33,7 @@ var _part_before: int = Part.CUBE # what was in hand before the pilot seat
 var mirror := true
 var aim_distance := INF # how far ahead the robot is, for the pad's grid glow
 
+@onready var _drive: RCDrive = $"../Drive"
 @onready var _camera: Camera3D = $"../Camera"
 var _loose: MultiMesh
 var _loose_boxes: MultiMeshInstance3D
@@ -40,6 +41,8 @@ var _ghost: Node3D
 var _mirror_ghost: Node3D
 var _hover_box: MeshInstance3D
 var _hover_ring: MeshInstance3D # instead of that round a gun: how far it swings
+var _hover_motion: MeshInstance3D # and round a wheel or leg: how it moves
+var _steps := MultiMesh.new() # the same for a leg being placed, and those near it on that side
 var _mirror_line: MeshInstance3D
 var _hud: RCBuildHud
 var _gun := RCBuildGun.new()
@@ -202,7 +205,8 @@ func _make_ring() -> MeshInstance3D:
 
 ## Where a weapon's ring goes, from its model: round the gun, however low that is.
 static func _ring_place(kind: int) -> Transform3D:
-	return Transform3D(Basis.from_scale(Vector3.ONE * RCTiers.reach(kind)), Vector3(0, RCGrid.CELL * RCTiers.tall(kind) / 2.0, 0))
+	var wide: float = RCGrid.WEAPON_RING.get(RCTiers.part_of(kind), RCTiers.reach(kind))
+	return Transform3D(Basis.from_scale(Vector3.ONE * wide), Vector3(0, RCGrid.CELL * RCTiers.tall(kind) / 2.0, 0))
 
 func _show_ghost(ghost: Node3D, block: Block, material: Material) -> void:
 	ghost.visible = block != null
@@ -260,6 +264,14 @@ func _make_helpers() -> void:
 	_hover_box = _helper(BoxMesh.new(), white)
 	_hover_ring = _make_ring()
 	_hover_ring.hide()
+	_hover_motion = _helper(null, _light(Color(0.1, 1.0, 1.2)))
+	_hover_motion.material_override.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_hover_motion.hide()
+	_steps.transform_format = MultiMesh.TRANSFORM_3D
+	var steps := RCModels.add_multi(self, _steps)
+	steps.material_override = _hover_motion.material_override
+	steps.layers = HELPER_LAYER
+	steps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var box := BoxMesh.new()
 	box.material = red
 	_loose = MultiMesh.new()
@@ -294,6 +306,7 @@ func set_active(on: bool) -> void:
 		_shapes.hide()
 	if not on:
 		_show_blocking(0.0)
+		_steps.instance_count = 0
 	_hud.refresh()
 	_dirty = true
 
@@ -502,14 +515,20 @@ func _aim() -> void:
 	aim_distance = _hit.distance * RCGrid.CELL if _hit else INF
 	_target = null
 	_target_reason = ""
+	var telling := ""
 	var reflected: Block
 	var in_reach: bool = active and _hit and aim_distance <= REACH
 	var swings: bool = in_reach and RCGrid.WEAPON_REACH.has(_hit.block.type)
-	_hover_box.visible = in_reach and not swings
+	var moves: bool = in_reach and RCMotion.has(_hit.block.type)
+	_hover_box.visible = in_reach and _takes_parts(_hit.block.type) and _hit.block.type != Part.PILOT # round anything else it's mostly air
 	_hover_ring.visible = swings
+	_hover_motion.visible = moves
 	if in_reach:
 		if swings:
 			_hover_ring.transform = RCGrid.model_transform(_hit.block) * _ring_place(_hit.block.kind)
+		elif moves:
+			_hover_motion.transform = RCGrid.model_transform(_hit.block)
+			_hover_motion.mesh = RCMotion.of(_hit.block.type, _drive.tune.max_steer_angle)
 		else:
 			_hover_box.transform = _box_transform(_hit.block, 1.01)
 	if in_reach and _takes_parts(_hit.block.type):
@@ -533,8 +552,9 @@ func _aim() -> void:
 			_target = Block.new(RCDesign.seat_cell(_target_anchor, out), part, design.accent)
 		_target_reason = design.why_not(_target, _target_anchor)
 		_target_blocked_by = design.blocked_by
+		telling = _target_reason if design.worth_saying else ""
 		if not _target_reason and left_of(part) < 1:
-			_target_reason = "None left. Print more in the Forge ({forge})" if RCStash.is_known(part) else "You haven't unlocked that tier ({blueprints})"
+			_target_reason = "None left"
 		if not _target_reason:
 			reflected = _mirror_target()
 	elif active and design.blocks.is_empty(): # nothing to aim at: the seat goes where it starts
@@ -543,12 +563,28 @@ func _aim() -> void:
 		_target_blocked_by = []
 	_show_ghost(_ghost, _target, _bad if _target_reason else _ok)
 	_show_ghost(_mirror_ghost, reflected, _mirrored)
+	_show_steps(reflected)
 	if _shapes and _shapes.visible:
 		_shapes.show_held(design, null if bare else _target, null if bare else reflected)
 		_ghost.hide() # they shine too brightly to see where it would go through something
 		_mirror_ghost.hide()
-	_hud.reason.text = RCKeys.fill(_target_reason)
+	_hud.reason.text = telling
 	_hud.crosshair.blocked = _target_reason != "" or in_reach and not _takes_parts(_hit.block.type) # an X is enough to say nothing goes on a gun
+
+## Where legs step, while placing one, to see how it fits in beside the others.
+func _show_steps(reflected: Block) -> void:
+	var places: Array[Transform3D] = []
+	if _target and _target.type == Part.LEG and RCGrid.rotation_up(_target.rot).z == 0:
+		_steps.mesh = RCMotion.of(Part.LEG, 0.0)
+		places.append(RCGrid.model_transform(_target))
+		if reflected:
+			places.append(RCGrid.model_transform(reflected))
+		for block: Block in design.blocks.values():
+			if block.type == Part.LEG and RCGrid.rotation_up(block.rot) == RCGrid.rotation_up(_target.rot) and block.cell.distance_squared_to(_target.cell) <= 100:
+				places.append(RCGrid.model_transform(block))
+	_steps.instance_count = places.size()
+	for i in places.size():
+		_steps.set_instance_transform(i, places[i])
 
 ## The other half of what a click would place, or null if there's none or it doesn't fit.
 func _mirror_target() -> Block:
@@ -567,12 +603,16 @@ func _place() -> void:
 		_aim()
 	if not _target:
 		return
-	if _target_reason: # already shown under the crosshair
+	if _target_reason: # the crosshair's an X already
 		_gun.play("deny")
 		_hud.deny()
+		if left_of(part) < 1:
+			_gun.flip()
 		return
 	var other := _mirror_target()
+	var kind := _target.kind
 	_remember()
+	design.move(Vector3i(0, 0, design.rise_for(_target)))
 	design.add(_target)
 	if other:
 		design.add(other)
@@ -581,6 +621,8 @@ func _place() -> void:
 	_gun.fire(_place_of(_target), false)
 	_hud.crosshair.kick()
 	_edited()
+	if part == kind and left_of(kind) < 1: # that was the last one
+		_gun.flip()
 
 ## A new part starts as light and cools into the real thing. One taken off leaves its light behind for a moment.
 func _shimmer(block: Block, taking: bool) -> void:

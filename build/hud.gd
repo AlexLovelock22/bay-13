@@ -6,7 +6,7 @@ signal said(text: String)
 
 var builder: RCBuilder
 var loose := 0
-var reason := _label(17, RCUi.RED) # why the part won't go there
+var reason := _label(17, RCUi.RED) # why the part won't go there, if that isn't plain to see
 var inventory := RCInventory.new()
 var accents: RCAccentStrip
 var crosshair := RCBuildCrosshair.new()

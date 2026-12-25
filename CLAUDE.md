@@ -45,6 +45,7 @@ Just finished, and the newest things to break:
   by. They're measured from the models, so after changing one run `tools/bake_shapes.gd` (its top says how); `-- --check` says if it's needed.
   Legs and wheels count as they stand, not as they swing or steer. Making a shape bigger drops parts from saved robots.
   Round a gun, nothing may touch the ball it swings in, and `WEAPON_REACH` in `build/rc_grid.gd` (or `reach` in `RCTiers.OWN`) is how big that is.
+  Legs on one side need `LEG_GAP` blocks between them.
 - **SMGs**: tier 1 is quickest and weakest a shot, with the least shake, and each tier's slower and harder. Tier 5 is as slow as they should get.
   Only tier 1 has its own model so far (SG-01); the rest share the SG-12.
 - **Balance** is counted in hits from an SMG of the part's own tier, up close: a cube 1.8, a hoverblade 3, a wheel or an SMG 4, a nano healer or a rail

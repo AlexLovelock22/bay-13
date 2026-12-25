@@ -1,0 +1,52 @@
+class_name RCMotion
+extends RefCounted
+## How a part moves, drawn as arcs with arrows round it when you look at one while building, instead of a box. Wheels and legs so far. Guns have a
+## ring of their own (RCBuilder).
+
+const THICK := 0.008 # metres, from the middle of a line to its edge
+const ARROW := Vector2(0.032, 0.085) # how wide each side, and how long
+const ROLL := 0.86 # metres from the middle of a wheel to the arc over it: the tyre's 0.75
+const ROLL_EACH_WAY := 50.0 # degrees
+const ROLL_OUT := 0.5 # and how far out that is: at the tyre's outer edge, by the rim
+const STEER := 0.8 # and to the one it steers along, just outside the rim
+
+const STEP := 2.32 # and from a leg's mount out to the arc it steps along: just past its knee
+const STEP_UP := 0.85 # and how far above its mount that is
+
+static var _meshes := {}
+
+static func has(type: int) -> bool:
+	return type == RCGrid.Part.WHEEL or type == RCGrid.Part.LEG
+
+## The arcs for a part, round its model's middle. A wheel's rim faces -X, and a leg's knee +Z.
+static func of(type: int, steer_angle: float) -> Mesh:
+	var key := [type, steer_angle]
+	if not _meshes.has(key):
+		var points := SurfaceTool.new()
+		points.begin(Mesh.PRIMITIVE_TRIANGLES)
+		if type == RCGrid.Part.LEG:
+			var each_way := (RCGrid.LEG_GAP + 1) / 2.0 * RCGrid.CELL
+			_arc(points, Vector3.UP * STEP_UP, Vector3.BACK, Vector3.RIGHT, STEP, asin(each_way / STEP))
+		else:
+			_arc(points, Vector3.LEFT * ROLL_OUT, Vector3.UP, Vector3.BACK, ROLL, deg_to_rad(ROLL_EACH_WAY))
+			_arc(points, Vector3.ZERO, Vector3.LEFT, Vector3.BACK, STEER, deg_to_rad(steer_angle))
+		_meshes[key] = points.commit()
+	return _meshes[key]
+
+# An arc round a point, as far each way from one direction towards another, with an arrow at both ends.
+static func _arc(points: SurfaceTool, middle: Vector3, top: Vector3, along: Vector3, radius: float, each_way: float) -> void:
+	var across := top.cross(along)
+	var tip := ARROW.y / radius # the arrows end where the movement does
+	var rings: Array = [[-each_way, 0.0], [tip - each_way, ARROW.x], [tip - each_way, THICK]]
+	for i in range(1, 24):
+		rings.append([lerpf(tip - each_way, each_way - tip, i / 24.0), THICK])
+	rings.append_array([[each_way - tip, THICK], [each_way - tip, ARROW.x], [each_way, 0.0]])
+	for i in rings.size() - 1:
+		for side in 6:
+			var corners: Array[Vector3] = []
+			for one: Array in [[rings[i], side], [rings[i + 1], side], [rings[i + 1], side + 1], [rings[i], side + 1]]:
+				var out := top * cos(one[0][0]) + along * sin(one[0][0])
+				var round_it: float = one[1] * TAU / 6.0
+				corners.append(middle + out * radius + (out * cos(round_it) + across * sin(round_it)) * one[0][1])
+			for corner in [0, 1, 2, 0, 2, 3]:
+				points.add_vertex(corners[corner])

@@ -8,6 +8,7 @@ var blocks := {}  # own cell -> Block, in the order they were placed
 var covered := {} # cell -> Array of the Blocks touching it
 var weapons := {}  # own cell -> Block, just the weapons
 var blocked_by: Array[Block] = [] # the parts in the way, if that was why_not's last reason
+var worth_saying := false # whether that reason isn't plain to see, so they should be told it
 var seat: Block # the pilot seat, or null while it's off
 var accent := 0 # what colour its guns, seat and whatever moves it are, in RCGrid.PALETTE. There's one for the whole robot
 var cpu := 0
@@ -99,6 +100,13 @@ func move(by: Vector3i) -> bool:
 	lift += by.z
 	return true
 
+## How many cells the robot has to go up for a part to clear the floor. Placing it does that (RCBuilder).
+func rise_for(block: Block) -> int:
+	var lowest := block.cell.z
+	for at: Vector3i in RCShapes.of(block):
+		lowest = mini(lowest, block.cell.z + at.z)
+	return maxi(_low().z - lowest, 0)
+
 ## How far to move it for its middle to be in the middle of the bay, at the same height.
 func to_middle() -> Vector3i:
 	var low := RCGrid.MAX_CELL * 9
@@ -157,6 +165,18 @@ func _mixes(type: int) -> bool:
 ## Why a part can't go there, or "" if it can. Leaves what's in its way in blocked_by.
 func why_not(block: Block, attach_to: Vector3i) -> String:
 	blocked_by = []
+	worth_saying = false
+	var rise := rise_for(block)
+	lift += rise # as it'll be once it's there
+	var why := _why_not_here(block, attach_to)
+	var top := _high().z
+	lift -= rise
+	if not why and rise > 0 and covered.keys().any(func(c: Vector3i) -> bool: return c.z > top):
+		worth_saying = true
+		return "Not enough height: the robot would have to go up %d, and there's no room above it" % rise
+	return why
+
+func _why_not_here(block: Block, attach_to: Vector3i) -> String:
 	var dir := block.cell - attach_to
 	if block.type == Part.PILOT:
 		var why := _seat_why_not(block, attach_to)
@@ -178,9 +198,11 @@ func why_not(block: Block, attach_to: Vector3i) -> String:
 	if block.type == Part.LEG and dir.z != 0:
 		return "Legs only fit on the sides of a block, not the top or bottom"
 	if _mixes(block.type):
+		worth_saying = true
 		return "Robots can only use one kind of gun (this one has %ss)" % RCGrid.NAMES[gun_type()]
 	var total: int = cpu + block.cpu
 	if total > RCGrid.MAX_CPU:
+		worth_saying = true
 		return "Not enough CPU (%d / %d)" % [total, RCGrid.MAX_CPU]
 	if blocks.has(block.cell): # two wedges could share a cell by shape, but parts are told apart by their cell
 		blocked_by = _in_the_way(block)
@@ -200,14 +222,15 @@ func why_not(block: Block, attach_to: Vector3i) -> String:
 		no_room = "Not enough room for a tesla blade there (turn it: {turn})"
 	elif RCGrid.is_weapon(block.type):
 		no_room = "Not enough room for a weapon there (it stands two cells tall)"
+	if _legs_beside(block):
+		blocked_by = _in_the_way(block)
+		return "Too close to another leg: they need %d blocks between them to step" % RCGrid.LEG_GAP
 	var shape := RCShapes.of(block)
 	for at: Vector3i in shape:
 		var c := block.cell + at
 		if block.type == Part.LEG: # its foot may stand outside the build area
 			if not in_bounds(block.cell) or c.z > _high().z:
 				return "Outside the build area"
-			if c.z < _low().z:
-				return "Legs reach two cells down: raise the robot first ({raise})"
 		elif not in_bounds(c):
 			return no_room if no_room else "Outside the build area"
 		for other: Block in covered.get(c, []):
@@ -229,6 +252,22 @@ func why_not(block: Block, attach_to: Vector3i) -> String:
 	if blocks.size() >= RCGrid.MAX_BLOCKS:
 		return "Block limit reached (%d)" % RCGrid.MAX_BLOCKS
 	return ""
+
+## The legs a leg would step into: those facing the same way, too near along the side, and not a whole leg further out, up or down. None if it
+## isn't one.
+func _legs_beside(leg: Block) -> Array[Block]:
+	var list: Array[Block] = []
+	if leg.type != Part.LEG:
+		return list
+	var out := RCGrid.rotation_up(leg.rot)
+	for other: Block in blocks.values():
+		if other.type == Part.LEG and RCGrid.rotation_up(other.rot) == out:
+			var apart := (other.cell - leg.cell).abs()
+			var ahead := apart.x if out.x == 0 else apart.y
+			var outward := apart.y if out.x == 0 else apart.x
+			if ahead <= RCGrid.LEG_GAP and outward < 6 and apart.z < 6: # as big as the room in RCGrid.LEG_ROOM
+				list.append(other)
+	return list
 
 ## The parts a weapon's gun would swing through. None if it isn't a weapon.
 func _swung_through(weapon: Block) -> Array[Block]:
@@ -259,6 +298,8 @@ func _in_the_way(block: Block) -> Array[Block]:
 		if RCShapes.swings_through(weapon, block):
 			found[weapon] = true
 	for other in _swung_through(block):
+		found[other] = true
+	for other in _legs_beside(block):
 		found[other] = true
 	var list: Array[Block] = []
 	list.assign(found.keys())

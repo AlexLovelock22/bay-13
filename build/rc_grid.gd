@@ -35,7 +35,9 @@ const WEAPON_MAX_PITCH := 90.0
 ## How big that ball is, from its middle, in cells: the one number to change to let parts nearer a gun or keep them further off. Nothing that
 ## touches it can be placed, and nothing else about the gun matters. A gun with a small one can still clip parts higher than its base, as it only
 ## lifts over lower ones (RCAimLimits). A tier can have its own (reach in RCTiers.OWN). F4 shows it. Saved robots keep parts that are in the way.
-const WEAPON_REACH := { Part.LASER: 2.2, Part.PLASMA: 1.9, Part.RAIL: 3.0, Part.NANO: 2.5 }
+const WEAPON_REACH := { Part.LASER: 2.2, Part.PLASMA: 1.9, Part.RAIL: 3.0, Part.NANO: 2.2 }
+## The ring drawn round a gun, where that isn't the same. The nano healer's shows how far it really swings, but parts can go as near as to an SMG.
+const WEAPON_RING := { Part.NANO: 2.5 }
 ## A walker leg's joints as it stands: how far out from the middle of its cell and how far up, in metres (tools/leg_rig.py).
 const LEG_HIP := Vector2(0.683, 0.0)
 const LEG_KNEE := Vector2(1.8512, 0.8488)
@@ -43,6 +45,9 @@ const LEG_ANKLE := Vector2(2.3608, -0.5514)
 ## The cells it needs, for each one out from its mount: from how low to how high.
 const LEG_ROOM := { 1: Vector2i(-1, 1), 2: Vector2i(-1, 2), 3: Vector2i(-2, 3), 4: Vector2i(-2, 3), 5: Vector2i(-2, 1), 6: Vector2i(-2, 1) }
 const LEG_SOLE := -1.1214
+## How many blocks have to be left between two legs on the same side, for them to step. Saved robots keep legs that are closer. The arc one steps
+## along (RCMotion) goes by this too, so the arcs of two that are as close as can be just meet.
+const LEG_GAP := 4
 ## A thruster's cells: forward, across, and up from the block it's on. Its own cell is the middle of its underside, where its
 ## foot is, one cell square. The big one only fills 2.6 across and up; the mini one 1.8, so two fit side by side in four cells.
 const THRUSTERS := { Part.THRUSTER: Vector3i(5, 3, 3), Part.MINI_THRUSTER: Vector3i(4, 3, 2) }

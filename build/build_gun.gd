@@ -15,6 +15,8 @@ const SCREEN_UP := Vector3(0, 0.094, 0.104)
 const SCREEN_SIZE := Vector2(0.112, 0.120)
 const MUZZLE := Vector3(0, 0, 0.72)
 const HOLOGRAM := 0.17 # how big the part's picture is
+const FLIP_TIME := 0.5 # seconds its jump and flip takes, when there are none left
+const JUMP := 0.075
 const SPRING := 15.0 # how briskly it settles after a kick
 const CLAWS_OPEN := 13.0 # degrees each claw swings outwards
 const PLACED := Color(0.30, 0.80, 1.0)
@@ -43,6 +45,7 @@ var _spin := 0.0      # the hologram's slow turn
 var _quarter := 0.0   # and the quarter turns you've made, catching up
 var _quarters := 0.0
 var _appear := 1.0
+var _flip := 1.0      # how far through its flip, 0 to 1
 var _sway := Vector2.ZERO
 var _walk := 0.0
 var _last := Transform3D()
@@ -216,6 +219,11 @@ func _show_part() -> void:
 		node.position -= bounds.get_center()
 	_hologram.set_meta("size", HOLOGRAM * 1.7 / bounds.size.length())
 
+## The hologram jumps and turns head over heels: a picture is all that's left of that part.
+func flip() -> void:
+	if _flip >= 1.0:
+		_flip = 0.0
+
 func turn(by: int) -> void:
 	_quarters += by
 	play("turn")
@@ -261,7 +269,11 @@ func _process(delta: float) -> void:
 	_quarter = lerpf(_quarter, _quarters, 1.0 - exp(-14.0 * delta))
 	var grown := maxf(smoothstep(0.0, 1.0, _appear), 0.02) # never quite flat, which can't be drawn
 	_hologram.basis = Basis(Vector3.UP, _spin + _quarter * PI / 2).scaled(Vector3(grown, lerpf(0.2, 1.0, grown), grown) * _hologram.get_meta("size", 1.0))
-	_picture.set_shader_parameter("strength", lerpf(2.2, 1.0, grown) + _flash * _flash)
+	_flip = minf(_flip + delta / FLIP_TIME, 1.0)
+	var up := sin(_flip * PI)
+	_hologram.basis = Basis(Vector3.RIGHT, smoothstep(0.0, 1.0, _flip) * -TAU) * _hologram.basis
+	_hologram.position = PROJECTOR + Vector3(0, 0.155 + up * JUMP, 0)
+	_picture.set_shader_parameter("strength", lerpf(2.2, 1.0, grown) + _flash * _flash + up * 0.8)
 	# A line of light to where it's working.
 	_beam.visible = _flash > 0.6
 	if _beam.visible:
