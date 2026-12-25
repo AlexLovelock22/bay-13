@@ -155,8 +155,10 @@ static func mass(of_kind: int) -> float:
 
 ## How many times the damage in RCTuning it does, or healing. An SMG's is for each shot.
 static func strength(of_kind: int) -> float:
-	var more := STRONGER * (SLOWER if part_of(of_kind) == RCGrid.Part.PLASMA else 1.0) # as much as STEADY health does
-	return own(of_kind, "strength", pow(more, tier_of(of_kind) - 1) * pace(of_kind))
+	var more := pow(STRONGER, tier_of(of_kind) - 1)
+	if part_of(of_kind) in [RCGrid.Part.PLASMA, RCGrid.Part.NANO]: # as much as STEADY health does, from the first tier there is
+		more *= pow(SLOWER, tier_of(of_kind) - tier_of(first(part_of(of_kind))))
+	return own(of_kind, "strength", more * pace(of_kind))
 
 ## How long an SMG takes between shots, next to a tier 5 one. 1 for everything else.
 static func pace(of_kind: int) -> float:
