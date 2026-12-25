@@ -26,8 +26,12 @@ func _init(address: String) -> void:
 		_port = int(_address.get_slice(":", 1))
 		_address = _address.get_slice(":", 0)
 
+# The game's closing, and nothing can be taken out of the tree while it is.
 func _exit_tree() -> void:
-	stop()
+	on = false
+	if _peer:
+		_peer.close()
+		_link.queue_free()
 
 func start() -> void:
 	if on:

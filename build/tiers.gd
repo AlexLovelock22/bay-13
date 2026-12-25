@@ -11,6 +11,13 @@ const FASTER := 1.1 # and thrusters push this many times as hard
 ## SMGs go from quick and weak to slower and hard-hitting: each tier takes this many times as long between shots as the last, and each shot does
 ## that much more on top of STRONGER, so what they do in a second still goes up by STRONGER. Tier 5 fires at RCTuning.laser_refire, the slowest.
 const SLOWER := 1.125
+## An SMG's shot gains more each tier than health does, so most parts take fewer of them the higher the tier. These gain just as much, so they
+## always take the same number from an SMG of their own tier. Up close: a hoverblade 3, a wheel or an SMG 4,
+## a nano healer or a rail gun 5, a leg or a plasma cannon 6, and a tesla blade 8.
+## A cube takes 1.8: what the second shot has left goes on into the parts joined to it.
+const STEADY: Array[int] = [RCGrid.Part.WHEEL, RCGrid.Part.HOVER, RCGrid.Part.LEG, RCGrid.Part.LASER, RCGrid.Part.NANO, RCGrid.Part.RAIL,
+	RCGrid.Part.PLASMA, RCGrid.Part.TESLA, RCGrid.Part.CUBE, RCGrid.Part.WEDGE, RCGrid.Part.CORNER, RCGrid.Part.INNER_CORNER,
+	RCGrid.Part.ROD_2, RCGrid.Part.ROD_3, RCGrid.Part.ROD_4, RCGrid.Part.ROD_ELBOW]
 const SHAKIER := 1.33 # and each shot shakes the view this many times as much. Tier 5's is RCWeapons.LASER_SHAKE
 ## Each tier has its colour: white, cyan, pink, red and charcoal. PAINT is what blocks and rods of it are painted, linear, and COLOURS is
 ## what menus say it in, which is lighter for charcoal, to be read on their dark plates.
@@ -132,7 +139,8 @@ static func says_far(ranking: int, tier := of_rank(ranking)) -> String:
 # --- What each is like ---
 
 static func health(of_kind: int) -> float:
-	return own(of_kind, "health", RCGrid.HEALTH[part_of(of_kind)] * pow(STRONGER, tier_of(of_kind) - 1))
+	var more := STRONGER * (SLOWER if part_of(of_kind) in STEADY else 1.0)
+	return own(of_kind, "health", RCGrid.HEALTH[part_of(of_kind)] * pow(more, tier_of(of_kind) - 1))
 
 ## The pilot seat's, in a robot of that ranking. There's only one tier of seat, so it's as strong as the robot's tier, or it'd be the weak spot
 ## of every good one.
@@ -147,7 +155,8 @@ static func mass(of_kind: int) -> float:
 
 ## How many times the damage in RCTuning it does, or healing. An SMG's is for each shot.
 static func strength(of_kind: int) -> float:
-	return own(of_kind, "strength", pow(STRONGER, tier_of(of_kind) - 1) * pace(of_kind))
+	var more := STRONGER * (SLOWER if part_of(of_kind) == RCGrid.Part.PLASMA else 1.0) # as much as STEADY health does
+	return own(of_kind, "strength", pow(more, tier_of(of_kind) - 1) * pace(of_kind))
 
 ## How long an SMG takes between shots, next to a tier 5 one. 1 for everything else.
 static func pace(of_kind: int) -> float:

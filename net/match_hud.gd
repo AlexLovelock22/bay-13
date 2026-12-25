@@ -327,18 +327,20 @@ func _draw_pay(top: float) -> void:
 		return
 	@warning_ignore("integer_division")
 	var kills := pay[RCPay.KILLS] / RCPay.KILL
-	var parts := [["%d:%02d PLAYED" % [pay[RCPay.SECONDS] / 60, pay[RCPay.SECONDS] % 60], pay[RCPay.TIME]], ["%d KILL%s" % [kills, "" if kills == 1 else "S"], pay[RCPay.KILLS]],
-		["DAMAGE, HEALING", pay[RCPay.WORK]], ["VICTORY", pay[RCPay.WON]]]
+	var parts := [["%d:%02d PLAYED" % [pay[RCPay.SECONDS] / 60, pay[RCPay.SECONDS] % 60], pay[RCPay.TIME], pay[RCPay.FOR_TIME]], ["%d KILL%s" % [kills, "" if kills == 1 else "S"], pay[RCPay.KILLS], pay[RCPay.FOR_KILLS]],
+		["DAMAGE, HEALING", pay[RCPay.WORK], pay[RCPay.FOR_WORK]], ["VICTORY", pay[RCPay.WON], pay[RCPay.FOR_WIN]]]
+	var tier := pay[RCPay.TIER]
 	for i in parts.size():
 		var seen := clampf((_over_for - PAY_FROM - i * PAY_EACH) / 0.2, 0.0, 1.0)
 		if seen <= 0.0:
 			break
 		var x := -WIDE + 72.0 + i * 146.0
-		RCUi.say(self, "+%d" % parts[i][1] if parts[i][1] else "-", Vector2(x, top + 56), 30, Color(RCUi.AMBER if parts[i][1] else PALE, seen), HORIZONTAL_ALIGNMENT_CENTER, 700, 88)
-		RCUi.say(self, parts[i][0], Vector2(x, top + 80), 12, Color(PALE, 0.7 * seen))
+		RCUi.say(self, "+%d" % parts[i][1] if parts[i][1] else "-", Vector2(x, top + 42), 30, Color(RCUi.AMBER if parts[i][1] else PALE, seen), HORIZONTAL_ALIGNMENT_CENTER, 700, 88)
+		if parts[i][2]: # and the tech points for the same thing
+			RCCoin.price(self, RCCoin.TECH, parts[i][2], Vector2(x - RCCoin.price_width(parts[i][2], 17) / 2.0, top + 62), 17, Color(Color.WHITE, seen), seen, tier)
+		RCUi.say(self, parts[i][0], Vector2(x, top + 90), 12, Color(PALE, 0.7 * seen))
 	draw_rect(Rect2(122, top + 18, 2, 68), Color(RCUi.EDGE, 0.8))
 	var counted := clampf((_over_for - PAY_FROM - parts.size() * PAY_EACH) / PAY_COUNT, 0.0, 1.0)
-	var tier := pay[RCPay.TIER]
 	var y := top + 36.0
 	for one: Array in [[RCCoin.BOLTS, RCStash.bolts, whole, 0], [RCCoin.TECH, RCStash.points(tier), pay[RCPay.POINTS], tier]]:
 		var left: int = one[2] - roundi(one[2] * counted) # still to go in
@@ -346,6 +348,9 @@ func _draw_pay(top: float) -> void:
 		if one[3]:
 			RCUi.say(self, "T%d" % one[3], Vector2(154 + RCCoin.price_width(one[1] - left, 26), y + 8), 16, RCTiers.colour(one[3]), HORIZONTAL_ALIGNMENT_LEFT, 700)
 		if counted > 0.0:
+			var most: bool = one[3] and RCPay.is_most(pay)
+			if most:
+				RCUi.say(self, "THE MOST A MATCH GIVES", Vector2(WIDE - 14, y + 24), 11, Color(PALE, 0.7 * counted), HORIZONTAL_ALIGNMENT_RIGHT)
 			RCUi.say(self, "+%d" % one[2], Vector2(WIDE - 14, y + 8), 22, Color(RCUi.AMBER, counted), HORIZONTAL_ALIGNMENT_RIGHT, 700)
 		y += 36.0
 

@@ -418,7 +418,7 @@ func land(kind: int, shooter: RCRobot, from: Vector3, dir: Vector3, struck: Dict
 			struck_you.emit(shooter)
 		return -1
 	if type == Part.PLASMA:
-		return blast(struck.position, shooter, strength)
+		return blast(struck.position, shooter, strength, struck.get("robot"), struck.get("block"))
 	var shove := dir * (RCWeapons.RAIL_PUSH if type == Part.RAIL else RCWeapons.TESLA_PUSH if type == Part.TESLA else RCWeapons.LASER_PUSH * RCTiers.pace(kind))
 	var target: RCRobot = struck.get("robot")
 	if not target:
@@ -436,11 +436,12 @@ func land(kind: int, shooter: RCRobot, from: Vector3, dir: Vector3, struck: Dict
 	return destroyed
 
 ## A plasma shell going off. Returns how many parts it destroyed, or -1 if it hurt nothing.
-func blast(where: Vector3, shooter: RCRobot, strength := 1.0) -> int:
+func blast(where: Vector3, shooter: RCRobot, strength := 1.0, struck: RCRobot = null, part: RCGrid.Block = null) -> int:
 	var destroyed := -1
 	for target in entries:
 		if target.robot:
-			destroyed = maxi(destroyed, target.robot.blast(where, tune.plasma_radius, tune.plasma_damage * strength, 3.0, 0.4, shooter))
+			destroyed = maxi(destroyed, target.robot.blast(where, tune.plasma_radius, tune.plasma_damage * strength, 3.0, 0.4, shooter,
+				part if target.robot == struck else null, tune.plasma_direct * strength))
 	return destroyed
 
 # --- Robots to fight ---

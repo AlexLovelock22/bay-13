@@ -47,15 +47,17 @@ Just finished, and the newest things to break:
   Round a gun, nothing may touch the ball it swings in, and `WEAPON_REACH` in `build/rc_grid.gd` (or `reach` in `RCTiers.OWN`) is how big that is.
 - **SMGs**: tier 1 is quickest and weakest a shot, with the least shake, and each tier's slower and harder. Tier 5 is as slow as they should get.
   Only tier 1 has its own model so far (SG-01); the rest share the SG-12.
+- **Balance** is counted in hits from an SMG of the part's own tier, up close: a cube 1.8, a hoverblade 3, a wheel or an SMG 4, a nano healer or a rail
+  gun 5, a leg or a plasma cannon 6, a tesla blade 8. `STEADY` in `build/tiers.gd` is the parts that keep that at every tier: not thrusters or the
+  pilot seat yet. A plasma shell does `plasma_direct` to the part it strikes and `plasma_damage` to what's round it, and grows as fast.
 
 ## What's next
 
 Agreed, but not started. Ask before starting one:
 
 1. Models for each tier: smaller thrusters for T1 to T3 first, then the other SMGs. Tesla blades could have more arcs with each tier.
-2. Tech points for things done in battle, not only for finishing. Which things, and how many, isn't decided.
-3. Balance: nobody's played much with T4 and T5 thrusters, teslas and rails since tiers came in, and they're a good deal stronger.
-4. Speed. The processor is what holds matches back, not the graphics card. In order: drawing on its own thread (`--render-thread separate`
+2. Balance: nobody's played much with T4 and T5 thrusters, teslas and rails since tiers came in, and they're a good deal stronger.
+3. Speed. The processor is what holds matches back, not the graphics card. In order: drawing on its own thread (`--render-thread separate`
    saved 0.5 to 1.4 ms a frame, but `build/report.gd`'s timing calls stall it, and it needs a long test); the robots' driving and aiming code
    (about 0.7 ms); far mountains (1.3 million triangles, about 0.2 ms). Measure again first. Texture sizes: talk about it before doing any.
 

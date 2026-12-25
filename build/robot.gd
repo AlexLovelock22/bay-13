@@ -1065,8 +1065,9 @@ func raycast(from: Vector3, dir: Vector3, reach: float, solid := false) -> Dicti
 	return { position = from + dir * distance, normal = at.basis * (RCGrid.TO_GODOT * hit.normal), distance = distance, robot = self, block = hit.block }
 
 ## Splash damage: full in the middle, falling to nothing at the edge. Blocks shield what's behind them: each one in the way
-## lets only some of it through, so it eats armour layer by layer. Returns as damage() does.
-func blast(where: Vector3, radius: float, amount: float, falloff: float, pass_through: float, by: RCRobot) -> int:
+## lets only some of it through, so it eats armour layer by layer. The part it struck, if it struck one, takes the direct amount instead:
+## a leg's hip can be a long way from its foot. Returns as damage() does.
+func blast(where: Vector3, radius: float, amount: float, falloff: float, pass_through: float, by: RCRobot, struck: Block = null, direct := 0.0) -> int:
 	if not alive or not _bounds.grow(radius).has_point(at.affine_inverse() * where):
 		return -1
 	var from := RCGrid.godot_to_cell(at.affine_inverse() * where)
@@ -1094,6 +1095,8 @@ func blast(where: Vector3, radius: float, amount: float, falloff: float, pass_th
 			i += 1
 		if share > 1.0:
 			hurt[block] = share
+	if struck and health.has(struck):
+		hurt[struck] = direct
 	return damage(hurt, by)
 
 ## A shot that drills in where it hits: it spends its damage on the part it struck, then on those nearest behind it along
