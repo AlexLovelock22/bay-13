@@ -12,10 +12,10 @@ const FASTER := 1.1 # and thrusters push this many times as hard
 ## that much more on top of STRONGER, so what they do in a second still goes up by STRONGER. Tier 5 fires at RCTuning.laser_refire, the slowest.
 const SLOWER := 1.125
 ## An SMG's shot gains more each tier than health does, so most parts take fewer of them the higher the tier. These gain just as much, so they
-## always take the same number from an SMG of their own tier. Up close: a hoverblade 3, a wheel or an SMG 4,
+## always take the same number from an SMG of their own tier. Up close: a hoverblade or the pilot seat 3, a wheel or an SMG 4,
 ## a nano healer or a rail gun 5, a leg or a plasma cannon 6, and a tesla blade 8.
 ## A cube takes 1.8: what the second shot has left goes on into the parts joined to it.
-const STEADY: Array[int] = [RCGrid.Part.WHEEL, RCGrid.Part.HOVER, RCGrid.Part.LEG, RCGrid.Part.LASER, RCGrid.Part.NANO, RCGrid.Part.RAIL,
+const STEADY: Array[int] = [RCGrid.Part.PILOT, RCGrid.Part.WHEEL, RCGrid.Part.HOVER, RCGrid.Part.LEG, RCGrid.Part.LASER, RCGrid.Part.NANO, RCGrid.Part.RAIL,
 	RCGrid.Part.PLASMA, RCGrid.Part.TESLA, RCGrid.Part.CUBE, RCGrid.Part.WEDGE, RCGrid.Part.CORNER, RCGrid.Part.INNER_CORNER,
 	RCGrid.Part.ROD_2, RCGrid.Part.ROD_3, RCGrid.Part.ROD_4, RCGrid.Part.ROD_ELBOW]
 const SHAKIER := 1.33 # and each shot shakes the view this many times as much. Tier 5's is RCWeapons.LASER_SHAKE
@@ -145,7 +145,7 @@ static func health(of_kind: int) -> float:
 ## The pilot seat's, in a robot of that ranking. There's only one tier of seat, so it's as strong as the robot's tier, or it'd be the weak spot
 ## of every good one.
 static func seat_health(ranking: int) -> float:
-	return RCGrid.HEALTH[RCGrid.Part.PILOT] * pow(STRONGER, of_rank(ranking) - 1)
+	return health(kind(RCGrid.Part.PILOT, of_rank(ranking)))
 
 static func cpu(of_kind: int) -> int:
 	return own(of_kind, "cpu", RCGrid.CPU[part_of(of_kind)])

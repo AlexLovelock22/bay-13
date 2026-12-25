@@ -48,9 +48,9 @@ Just finished, and the newest things to break:
   Legs on one side need `LEG_GAP` blocks between them.
 - **SMGs**: tier 1 is quickest and weakest a shot, with the least shake, and each tier's slower and harder. Tier 5 is as slow as they should get.
   Only tier 1 has its own model so far (SG-01); the rest share the SG-12.
-- **Balance** is counted in hits from an SMG of the part's own tier, up close: a cube 1.8, a hoverblade 3, a wheel or an SMG 4, a nano healer or a rail
-  gun 5, a leg or a plasma cannon 6, a tesla blade 8. `STEADY` in `build/tiers.gd` is the parts that keep that at every tier: not thrusters or the
-  pilot seat yet. A plasma shell does `plasma_direct` to the part it strikes and `plasma_damage` to what's round it, and grows as fast.
+- **Balance** is counted in hits from an SMG of the part's own tier, up close: a cube 1.8, a hoverblade or the pilot seat 3, a wheel or an SMG 4, a nano healer or a rail
+  gun 5, a leg or a plasma cannon 6, a tesla blade 8. `STEADY` in `build/tiers.gd` is the parts that keep that at every tier: not thrusters
+  yet. A plasma shell does `plasma_direct` to the part it strikes and `plasma_damage` to what's round it, and grows as fast.
 
 ## What's next
 
