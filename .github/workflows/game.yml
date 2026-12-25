@@ -113,7 +113,7 @@ jobs:
           mkdir -p builds/Export
           ~/godot/godot.exe --headless --path . --export-release Game builds/Export/Bay13.exe > export.log 2>&1 || { tail -50 export.log; exit 1; }
           ls -l builds/Export
-          for file in Bay13.exe Bay13.pck libterrain.windows.release.x86_64.dll; do test -s "builds/Export/$file"; done
+          for file in Bay13.exe Bay13.pck; do test -s "builds/Export/$file"; done
 
       - name: Split
         run: |

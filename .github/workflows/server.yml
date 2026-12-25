@@ -73,7 +73,7 @@ jobs:
           mkdir -p builds/Bay13-Server
           ~/godot/godot --headless --path . --export-release Server builds/Bay13-Server/bay13-server > export.log 2>&1 || { tail -50 export.log; exit 1; }
           ls -l builds/Bay13-Server
-          for file in bay13-server bay13-server.pck libterrain.linux.release.x86_64.so; do test -s "builds/Bay13-Server/$file"; done
+          for file in bay13-server bay13-server.pck; do test -s "builds/Bay13-Server/$file"; done
 
       - name: Docker image
         run: |

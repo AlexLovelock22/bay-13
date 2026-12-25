@@ -28,10 +28,6 @@ window/vsync/vsync_mode=0
 
 project/assembly_name="RC26 Hangar"
 
-[editor_plugins]
-
-enabled=PackedStringArray("res://addons/bay13_tools/plugin.cfg", "res://addons/terrain_3d/plugin.cfg")
-
 [physics]
 
 3d/physics_engine="Jolt Physics"
