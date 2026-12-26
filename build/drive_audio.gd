@@ -38,16 +38,16 @@ func _ready() -> void:
 		mix[loop] = 0.0
 
 func _process(delta: float) -> void:
-	if drive.robot:
+	if drive.heard:
 		_fade = 1.0
-		global_position = drive.robot.middle()
+		global_position = drive.heard.middle()
 		for loop: String in mix:
 			mix[loop] = 0.0
-		if drive.robot.hovers:
+		if drive.heard.hovers:
 			_mix_hovers(delta)
-		if drive.robot.wheels:
+		if drive.heard.wheels:
 			_mix_wheels(delta)
-		if drive.robot.thrusters:
+		if drive.heard.thrusters:
 			_mix_thrusters(delta)
 		_play_steps(delta)
 	elif _fade > 0.0:
@@ -61,7 +61,7 @@ func _process(delta: float) -> void:
 		return
 	for loop: String in _players:
 		var player: AudioStreamPlayer3D = _players[loop]
-		var wanted: bool = _fade > 0.0 and mix[loop] > 0.0 or (player.playing and drive.robot != null)
+		var wanted: bool = _fade > 0.0 and mix[loop] > 0.0 or (player.playing and drive.heard != null)
 		player.volume_linear = mix[loop] * _fade * drive.sound_volume
 		if wanted != player.playing:
 			if wanted:
@@ -72,8 +72,8 @@ func _process(delta: float) -> void:
 ## A footstep for each foot that comes down, or one louder one for several at once.
 func _play_steps(delta: float) -> void:
 	_step_wait = maxf(_step_wait - delta, 0.0)
-	if drive.robot.legs.jumped:
-		drive.robot.legs.jumped = false
+	if drive.heard.legs.jumped:
+		drive.heard.legs.jumped = false
 		_jump.stream = load("res://audio/leg_jump.wav")
 		_jump.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
 		_jump.bus = RCSound.ENGINES
@@ -81,7 +81,7 @@ func _play_steps(delta: float) -> void:
 		if not _jump.is_inside_tree():
 			add_child(_jump)
 		_jump.play()
-	var landings := drive.robot.legs.landings
+	var landings := drive.heard.legs.landings
 	if not landings or _step_wait > 0.0:
 		return
 	if not _steps:
@@ -101,24 +101,24 @@ func _play_steps(delta: float) -> void:
 	_step_wait = 0.045
 
 func _mix_hovers(delta: float) -> void:
-	var velocity := drive.robot.body.linear_velocity
-	var effort := drive.robot.hover_effort
+	var velocity := drive.heard.body.linear_velocity
+	var effort := drive.heard.hover_effort
 	_hover_speed = _follow(_hover_speed, clampf(Vector2(velocity.x, velocity.z).length() / 15.0, 0.0, 1.0), delta)
 	var speed := _hover_speed
-	var level := 0.3 * 0.2 * clampf(0.75 + 0.05 * drive.robot.hovers.size(), 0.8, 1.15) # a few more blades sound a little bigger
+	var level := 0.3 * 0.2 * clampf(0.75 + 0.05 * drive.heard.hovers.size(), 0.8, 1.15) # a few more blades sound a little bigger
 	var pitch := 1.0 + 0.12 * effort + 0.05 * speed
 	_play("hover_idle", level * (1.0 - 0.75 * effort), pitch)
 	_play("hover_power", level * effort, pitch)
 	_play("hover_momentum", level * 2.0 * pow(speed, 1.5), 0.85 + 0.3 * speed) # its recording is much quieter
 
 func _mix_wheels(delta: float) -> void:
-	var velocity := drive.robot.body.linear_velocity
-	var forward := absf(velocity.dot(drive.robot.body.basis.z))
-	var sideways := absf(velocity.dot(drive.robot.body.basis.x))
+	var velocity := drive.heard.body.linear_velocity
+	var forward := absf(velocity.dot(drive.heard.body.basis.z))
+	var sideways := absf(velocity.dot(drive.heard.body.basis.x))
 	_wheel_speed = _follow(_wheel_speed, clampf(forward / drive.tune.wheel_max_speed, 0.0, 1.0), delta)
 	var speed := _wheel_speed
-	var grounded := float(drive.robot.wheels_on_ground) / drive.robot.wheels.size()
-	var turning := clampf(sideways / 5.0 + absf(drive.robot.steer) * speed * 0.8, 0.0, 1.0) * grounded
+	var grounded := float(drive.heard.wheels_on_ground) / drive.heard.wheels.size()
+	var turning := clampf(sideways / 5.0 + absf(drive.heard.steer) * speed * 0.8, 0.0, 1.0) * grounded
 	var blend := minf(delta * MIX_SPEED, 1.0)
 	_rolling = lerpf(_rolling, pow(speed, 0.7) * grounded * (1.0 - 0.4 * turning), blend)
 	_skidding = lerpf(_skidding, turning, blend)
@@ -126,19 +126,19 @@ func _mix_wheels(delta: float) -> void:
 	_play("wheel_skid", 0.2 * _skidding, 0.9 + 0.2 * speed)
 
 func _mix_thrusters(delta: float) -> void:
-	_thrust = lerpf(_thrust, drive.robot.thrust_effort, 1.0 - exp(-9.0 * delta))
+	_thrust = lerpf(_thrust, drive.heard.thrust_effort, 1.0 - exp(-9.0 * delta))
 	var hard := clampf(_thrust, 0.0, 1.0)
-	if drive.robot.thruster_lit:
-		drive.robot.thruster_lit = false
+	if drive.heard.thruster_lit:
+		drive.heard.thruster_lit = false
 		if not _light.is_inside_tree():
 			_light.stream = load("res://audio/thruster_light.wav")
 			_light.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
 			_light.bus = RCSound.ENGINES
 			add_child(_light)
-		_light.volume_linear = 0.16 * sqrt(drive.robot.thrust_size) * drive.sound_volume
-		_light.pitch_scale = randf_range(0.94, 1.06) * lerpf(1.4, 1.0, drive.robot.thrust_size)
+		_light.volume_linear = 0.16 * sqrt(drive.heard.thrust_size) * drive.sound_volume
+		_light.pitch_scale = randf_range(0.94, 1.06) * lerpf(1.4, 1.0, drive.heard.thrust_size)
 		_light.play()
-	_play("thruster", 0.11 * minf(sqrt(_thrust), 1.8) if _thrust > 0.01 else 0.0, (0.75 + 0.35 * hard) * lerpf(1.35, 1.0, drive.robot.thrust_size))
+	_play("thruster", 0.11 * minf(sqrt(_thrust), 1.8) if _thrust > 0.01 else 0.0, (0.75 + 0.35 * hard) * lerpf(1.35, 1.0, drive.heard.thrust_size))
 
 ## Speeding up is heard as it happens; slowing down, however sudden, is smooth.
 func _follow(heard: float, speed: float, delta: float) -> float:

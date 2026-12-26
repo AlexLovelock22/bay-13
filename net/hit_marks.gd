@@ -40,7 +40,7 @@ func _process(delta: float) -> void:
 	queue_redraw() # once more when the last has gone, to clear it
 
 func _draw() -> void:
-	if not _client.mine or not _client.mine.robot:
+	if _client.watching or not _client.mine or not _client.mine.robot:
 		return
 	var s := size.y / 1080.0
 	for mark in _marks:

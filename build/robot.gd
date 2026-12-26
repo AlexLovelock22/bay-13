@@ -1547,7 +1547,7 @@ func draw(delta: float) -> void:
 	if models and models.hostile != fx.hostile(self):
 		models.set_hostile(fx.hostile(self))
 	if models:
-		models.detail = 1.0 if fx.me == self else 0.25 # yours is the one you see up close
+		models.detail = 1.0 if fx.is_close(self) else 0.25 # yours is the one you see up close
 	var mended_now := _damaged
 	if _damaged:
 		_mend()
@@ -1579,7 +1579,7 @@ func _draw(delta: float, at_once := false) -> void:
 ## How long its small parts can go without being moved before anyone could tell. Yours never waits.
 func _find_gap() -> float:
 	var camera := body.get_viewport().get_camera_3d()
-	if fx.me == self or not camera:
+	if fx.is_close(self) or not camera:
 		return 0.0
 	var to := middle() - camera.global_position
 	var ahead := -to.dot(camera.global_basis.z)

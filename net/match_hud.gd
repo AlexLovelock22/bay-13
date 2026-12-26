@@ -80,7 +80,10 @@ func _on_destroyed(number: int, by: int) -> void:
 	_news.push_front({ by = named, team = _client.team_of(by), weapon = _client.weapon_of(by), whom = _client.called(number), whom_team = _client.team_of(number),
 		mine = _client.is_me(by) or _client.is_me(number), age = 0.0 })
 	_news = _news.slice(0, 6)
-	if _client.is_me(number):
+	if _client.watching: # it's the bot's doing
+		_fallen = {}
+		_streak = 0
+	elif _client.is_me(number):
 		var entry := _client._entry(by)
 		_fallen = { named = named, weapon = _client.weapon_of(by), left = RCArena.RESPAWN, whole = entry.robot.wholeness() if entry and entry.robot else 0.0 }
 		_streak = 0
@@ -169,16 +172,17 @@ func _draw() -> void:
 	if _client.over: # it has everyone in it
 		_draw_result()
 		return
-	_draw_earned()
+	if not _client.watching:
+		_draw_earned()
 	_draw_lists()
 	_draw_news()
 	if RCKeys.held("scores"):
 		_draw_table(330.0)
 	elif _client.is_held() or _started > 0.0 or _joined > 0.0:
 		_draw_start()
-	elif _fallen:
+	elif _fallen and not _client.watching:
 		_draw_fallen()
-	if _boast.left > 0.0 and not RCKeys.held("scores"):
+	if _boast.left > 0.0 and not _client.watching and not RCKeys.held("scores"):
 		_draw_boast()
 
 func _draw_top() -> void:
@@ -230,7 +234,7 @@ func _draw_lists() -> void:
 		var y := LIST.y + 1.0
 		for row: Array in rows.filter(func(r: Array) -> bool: return r[2] == team):
 			y += ROW
-			if _client.is_me(row[0]):
+			if row[0] == _client.watched if _client.watching else _client.is_me(row[0]):
 				draw_rect(Rect2(left + 6, y - 17, LIST_WIDE - 12, ROW - 2), Color(color, 0.22))
 			var seen := 1.0 if _client.is_alive(row[0]) else 0.35
 			_icon(_client.weapon_of(row[0]), Vector2(left + 20, y - 6), 17, Color(color.lightened(0.35), seen))
@@ -329,13 +333,13 @@ func _draw_result() -> void:
 ## What you earned, one thing at a time, and then all of it going in with what you had.
 func _draw_pay(top: float) -> void:
 	var pay := _client.pay
-	if not pay:
+	if not pay and not _client.stopped:
 		return
 	RCUi.plate(self, Rect2(-WIDE - 8, top, WIDE * 2.0 + 16, 104), Color(RCUi.FRAME, 0.94), Color(RCUi.AMBER, 0.7), 14)
-	var whole := RCPay.bolts(pay)
+	var whole := RCPay.bolts(pay) if pay else 0
 	if not whole:
 		RCUi.say(self, "NO PAY THIS TIME", Vector2(0, top + 48), 26, PALE, HORIZONTAL_ALIGNMENT_CENTER, 700)
-		RCUi.say(self, "Damage an enemy or heal someone on your team to be paid for a match", Vector2(0, top + 76), 16, Color(PALE, 0.7))
+		RCUi.say(self, "A round a bot plays for you isn't paid" if _client.stopped else "Damage an enemy or heal someone on your team to be paid for a match", Vector2(0, top + 76), 16, Color(PALE, 0.7))
 		return
 	@warning_ignore("integer_division")
 	var kills := pay[RCPay.KILLS] / RCPay.KILL

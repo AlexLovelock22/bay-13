@@ -2,6 +2,7 @@ class_name RCTags
 extends Control
 ## The small tag over each robot: its kind of weapon, its name and how whole it is. Your own team always have theirs. Enemies
 ## only do while they're spotted, by looking at them and pressing Q or by hitting them, and then they show through walls too.
+## Someone who's only watching (net/spectator.gd) sees everyone's.
 
 const BAR := Vector2(58, 4)
 const ICON := 17.0
@@ -73,7 +74,7 @@ func _place(all: Array[Array]) -> void:
 		for who in all:
 			var number: int = who[0]
 			here[number] = true
-			if not _client.is_me(number) and (who[1] == _client.team or _client.spotted.has(number)) and not camera.is_position_behind(who[2].label_place()):
+			if who[2] != _client.beside() and (who[1] == _client.team or _client.spotted.has(number) or _client.watching) and not camera.is_position_behind(who[2].label_place()):
 				tags.append([camera.global_position.distance_to(who[2].middle()), who, who[1] == _client.team])
 	tags.sort_custom(func(a: Array, b: Array) -> bool: return a[2] and not b[2] if a[2] != b[2] else a[0] > b[0]) # enemies on top, and nearer ones
 	for number: int in _tags.keys():
@@ -103,7 +104,7 @@ func _place_tag(tag: Tag, camera: Camera3D, number: int, ours: bool, robot: RCRo
 	if ours:
 		seen *= 0.85
 	else:
-		seen *= lerpf(0.25, 1.0, clampf(_client.spotted[number] / LAST, 0.0, 1.0))
+		seen *= lerpf(0.25, 1.0, clampf(_client.spotted.get(number, LAST) / LAST if not _client.watching else 1.0, 0.0, 1.0))
 		var age: float = _new.get(number, POP)
 		if age < POP:
 			_close_in(camera, robot, age / POP, s)

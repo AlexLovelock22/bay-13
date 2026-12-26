@@ -55,7 +55,7 @@ func _process(delta: float) -> void:
 			_seen.erase(number)
 	var all := _client.everyone()
 	for who in all:
-		if _client.spotted.has(who[0]):
+		if _client.spotted.has(who[0]) or _client.watching:
 			_seen[who[0]] = [REMEMBER, who[2].middle()]
 	var camera := get_viewport().get_camera_3d()
 	if camera:
@@ -92,7 +92,8 @@ func _place(camera: Camera3D, all: Array[Array]) -> void:
 	var far := ROUND * s
 	var right := camera.global_basis.x
 	var ahead := Vector3.UP.cross(right)
-	var here := _client.mine.robot.middle() if _client.mine and _client.mine.robot else camera.global_position
+	var me := _client.beside()
+	var here := me.middle() if me else camera.global_position
 	var on_map := here - _client.arena.position
 	var wide := MAP * 2.0 * RCRiver.bigger()
 	var across := RANGE / wide
@@ -100,7 +101,7 @@ func _place(camera: Camera3D, all: Array[Array]) -> void:
 	_marks.clear()
 	for who in all:
 		var ours: bool = who[1] == _client.team
-		if _client.is_me(who[0]) or not ours and not _seen.has(who[0]):
+		if who[2] == me or not ours and not _seen.has(who[0]):
 			continue
 		var robot: RCRobot = who[2]
 		var where: Vector3 = robot.middle() if ours else _seen[who[0]][1]
@@ -117,8 +118,8 @@ func _place(camera: Camera3D, all: Array[Array]) -> void:
 			var fade := clampf(_seen[who[0]][0] / (REMEMBER * 0.5), 0.0, 1.0)
 			_marks.append([at, NAN, 7.0 * s, Color(0, 0, 0, 0.55 * fade)])
 			_marks.append([at, NAN, 5.2 * s, Color(color, fade)])
-	if _client.mine and _client.mine.robot:
-		_marks.append([middle, _heading(_client.mine.robot, right, ahead), 9.0 * s, Color.WHITE])
+	if me:
+		_marks.append([middle, _heading(me, right, ahead), 9.0 * s, Color.WHITE])
 	queue_redraw()
 	_dots.queue_redraw()
 	if camera.fov != _fov:

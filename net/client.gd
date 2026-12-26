@@ -38,8 +38,11 @@ var bases := 0 # the tier the towers and bases are for, or 0 if there aren't any
 var _stand := PackedInt32Array() # and how they stood when we last heard
 var table := PackedInt32Array() # four for each player: who, kills, deaths, health given
 var pay := PackedInt32Array() # what you've earned this round (RCPay), as the server last said
+var watching := false: set = _set_watching # a bot has your robot (net/spectator.gd), and
+var watched := -1 # this is who you're following. -1: nobody
 var kept := 0 # bolts you got for a round you left before the end
 var _unpaid := false # it isn't in your stash yet
+var stopped := false # it's all you'll get this round: a bot's had your robot for some of it
 var spotted := {} # enemy's number -> seconds left of seeing them through walls
 var _number := -1
 var _whole_round := 0.0 # seconds in this one, if you were here when it began
@@ -171,10 +174,15 @@ func _exit_tree() -> void:
 func _on_paid(what: PackedInt32Array, final: bool) -> void:
 	if what.size() != RCPay.SIZE or what[RCPay.TIER] < 1 or what[RCPay.TIER] > RCTiers.COUNT:
 		return
-	pay = what
-	_unpaid = true
+	if not stopped:
+		pay = what
+		_unpaid = true
 	if final:
 		_bank()
+
+func _set_watching(on: bool) -> void:
+	watching = on
+	stopped = stopped or on
 
 # Puts it in your stash, once. Returns how many bolts.
 func _bank() -> int:
@@ -267,6 +275,14 @@ func standings() -> Array[Array]:
 func is_me(number: int) -> bool:
 	return number == _number
 
+func is_here(number: int) -> bool:
+	return number == _number or _others.has(number)
+
+## The robot the screen's about: yours, or the one you're watching. Null if it's destroyed, or there isn't one.
+func beside() -> RCRobot:
+	var entry := _entry(watched) if watching else mine
+	return entry.robot if entry else null
+
 ## The kind of weapon on their robot, or -1.
 func weapon_of(number: int) -> int:
 	var robot: RCDesign = design if number == _number else _others.get(number, {}).get("design")
@@ -286,6 +302,9 @@ func _on_match(is_over: bool, time_left: float, to_win: int, by_team: Vector2i, 
 	table = rows
 	if began:
 		var whole := ceilf(time_left / 60.0) * 60.0 # a round's a number of minutes, so this says if it's only just begun
+		stopped = watching
+		if stopped:
+			pay = PackedInt32Array() # the last round's
 		_whole_round = whole if whole - time_left < RCServer.HOLD and score.x == score.y else 0.0
 		round_begun.emit()
 	elif ends:
@@ -311,7 +330,7 @@ func everyone() -> Array[Array]:
 
 ## All the lists on screen show of each player besides the scores: when it's different, they need drawing again.
 func lineup() -> Array:
-	var list := [_number, named, team, weapon_of(_number), is_alive(_number)]
+	var list := [watching, watched, _number, named, team, weapon_of(_number), is_alive(_number)]
 	for number: int in _others:
 		list.append_array([number, _others[number].named, _others[number].team, weapon_of(number), is_alive(number)])
 	return list
@@ -391,7 +410,7 @@ func _entry(number: int) -> RCArena.Entry:
 	return mine if number == _number else _others.get(number, {}).get("entry")
 
 func called(number: int) -> String:
-	return named if number == _number else _others.get(number, {}).get("named", "")
+	return named + (" (bot)" if watching else "") if number == _number else _others.get(number, {}).get("named", "")
 
 ## Tells the server what your shot hit. It works out for itself what that does.
 func _on_claimed(kind: int, from: Vector3, dir: Vector3, struck: Dictionary) -> void:

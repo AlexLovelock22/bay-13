@@ -829,7 +829,7 @@ static func loudness(distance: float, full_within: float, fade_over: float) -> f
 	return clampf(1.0 - (distance - full_within) / fade_over, 0.0, 1.0)
 
 func nearness(robot: RCRobot) -> float:
-	return 1.0 if robot == me else loudness(robot.middle().distance_to(ear()), 8.0, 45.0)
+	return 1.0 if is_close(robot) else loudness(robot.middle().distance_to(ear()), 8.0, 45.0)
 
 ## Plays one of a sound's versions at random, never the same one twice running. With a limit, a new one cuts the oldest off.
 func sound(file: String, versions: int, where: Vector3, level: float, full_within: float, fade_over: float, pitch_spread := 0.0, limit := 0, on: Node3D = null, pitch := 1.0) -> AudioStreamPlayer3D:

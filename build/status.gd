@@ -45,7 +45,7 @@ func _ready() -> void:
 		add_child(part)
 
 func _process(delta: float) -> void:
-	visible = drive.active and drive.robot != null and not drive.sky
+	visible = drive.active and drive.robot != null and not drive.sky and not drive.is_watching()
 	if not visible:
 		_robot = null
 		return

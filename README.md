@@ -74,6 +74,9 @@ People come and go as they like, and bots of the match's tier fill the gaps: few
 keep up. A robot is destroyed when its pilot seat
 is, and comes back after a few seconds. Hold Tab for the scores.
 
+To watch instead of play, type ↑ ↑ ↓ ↓ ← → ← → during a match (`net/spectator.gd`). A bot takes over your robot, and left and right click go from one
+robot to the next. V flies free. Everyone's tag shows, on both sides. The same keys give you your robot back. You're not paid for the rest of that round.
+
 Matches pay bolts for each minute played, each kill, damage and healing, and winning. They pay tech points too, to those who see one through: 2 for
 that, 2 more for winning, 1 for each kill and 1 for each whole robot's worth of damage or healing, up to 8 a match (`net/pay.gd`
 has the numbers). You have to hurt or heal somebody to be paid. If you leave early you keep what you've earned so far, but there's nothing
