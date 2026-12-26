@@ -17,7 +17,7 @@ func _go() -> void:
 			if RCTiers.exists(kind):
 				kinds[str(kind)] = { name = RCTiers.named(kind), tier = tier, after = RCStash.after(kind), tech = RCStash.tech_cost(kind), bolts = RCStash.bolt_cost(kind),
 					start = RCStash.TREE[part][3] if tier == 1 and not RCStash.is_endless(kind) else 0 }
-	var rules := { tiers = RCTiers.COUNT, most = RCStash.MOST, start_tech = RCStash.START_TECH, start_bolts = RCStash.START_BOLTS, kinds = kinds }
+	var rules := { tiers = RCTiers.COUNT, most = RCStash.MOST, back = RCStash.BACK, start_tech = RCStash.START_TECH, start_bolts = RCStash.START_BOLTS, kinds = kinds }
 	var text := JSON.stringify(rules, "\t", false) + "\n"
 	if "--check" in OS.get_cmdline_user_args():
 		var same := FileAccess.get_file_as_string(TO).replace("\r\n", "\n") == text

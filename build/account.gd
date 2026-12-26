@@ -1,12 +1,14 @@
 class_name RCAccount
 extends Node
-## Signing in, and keeping your robots on the server as well as here (accounts/). The game always goes by the copies on this computer, so it
+## Signing in, and keeping your robots on the server as well as here (accounts/). What you've unlocked and printed is there too: build/stash.gd says what's
+## been done, this asks the server for it, and the server says what you have. The game always goes by the copies on this computer, so it
 ## all works without the server: whatever's changed is sent when it can be, and whatever's changed on another computer is fetched.
 ## Signing in is done in a browser, on Steam's own page. The game shows a code, and then asks every so often whether it's worked.
 
 signal changed ## Something that's shown about it.
 signal leaving ## Somebody else is about to be playing: save anything that isn't yet.
 signal arrived ## They are now, so everything's different.
+signal refused(why: String) ## The server wouldn't do something that was done here, so it's been undone.
 signal swapped ## The robot that's out isn't what it was a moment ago, as it had changed on the server.
 signal fetched(both: String) ## Any of the robots here have. Both is the name of one that had been changed here too, so there are now two, or "".
 
@@ -16,7 +18,7 @@ const ASK_EVERY := 2.0 # seconds between asking whether they've signed in
 const SETTLE := 3.0 # seconds after a robot's saved before it's sent, as there's usually more to come
 const LOOK_EVERY := 60.0 # seconds between looking for what's been done on another computer
 const AGAIN := 20.0 # and before trying again, when it couldn't
-const AGAIN_PLEASE := "You've been signed out of the server. Your robots are still on this computer, and are sent when you sign in again."
+const AGAIN_PLEASE := "You've been signed out of the server. Everything's still on this computer, and is sent when you sign in again."
 const BASE := "server.json" # in their garage: what each robot was when it was last the same here and there
 
 var state := OUT
@@ -29,6 +31,8 @@ var open_page := func(to: String) -> void: OS.shell_open(to)
 var _try := 0 # goes up to give up on whatever's being waited for
 var _syncing := false
 var _wait := 0.0 # seconds until it looks again
+var _ask_in := 0.0 # seconds until it asks for what's in RCStash.pending
+var _late := false # some robot isn't there yet
 var _seen := 0 # RCGarage.changes, when it last did
 var _marks := {} # key -> [RCGarage.changed(key), its mark], as reading them all takes a while
 var _both := ""
@@ -51,12 +55,17 @@ func _process(delta: float) -> void:
 	if _seen != RCGarage.changes:
 		_seen = RCGarage.changes
 		_wait = SETTLE
-		if not behind:
-			behind = true
-			changed.emit()
+		_late = true
+	if not behind and (_late or RCStash.pending):
+		behind = true
+		changed.emit()
 	_wait -= delta
+	_ask_in -= delta
 	if _wait <= 0.0:
 		sync()
+	elif RCStash.pending and _ask_in <= 0.0:
+		_syncing = true
+		_finish(await _ask_for())
 
 func _say(now: int, what := "") -> void:
 	state = now
@@ -140,9 +149,12 @@ func _arrive(token: String) -> String:
 	var there := await _ask(HTTPClient.METHOD_GET, "/me/robots", null, token)
 	if me[0] != 200 or there[0] != 200:
 		return _why(me if me[0] != 200 else there)
-	var folder := "account-%s-%d" % [RCPlayer.accounts().sha256_text().left(8), int(me[1].id)]
+	var folder := "account-%s-%s" % [RCPlayer.accounts().sha256_text().left(8), str(me[1].uid)]
 	var to := "user://players/" + folder
 	var is_new := int(there[1].revision) == 0
+	var before := "user://players/account-%s-%d" % [RCPlayer.accounts().sha256_text().left(8), int(me[1].id)] # what they were called at first
+	if not is_new and DirAccess.dir_exists_absolute(before) and not DirAccess.dir_exists_absolute(to):
+		DirAccess.rename_absolute(before, to)
 	while not can_swap.call():
 		await get_tree().process_frame
 	leaving.emit()
@@ -150,15 +162,17 @@ func _arrive(token: String) -> String:
 		var making := to + ".new"
 		_clear(making)
 		DirAccess.make_dir_recursive_absolute(making + "/garage")
-		var from := RCPlayer.folder()
-		if is_new and not RCPlayer.is_signed_in(): # an account that's just been made starts with what's on this computer, which stays here too
-			RCGarage.keys()
+		var from := RCPlayer.folder_before()
+		if is_new: # an account that's just been made starts with what's on this computer, which stays here too
+			if not RCPlayer.is_signed_in(): # these see to it that there's something to copy
+				RCGarage.keys()
+				RCStash.keep()
 			for file in DirAccess.get_files_at(from + "garage"):
 				if file.ends_with(".json") and file != BASE:
 					DirAccess.copy_absolute(from + "garage/" + file, making + "/garage/" + file)
 			if FileAccess.file_exists(from + "stash.json"):
 				DirAccess.copy_absolute(from + "stash.json", making + "/stash.json")
-		elif not is_new:
+		else:
 			var why := await _fetch_all(there[1], making + "/garage/", token)
 			if why:
 				return why
@@ -258,24 +272,63 @@ func sync() -> void:
 		return
 	_syncing = true
 	var why := await _sync()
-	_syncing = false
 	_wait = AGAIN if why else LOOK_EVERY
+	_late = why != "" or _seen != RCGarage.changes
+	var other := "" if state == LAPSED else await _look()
+	_finish(why if why else other)
+
+func _finish(why: String) -> void:
+	_syncing = false
+	_ask_in = AGAIN if why else 0.0
 	if state == LAPSED:
 		return
-	behind = why != "" or _seen != RCGarage.changes
+	behind = _late or not RCStash.pending.is_empty()
 	trouble = why
 	changed.emit()
+
+# --- What they have ---
+
+# Finds out what they have there, as it may have been spent on another computer, and then asks for whatever's been done here.
+func _look() -> String:
+	var got := await _ask(HTTPClient.METHOD_GET, "/me")
+	if got[0] != 200:
+		return _wrong(got)
+	if got[1].get("fresh") and RCStash.is_kept():
+		RCStash.bring()
+	else:
+		RCStash.answered("", got[1])
+	return await _ask_for()
+
+func _ask_for() -> String:
+	while RCStash.pending:
+		var change := RCStash.pending[0]
+		var got := await _ask(HTTPClient.METHOD_POST, "/me/" + change.what, change)
+		if got[0] == 200:
+			RCStash.answered(change.request, got[1])
+		elif got[0] in [400, 404, 409]: # it never will, so it's as if it hadn't been done
+			var now := await _ask(HTTPClient.METHOD_GET, "/me")
+			if now[0] != 200:
+				return _wrong(now)
+			RCStash.answered(change.request, now[1])
+			refused.emit(str(got[1].get("error", "This server can't do that")))
+		else:
+			return _wrong(got)
+	return ""
+
+# What went wrong, and if it's that they aren't signed in any more, sees to that.
+func _wrong(got: Array) -> String:
+	if got[0] != 401:
+		return _why(got)
+	RCPlayer.sign_in(RCPlayer.id(), "")
+	_say(LAPSED, AGAIN_PLEASE)
+	return "lapsed"
 
 func _sync() -> String:
 	var who := RCPlayer.id()
 	_seen = RCGarage.changes
 	var got := await _ask(HTTPClient.METHOD_GET, "/me/robots")
-	if got[0] == 401:
-		RCPlayer.sign_in(who, "")
-		_say(LAPSED, AGAIN_PLEASE)
-		return "lapsed"
 	if got[0] != 200:
-		return _why(got)
+		return _wrong(got)
 	var there := {}
 	for one: Dictionary in got[1].all:
 		if _good_key.search(str(one.key)):
@@ -283,7 +336,10 @@ func _sync() -> String:
 	var file := RCPlayer.folder() + "garage/" + BASE
 	var read: Variant = JSON.parse_string(FileAccess.get_file_as_string(file)) if FileAccess.file_exists(file) else null
 	var base: Dictionary = read if read is Dictionary and read.get("robots") is Dictionary and read.get("order") is Array else { robots = {}, order = [] }
+	if int(got[1].revision) < int(base.get("revision", 0)): # it's been put back to how it was before, so what's missing there wasn't deleted
+		base = { robots = {}, order = [] }
 	var was := base.hash()
+	base.revision = int(got[1].revision)
 	var moved: bool = Array(RCGarage.keys()) != base.order
 	var all := {}
 	for key: String in Array(RCGarage.keys()) + base.robots.keys() + there.keys():

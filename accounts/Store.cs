@@ -1,11 +1,14 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Npgsql;
 
 namespace Bay13.Accounts;
 
 /// What someone has, as the game's told it.
-public sealed record Stash(long Id, string Name, long Bolts, int[] Tech, int[] Known, Dictionary<int, int> Own);
+public sealed record Stash(long Id, string Name, long Bolts, int[] Tech, int[] Known, Dictionary<int, int> Own, Guid Uid, bool Fresh);
+/// All of what somebody has, as the game keeps it.
+public sealed record Having(int[] Points, long Bolts, int[] Known, Dictionary<int, int> Own);
 
 /// Everything that's said to the database, along with Garage. Nothing else touches it.
 public sealed class Store(NpgsqlDataSource data, Rules rules) {
@@ -137,9 +140,11 @@ public sealed class Store(NpgsqlDataSource data, Rules rules) {
 		string name;
 		long bolts;
 		int[] tech;
-		await using (var row = await Say(on, "select named, bolts, tech from accounts where id = $1 for update", account).ExecuteReaderAsync()) {
+		Guid uid;
+		bool fresh; // nothing's happened to it since it was made
+		await using (var row = await Say(on, "select named, bolts, tech, uid, not exists (select 1 from ledger where account = id and what <> 'start') from accounts where id = $1 for update", account).ExecuteReaderAsync()) {
 			if (!await row.ReadAsync()) throw new Trouble("There's no such account");
-			(name, bolts, tech) = (row.GetString(0), row.GetInt64(1), row.GetFieldValue<int[]>(2));
+			(name, bolts, tech, uid, fresh) = (row.GetString(0), row.GetInt64(1), row.GetFieldValue<int[]>(2), row.GetGuid(3), row.GetBoolean(4));
 		}
 		var known = new List<int>();
 		await using (var row = await Say(on, "select kind from blueprints where account = $1 order by kind", account).ExecuteReaderAsync())
@@ -147,7 +152,7 @@ public sealed class Store(NpgsqlDataSource data, Rules rules) {
 		var own = new Dictionary<int, int>();
 		await using (var row = await Say(on, "select kind, many from owned where account = $1 order by kind", account).ExecuteReaderAsync())
 			while (await row.ReadAsync()) own[row.GetInt32(0)] = row.GetInt32(1);
-		return new Stash(account, name, bolts, tech, [.. known], own);
+		return new Stash(account, name, bolts, tech, [.. known], own, uid, fresh);
 	}
 
 	public async Task Rename(long account, string to) {
@@ -180,14 +185,57 @@ public sealed class Store(NpgsqlDataSource data, Rules rules) {
 		return (cost, 0);
 	});
 
-	Task<Stash> Change(long account, Guid request, string what, int kind, int many, Func<NpgsqlConnection, Stash, Rules.Kind, Task<(long Bolts, int Tech)>> work) => Whole(async on => {
+	/// Scraps some of a part, as RCStash.scrap() does. Whether a robot needs them is the game's business: it only makes them poorer.
+	public Task<Stash> Scrap(long account, Guid request, int kind, int many) => Change(account, request, "scrap", kind, many, async (on, has, about) => {
+		if (many < 1 || about.Endless || has.Own.GetValueOrDefault(kind) < many) throw new Trouble("You haven't that many to salvage");
+		var worth = (long)(about.Bolts * rules.Back) * many;
+		await Say(on, "update accounts set bolts = bolts + $2 where id = $1", account, worth).ExecuteNonQueryAsync();
+		await Say(on, "update owned set many = many - $3 where account = $1 and kind = $2", account, kind, many).ExecuteNonQueryAsync();
+		return (-worth, 0);
+	});
+
+	/// Brings what they had before they had an account, the once: only while nothing's happened to it yet.
+	public Task<Stash> Bring(long account, Guid request, Having to) => Replace(account, request, "bring", to);
+
+	/// Only for a server on this computer (App.cs): whatever they say they have, they have.
+	public Task<Stash> Reset(long account, Guid request, Having to) => Replace(account, request, "reset", to);
+
+	Task<Stash> Replace(long account, Guid request, string what, Having to) => Once(account, request, what, null, 0, async (on, has) => {
+		if (what == "bring" && !has.Fresh) throw new Trouble("Your account's been used already, so it keeps what it has");
+		if (!IsPay(to.Points, to.Bolts) || to.Known == null || to.Own == null || to.Known.Any(kind => !rules.Kinds.ContainsKey(kind))
+			|| to.Own.Any(one => !rules.Kinds.TryGetValue(one.Key, out var about) || about.Endless || one.Value < 0 || one.Value > rules.Most)) throw new Trouble("That can't be what you have");
+		await Say(on, "update accounts set bolts = $2, tech = $3 where id = $1", account, to.Bolts, to.Points).ExecuteNonQueryAsync();
+		await Say(on, "delete from blueprints where account = $1", account).ExecuteNonQueryAsync();
+		await Say(on, "delete from owned where account = $1", account).ExecuteNonQueryAsync();
+		await Say(on, "insert into blueprints (account, kind) select $1, unnest($2)", account, to.Known.Distinct().ToArray()).ExecuteNonQueryAsync();
+		await Say(on, "insert into owned (account, kind, many) select $1, * from unnest($2, $3)", account, to.Own.Keys.ToArray(), to.Own.Values.ToArray()).ExecuteNonQueryAsync();
+		return (has.Bolts - to.Bolts, null, has.Tech.Sum() - to.Points.Sum(), to);
+	});
+
+	/// Only for a server on this computer (App.cs), until matches pay by themselves.
+	public Task<Stash> Give(long account, Guid request, int[] points, long bolts) => Once(account, request, "give", null, 0, async (on, has) => {
+		if (!IsPay(points, bolts)) throw new Trouble("That can't be given");
+		await Say(on, "update accounts set bolts = bolts + $2, tech = $3 where id = $1", account, bolts, has.Tech.Zip(points, (had, more) => had + more).ToArray()).ExecuteNonQueryAsync();
+		return (-bolts, null, -points.Sum(), new { points, bolts });
+	});
+
+	bool IsPay(int[] points, long bolts) => points?.Length == rules.Tiers && points.All(many => many is >= 0 and <= 1_000_000) && bolts is >= 0 and <= 1_000_000_000;
+
+	Task<Stash> Change(long account, Guid request, string what, int kind, int many, Func<NpgsqlConnection, Stash, Rules.Kind, Task<(long Bolts, int Tech)>> work) => Once(account, request, what, kind, many, async (on, has) => {
 		if (!rules.Kinds.TryGetValue(kind, out var about)) throw new Trouble("There's no such part");
+		var (bolts, tech) = await work(on, has, about);
+		return (bolts, about.Tier, tech, null);
+	});
+
+	/// Does it, unless that request's been done already. Work says what it cost, or less than nothing if they gained.
+	Task<Stash> Once(long account, Guid request, string what, int? kind, int many, Func<NpgsqlConnection, Stash, Task<(long Bolts, int? Tier, int Tech, object? Detail)>> work) => Whole(async on => {
 		var has = await Look(on, account);
 		await using (var before = await Say(on, "select what, kind, many from ledger where account = $1 and request = $2", account, request).ExecuteReaderAsync())
 			if (await before.ReadAsync()) // it's asking again, as it never heard the answer
-				return (before.GetString(0), before.IsDBNull(1) ? -1 : before.GetInt32(1), before.GetInt32(2)) == (what, kind, many) ? has : throw new Trouble("That number's been used for something else");
-		var (bolts, tech) = await work(on, has, about);
-		await Say(on, "insert into ledger (account, request, what, kind, many, bolts, tier, tech) values ($1, $2, $3, $4, $5, $6, $7, $8)", account, request, what, kind, many, -bolts, about.Tier, -tech).ExecuteNonQueryAsync();
+				return (before.GetString(0), before.IsDBNull(1) ? -1 : before.GetInt32(1), before.GetInt32(2)) == (what, kind ?? -1, many) ? has : throw new Trouble("That number's been used for something else");
+		var (bolts, tier, tech, detail) = await work(on, has);
+		await Say(on, "insert into ledger (account, request, what, kind, many, bolts, tier, tech, detail) values ($1, $2, $3, $4::int, $5, $6, $7::int, $8, $9::text::jsonb)", account, request, what, (object?)kind ?? DBNull.Value, many,
+			-bolts, (object?)tier ?? DBNull.Value, -tech, detail == null ? DBNull.Value : JsonSerializer.Serialize(detail)).ExecuteNonQueryAsync();
 		return await Look(on, account);
 	});
 }

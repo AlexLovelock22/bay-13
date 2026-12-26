@@ -10,10 +10,12 @@ public sealed class Rules {
 		public bool Endless => Bolts == 0;
 	}
 
-	sealed record File(int Tiers, int Most, int StartTech, int StartBolts, Dictionary<int, Kind> Kinds);
+	sealed record File(int Tiers, int Most, double Back, int StartTech, int StartBolts, Dictionary<int, Kind> Kinds);
 
 	public int Tiers { get; }
 	public int Most { get; }
+	/// How much of what a part cost comes back for scrapping it.
+	public double Back { get; }
 	public int StartTech { get; }
 	public int StartBolts { get; }
 	public IReadOnlyDictionary<int, Kind> Kinds { get; }
@@ -21,6 +23,6 @@ public sealed class Rules {
 	public Rules() {
 		using var from = typeof(Rules).Assembly.GetManifestResourceStream("rules.json")!;
 		var file = JsonSerializer.Deserialize<File>(from, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower })!;
-		(Tiers, Most, StartTech, StartBolts, Kinds) = (file.Tiers, file.Most, file.StartTech, file.StartBolts, file.Kinds);
+		(Tiers, Most, Back, StartTech, StartBolts, Kinds) = (file.Tiers, file.Most, file.Back, file.StartTech, file.StartBolts, file.Kinds);
 	}
 }

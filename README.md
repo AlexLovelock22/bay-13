@@ -105,7 +105,8 @@ The live server only changes when a release is tagged, and gets the same code.
 
 ### Accounts
 
-`accounts/` is the service that knows who players are and what they have, in C#, with a PostgreSQL database. **So far the game only keeps robots there**, not points, bolts or parts. Players sign in
+`accounts/` is the service that knows who players are and what they have, in C#, with a PostgreSQL database. The game keeps robots, points, bolts and parts there, but matches
+don't pay through it yet, so **it isn't ready to go live**. Players sign in
 with Steam in their browser, and are called what they're called on Steam from then on. The game only asks for things, such as printing a part: the service decides, by the prices in `accounts/rules.json`.
 
 - After changing a price or a tier, run `tools/export_rules.gd`. A server release stops if it's been forgotten.

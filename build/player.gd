@@ -60,6 +60,11 @@ static func set_named(to: String) -> void:
 static func folder() -> String:
 	return "user://players/%s/" % id()
 
+## And what they had before they signed in, which waits there for when they sign out.
+static func folder_before() -> String:
+	_load()
+	return "user://players/%s/" % _id
+
 static func _load() -> void:
 	if _id:
 		return

@@ -10,6 +10,8 @@ public sealed record Claiming(string Id, string Secret);
 public sealed record Naming(string Name);
 public sealed record Unlocking(Guid Request, int Kind);
 public sealed record Printing(Guid Request, int Kind, int Many);
+public sealed record Bringing(Guid Request, int[] Points, long Bolts, int[] Known, Dictionary<int, int> Own) { internal Having All => new(Points, Bolts, Known, Own); }
+public sealed record Giving(Guid Request, int[] Points, long Bolts);
 
 /// What can be asked of it. The game asks in JSON, and browsers only for the pages under /signin.
 public static class App {
@@ -56,7 +58,7 @@ public static class App {
 
 		app.MapGet("/health", async (Store store) => await store.Works() ? Results.Ok(new { ok = true }) : Results.StatusCode(503));
 		SigningIn(app, settings);
-		Having(app);
+		Having(app, settings);
 		return app;
 	}
 
@@ -110,7 +112,7 @@ public static class App {
 		}
 	}
 
-	static void Having(WebApplication app) {
+	static void Having(WebApplication app, Settings settings) {
 		var me = app.MapGroup("/me").AddEndpointFilter(async (asked, next) => {
 			var token = Token(asked.HttpContext);
 			if (token == "" || await asked.HttpContext.RequestServices.GetRequiredService<Store>().Who(token) is not long account)
@@ -127,6 +129,12 @@ public static class App {
 		});
 		me.MapPost("/unlock", (Unlocking asked, HttpContext on, Store store) => store.Unlock(Account(on), Numbered(asked.Request), asked.Kind));
 		me.MapPost("/print", (Printing asked, HttpContext on, Store store) => store.Print(Account(on), Numbered(asked.Request), asked.Kind, asked.Many));
+		me.MapPost("/scrap", (Printing asked, HttpContext on, Store store) => store.Scrap(Account(on), Numbered(asked.Request), asked.Kind, asked.Many));
+		me.MapPost("/bring", (Bringing asked, HttpContext on, Store store) => store.Bring(Account(on), Numbered(asked.Request), asked.All));
+		if (settings.Pretend) { // the game's testing buttons, and what matches pay till the match server says so itself. Never on a live server: anyone could ask
+			me.MapPost("/give", (Giving asked, HttpContext on, Store store) => store.Give(Account(on), Numbered(asked.Request), asked.Points, asked.Bolts));
+			me.MapPost("/reset", (Bringing asked, HttpContext on, Store store) => store.Reset(Account(on), Numbered(asked.Request), asked.All));
+		}
 		me.MapGet("/robots", (HttpContext on, Garage garage) => garage.List(Account(on)));
 		me.MapGet("/robots/{key}", async (string key, HttpContext on, Garage garage) => await garage.Get(Account(on), key) is Robot robot ? Results.Ok(robot) : Results.NotFound());
 		me.MapPut("/robots/{key}", async (string key, Putting asked, HttpContext on, Garage garage) =>

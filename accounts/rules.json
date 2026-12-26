@@ -1,6 +1,7 @@
 {
 	"tiers": 5,
 	"most": 999,
+	"back": 0.5,
 	"start_tech": 60,
 	"start_bolts": 3000,
 	"kinds": {

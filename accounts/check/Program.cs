@@ -169,6 +169,30 @@ async Task Everything(Settings settings, PretendSteam steam, Store store) {
 	Is("until they sign in with another on Steam", await Again("Ann <3 \"The Brand\" & Co") == "Ann <3 \"The Brand\" & Co");
 	Is("as much of it as fits", await Again("1234567890123456789012345678901\U0001F916") == "1234567890123456789012345678901");
 	Is("and they still get in if Steam won't say", await Again(null) == "1234567890123456789012345678901" && await Again(" ") == "1234567890123456789012345678901");
+	Task<HttpResponseMessage> Scrap(HttpClient whose, int kind, int many, Guid? request = null) => whose.PostAsJsonAsync("/me/scrap", new { request = request ?? Guid.NewGuid(), kind, many });
+	once = Guid.NewGuid();
+	await Scrap(other, HOVER, 2, once);
+	await Scrap(other, HOVER, 2, once);
+	Is("salvaging gives half back, once", Bolts(await Mine(other)) == Bolts(has) + cost / 2 * 2 && Many(await Mine(other), HOVER) == Many(has, HOVER) - 2);
+	has = await Mine(other);
+	Is("but only for what they have", (await Scrap(other, HOVER, 900)).StatusCode == HttpStatusCode.Conflict && (await Scrap(other, HOVER, -1)).StatusCode == HttpStatusCode.Conflict && (await Scrap(other, 1, 1)).StatusCode == HttpStatusCode.Conflict && Bolts(await Mine(other)) == Bolts(has));
+	var third = As(await Be(3));
+	Task<HttpResponseMessage> Bring(HttpClient whose, object own, Guid? request = null, string how = "bring", int[]? points = null, long bolts = 777) =>
+		whose.PostAsJsonAsync("/me/" + how, new { request = request ?? Guid.NewGuid(), points = points ?? [9, 8, 7, 6, 5], bolts, known = new[] { PLASMA }, own });
+	var old = new Dictionary<string, int> { [WHEEL.ToString()] = 11, [PLASMA.ToString()] = 3 };
+	Is("a new account's fresh", (await Mine(third)).GetProperty("fresh").GetBoolean() && !has.GetProperty("fresh").GetBoolean());
+	Is("nonsense can't be brought to it", (await Task.WhenAll(Bring(third, new Dictionary<string, int> { ["1"] = 5 }), Bring(third, new Dictionary<string, int> { ["77"] = 5 }), Bring(third, new Dictionary<string, int> { ["2"] = 1000 }),
+		Bring(third, old, points: [1]), Bring(third, old, points: [-1, 0, 0, 0, 0]), Bring(third, old, bolts: -1))).All(got => got.StatusCode == HttpStatusCode.Conflict));
+	once = Guid.NewGuid();
+	await Bring(third, old, once);
+	Is("what they had before can, and asking twice is all right", (await Bring(third, old, once)).IsSuccessStatusCode);
+	var brought = await Mine(third);
+	Is("all of it", Bolts(brought) == 777 && Tech(brought, 1) == 9 && Tech(brought, 5) == 5 && Many(brought, WHEEL) == 11 && Many(brought, PLASMA) == 3 && Many(brought, HOVER) == 0 && brought.GetProperty("known").GetArrayLength() == 1);
+	Is("but never again", (await Bring(third, old)).StatusCode == HttpStatusCode.Conflict && (await Bring(other, old)).StatusCode == HttpStatusCode.Conflict);
+	await third.PostAsJsonAsync("/me/give", new { request = Guid.NewGuid(), points = new[] { 1, 0, 0, 0, 2 }, bolts = 23 });
+	brought = await Mine(third);
+	Is("a server on this computer can give them more", Bolts(brought) == 800 && Tech(brought, 1) == 10 && Tech(brought, 5) == 7);
+	Is("and start them over", (await Bring(third, old, how: "reset", bolts: 5)).IsSuccessStatusCode && Bolts(await Mine(third)) == 5);
 	Is("signing in again finds the same account", Bolts(await Mine(As(await Be(2)))) == Bolts(has));
 	await using (var on = NpgsqlDataSource.Create(own.ConnectionString)) {
 		await using var sums = on.CreateCommand("select count(*) from accounts a where bolts <> (select sum(bolts) from ledger l where l.account = a.id) or (select sum(t) from unnest(tech) t) <> (select sum(tech) from ledger l where l.account = a.id)");
@@ -211,6 +235,15 @@ async Task Everything(Settings settings, PretendSteam steam, Store store) {
 		try { new Settings { Database = "", Address = new Uri(address), Pretend = pretend }.Checked(); return false; } catch (Trouble) { return true; }
 	}
 	Is("no test players on a live server", Wrong("https://accounts.example.com", true) && !Wrong("https://accounts.example.com", false));
+	var live = App.Build(new Settings { Database = own.ConnectionString, Address = new Uri("https://accounts.example.com") }.Checked(), steam);
+	var livePort = Free();
+	live.Urls.Add($"http://localhost:{livePort}");
+	await live.StartAsync();
+	var there = As(await Be(4));
+	there = new HttpClient { BaseAddress = new Uri($"http://localhost:{livePort}"), DefaultRequestHeaders = { Authorization = there.DefaultRequestHeaders.Authorization } };
+	Is("nor anything for the asking", (await there.GetAsync("/me")).IsSuccessStatusCode && (await there.PostAsJsonAsync("/me/give", new { request = Guid.NewGuid(), points = new[] { 1, 1, 1, 1, 1 }, bolts = 1 })).StatusCode == HttpStatusCode.NotFound
+		&& (await Bring(there, old, how: "reset")).StatusCode == HttpStatusCode.NotFound);
+	await live.DisposeAsync();
 	Is("and none of it without https", Wrong("http://accounts.example.com", false));
 	Is("there's an end to how often anyone can ask", (await Task.WhenAll(Enumerable.Range(0, 30).Select(_ => game.PostAsync("/signin", null)))).Any(one => (int)one.StatusCode == 429));
 }

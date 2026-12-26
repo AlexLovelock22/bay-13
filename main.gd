@@ -36,6 +36,7 @@ func _ready() -> void:
 	_account.leaving.connect($Builder.keep)
 	_account.arrived.connect(garage.was_swapped)
 	_account.swapped.connect(garage.was_swapped)
+	_account.refused.connect(func(why: String) -> void: $Builder._hud.say("The server wouldn't do that: %s" % why))
 	_account.fetched.connect(func(both: String) -> void:
 		garage.was_added_to()
 		if both:

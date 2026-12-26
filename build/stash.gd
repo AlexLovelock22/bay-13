@@ -4,7 +4,9 @@ extends RefCounted
 ## each part they've printed with the second (build/forge.gd). A robot can have as many of a part on it as they own; the same ones
 ## do for every robot in the garage, as only one goes out at a time. Plain blocks never run out.
 ## Everything here goes by kind: a part and its tier (build/tiers.gd). TREE is each part's first tier. Each tier after that comes after the last.
-## It's kept in the player's folder, and nothing checks it (see build/player.gd).
+## It's kept in the player's folder. For anyone who's signed in the server has the last word: whatever's done here happens at once, and is put in
+## pending for build/account.gd to ask the server for. What comes back is what they have, with anything still pending done to it again.
+## Nothing checks what anyone else has (see build/player.gd).
 
 const Part = RCGrid.Part
 enum { MADE, KNOWN, OPEN, SHUT } ## They have some; they have its blueprint but none; its blueprint could be unlocked; something else comes first.
@@ -30,6 +32,7 @@ const START_BOLTS := 3000
 
 static var tech := PackedInt32Array([START_TECH, 0, 0, 0, 0]) # tech points, tier 1's first
 static var bolts := START_BOLTS
+static var pending: Array[Dictionary] = [] ## What the server hasn't been heard to do yet, oldest first. Each has a number of its own, so asking twice does it once.
 static var version := 0 # goes up whenever any of it changes, for anything that shows it
 static var _known := {} # kinds
 static var _own := {} # kind -> how many
@@ -88,17 +91,13 @@ static func best(part: int) -> int:
 static func learn(part: int) -> bool:
 	if not state(part) in [OPEN] or not can_pay(part):
 		return false
-	tech[RCTiers.tier_of(part) - 1] -= tech_cost(part)
-	_known[part] = true
-	_save()
+	_do({ what = "unlock", kind = part })
 	return true
 
 static func buy(part: int, count: int) -> bool:
 	if count < 1 or is_endless(part) or not is_known(part) or bolts < bolt_cost(part) * count or many(part) + count > MOST:
 		return false
-	bolts -= bolt_cost(part) * count
-	_own[part] = many(part) + count
-	_save()
+	_do({ what = "print", kind = part, many = count })
 	return true
 
 ## What comes back for scrapping some.
@@ -112,9 +111,7 @@ static func spare(part: int) -> int:
 static func scrap(part: int, count: int) -> bool:
 	if count < 1 or count > spare(part):
 		return false
-	_own[part] = many(part) - count
-	bolts += worth(part, count)
-	_save()
+	_do({ what = "scrap", kind = part, many = count })
 	return true
 
 ## Looks through the garage for the most of each part there is on any one robot.
@@ -135,10 +132,9 @@ static func how_many() -> int:
 ## Tech points are so many of each tier, tier 1's first.
 static func give(more_tech: PackedInt32Array, more_bolts: int) -> void:
 	load_it()
-	for i in mini(more_tech.size(), tech.size()):
-		tech[i] += more_tech[i]
-	bolts += more_bolts
-	_save()
+	var points := Array(more_tech)
+	points.resize(tech.size())
+	_do({ what = "give", points = points.map(func(more: Variant) -> int: return int(more) if more else 0), bolts = more_bolts })
 
 ## Back to what everyone starts with.
 static func start_over() -> void:
@@ -147,7 +143,109 @@ static func start_over() -> void:
 	_known.clear()
 	_loaded = true
 	_first_parts()
+	_do(_all("reset"))
+
+# --- What the server's asked for ---
+
+static func _do(change: Dictionary) -> void:
+	load_it()
+	if RCPlayer.is_signed_in():
+		var id := Crypto.new().generate_random_bytes(16).hex_encode()
+		change.request = "-".join([id.substr(0, 8), id.substr(8, 4), id.substr(12, 4), id.substr(16, 4), id.substr(20)])
+		pending.append(change)
+	_apply(change)
 	_save()
+
+# Never below nothing: by the time it's done again, they may have spent it somewhere else, and the server's about to say so.
+static func _apply(change: Dictionary) -> void:
+	match change.what:
+		"unlock":
+			var tier := RCTiers.tier_of(change.kind) - 1
+			tech[tier] = maxi(tech[tier] - tech_cost(change.kind), 0)
+			_known[change.kind] = true
+		"print":
+			bolts = maxi(bolts - bolt_cost(change.kind) * change.many, 0)
+			_own[change.kind] = mini(_own.get(change.kind, 0) + change.many, MOST)
+		"scrap":
+			_own[change.kind] = maxi(_own.get(change.kind, 0) - change.many, 0)
+			bolts += worth(change.kind, change.many)
+		"give":
+			for i in tech.size():
+				tech[i] += change.points[i]
+			bolts += change.bolts
+		"bring", "reset":
+			_take(change.points, change.bolts, change.known, change.own)
+
+static func _take(points_: Array, bolts_: int, known: Array, own: Dictionary) -> void:
+	for i in tech.size():
+		tech[i] = int(points_[i]) if i < points_.size() else 0
+	bolts = bolts_
+	_known.clear()
+	for kind: Variant in known:
+		_known[int(kind)] = true
+	_own.clear()
+	for kind: Variant in own: # they're words when they've been in a file
+		if int(own[kind]) > 0:
+			_own[int(kind)] = int(own[kind])
+
+# Everything they have, as the server takes it.
+static func _all(what: String) -> Dictionary:
+	var own := {}
+	for kind: int in _own:
+		if _own[kind] > 0 and RCTiers.exists(kind) and not is_endless(kind):
+			own[kind] = mini(_own[kind], MOST)
+	return { what = what, points = Array(tech).map(func(many_: int) -> int: return clampi(many_, 0, 1000000)), bolts = clampi(bolts, 0, 1000000000),
+		known = _known.keys().filter(RCTiers.exists), own = own }
+
+## Their account's new, so it's to have what they have here. Anything pending is in that already.
+static func bring() -> void:
+	load_it()
+	pending.clear()
+	_do(_all("bring"))
+
+## That one's been dealt with, or "" for none of them. Now is what the server says they have, or empty if it hasn't said.
+static func answered(request: String, now: Dictionary) -> void:
+	load_it()
+	pending = pending.filter(func(change: Dictionary) -> bool: return change.request != request)
+	var was := [tech.duplicate(), bolts, _known.duplicate(), _own.duplicate()]
+	if now:
+		_take(now.tech, int(now.bolts), now.known, now.own)
+		for change in pending:
+			_apply(change)
+	_save(was != [tech, bolts, _known, _own])
+
+## Whether anything of theirs has been saved here.
+static func is_kept() -> bool:
+	return FileAccess.file_exists(_file())
+
+## Saves it even if they've never done anything, so it can be copied.
+static func keep() -> void:
+	load_it()
+	if not is_kept():
+		_save()
+
+# One from the file, with its numbers whole again. Empty if it makes no sense.
+static func _read_change(from: Variant) -> Dictionary:
+	if not from is Dictionary or not from.get("request") is String:
+		return {}
+	var made := { what = str(from.get("what")), request = from.request }
+	if made.what in ["unlock", "print", "scrap"] and RCTiers.is_kind(int(from.get("kind", -1))):
+		made.kind = int(from.kind)
+		if made.what != "unlock":
+			made.many = int(from.get("many", 0))
+		return made
+	if not made.what in ["give", "bring", "reset"] or not from.get("points") is Array or from.points.size() != tech.size():
+		return {}
+	made.points = from.points.map(func(many_: Variant) -> int: return int(many_))
+	made.bolts = int(from.get("bolts", 0))
+	if made.what != "give":
+		if not from.get("known") is Array or not from.get("own") is Dictionary:
+			return {}
+		made.known = from.known.map(func(kind: Variant) -> int: return int(kind))
+		made.own = {}
+		for kind: String in from.own:
+			made.own[int(kind)] = int(from.own[kind])
+	return made
 
 ## Somebody else is playing: it'll look in their folder when it's next asked.
 static func forget() -> void:
@@ -156,6 +254,7 @@ static func forget() -> void:
 	_known.clear()
 	_own.clear()
 	_needs.clear()
+	pending.clear()
 	_loaded = false
 	version += 1
 
@@ -186,6 +285,10 @@ static func load_it() -> void:
 		push_warning("Couldn't read what you've unlocked")
 		_first_parts()
 		return
+	for change: Variant in data.get("pending", []):
+		var read := _read_change(change)
+		if read:
+			pending.append(read)
 	if data.get("points") is Array:
 		for i in tech.size():
 			tech[i] = maxi(int(data.points[i]), 0) if i < data.points.size() else 0
@@ -207,11 +310,11 @@ static func load_it() -> void:
 				_own[RCTiers.settled(int(part))] = maxi(_own.get(RCTiers.settled(int(part)), 0), 6)
 
 ## The file is only replaced once the new one is safely written.
-static func _save() -> void:
-	version += 1
+static func _save(shows := true) -> void:
+	version += int(shows)
 	DirAccess.make_dir_recursive_absolute(RCPlayer.folder())
 	var file := FileAccess.open(_file() + ".new", FileAccess.WRITE)
-	if not file or not file.store_string(JSON.stringify({ version = 3, points = Array(tech), bolts = bolts, known = _known.keys(), own = _own })):
+	if not file or not file.store_string(JSON.stringify({ version = 3, points = Array(tech), bolts = bolts, known = _known.keys(), own = _own, pending = pending })):
 		push_warning("Couldn't save what you've unlocked: %s" % error_string(FileAccess.get_open_error()))
 		return
 	file.close()

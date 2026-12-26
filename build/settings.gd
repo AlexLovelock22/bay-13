@@ -366,7 +366,7 @@ func _add_name(into: Container) -> void:
 
 func _add_account(into: Container) -> void:
 	var account: RCAccount = $"../Account"
-	var row := _row(into, "Steam account", "Keeps your robots on the server as well as on this computer, so they're there on any other you sign in on. Your name becomes your Steam one each time you sign in. Signing in is done on Steam's own page, in your web browser.")
+	var row := _row(into, "Steam account", "Keeps your robots, points, bolts and parts on the server as well as on this computer, so they're there on any other you sign in on. Your name becomes your Steam one each time you sign in. Signing in is done on Steam's own page, in your web browser.")
 	var says := RCUi.text(16, RCInventory.QUIET, 600)
 	row.add_child(says)
 	var stop := _button(row, "Sign out", account.sign_out)
@@ -384,8 +384,8 @@ func _add_account(into: Container) -> void:
 	into.add_child(more)
 	var show_it := func() -> void:
 		var state := account.state
-		says.text = { RCAccount.ASKING: "One moment", RCAccount.WAITING: "Code  %s" % account.code, RCAccount.ARRIVING: "Getting your robots" }.get(state,
-			"" if state != RCAccount.IN else "Not saved to the server yet" if account.behind else "Signed in, robots saved")
+		says.text = { RCAccount.ASKING: "One moment", RCAccount.WAITING: "Code  %s" % account.code, RCAccount.ARRIVING: "Getting what's yours" }.get(state,
+			"" if state != RCAccount.IN else "Not saved to the server yet" if account.behind else "Signed in, all saved")
 		says.add_theme_color_override("font_color", RCUi.AMBER if state == RCAccount.WAITING or account.behind and state == RCAccount.IN else RCInventory.QUIET)
 		go.visible = not state in [RCAccount.IN, RCAccount.ARRIVING]
 		go.text = "Cancel" if state in [RCAccount.ASKING, RCAccount.WAITING] else "Sign in again" if state == RCAccount.LAPSED else "Sign in with Steam"
