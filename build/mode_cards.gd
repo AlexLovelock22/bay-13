@@ -8,6 +8,8 @@ signal played ## The chosen one was clicked twice.
 
 const LEAN := 96.0
 const GAP := 16.0
+const OFF := LEAN + 24.0 # how far off the screen's left the first one starts, so its lean's never seen, even when it shakes
+const MARGIN := 48.0 # from there to what's on it
 const OPEN := 2.7 # how much wider the chosen one is
 const EACH := 5.5 # seconds each picture's up
 const FADE := 1.1
@@ -81,11 +83,11 @@ func _process(delta: float) -> void:
 	var mouse := (get_local_mouse_position() / size.max(Vector2.ONE) - Vector2(0.5, 0.5)).clampf(-0.6, 0.6)
 	_look = _look.lerp(mouse, 1.0 - exp(-4.0 * delta))
 	# They overlap by the lean, so the gap between two is the same all the way down.
-	var room := size.x - LEAN - GAP * (_cards.size() - 1)
+	var room := size.x - OFF - LEAN - GAP * (_cards.size() - 1)
 	var x := 0.0
 	for i in _cards.size():
 		var card := _cards[i]
-		var wide := room * _wide[i] / all
+		var wide := room * _wide[i] / all + (OFF if i == 0 else 0.0)
 		var come := clampf((_since - 0.07 * i) / 0.42, 0.0, 1.0)
 		come = 1.0 - pow(1.0 - come, 4.0)
 		card.position = Vector2(x + 14.0 * card.shake * sin(card.shake * 26.0), (1.0 - come) * 260.0)
@@ -153,6 +155,14 @@ class Card extends Control:
 	func _left(y: float) -> float:
 		return LEAN * (1.0 - y / size.y)
 
+	## Where what's on it starts, this far down: so far in from its left edge, or straight down the screen's margin on the first.
+	func _start(y: float, inset := 28.0) -> float:
+		return OFF + MARGIN if _number == 0 else _left(y) + inset
+
+	## How much of its width is on the screen, less the lean.
+	func _across() -> float:
+		return size.x - LEAN - (OFF if _number == 0 else 0.0)
+
 	func _draw() -> void:
 		var edge := RCUi.EDGE.lerp(RCUi.CYAN, warm * 0.8).lerp(RCUi.AMBER if mode.ready else RCUi.HAZARD.darkened(0.2), open)
 		var shape := PackedVector2Array([Vector2(LEAN, 0), Vector2(size.x, 0), Vector2(size.x - LEAN, size.y), Vector2(0, size.y), Vector2(LEAN, 0)])
@@ -165,10 +175,10 @@ class Card extends Control:
 		# Its name grows and rises to make room for the rest.
 		var named := RCUi.font(700, 88)
 		var full := named.get_string_size(mode.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 64).x
-		var fits := minf((size.x - LEAN - 56.0) / full, 1.0)
+		var fits := minf((_across() - 56.0) / full, 1.0)
 		var big := minf(lerpf(0.50, 1.0, open), fits)
 		var y := lerpf(size.y - 34.0, size.y - 158.0, open)
-		var x := _left(y) + 28.0
+		var x := _start(y)
 		draw_set_transform(Vector2(x, y), 0.0, Vector2.ONE * big)
 		draw_string(named, Vector2(0, 3), mode.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 64, Color(0, 0, 0, 0.55))
 		draw_string(named, Vector2.ZERO, mode.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 64, Color(0.72, 0.78, 0.82).lerp(Color.WHITE, maxf(open, warm)))
@@ -181,7 +191,7 @@ class Card extends Control:
 		var wide := RCUi.font(700).get_string_size(says, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 30.0
 		var tall := 28.0
 		var y := 24.0
-		var x := _left(y) + 24.0
+		var x := _start(y, 24.0)
 		var slip := LEAN * tall / size.y
 		var back := RCUi.CYAN if mode.ready else RCUi.HAZARD
 		draw_colored_polygon(PackedVector2Array([Vector2(x + slip, y), Vector2(x + wide + slip, y), Vector2(x + wide, y + tall), Vector2(x, y + tall)]), back.lerp(RCUi.FRAME, 0.35 * (1.0 - maxf(open, warm))))
@@ -189,9 +199,9 @@ class Card extends Control:
 
 	func _draw_about(y: float) -> void:
 		var ink := Color(1, 1, 1, _said)
-		var x := _left(y + 40.0) + 28.0 + (1.0 - _said) * 30.0
-		draw_multiline_string(RCUi.font(500), Vector2(x, y + 36.0), mode.about, HORIZONTAL_ALIGNMENT_LEFT, minf(size.x - LEAN - 80.0, 640.0), 19, 2, Color(0.84, 0.88, 0.91, _said))
-		x = _left(size.y - 40.0) + 28.0 + (1.0 - _said) * 50.0
+		var x := _start(y + 40.0) + (1.0 - _said) * 30.0
+		draw_multiline_string(RCUi.font(500), Vector2(x, y + 36.0), mode.about, HORIZONTAL_ALIGNMENT_LEFT, minf(_across() - 80.0, 640.0), 19, 2, Color(0.84, 0.88, 0.91, _said))
+		x = _start(size.y - 40.0) + (1.0 - _said) * 50.0
 		for fact: String in mode.facts:
 			var wide := RCUi.font(700).get_string_size(fact, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 26.0
 			if x + wide > size.x - LEAN:

@@ -2,13 +2,13 @@ class_name RCQueueBoard
 extends Control
 ## The board on the BATTLE screen: how many are online, and for each tier how many are in its queue and its matches. The tier of the robot
 ## you're bringing is lit. Click a tier for your robots of it, and one of those to bring it instead. It leans like the cards beside it
-## (build/mode_cards.gd), and so does everything on it.
+## (build/mode_cards.gd), and so does everything on it. Its right side, and its rows', are off the screen.
 
 signal picked(robot: String) ## Its key in the garage.
 
 const LEAN := RCModeCards.LEAN
 const WIDE := 430.0 + LEAN
-const EDGE := 14.0 # between its sides and what's on it
+const EDGE := 14.0 # between its left side and what's on it
 const HEAD := 112.0
 const ROW := 66.0
 const GAP := 6.0
@@ -79,7 +79,7 @@ func show_tier(which: int) -> void:
 # Whether that's on a row this far down, and this tall.
 func _is_on(where: Vector2, y: float, tall: float) -> bool:
 	var x := where.x - _left(where.y)
-	return where.y >= y and where.y < y + tall and x >= EDGE and x < WIDE - LEAN - EDGE
+	return where.y >= y and where.y < y + tall and x >= EDGE
 
 func _tier_at(where: Vector2) -> int:
 	for one in range(1, RCTiers.COUNT + 1):
@@ -130,10 +130,9 @@ func _gui_input(event: InputEvent) -> void:
 
 # --- Drawing ---
 
-## A leaning strip of it, this far down and this tall, and this far in from its sides.
+## A strip of it, this far down and this tall, from this far in from its left side to off the screen.
 func _strip(y: float, tall: float, inset: float) -> PackedVector2Array:
-	var across := WIDE - LEAN - inset
-	return PackedVector2Array([Vector2(_left(y) + inset, y), Vector2(_left(y) + across, y), Vector2(_left(y + tall) + across, y + tall), Vector2(_left(y + tall) + inset, y + tall)])
+	return PackedVector2Array([Vector2(_left(y) + inset, y), Vector2(size.x, y), Vector2(size.x, y + tall), Vector2(_left(y + tall) + inset, y + tall)])
 
 func _plate(shape: PackedVector2Array, back: Color, border: Color, thick := 2.0) -> void:
 	draw_colored_polygon(shape, back)
