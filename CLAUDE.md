@@ -54,12 +54,13 @@ Just finished, and the newest things to break:
   can't be more than 6, or there's no way through the ship. After any change, `tools/watch_bots.gd` has them fight 6 a side without a picture, and says how often
   they're stuck, touching, or seen while reloading, and what their thinking costs: about 20 µs a step each. More than that means fewer bots on the server.
   Their robots all have one chassis with seven weapons on it, and only differ in what those are and what moves them (`plasma_wheels`): it, and which of them
-  each tier's teams have, are in `net/bot_robots.gd`. Tier 1 plasma ones have five, as seven would make them tier 2. After changing one, or what fits where, run `tools/check_bots.gd`.
+  each tier's teams have, are in `net/bot_robots.gd`. After changing one, or what fits where, run `tools/check_bots.gd`.
   They go round anyone on their team who's stopped to fight, by a second map that goes nearer to walls (`TIGHT`), and try not to stop where nobody could get by.
   One that's holding others up moves up (`pressed`). None shoots till a gun's turned to them with nothing in front of its barrel (`_look_along`). Snipers stop to shoot,
   and pick a part they can see: `SEAT` is how often that's the pilot seat, which is what makes them deadly. `watch_bots.gd` says how much harm each kind does.
   They steer for as far along their way as they could go straight to (`RCWays.is_open`), get to a place before they pick another (`_is_there`), and go back to their team
-  if they're outnumbered (`_falls_back`). How tidy that looks is what `watch_bots.gd` calls clean. To weigh one gun against another, use its `--against` and `--set`.
+  if they're outnumbered (`_falls_back`). They keep to their way over till whoever they've seen is near enough to fight (`_is_far_off`), and then rather go on the way they're
+  going than back on themselves (`_drift`). Waiting for each other, and falling back sooner, were tried: they're outnumbered as often. How tidy that looks is what `watch_bots.gd` calls clean. To weigh one gun against another, use its `--against` and `--set`.
   Healers stand behind whoever they're with and out of the way of wherever anyone's heading (`_tend`); on a bridge, with no room, they go on ahead of them.
   `watch_bots.gd` has no network in it: whatever players are told about bots (`_pass_on` in `net/match.gd`) has to be checked by joining a server.
 - **Balance** is counted in hits from an SMG of the part's own tier, up close: a cube 1.8, a hoverblade or the pilot seat 3, a wheel or an SMG 4, a nano healer or a rail

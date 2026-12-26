@@ -87,7 +87,13 @@ var _was_firing := false
 var _gun_height := 1.5 # of the lowest of them, over the ground
 var _harmless := 0.0 # seconds with no guns left, or in the river, which none of them can find the way out of
 var _hiding := false
+var _far_off := false # whoever it's seen is
+var _circling := 1.0 if randf() < 0.5 else -1.0 # which way round whoever it's fighting it goes, till there's no way on
+var _flows := false # it's to go straight on from the place it's making for to another, without stopping
+var _drift := Vector3.ZERO # which way it was last going
+var _still := 0.0 # seconds since it was
 var _back_to := Vector3.INF # where the rest of its team are, if it's outnumbered and falling back to them
+var _beset := 0.0 # seconds since there were two of them after it
 var _cover := Vector3.INF # what it last hid behind
 
 func _init(entry: RCArena.Entry, arena: RCArena) -> void:
@@ -208,7 +214,7 @@ func _decide() -> void:
 	if _patient and _robot.guns.has_nano():
 		_tend(_patient)
 		return
-	if _enemy:
+	if _enemy and not _is_far_off():
 		if _rams(): # it only has to touch them
 			_go(_enemy.middle(), 3.0)
 			return
@@ -220,26 +226,28 @@ func _decide() -> void:
 			_hold = 0.0
 		elif hide and not _in_sight: # it's worked
 			_hold = maxf(_hold, 0.5)
-		var help := _falls_back()
-		if help.is_finite() != _back_to.is_finite():
+		var alone := not _back_to.is_finite()
+		_back_to = _falls_back()
+		if alone and _back_to.is_finite(): # it goes now. Once it's back with them it finishes getting where it was going
 			_hold = 0.0
-		_back_to = help
 		var there := _is_there() # if it isn't, it finishes what it's doing first, or it'd never get anywhere
-		if away < _near() * 0.8 and (there or _age > 1.5 and _goal.distance_to(_enemy.middle()) < _near() * 0.8): # they've come too close
+		if away < _near() * 0.8 and (there or _age > 1.5 and _goal.distance_to(_enemy.middle()) < _near() * 0.8) and not (hide and _age < 2.0): # they've come too close
 			_hold = 0.0
-		if ready and not _in_sight and (there or _lost > 2.5):
+		if ready and not _in_sight and (there or _lost > 2.5 and _age > 2.5):
 			_hold = 0.0
 		if ready and _masked > (0.6 if there else 1.5): # it can see them, but its guns can't hit them from here
 			_hold = 0.0
 			_masked = 0.0
 		elif ready and _clear and _in_sight and _robot.guns.has_rails() and away > _near() * 0.8 and _entry.pressed <= 0.0: # a good place for a sniper
 			_hold = maxf(_hold, 0.5)
+		if _flows and not hide and _in_sight and _left < 9.0 and _age > 0.8:
+			_hold = 0.0
 		if not hide and _in_sight and _left_to_go(here) < 3.0 and (_entry.pressed > 0.0 or _is_behind_mate(here, _enemy.middle())):
 			_hold = 0.0
 		if _hold <= 0.0:
 			_pick_spot(hide)
 		return
-	if _hiding and not _is_ready(): # nobody's found it: it stays there till its guns are
+	if _hiding and not _is_ready() and not _enemy: # nobody's found it: it stays there till its guns are
 		return
 	_hiding = false
 	if _robot.guns.has_nano(): # nobody's hurt: it goes along with one of its team
@@ -264,7 +272,8 @@ func _decide() -> void:
 func _falls_back() -> Vector3:
 	var here := _robot.middle()
 	var against := _arena.entries.filter(func(other: RCArena.Entry) -> bool: return other.team != _entry.team and other.robot and other.robot.alive and is_instance_valid(other.foe) and other.foe == _robot)
-	if against.size() < 2:
+	_beset = 0.0 if against.size() > 1 else _beset + 0.3
+	if _beset > (3.0 if _back_to.is_finite() else 0.0): # it doesn't turn round again the moment one of them looks away
 		return Vector3.INF
 	var best := Vector3.INF
 	var nearest := 220.0
@@ -277,6 +286,13 @@ func _falls_back() -> Vector3:
 			nearest = away
 			best = there
 	return best
+
+# Whether whoever it can see's too far off to do anything about yet but shoot: it keeps to the way it was going, which has them nearer soon enough.
+# Going straight for them, it'd as like as not turn round to take another way over.
+func _is_far_off() -> bool:
+	var away := _enemy.middle().distance_to(_robot.middle())
+	_far_off = away > _style.far + (30.0 if _far_off else 50.0) and (not _style.shy or _is_ready()) and not _back_to.is_finite()
+	return _far_off
 
 func _is_there() -> bool:
 	return _left < 4.0
@@ -311,7 +327,7 @@ func _is_ready() -> bool:
 	var guns := _robot.guns
 	if guns.has_rails():
 		return not guns.reloading() and guns.shots() > 0
-	return not _style.shy or guns.charge() > 0.8
+	return not _style.shy or guns.charge() > (0.95 if _hiding else 0.5) # or it'd be in and out after every volley
 
 # Who a healer goes along with: the nearest of its team that isn't one too, and if it can, that's taking the same way over.
 func _friend() -> RCRobot:
@@ -345,8 +361,8 @@ func _pick_spot(hide: bool) -> void:
 	var them := _enemy.middle()
 	var from_them := here - them
 	from_them.y = 0.0
-	var moving := _robot.body.linear_velocity
-	moving = Vector3(moving.x, 0, moving.z) if moving.length() > 3.0 else Vector3.ZERO
+	var moving := _drift if _still < 4.0 else Vector3.ZERO
+	_flows = not hide and not _robot.guns.has_rails() and not _back_to.is_finite() and randf() < 0.8
 	var near := _near()
 	var far := maxf(_style.far, near * 1.4)
 	var moves_up := _entry.pressed > 0.0 and not hide # to let those behind it in
@@ -372,12 +388,12 @@ func _pick_spot(hide: bool) -> void:
 			spot = _cover
 		elif not hide and by_cover and i < 14: # out from beside it
 			spot = _cover + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(4.0, 10.0)
-		elif _back_to.is_finite() and i % 2 == 0:
-			spot = here.move_toward(_back_to, randf_range(15.0, 40.0)) + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(0.0, 10.0)
+		elif _back_to.is_finite() and i % 3:
+			spot = here.move_toward(_back_to, randf_range(20.0, 50.0)) + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(0.0, 10.0)
 		elif i < 7 or hide: # round about it
 			spot = here + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(4.0, 16.0 if hide and i < 16 else 50.0 if long else 26.0)
 		else: # or round about them
-			spot = them + Vector3.BACK.rotated(Vector3.UP, round_ + randf_range(-0.9, 0.9)) * randf_range(near, far)
+			spot = them + Vector3.BACK.rotated(Vector3.UP, round_ + _circling * randf_range(-0.4, 1.1)) * randf_range(near, far)
 		spot = RCWays.stand(_arena, spot, 8.0, not hide)
 		if not spot.is_finite():
 			continue
@@ -386,15 +402,15 @@ func _pick_spot(hide: bool) -> void:
 		var going := spot.distance_to(here)
 		var good: float = -out * (0.4 if hide else 1.0) - going * (0.35 if long else 0.9 if hide else 0.25) + randf() * 5.0
 		if moving: # rather on the way it's going already than back on itself
-			good += here.direction_to(spot).dot(moving.normalized()) * 9.0
-		if not hide and going < 6.0: # keep moving
-			good -= 8.0
+			good += here.direction_to(spot).dot(moving) * (6.0 if hide else 14.0)
+		if not hide and going < (11.0 if _flows else 6.0): # keep moving
+			good -= 16.0 if _flows else 8.0
 		if _on_wheels(): # which is easiest straight ahead, or straight back
 			good -= (1.0 - absf(here.direction_to(spot).dot(_robot.body.basis.z))) * (20.0 if hide else 10.0)
 		if not hide and _is_pinched(spot, them): # nobody could get by it to help
 			good -= 20.0
 		if _back_to.is_finite():
-			good += clampf(here.distance_to(_back_to) - spot.distance_to(_back_to), -20.0, 40.0) + out * 0.8
+			good += clampf(here.distance_to(_back_to) - spot.distance_to(_back_to), -20.0, 40.0) + out * 0.8 + going * 0.25
 		if moves_up:
 			good += clampf(from_them.length() - away, -10.0, 15.0)
 		var top := spot + Vector3.UP * (1.5 if hide else _gun_height)
@@ -412,10 +428,23 @@ func _pick_spot(hide: bool) -> void:
 				good -= 18.0
 		found.append([good, spot])
 	found.sort_custom(func(one: Array, other: Array) -> bool: return one[0] > other[0])
-	for i in mini(found.size(), 3): # the best there's a short way to: behind a wall can be a long way round
+	var least := INF
+	var best := 0
+	for i in mini(found.size(), 3): # the best there's a short way to, that it needn't turn round for: behind a wall can be a long way round
 		_go(found[i][1], 1.0)
-		if _left_to_go(here) < found[i][1].distance_to(here) * 1.6 + 6.0:
+		var extra := maxf(_left - found[i][1].distance_to(here) * 1.6 - 6.0, 0.0)
+		if moving and not hide and _way.size() > 1 and here.direction_to(_along(_way[0], 6.0)).dot(moving) < -0.3:
+			extra += 15.0
+		if extra < least:
+			least = extra
+			best = i
+		if extra <= 0.0:
 			break
+	if found and _goal != found[best][1]:
+		_go(found[best][1], 0.0)
+	var turned := from_them.signed_angle_to(_goal - them, Vector3.UP)
+	if absf(turned) > 0.15:
+		_circling = signf(turned)
 	if hide:
 		_cover = _goal if found and found[0][0] > -45.0 else Vector3.INF
 	_hold = randf_range(2.0, 4.0) if hide or _robot.guns.has_rails() else randf_range(1.0, 2.4) if _on_wheels() else randf_range(0.4, 1.4)
@@ -540,6 +569,10 @@ func _drive(delta: float) -> void:
 	var ahead := Vector2(body.basis.z.x, body.basis.z.z).normalized()
 	var moving := Vector2(body.linear_velocity.x, body.linear_velocity.z)
 	var rolling := moving.dot(ahead)
+	_still += delta
+	if moving.length() > 3.0:
+		_drift = Vector3(moving.x, 0, moving.y).normalized()
+		_still = 0.0
 	var to := _next_spot(here, absf(rolling))
 	var left := _left_to_go(here)
 	_left = left

@@ -23,6 +23,7 @@ class Seen:
 	var tried := 0.0 # seconds of the window
 	var since := 0.0
 	var way := 0.0 # which way it was last going
+	var turned := -INF # when that last changed
 	var side := 0.0 # and turning
 	var goal := Vector3.INF
 	var left := 0.0 # how far it had to go to that
@@ -55,6 +56,7 @@ class Watcher extends Node:
 	var aiming := {} # kind -> seconds it could see an enemy in reach, with its guns ready
 	var waits := {} # what a rail gun with somebody to shoot was waiting for -> seconds
 	var clean := {} # wheels, hover or legs -> the sums for what's said about Clean
+	var fighting := { lasted = 0.0, turns = 0, shuffles = 0, swings = 0, minds = 0 } # the same, only while they've an enemy
 	var doings := {} # what they were up to each time
 	var volleys := {} # kind -> how many times its plasma cannons have gone off, how many shells that was, and how many of those hurt anybody
 	var rails := {} # what became of each rail gun's shot -> how many
@@ -180,19 +182,27 @@ class Watcher extends Node:
 		sums.lived += delta
 		var rolling := robot.body.linear_velocity.dot(robot.body.basis.z)
 		var doing := "unsticking" if one.bot._backing > 0.0 else "fighting" if one.bot._enemy else "travelling"
+		if doing == "fighting":
+			fighting.lasted += delta
 		if absf(rolling) > 1.0:
 			if signf(rolling) == -one.way:
 				sums.flips += 1
+				if doing == "fighting":
+					fighting.turns += 1
+					fighting.shuffles += int(time - one.turned < 4.0)
+				one.turned = time
 				doings["back and forth, " + doing] = doings.get("back and forth, " + doing, 0) + 1
 			one.way = signf(rolling)
 		if absf(robot.body.angular_velocity.y) > 0.35:
 			if signf(robot.body.angular_velocity.y) == -one.side:
 				sums.swings += 1
+				fighting.swings += int(doing == "fighting")
 				doings["swings, " + doing] = doings.get("swings, " + doing, 0) + 1
 			one.side = signf(robot.body.angular_velocity.y)
 		if one.bot._goal != one.goal:
 			if one.goal.is_finite() and one.bot._goal.is_finite() and one.left > 6.0 and (one.goal - robot.body.position).angle_to(one.bot._goal - robot.body.position) > 0.8:
 				sums.minds += 1
+				fighting.minds += int(doing == "fighting")
 				doings["minds, " + doing] = doings.get("minds, " + doing, 0) + 1
 			one.goal = one.bot._goal
 		one.left = one.bot._left_to_go(robot.body.position)
@@ -348,6 +358,8 @@ class Watcher extends Node:
 		print("  harm done, for each minute alive: ", lived.keys().map(func(kind: String) -> String: return "%s %.2f" % [kind, 60.0 * harm.get(kind, 0.0) / lived[kind]]), "  for each minute with a shot: ", lived.keys().map(func(kind: String) -> String: return "%s %.2f" % [kind, 60.0 * harm.get(kind, 0.0) / maxf(aiming.get(kind, 0.0), 1.0)]), "  with a shot: ", lived.keys().map(func(kind: String) -> String: return "%s %.0f%%" % [kind, 100.0 * aiming.get(kind, 0.0) / lived[kind]]))
 		print("  harm done in all: ", harm)
 		print("  untidy while: ", doings)
+		var per := 60.0 / maxf(fighting.lasted, 1.0)
+		print("  fighting: a minute, back and forth %.2f  of them within 4 s of the last %.2f  swings %.2f  changes of mind %.2f  (%.0f s)" % [fighting.turns * per, fighting.shuffles * per, fighting.swings * per, fighting.minds * per, fighting.lasted])
 		for mover: String in clean:
 			var c: Dictionary = clean[mover]
 			print("  clean %s: a minute, back and forth %.1f  swings %.1f  changes of mind %.1f   idle %.1f%%  outnumbered %.1f%%  same target %.0f%%  (%.0f s)" % [mover, 60.0 * c.flips / c.lived, 60.0 * c.swings / c.lived, 60.0 * c.minds / c.lived, 100.0 * c.idle / c.lived, 100.0 * c.alone / maxf(c.fights, 1.0), 100.0 * c.same / maxf(c.paired, 1.0), c.lived])
