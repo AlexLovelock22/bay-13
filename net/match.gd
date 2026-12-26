@@ -23,6 +23,7 @@ class Player:
 	var design: PackedInt32Array
 	var tier := 1 # of their robot, and so of the tech points they're paid
 	var entry: RCArena.Entry
+	var bot_robot := "" # what RCBotRobots calls the one it has
 	var bot: RCWanderer
 	var kills := 0
 	var deaths := 0
@@ -40,6 +41,7 @@ class Player:
 	var rails := 0 # rail shots they have left, as far as we know
 	var reloading := 0.0
 	var reloads := 0
+	var was_reloading := false # and whether a bot was, last time anyone was told where it is
 	var news := PackedByteArray() # their state, if it hasn't been passed on yet
 
 var arena: RCArena
@@ -65,8 +67,6 @@ var _over := false
 var _ran := 0.0 # seconds this round's been going
 var _until_tell := 0.0
 
-static var _bot_robots: Array[Array] = [] # for each tier, the robots its bots take turns to have
-
 func _init(link: RCLink, peer: ENetMultiplayerPeer, most: int, fill: int, limit: int, minutes: float, mode := "deathmatch") -> void:
 	_mode = mode
 	_link = link
@@ -79,18 +79,10 @@ func _init(link: RCLink, peer: ENetMultiplayerPeer, most: int, fill: int, limit:
 	render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 func _ready() -> void:
-	if not _bot_robots:
-		for tier in range(1, RCTiers.COUNT + 1):
-			_bot_robots.append([RCLink.pack(raised(RCArena._heavy_tank(), tier)), RCLink.pack(raised(_smg_hover(), tier))])
 	arena = RCArena.new(RCTuning.new(), RCStage.new(), RCModes.MAP)
 	add_child(arena)
 	arena.spawned.connect(_on_spawned)
 	arena.open()
-
-static func _smg_hover() -> RCDesign:
-	var design := RCDesign.new()
-	design.from_data(JSON.parse_string(FileAccess.get_file_as_string(RCBuilder.TEST_ROBOT)).parts)
-	return design.connected()
 
 ## The same robot made of that tier's parts, less a gun or two if it'd be a better tier than that.
 static func raised(design: RCDesign, tier: int) -> RCDesign:
@@ -246,8 +238,9 @@ func _add_bots() -> void:
 			var i := 1
 			while players.any(func(p: Player) -> bool: return p.named == "Bot %d" % i):
 				i += 1
-			var mates := _on_team(team).filter(func(p: Player) -> bool: return p.bot != null).size()
-			var bot := _add(0, "Bot %d" % i, _bot_robots[home - 1][mates % _bot_robots[home - 1].size()], team)
+			var robot := RCBotRobots.wanted(home, _on_team(team).filter(func(p: Player) -> bool: return p.bot != null).map(func(p: Player) -> String: return p.bot_robot))
+			var bot := _add(0, "Bot %d" % i, RCBotRobots.packed(robot, home), team)
+			bot.bot_robot = robot
 			bot.bot = RCWanderer.new(bot.entry, arena)
 			_tell(func(to: int) -> void: _introduce(bot, to))
 
@@ -671,6 +664,12 @@ func _pass_on() -> void:
 		if player.bot and player.entry.robot:
 			var state := RCState.of(player.entry.robot, player.entry.controls, _time)
 			state.epoch = player.epoch
+			var guns := player.entry.robot.guns
+			var loads := guns != null and guns.reloading()
+			if loads and not player.was_reloading: # or to everyone playing, its rail guns would stay empty
+				player.reloads = (player.reloads + 1) & 63
+			player.was_reloading = loads
+			state.reloads = player.reloads
 			player.past.add(state)
 			player.news = state.to_bytes()
 		if player.news:

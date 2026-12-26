@@ -48,6 +48,19 @@ Just finished, and the newest things to break:
   Legs on one side need `LEG_GAP` blocks between them.
 - **SMGs**: tier 1 is quickest and weakest a shot, with the least shake, and each tier's slower and harder. Tier 5 is as slow as they should get.
   Only tier 1 has its own model so far (SG-01); the rest share the SG-12.
+- **Bots** (`net/wanderer.gd`): `STYLES` says how far off each gun likes to fight and whether it hides to reload. They find their way by a map of
+  everywhere robots can drive (`net/ways.gd`), worked out from what's solid when it's first needed, so moving things about needs nothing more. Its `ROOM`
+  can't be more than 6, or there's no way through the ship. After any change, `tools/watch_bots.gd` has them fight 6 a side without a picture, and says how often
+  they're stuck, touching, or seen while reloading, and what their thinking costs: about 20 µs a step each. More than that means fewer bots on the server.
+  Their robots all have one chassis with seven weapons on it, and only differ in what those are and what moves them (`plasma_wheels`): it, and which of them
+  each tier's teams have, are in `net/bot_robots.gd`. Tier 1 plasma ones have five, as seven would make them tier 2. After changing one, or what fits where, run `tools/check_bots.gd`.
+  They go round anyone on their team who's stopped to fight, by a second map that goes nearer to walls (`TIGHT`), and try not to stop where nobody could get by.
+  One that's holding others up moves up (`pressed`). None shoots till a gun's turned to them with nothing in front of its barrel (`_look_along`). Snipers stop to shoot,
+  and pick a part they can see: `SEAT` is how often that's the pilot seat, which is what makes them deadly. `watch_bots.gd` says how much harm each kind does.
+  They steer for as far along their way as they could go straight to (`RCWays.is_open`), get to a place before they pick another (`_is_there`), and go back to their team
+  if they're outnumbered (`_falls_back`). How tidy that looks is what `watch_bots.gd` calls clean. To weigh one gun against another, use its `--against` and `--set`.
+  Healers stand behind whoever they're with and out of the way of wherever anyone's heading (`_tend`); on a bridge, with no room, they go on ahead of them.
+  `watch_bots.gd` has no network in it: whatever players are told about bots (`_pass_on` in `net/match.gd`) has to be checked by joining a server.
 - **Balance** is counted in hits from an SMG of the part's own tier, up close: a cube 1.8, a hoverblade or the pilot seat 3, a wheel or an SMG 4, a nano healer or a rail
   gun 5, a leg or a plasma cannon 6, a tesla blade 8. `STEADY` in `build/tiers.gd` is the parts that keep that at every tier: not thrusters
   yet. A plasma shell does `plasma_direct` to the part it strikes and `plasma_damage` to what's round it, and grows as fast.

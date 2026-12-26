@@ -102,9 +102,6 @@ const PATHS := { # as RCRiver.PATHS
 	"south_end": [Vector2(-98, 130), ["bank", "south_bridge"]],
 	"south_bridge": [Vector2(0, 141), ["south_end", "+south_end"]],
 }
-const LANES := { "pass_n": "middle", "pass_s": "middle", "mouth": "middle", "hold_door": "middle", "hold": "middle", "hold_gap": "middle", "deck_end": "middle", "deck": "middle",
-	"climb": "top", "gap": "top", "bend": "top", "half_way": "top", "bend_too": "top", "climbed": "top", "top": "top", "north_end": "top", "north_bridge": "top",
-	"round": "bottom", "bank": "bottom", "south_end": "bottom", "south_bridge": "bottom" }
 ## How high the places that aren't on the ground are.
 const STANDS := { "hold_door": FLOOR, "hold": FLOOR, "hold_gap": FLOOR, "deck_end": FLOOR, "deck": FLOOR, "north_bridge": 76.2, "south_bridge": 28.3 }
 

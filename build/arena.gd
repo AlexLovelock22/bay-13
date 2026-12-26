@@ -34,6 +34,13 @@ class Entry:
 	var robot: RCRobot
 	var wait := 0.0
 	var follow: RCFollow # if it's driven on another computer: what we hear about it
+	var lane := "" # and if a bot has it, which way across it's taking, and who it's fighting: the rest of its team go by it (net/wanderer.gd)
+	var foe: RCRobot
+	var bound := Vector3.INF # and where it's off to, and how far that is
+	var to_go := INF
+	var heading := Vector2.ZERO # which way it's trying to go just now, as x and z, or nothing if it's where it wants to be
+	var fights := false # whether it's after somebody, even if it can't see them just now
+	var pressed := 0.0 # seconds more it knows that somebody's held up behind it
 
 signal spawned(entry: Entry)
 signal struck_you(shooter: RCRobot) # someone else's shot landed on you, as it looks from here

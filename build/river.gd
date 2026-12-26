@@ -55,7 +55,8 @@ const DARK := Color(0.18, 0.19, 0.21)
 const COVER := Color(0.55, 0.36, 0.16)
 const TEAM_COLORS := [Color(0.15, 0.35, 1.0), Color(1.0, 0.2, 0.12)] # YOURS, on the left, and theirs
 
-## The way bots go: places, and which of them they can drive between. Only the left side's: the right's are the same,
+## The main ways across: places, and which of them robots can drive between. Bots choose a way over by these and find their own way between them
+## (net/wanderer.gd), and on the yard no boulders are put on them. Only the left side's: the right's are the same,
 ## mirrored. Places with x 0 are in the middle and listed once. How high each is comes from the ground, or a bridge.
 const PATHS := {
 	"base": [Vector2(-280, 0), ["base_out"]],
@@ -77,11 +78,6 @@ const PATHS := {
 	"south_bridge": [Vector2(0, 247.5), ["south_end", "+south_end"]],
 }
 
-## Which way across each place is on. The base and the low ground in front of it are on all three.
-const LANES := { "mid_end": "middle", "mid_bridge": "middle", "fort_gate": "middle", "fort": "middle",
-	"north_way": "top", "nw_foot": "top", "nw_hill": "top", "north_end": "top", "north_bridge": "top",
-	"south_way": "bottom", "sw_foot": "bottom", "sw_hill": "bottom", "south_end": "bottom", "south_bridge": "bottom" }
-
 ## Goes over to another map. Arenas do it when they're made and opened, so there's only ever one in use.
 static func use(map: String) -> void:
 	if map == site:
@@ -102,9 +98,6 @@ static func use(map: String) -> void:
 	_ground_heights = was[0]
 	water_look = was[1]
 	water_node = was[2]
-
-static func lanes() -> Dictionary:
-	return RCYard.LANES if site == "yard" else LANES
 
 static var _noise: FastNoiseLite
 static var _massifs: FastNoiseLite # where the mountains are, under their ridges
