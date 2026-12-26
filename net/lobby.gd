@@ -9,6 +9,7 @@ const FILE := "user://multiplayer.cfg"
 const SECRET: Array[Key] = [KEY_UP, KEY_UP, KEY_DOWN, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_LEFT, KEY_RIGHT]
 const SETTLE := 3.0 # seconds your robot has to have been another tier before you change queues
 const SWAPPED := 1.2 # and if you picked another one here. The server won't hear of it sooner (RCServer.AGAIN)
+const HOST_PORT := RCLink.PORT + 1 # for one started here, as this computer may have another server running (tools/dev.ps1)
 const BOTS: Array[int] = [0, 3, 6] # each side made up to this many
 
 static var in_the_making := OS.is_debug_build() ## Not the game that people have: Advanced is hidden there.
@@ -383,11 +384,11 @@ func _host() -> void:
 		_served = wanted
 		# The same program, with no window. It closes by itself once everyone has gone.
 		var project := PackedStringArray() if OS.has_feature("template") else PackedStringArray(["--path", ProjectSettings.globalize_path("res://")])
-		_server = OS.create_process(OS.get_executable_path(), PackedStringArray(["--headless"]) + project + PackedStringArray(["--", "--serve", "--until-empty", "--port=%d" % RCLink.PORT, "--mode=" + _play_what, "--fill=%d" % _bots, "--wait=5"]))
+		_server = OS.create_process(OS.get_executable_path(), PackedStringArray(["--headless"]) + project + PackedStringArray(["--", "--serve", "--until-empty", "--port=%d" % HOST_PORT, "--mode=" + _play_what, "--fill=%d" % _bots, "--wait=5"]))
 		if _server < 0:
 			_says.text = "Couldn't start a server."
 			return
-	_connect_to("127.0.0.1")
+	_connect_to("127.0.0.1:%d" % HOST_PORT)
 
 func _join() -> void:
 	_connect_to(_address.text)

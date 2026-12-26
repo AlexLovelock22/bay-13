@@ -84,7 +84,7 @@ for winning and no tech points. Tech points come in tiers: you're paid the tier 
 to its robot's ranking, and `RANKS` and `MARKS` in `build/tiers.gd` say how much and what each tier takes), and a part is unlocked with points of its own tier. The server works it out, and it's kept on the player's own computer.
 
 PLAY joins our usual server (`USUAL` in `net/link.gd`), unless a `server.cfg` next to the game gives another. Under Advanced you can join any other, or start one on your own computer, which closes by
-itself once everyone has gone; others join with your address, if UDP port 8442 is let through to you. `server.bat` runs one on its own.
+itself once everyone has gone; others join with your address and `:8443` after it, if UDP port 8443 is let through to you. `server.bat` runs one on its own.
 In the game people have, Advanced is hidden until you press ↑ ↑ ↓ ↓ ← → ← → on that screen.
 
 `Host for a friend.bat` runs one that friends elsewhere can join: it asks the router to open the port while it runs, and says what they need to type.
@@ -95,6 +95,7 @@ The server decides what every shot does.
 
 There are two of everything, and they never touch: the live server, and one on your own computer for while the game's being made.
 `Development server.bat` starts yours: a database, the accounts service and a match server, with none of the live one's players in it. Ctrl+C stops it.
+Once that's been run on a computer, playing from Godot's editor starts it all as well, in a window down on the taskbar, and it stops when the game does.
 
 - The first time, it fetches PostgreSQL (390 MB). It needs the .NET 10 SDK: `winget install --id Microsoft.DotNet.SDK.10 --exact`. It's all kept in `builds/dev`: delete `builds/dev/data` for an empty database.
 - It makes `server.cfg`, so that PLAY joins your computer when the game's run from the project. Delete that to join the live server. It's never in Git, so
