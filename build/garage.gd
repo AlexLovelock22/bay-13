@@ -7,6 +7,8 @@ const SLOTS := 40
 const NAME_LENGTH := 24
 const OLD := "user://robot.json" # the only robot there was, before garages. It's copied in and left where it is
 
+static var changes := 0 ## Goes up whenever a robot's saved or deleted, for whoever keeps them anywhere else (build/account.gd).
+static var _changed := {} # key -> what changes was when that one last did
 static var _order: Array[String] = [] # each robot's key, which is its file's name
 static var _names := {} # key -> name
 static var _current := ""
@@ -45,6 +47,8 @@ static func store(key: String, parts: Array) -> bool:
 		push_warning("Couldn't save the robot: %s" % error_string(FileAccess.get_open_error()))
 		return false
 	file.close()
+	changes += 1
+	_changed[key] = changes
 	return DirAccess.rename_absolute(to + ".new", to) == OK
 
 ## Its parts, as RCDesign.from_data takes them. Empty if the file can't be read.
@@ -90,6 +94,7 @@ static func remove(key: String) -> void:
 		return
 	DirAccess.make_dir_recursive_absolute(_folder() + "deleted")
 	DirAccess.rename_absolute(path(key), _folder() + "deleted/" + key + ".json")
+	changes += 1
 	_order.remove_at(at)
 	_names.erase(key)
 	if _order.is_empty():
@@ -97,6 +102,47 @@ static func remove(key: String) -> void:
 	if _current == key:
 		_current = _order[mini(at, _order.size() - 1)]
 	_save_list()
+
+# --- For keeping them on the server too (build/account.gd) ---
+
+## Somebody else is playing: it'll look in their folder when it's next asked.
+static func forget() -> void:
+	_order.clear()
+	_names.clear()
+	_current = ""
+
+## Puts one here as it is on the server, whether or not there was one.
+static func put(key: String, named: String, parts: Array) -> bool:
+	_load()
+	_names[key] = named.left(NAME_LENGTH)
+	if not store(key, parts):
+		return false
+	if not key in _order:
+		_order.append(key)
+		_save_list()
+	return true
+
+## Keeps a copy of one with the deleted ones, for when there's no room for both of two different versions.
+static func set_aside(key: String) -> void:
+	DirAccess.make_dir_recursive_absolute(_folder() + "deleted")
+	DirAccess.copy_absolute(path(key), _folder() + "deleted/%s_%d.json" % [key, int(Time.get_unix_time_from_system())])
+
+## A number that's different whenever that one is.
+static func changed(key: String) -> int:
+	return _changed.get(key, 0)
+
+static func was_deleted(key: String) -> bool:
+	return FileAccess.file_exists(_folder() + "deleted/" + key + ".json")
+
+## Puts them in that order. Any it doesn't say go at the end, as they were.
+static func arrange(order: Array) -> void:
+	var made: Array[String] = []
+	for key: Variant in order + keys():
+		if key in _order and not key in made:
+			made.append(key)
+	if made != _order:
+		_order = made
+		_save_list()
 
 # --- Files ---
 

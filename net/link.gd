@@ -9,7 +9,7 @@ const PORT := 8442 # UDP
 const USUAL := "mc.sconch.cc:8442" # the server PLAY joins, unless a server.cfg says otherwise
 const LOADING := 30000 # ms the other side can say nothing: a game stops dead while it loads the map, longest the first time ever
 const RATE := 60.0 # times a second each robot's state is sent
-const NAME_LENGTH := 20
+const NAME_LENGTH := 32
 
 signal hello_heard(peer: int, version: int, named: String, design: PackedInt32Array)
 signal state_heard(peer: int, state: PackedByteArray)

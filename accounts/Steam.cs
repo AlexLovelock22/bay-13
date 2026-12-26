@@ -1,4 +1,6 @@
 using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
 
 namespace Bay13.Accounts;
 
@@ -33,5 +35,17 @@ public sealed partial class Steam(HttpClient http) {
 		if (!answer.IsSuccessStatusCode) throw new HttpRequestException($"Steam said {(int)answer.StatusCode}");
 		var lines = (await answer.Content.ReadAsStringAsync()).Split('\n').Select(line => line.Trim());
 		return lines.Contains("is_valid:true") ? who.Groups[1].Value : null;
+	}
+
+	/// What they're called on Steam just now, from their public page, which says so even if the rest of it's private. Null if it can't be
+	/// found out: that's no reason not to let them in.
+	public async Task<string?> Name(string who) {
+		try {
+			using var answer = await http.GetAsync($"https://steamcommunity.com/profiles/{who}/?xml=1");
+			if (!answer.IsSuccessStatusCode) return null;
+			return XDocument.Parse(await answer.Content.ReadAsStringAsync()).Root?.Element("steamID")?.Value;
+		} catch (Exception why) when (why is HttpRequestException or TaskCanceledException or XmlException) {
+			return null;
+		}
 	}
 }

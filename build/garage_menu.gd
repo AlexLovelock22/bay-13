@@ -37,6 +37,7 @@ var _sure := RCConfirm.new()
 var _pictures := {} # key -> [what it was taken of, the picture]
 var _to_fill: Array[Button] = [] # tiles still to be given their picture, one a frame
 var _version := -1
+var _stale := false # the robots along the bottom aren't what's in the garage any more
 
 var _open := false
 var _coming := 0.0 # 0 is the view from where you're standing, 1 is home's
@@ -427,6 +428,9 @@ func _process(delta: float) -> void:
 			_root.visible = show_it
 		if not covered and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: # whatever was over it has just closed
 			_take_over()
+		if _stale and can_swap():
+			_stale = false
+			_fill()
 		if _to_fill:
 			_fill_tile(_to_fill.pop_front())
 		if _message_left > 0.0:
@@ -634,6 +638,22 @@ func bring(key: String) -> void:
 		_pick(key)
 	else:
 		_builder.build(key)
+
+## What's in the garage was changed by something else (build/account.gd).
+func was_swapped() -> void:
+	_builder.was_swapped()
+	_stale = false
+	if _open:
+		_fill()
+		_measure()
+
+## The same, but it's only others that have changed.
+func was_added_to() -> void:
+	_stale = true
+
+## Whether the robot that's out can be swapped for another without getting in their way.
+func can_swap() -> bool:
+	return _open and not is_busy() and not _lobby.is_open()
 
 func _step(by: int) -> void:
 	var robots := RCGarage.keys()

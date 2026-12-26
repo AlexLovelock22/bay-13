@@ -96,7 +96,7 @@ The server decides what every shot does.
 There are two of everything, and they never touch: the live server, and one on your own computer for while the game's being made.
 `Development server.bat` starts yours: a database, the accounts service and a match server, with none of the live one's players in it. Ctrl+C stops it.
 
-- The first time, it fetches PostgreSQL (390 MB). It needs the .NET 8 SDK or newer. It's all kept in `builds/dev`: delete `builds/dev/data` for an empty database.
+- The first time, it fetches PostgreSQL (390 MB). It needs the .NET 10 SDK: `winget install --id Microsoft.DotNet.SDK.10 --exact`. It's all kept in `builds/dev`: delete `builds/dev/data` for an empty database.
 - It makes `server.cfg`, so that PLAY joins your computer when the game's run from the project. Delete that to join the live server. It's never in Git, so
   the game people have always joins the live one.
 - Signing in offers three test players as well as Steam. A live server can't: it won't start if it's asked to.
@@ -105,10 +105,13 @@ The live server only changes when a release is tagged, and gets the same code.
 
 ### Accounts
 
-`accounts/` is the service that knows who players are and what they have, in C#, with a PostgreSQL database. **The game doesn't use it yet.** Players sign in
-with Steam in their browser. The game only asks for things, such as printing a part: the service decides, by the prices in `accounts/rules.json`.
+`accounts/` is the service that knows who players are and what they have, in C#, with a PostgreSQL database. **So far the game only keeps robots there**, not points, bolts or parts. Players sign in
+with Steam in their browser, and are called what they're called on Steam from then on. The game only asks for things, such as printing a part: the service decides, by the prices in `accounts/rules.json`.
 
 - After changing a price or a tier, run `tools/export_rules.gd`. A server release stops if it's been forgotten.
+- To sign in, start your development server, run the game from the project, and go to Settings, Player. The page it opens has test players as well as Steam.
+  A `server.cfg` made before there were accounts needs `accounts="http://localhost:8480"` adding under `[join]`.
+- The live service's address goes in `ACCOUNTS` in `build/player.gd`. While that's empty, the game people have doesn't offer signing in.
 - To change the database, add a file to `accounts/sql`. Never change one that's been released.
 - `powershell -ExecutionPolicy Bypass -File tools\dev.ps1 -Check` checks it all, in a database of its own.
 

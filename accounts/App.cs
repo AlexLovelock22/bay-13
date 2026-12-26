@@ -14,7 +14,7 @@ public sealed record Printing(Guid Request, int Kind, int Many);
 /// What can be asked of it. The game asks in JSON, and browsers only for the pages under /signin.
 public static class App {
 	const string COOKIE = "bay13-signin";
-	const int NAME = 20; // as long as RCLink.NAME_LENGTH
+	const int NAME = 32; // as long as RCLink.NAME_LENGTH, and as Steam lets them be
 
 	/// Steam is what answers for it, when that's not to be the real one (check/).
 	public static WebApplication Build(Settings settings, HttpMessageHandler? steam = null) {
@@ -37,7 +37,7 @@ public static class App {
 		var app = builder.Build();
 		if (settings.Proxied) {
 			var from = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor, ForwardLimit = 1 };
-			from.KnownNetworks.Clear();
+			from.KnownIPNetworks.Clear();
 			from.KnownProxies.Clear();
 			app.UseForwardedHeaders(from);
 		}
@@ -94,7 +94,7 @@ public static class App {
 			}
 			if (who == null) return Pages.Failed("Steam didn't sign you in.");
 			on.Response.Cookies.Delete(COOKIE, new CookieOptions { Path = "/signin/" + id });
-			return await store.Finish(id, browser, "steam", who) ? Pages.Done() : Pages.Failed("That link's been used.", 410);
+			return await store.Finish(id, browser, "steam", who, Short(await steam.Name(who))) ? Pages.Done() : Pages.Failed("That link's been used.", 410);
 		});
 		if (settings.Pretend)
 			app.MapPost("/signin/{id}/pretend/{who:int:range(1,99)}", async (string id, int who, HttpContext on, Store store) =>
@@ -120,7 +120,7 @@ public static class App {
 		});
 		me.MapGet("", (HttpContext on, Store store) => store.Look(Account(on)));
 		me.MapPost("/name", async (Naming asked, HttpContext on, Store store) => {
-			var name = string.Concat((asked.Name ?? "").Where(letter => !char.IsControl(letter))).Trim();
+			var name = Clean(asked.Name);
 			if (name == "" || name.Length > NAME) throw new Trouble($"A name has to be 1 to {NAME} letters long");
 			await store.Rename(Account(on), name);
 			return await store.Look(Account(on));
@@ -141,6 +141,18 @@ public static class App {
 			await store.SignOut(Token(on));
 			return Results.NoContent();
 		});
+	}
+
+	static string Clean(string? name) => string.Concat((name ?? "").Where(letter => !char.IsControl(letter))).Trim();
+
+	/// As much of a Steam name as fits, or null if there's none.
+	static string? Short(string? name) {
+		var fits = "";
+		foreach (var letter in Clean(name).EnumerateRunes()) { // whole letters: an emoji cut in half can't be saved
+			if (fits.Length + letter.Utf16SequenceLength > NAME) break;
+			fits += letter;
+		}
+		return fits.Trim() is { Length: > 0 } some ? some : null;
 	}
 
 	static Guid Numbered(Guid request) => request != Guid.Empty ? request : throw new Trouble("That needs a number of its own");

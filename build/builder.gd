@@ -790,6 +790,12 @@ func was_deleted() -> void:
 	if not _testing:
 		_open_robot()
 
+## What's in the garage was changed by something else (build/account.gd), and the one that's out may not be what it was.
+func was_swapped() -> void:
+	_save_in = -1.0
+	_testing = false
+	_open_robot()
+
 ## Saves any changes now rather than in a moment.
 func keep() -> void:
 	if _save_in >= 0.0:

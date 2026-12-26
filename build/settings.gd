@@ -95,6 +95,7 @@ var _pages := {} # tab -> what's on it
 var _tab := "Graphics"
 var _away := false
 var _named := LineEdit.new()
+var _account_shown := Callable() # puts what it says about signing in right
 
 static func value(key: String) -> Variant:
 	if not _values:
@@ -224,6 +225,8 @@ func is_open() -> bool:
 func open() -> void:
 	_root.show()
 	_named.text = RCPlayer.named()
+	if _account_shown:
+		_account_shown.call()
 	_mark()
 	_show_tab(_tab)
 	$"../Camera".held = true
@@ -351,13 +354,53 @@ func _build() -> void:
 	_tabs.resized.connect(_centre)
 	get_viewport().size_changed.connect(_centre)
 
-## Other players see it. It's all there is to say who you are until the game's on Steam (build/player.gd).
+## Other players see it.
 func _add_name(into: Container) -> void:
 	_named.max_length = RCLink.NAME_LENGTH
 	RCLobby.style_field(_named)
 	_row(into, "Your name", "What everyone else in a match sees. It changes the next time you join one.").add_child(_named)
 	_named.focus_exited.connect(_keep_name)
 	_named.text_submitted.connect(func(_text: String) -> void: _named.release_focus())
+	if RCAccount.is_offered():
+		_add_account(into)
+
+func _add_account(into: Container) -> void:
+	var account: RCAccount = $"../Account"
+	var row := _row(into, "Steam account", "Keeps your robots on the server as well as on this computer, so they're there on any other you sign in on. Your name becomes your Steam one each time you sign in. Signing in is done on Steam's own page, in your web browser.")
+	var says := RCUi.text(16, RCInventory.QUIET, 600)
+	row.add_child(says)
+	var stop := _button(row, "Sign out", account.sign_out)
+	var go := _button(row, "Sign in", func() -> void:
+		if account.state in [RCAccount.ASKING, RCAccount.WAITING]:
+			account.cancel()
+		else:
+			account.start())
+	for button: Button in [stop, go]:
+		button.custom_minimum_size.x = 150
+		_paint(button, button == go)
+	var more := RCInventory._text(15, RCInventory.QUIET)
+	more.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	more.custom_minimum_size.x = 760
+	into.add_child(more)
+	var show_it := func() -> void:
+		var state := account.state
+		says.text = { RCAccount.ASKING: "One moment", RCAccount.WAITING: "Code  %s" % account.code, RCAccount.ARRIVING: "Getting your robots" }.get(state,
+			"" if state != RCAccount.IN else "Not saved to the server yet" if account.behind else "Signed in, robots saved")
+		says.add_theme_color_override("font_color", RCUi.AMBER if state == RCAccount.WAITING or account.behind and state == RCAccount.IN else RCInventory.QUIET)
+		go.visible = not state in [RCAccount.IN, RCAccount.ARRIVING]
+		go.text = "Cancel" if state in [RCAccount.ASKING, RCAccount.WAITING] else "Sign in again" if state == RCAccount.LAPSED else "Sign in with Steam"
+		stop.visible = state in [RCAccount.IN, RCAccount.LAPSED]
+		more.text = "Sign in on the page that's opened in your web browser. It should show the same code as here." if state == RCAccount.WAITING else account.trouble
+		more.visible = more.text != ""
+		_named.text = RCPlayer.named() if not _named.has_focus() else _named.text
+		_panel.reset_size()
+	account.changed.connect(show_it)
+	_account_shown = func() -> void: # nobody's swapped for somebody else in the middle of a match
+		for button: Button in [stop, go]:
+			button.disabled = $"../Drive".active
+			button.modulate.a = 0.35 if button.disabled else 1.0
+		show_it.call()
+	_account_shown.call_deferred()
 
 func _keep_name() -> void:
 	var to := _named.text.strip_edges()

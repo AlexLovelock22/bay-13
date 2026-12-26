@@ -4,6 +4,7 @@ extends Node3D
 
 var _asteroids: RCAsteroids
 var _settings := RCSettings.new()
+var _account := RCAccount.new()
 var _triangles := ""
 var _count_in := 0.0 # seconds till they're counted again
 
@@ -29,6 +30,17 @@ func _ready() -> void:
 	tutorial.name = "Tutorial"
 	garage.open(true)
 	add_child(tutorial) # it hears the keys before the garage and the bay do
+	_account.name = "Account"
+	_account.can_swap = func() -> bool: return not $Drive.active
+	_account.can_change = garage.can_swap
+	_account.leaving.connect($Builder.keep)
+	_account.arrived.connect(garage.was_swapped)
+	_account.swapped.connect(garage.was_swapped)
+	_account.fetched.connect(func(both: String) -> void:
+		garage.was_added_to()
+		if both:
+			$Builder._hud.say("%s was changed on another computer too, so you've got both" % both))
+	add_child(_account)
 	add_child(_settings) # last, so it hears the keys first
 
 func _exit_tree() -> void:

@@ -14,6 +14,7 @@ var failed = 0;
 void Is(string what, bool right) {
 	if (!right) failed++;
 	Console.WriteLine($"  {(right ? "ok    " : "WRONG ")} {what}");
+	if (!right && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true") Console.WriteLine($"::error title=Wrong::{what}"); // so it's on the run's own page, not only in its log
 }
 
 string Said(string name, string otherwise = "") => Environment.GetEnvironmentVariable("BAY13_DATABASE_" + name) is { Length: > 0 } said ? said : otherwise;
@@ -113,6 +114,7 @@ async Task Everything(Settings settings, PretendSteam steam, Store store) {
 		return (await (await Claim(one)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
 	}
 	var me = As(token);
+	Is("they're called what they are on Steam", (await me.GetFromJsonAsync<JsonElement>("/me")).GetProperty("name").GetString() == "Rabscuttle");
 	async Task<JsonElement> Mine(HttpClient whose) => await whose.GetFromJsonAsync<JsonElement>("/me");
 	long Bolts(JsonElement of) => of.GetProperty("bolts").GetInt64();
 	int Tech(JsonElement of, int tier) => of.GetProperty("tech")[tier - 1].GetInt32();
@@ -153,7 +155,20 @@ async Task Everything(Settings settings, PretendSteam steam, Store store) {
 	Is("a rush can't spend the same bolts twice", rush.Count(one => one.IsSuccessStatusCode) == most && Bolts(has) == rules.StartBolts - most * cost && Many(has, HOVER) == rules.Kinds[HOVER].Start + most);
 	Is("and nobody else is charged", Many(await Mine(me), HOVER) == rules.Kinds[HOVER].Start);
 	Is("names are kept", (await (await me.PostAsJsonAsync("/me/name", new { name = " Zoë\n " })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("name").GetString() == "Zoë");
-	Is("if they fit", (await me.PostAsJsonAsync("/me/name", new { name = new string('a', 21) })).StatusCode == HttpStatusCode.Conflict && (await me.PostAsJsonAsync("/me/name", new { name = " " })).StatusCode == HttpStatusCode.Conflict);
+	Is("if they fit", (await me.PostAsJsonAsync("/me/name", new { name = new string('a', 33) })).StatusCode == HttpStatusCode.Conflict && (await me.PostAsJsonAsync("/me/name", new { name = " " })).StatusCode == HttpStatusCode.Conflict);
+	async Task<string> Again(string? called) { // signing in with Steam again, after changing their name there
+		steam.Called = called;
+		var one = await Start();
+		var at = one.GetProperty("id").GetString()!;
+		var with = Browser();
+		await Press(with, $"/signin/{at}/steam", here);
+		await with.GetAsync(Back(at, Answer(at, WHO)));
+		var now = As((await (await Claim(one)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!);
+		return (await Mine(now)).GetProperty("name").GetString()!;
+	}
+	Is("until they sign in with another on Steam", await Again("Ann <3 \"The Brand\" & Co") == "Ann <3 \"The Brand\" & Co");
+	Is("as much of it as fits", await Again("1234567890123456789012345678901\U0001F916") == "1234567890123456789012345678901");
+	Is("and they still get in if Steam won't say", await Again(null) == "1234567890123456789012345678901" && await Again(" ") == "1234567890123456789012345678901");
 	Is("signing in again finds the same account", Bolts(await Mine(As(await Be(2)))) == Bolts(has));
 	await using (var on = NpgsqlDataSource.Create(own.ConnectionString)) {
 		await using var sums = on.CreateCommand("select count(*) from accounts a where bolts <> (select sum(bolts) from ledger l where l.account = a.id) or (select sum(t) from unnest(tech) t) <> (select sum(tech) from ledger l where l.account = a.id)");
@@ -209,8 +224,12 @@ static int Free() {
 /// Says yes only to what's signed "good".
 sealed class PretendSteam : HttpMessageHandler {
 	public bool Down;
+	public string? Called = "Rabscuttle"; // null: it won't say
 	protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage asked, CancellationToken stop) {
 		if (Down) throw new HttpRequestException("down");
+		if (asked.Method == HttpMethod.Get)
+			return Called == null ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : new HttpResponseMessage(HttpStatusCode.OK) {
+				Content = new StringContent($"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><profile>\n\t<steamID64>1</steamID64>\n\t<steamID><![CDATA[{Called}]]></steamID>\n</profile>") };
 		var said = HttpUtility.ParseQueryString(await asked.Content!.ReadAsStringAsync(stop));
 		var good = asked.RequestUri!.ToString() == "https://steamcommunity.com/openid/login" && said["openid.mode"] == "check_authentication" && said["openid.sig"] == "good";
 		return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent($"ns:http://specs.openid.net/auth/2.0\nis_valid:{(good ? "true" : "false")}\n") };

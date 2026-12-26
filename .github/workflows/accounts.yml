@@ -34,11 +34,20 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - name: Build it
+        run: |
+          if ! dotnet build accounts/check/Check.csproj > build.txt 2>&1; then
+            cat build.txt
+            grep -m 5 -E 'error' build.txt | sed 's/^/::error title=Build::/'
+            exit 1
+          fi
+          cat build.txt
+
       - name: Check it
         env:
           BAY13_DATABASE_NAME: bay13
           BAY13_DATABASE_PASSWORD: check
-        run: dotnet run --project accounts/check/Check.csproj
+        run: dotnet run --no-build --project accounts/check/Check.csproj
 
       - name: Docker image
         run: |

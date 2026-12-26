@@ -80,8 +80,8 @@ public sealed class Store(NpgsqlDataSource data, Rules rules) {
 		return await Say(on, "select 1 from signins where id = $1 and browser = $2 and account is null and until > now()", id, Hash(browser)).ExecuteScalarAsync() is 1;
 	}
 
-	/// That's who it is. Makes them an account if they've never been.
-	public Task<bool> Finish(string id, string browser, string provider, string subject) => Whole(async on => {
+	/// That's who it is. Makes them an account if they've never been. Named is what they're called there now, and here from now on, if it's known.
+	public Task<bool> Finish(string id, string browser, string provider, string subject, string? named = null) => Whole(async on => {
 		// The same person twice at once would make two accounts, so they go one after the other
 		await Say(on, "select pg_advisory_xact_lock(hashtextextended($1, 0))", provider + ":" + subject).ExecuteNonQueryAsync();
 		if (await Say(on, "select 1 from signins where id = $1 and browser = $2 and account is null and until > now() for update", id, Hash(browser)).ExecuteScalarAsync() is null)
@@ -89,12 +89,14 @@ public sealed class Store(NpgsqlDataSource data, Rules rules) {
 		if (await Say(on, "select account from identities where provider = $1 and subject = $2", provider, subject).ExecuteScalarAsync() is not long account) {
 			var tech = new int[rules.Tiers];
 			tech[0] = rules.StartTech;
-			account = (long)(await Say(on, "insert into accounts (named, bolts, tech) values ('Player', $1, $2) returning id", (long)rules.StartBolts, tech).ExecuteScalarAsync())!;
+			account = (long)(await Say(on, "insert into accounts (named, bolts, tech) values ($1, $2, $3) returning id", named ?? "Player", (long)rules.StartBolts, tech).ExecuteScalarAsync())!;
 			await Say(on, "insert into identities (provider, subject, account) values ($1, $2, $3)", provider, subject, account).ExecuteNonQueryAsync();
 			foreach (var (kind, about) in rules.Kinds.Where(one => one.Value.Start > 0))
 				await Say(on, "insert into owned (account, kind, many) values ($1, $2, $3)", account, kind, about.Start).ExecuteNonQueryAsync();
 			await Say(on, "insert into ledger (account, request, what, bolts, tier, tech) values ($1, $2, 'start', $3, 1, $4)", account, Guid.NewGuid(), (long)rules.StartBolts, rules.StartTech).ExecuteNonQueryAsync();
 		}
+		else if (named != null)
+			await Say(on, "update accounts set named = $2 where id = $1", account, named).ExecuteNonQueryAsync();
 		await Say(on, "update signins set account = $2 where id = $1", id, account).ExecuteNonQueryAsync();
 		return true;
 	});

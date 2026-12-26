@@ -149,6 +149,16 @@ static func start_over() -> void:
 	_first_parts()
 	_save()
 
+## Somebody else is playing: it'll look in their folder when it's next asked.
+static func forget() -> void:
+	tech = PackedInt32Array([START_TECH, 0, 0, 0, 0])
+	bolts = START_BOLTS
+	_known.clear()
+	_own.clear()
+	_needs.clear()
+	_loaded = false
+	version += 1
+
 ## What everyone starts with, and enough for every robot they'd already built.
 static func _first_parts() -> void:
 	_own.clear()

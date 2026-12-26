@@ -70,6 +70,7 @@ try {
 	$env:BAY13_PRETEND = 'yes'
 	$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 	$env:DOTNET_NOLOGO = '1'
+	if (-not (& dotnet --list-sdks | Where-Object { $_ -like '10.*' })) { throw 'The accounts service needs .NET 10. To get it: winget install --id Microsoft.DotNet.SDK.10 --exact' }
 
 	if ($Check) {
 		& dotnet run --project "$root\accounts\check\Check.csproj" -v q
@@ -82,7 +83,7 @@ try {
 		if (Get-NetUDPEndpoint -LocalPort $MATCHES -ErrorAction SilentlyContinue) {
 			Write-Host "There's a match server on this computer already, so that one's left as it is."
 		} else {
-			$started += Start-Process (Find-Godot) -ArgumentList (@('--headless', '--path', "`"$root`"", 'res://net/server.tscn', '--', "--port=$MATCHES") + $Options) -NoNewWindow -PassThru
+			$started += Start-Process (Find-Godot) -ArgumentList (@('--headless', '--path', "`"$root`"", 'res://net/server.tscn', '--', "--port=$MATCHES") + @($Options | Where-Object { $_ })) -NoNewWindow -PassThru
 		}
 		if (-not (Test-Path "$root\server.cfg")) { # which is never in Git, so the game people have can't get it
 			Set-Content "$root\server.cfg" "; PLAY joins this computer's development server, and so does signing in. Delete this file to join the live one.`r`n[join]`r`naddress=`"127.0.0.1:$MATCHES`"`r`naccounts=`"http://localhost:$ACCOUNTS`"" -Encoding ascii

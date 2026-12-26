@@ -66,8 +66,8 @@ Just finished, and the newest things to break:
   gun 5, a leg or a plasma cannon 6, a tesla blade 8. `STEADY` in `build/tiers.gd` is the parts that keep that at every tier: not thrusters
   yet. A plasma shell does `plasma_direct` to the part it strikes and `plasma_damage` to what's round it, and grows as fast.
 
-- **Accounts** (`accounts/`, in C#): signing in with Steam, and what players have, in PostgreSQL. The game doesn't use them yet: `build/stash.gd` still keeps it all.
-  Next are saved robots, then bolts and parts with matches paying through it, then the match server checking players own what they bring.
+- **Accounts** (`accounts/`, in C#): signing in with Steam, and what players have, in PostgreSQL. The game (`build/account.gd`) signs in and keeps robots there as well as on the player's computer, and always goes by the copy on the computer. Tech points, bolts and parts aren't there yet: `build/stash.gd` still keeps those. Where it is comes from `accounts` in `server.cfg`, or `ACCOUNTS` in `build/player.gd` for the live one, which is empty until there is one: nobody's offered signing in till then.
+  Next are bolts and parts with matches paying through it, then the match server checking players own what they bring.
   `Development server.bat` runs everything on this computer. The live server is Sconch's, and only gets what's released.
 
 ## What's next
