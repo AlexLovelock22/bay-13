@@ -34,6 +34,7 @@ const ROWS := {
 	"LIGHTING": [
 		["contact", "Contact shading", OFF_ON, true, "Soft darkening where surfaces meet. The river map has its own, which is always on."],
 		["glow", "Glow", OFF_ON, true, "Bright lights bleed a little into what's round them."],
+		["blur", "Motion blur", [["Off", 0.0], ["A little", 0.008], ["More", 0.016]], 0.0, "Smears whatever rushes past while you drive. Your own robot stays sharp, and building never has it."],
 		["shadows", "Shadows", [["Off", 0], ["Low", 1], ["High", 2]], 2, "Robots' shadows, and how sharp and far-reaching the map's are."],
 		["reflections", "Floor reflections", [["Off", 0.0], ["Low", 0.25], ["Medium", 0.5], ["High", 1.0]], 0.5, "The hangar mirrored in the build pad and the floor. It draws the room twice, so this is a costly one."],
 	],
@@ -193,6 +194,8 @@ func apply() -> void:
 	var drive := main.get_node_or_null("Drive") as RCDrive
 	environment.ssao_enabled = value("contact") and not (drive and drive.active) # it has its own (RCDrive._set_sky)
 	environment.glow_enabled = value("glow")
+	if drive and drive.active: # it puts it on and takes it off itself (RCDrive._set_sky)
+		RCMotionBlur.use($"../Camera", value("blur"))
 	if main.has_node("RobotLight"):
 		main.get_node("RobotLight").shadow_enabled = value("shadows") > 0
 	view.positional_shadow_atlas_size = lamp_shadows(drive and drive.active)

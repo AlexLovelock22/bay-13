@@ -274,6 +274,7 @@ func _set_sky(day: bool) -> void:
 	environment.fog_sky_affect = 0.0
 	# The canyon's contact shading is baked in, and robots there have RCRobot.shade_ground() instead: the real thing's slow.
 	environment.ssao_enabled = not day and RCSettings.value("contact")
+	RCMotionBlur.use(_camera, RCSettings.value("blur") if day else 0.0)
 	get_viewport().positional_shadow_atlas_size = RCSettings.lamp_shadows(day)
 	get_viewport().use_occlusion_culling = false # the canyon's Hider: costs more than it saves until there are trees and grass to hide
 
