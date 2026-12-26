@@ -1,0 +1,66 @@
+# Checks the accounts service (accounts/) against a real database whenever it changes, and publishes it for Docker when a tag such as
+# v12.1 is pushed, along with the game and the match server, or accounts-v12.1 for only this.
+name: Accounts
+on:
+  push:
+    branches: [main]
+    tags: ["v*", "accounts-v*"]
+    paths: ["accounts/**", ".github/workflows/accounts.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: accounts-${{ github.ref }}
+env:
+  IMAGE: ghcr.io/alexlovelock22/bay13-accounts
+
+jobs:
+  accounts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: bay13
+          POSTGRES_PASSWORD: check
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U bay13" --health-interval 2s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Check it
+        env:
+          BAY13_DATABASE_NAME: bay13
+          BAY13_DATABASE_PASSWORD: check
+        run: dotnet run --project accounts/check/Check.csproj
+
+      - name: Docker image
+        run: |
+          docker build -t accounts \
+            --label org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY \
+            --label org.opencontainers.image.revision=$GITHUB_SHA \
+            --label "org.opencontainers.image.description=The Bay 13 accounts service" accounts
+
+      - name: It starts
+        run: |
+          docker run -d --name accounts --network host -e BAY13_DATABASE_HOST=127.0.0.1 -e BAY13_DATABASE_PASSWORD=check -e BAY13_ADDRESS=https://accounts.example.com accounts
+          for i in $(seq 20); do curl -fsS http://127.0.0.1:8080/health && break; sleep 1; done
+          docker logs accounts
+          curl -fsS http://127.0.0.1:8080/health
+
+      - name: Publish
+        if: github.ref_type == 'tag'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for tag in "${GITHUB_REF_NAME#accounts-}" latest; do
+            docker tag accounts "$IMAGE:$tag"
+            docker push "$IMAGE:$tag"
+          done

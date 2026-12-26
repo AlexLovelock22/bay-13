@@ -80,6 +80,9 @@ jobs:
           ~/godot/godot --headless --path . --import > import.log 2>&1 || true
           ~/godot/godot --headless --path . --import > import.log 2>&1 || { tail -50 import.log; exit 1; }
 
+      - name: The accounts service has the same prices
+        run: ~/godot/godot --headless --path . --script res://tools/export_rules.gd -- --check
+
       - name: Export
         run: |
           mkdir -p builds/Bay13-Server

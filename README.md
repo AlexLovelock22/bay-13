@@ -90,6 +90,14 @@ In the game people have, Advanced is hidden until you press ↑ ↑ ↓ ↓ ← 
 `Host for a friend.bat` runs one that friends elsewhere can join: it asks the router to open the port while it runs, and says what they need to type.
 
 The server decides what every shot does.
+### Accounts
+
+`accounts/` is the service that knows who players are and what they have, in C#, with a PostgreSQL database. **The game doesn't use it yet.** Players sign in
+with Steam in their browser. The game only asks for things, such as printing a part: the service decides, by the prices in `accounts/rules.json`.
+
+- After changing a price or a tier, run `tools/export_rules.gd`. A server release stops if it's been forgotten.
+- To change the database, add a file to `accounts/sql`. Never change one that's been released.
+- `powershell -ExecutionPolicy Bypass -File tools\dev.ps1 -Check` checks it all, in a database of its own.
 
 ### Packaging it
 
@@ -110,7 +118,9 @@ they differ. GitHub then makes both halves from the same code:
   **don't delete old releases**.
 - **The server**, as `ghcr.io/alexlovelock22/bay13-server` (`.github/workflows/server.yml`). `docker/UNRAID.md` says how to run it.
 
-`server-v8.2` releases only the server, for a fix that doesn't need a new game.
+- **The accounts service**, as `ghcr.io/alexlovelock22/bay13-accounts` (`.github/workflows/accounts.yml`).
+
+`server-v8.2` releases only the server, for a fix that doesn't need a new game, and `accounts-v8.2` only the accounts service.
 
 Old copies of changed art stay behind in the older files. When they add up, the build says so: a tag such as `v8.3-fresh` starts again
 with all the art in new files, and everybody downloads the whole game once more. The older releases can go after that.

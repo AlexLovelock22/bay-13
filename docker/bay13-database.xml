@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Bay13-Database</Name>
+  <Repository>postgres:18</Repository>
+  <Registry>https://hub.docker.com/_/postgres</Registry>
+  <Network>bay13</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/AlexLovelock22/bay-13/issues</Support>
+  <Project>https://github.com/AlexLovelock22/bay-13</Project>
+  <Overview>PostgreSQL, for Bay 13's accounts. It has no port on purpose: only containers on the bay13 network can reach it. Make that network first: see docker/UNRAID.md.</Overview>
+  <Category>GameServers:</Category>
+  <ExtraParams>--restart=unless-stopped</ExtraParams>
+  <Config Name="Password" Target="POSTGRES_PASSWORD" Default="" Mode="" Description="A long one, made up for this, of letters and numbers only. It's only read the first time this starts: changing it here later does nothing" Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="Data" Target="/var/lib/postgresql" Default="/mnt/user/appdata/bay13-database" Mode="rw" Description="Everything in the database. Don't delete it" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/bay13-database</Config>
+  <Config Name="User" Target="POSTGRES_USER" Default="bay13" Mode="" Description="Leave this as it is" Type="Variable" Display="advanced" Required="true" Mask="false">bay13</Config>
+  <Config Name="Database" Target="POSTGRES_DB" Default="bay13" Mode="" Description="Leave this as it is" Type="Variable" Display="advanced" Required="true" Mask="false">bay13</Config>
+</Container>

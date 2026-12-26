@@ -1,0 +1,149 @@
+using System.Net;
+using System.Text.Json;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
+using Npgsql;
+
+namespace Bay13.Accounts;
+
+public sealed record Claiming(string Id, string Secret);
+public sealed record Naming(string Name);
+public sealed record Unlocking(Guid Request, int Kind);
+public sealed record Printing(Guid Request, int Kind, int Many);
+
+/// What can be asked of it. The game asks in JSON, and browsers only for the pages under /signin.
+public static class App {
+	const string COOKIE = "bay13-signin";
+	const int NAME = 20; // as long as RCLink.NAME_LENGTH
+
+	/// Steam is what answers for it, when that's not to be the real one (check/).
+	public static WebApplication Build(Settings settings, HttpMessageHandler? steam = null) {
+		var builder = WebApplication.CreateSlimBuilder();
+		builder.Logging.SetMinimumLevel(LogLevel.Information).AddFilter("Microsoft", LogLevel.Warning).AddFilter("Npgsql", LogLevel.Warning).AddFilter("System", LogLevel.Warning);
+		builder.WebHost.ConfigureKestrel(kestrel => {
+			kestrel.AddServerHeader = false;
+			kestrel.Limits.MaxRequestBodySize = 128 * 1024; // the biggest robot there can be is about 40
+		});
+		builder.Services.ConfigureHttpJsonOptions(json => json.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower);
+		var rules = new Rules();
+		builder.Services.AddSingleton(settings).AddSingleton(rules).AddSingleton(NpgsqlDataSource.Create(settings.Database)).AddSingleton<Store>().AddSingleton<Garage>();
+		builder.Services.AddSingleton(new Steam(new HttpClient(steam ?? new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(10) }));
+		builder.Services.AddRateLimiter(limits => {
+			limits.RejectionStatusCode = 429;
+			// The game asks every couple of seconds while it waits for somebody to sign in
+			limits.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(on => Limit(on, "", 240));
+			limits.AddPolicy("start", on => Limit(on, "start ", 20));
+		});
+		var app = builder.Build();
+		if (settings.Proxied) {
+			var from = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor, ForwardLimit = 1 };
+			from.KnownNetworks.Clear();
+			from.KnownProxies.Clear();
+			app.UseForwardedHeaders(from);
+		}
+		app.Use(async (on, next) => {
+			on.Response.Headers.CacheControl = "no-store";
+			on.Response.Headers.XContentTypeOptions = "nosniff";
+			on.Response.Headers["Referrer-Policy"] = "same-origin";
+			on.Response.Headers.ContentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://steamcommunity.com; frame-ancestors 'none'; base-uri 'none'";
+			try { await next(on); }
+			catch (Trouble why) when (!on.Response.HasStarted) { // it's no more than they were told they could do
+				on.Response.StatusCode = 409;
+				await on.Response.WriteAsJsonAsync(new { error = why.Message });
+			}
+		});
+		app.UseRateLimiter();
+
+		app.MapGet("/health", async (Store store) => await store.Works() ? Results.Ok(new { ok = true }) : Results.StatusCode(503));
+		SigningIn(app, settings);
+		Having(app);
+		return app;
+	}
+
+	static RateLimitPartition<string> Limit(HttpContext on, string what, int each) =>
+		RateLimitPartition.GetFixedWindowLimiter(what + (on.Connection.RemoteIpAddress ?? IPAddress.None), _ => new FixedWindowRateLimiterOptions { PermitLimit = each, Window = TimeSpan.FromMinutes(1) });
+
+	static void SigningIn(WebApplication app, Settings settings) {
+		// The game: start one, open the address in a browser, then keep asking whether it's worked
+		app.MapPost("/signin", async (Store store) => {
+			var (id, secret, code) = await store.Start();
+			return Results.Ok(new { id, secret, code, address = settings.At("/signin/" + id), seconds = (int)Store.SIGNING_IN.TotalSeconds });
+		}).RequireRateLimiting("start");
+		app.MapPost("/signin/claim", async (Claiming asked, Store store) => {
+			var (how, token) = await store.Claim(asked.Id ?? "", asked.Secret ?? "");
+			return how switch {
+				Store.Waiting.Done => Results.Ok(new { token }),
+				Store.Waiting.Still => Results.StatusCode(202),
+				_ => Results.Json(new { error = "That took too long. Try again" }, statusCode: 410),
+			};
+		});
+
+		// The browser
+		app.MapGet("/signin/{id}", async (string id, Store store) =>
+			await store.Code(id) is string code ? Pages.Ask(id, code, settings.Pretend) : Pages.Failed("That link's been used, or it's too old.", 410));
+		app.MapPost("/signin/{id}/steam", async (string id, HttpContext on, Store store) =>
+			await Take(on, id, store) is null ? Pages.Failed("That link's been used, or it's too old.", 410) : Results.Redirect(Steam.Page(settings.At($"/signin/{id}/back"), settings.At("/"))));
+		app.MapGet("/signin/{id}/back", async (string id, HttpContext on, Store store, Steam steam, ILogger<Steam> log) => {
+			var browser = on.Request.Cookies[COOKIE] ?? "";
+			if (!await store.IsTaken(id, browser)) return Pages.Failed("That link's been used, or it's from another browser.", 410);
+			string? who;
+			try { who = await steam.Who(on.Request.Query, settings.At($"/signin/{id}/back")); }
+			catch (Exception why) when (why is HttpRequestException or TaskCanceledException) {
+				log.LogWarning("Steam couldn't be asked: {Why}", why.Message);
+				return Pages.Failed("Steam isn't answering.", 502);
+			}
+			if (who == null) return Pages.Failed("Steam didn't sign you in.");
+			on.Response.Cookies.Delete(COOKIE, new CookieOptions { Path = "/signin/" + id });
+			return await store.Finish(id, browser, "steam", who) ? Pages.Done() : Pages.Failed("That link's been used.", 410);
+		});
+		if (settings.Pretend)
+			app.MapPost("/signin/{id}/pretend/{who:int:range(1,99)}", async (string id, int who, HttpContext on, Store store) =>
+				await Take(on, id, store) is string browser && await store.Finish(id, browser, "pretend", who.ToString()) ? Pages.Done() : Pages.Failed("That link's been used, or it's too old.", 410));
+
+		// Only from our own page, so nobody gets past the code without seeing it
+		async Task<string?> Take(HttpContext on, string id, Store store) {
+			if (on.Request.Headers.Origin != settings.At("")) return null;
+			var browser = Store.Secret();
+			if (!await store.Take(id, browser)) return null;
+			on.Response.Cookies.Append(COOKIE, browser, new CookieOptions { HttpOnly = true, Secure = settings.Address.Scheme == "https", SameSite = SameSiteMode.Lax, Path = "/signin/" + id, MaxAge = Store.SIGNING_IN });
+			return browser;
+		}
+	}
+
+	static void Having(WebApplication app) {
+		var me = app.MapGroup("/me").AddEndpointFilter(async (asked, next) => {
+			var token = Token(asked.HttpContext);
+			if (token == "" || await asked.HttpContext.RequestServices.GetRequiredService<Store>().Who(token) is not long account)
+				return Results.Json(new { error = "You need to sign in" }, statusCode: 401);
+			asked.HttpContext.Items["account"] = account;
+			return await next(asked);
+		});
+		me.MapGet("", (HttpContext on, Store store) => store.Look(Account(on)));
+		me.MapPost("/name", async (Naming asked, HttpContext on, Store store) => {
+			var name = string.Concat((asked.Name ?? "").Where(letter => !char.IsControl(letter))).Trim();
+			if (name == "" || name.Length > NAME) throw new Trouble($"A name has to be 1 to {NAME} letters long");
+			await store.Rename(Account(on), name);
+			return await store.Look(Account(on));
+		});
+		me.MapPost("/unlock", (Unlocking asked, HttpContext on, Store store) => store.Unlock(Account(on), Numbered(asked.Request), asked.Kind));
+		me.MapPost("/print", (Printing asked, HttpContext on, Store store) => store.Print(Account(on), Numbered(asked.Request), asked.Kind, asked.Many));
+		me.MapGet("/robots", (HttpContext on, Garage garage) => garage.List(Account(on)));
+		me.MapGet("/robots/{key}", async (string key, HttpContext on, Garage garage) => await garage.Get(Account(on), key) is Robot robot ? Results.Ok(robot) : Results.NotFound());
+		me.MapPut("/robots/{key}", async (string key, Putting asked, HttpContext on, Garage garage) =>
+			await garage.Put(Account(on), key, asked) is long revision ? Results.Ok(new { revision }) : Results.StatusCode(412));
+		me.MapDelete("/robots/{key}", async (string key, long seen, HttpContext on, Garage garage) =>
+			Results.StatusCode(await garage.Remove(Account(on), key, seen) ? 204 : 412));
+		me.MapPut("/order", async (Ordering asked, HttpContext on, Garage garage) => {
+			await garage.Arrange(Account(on), asked.Order);
+			return Results.NoContent();
+		});
+		me.MapPost("/signout", async (HttpContext on, Store store) => {
+			await store.SignOut(Token(on));
+			return Results.NoContent();
+		});
+	}
+
+	static Guid Numbered(Guid request) => request != Guid.Empty ? request : throw new Trouble("That needs a number of its own");
+	static long Account(HttpContext on) => (long)on.Items["account"]!;
+	static string Token(HttpContext on) => on.Request.Headers.Authorization.ToString() is var said && said.StartsWith("Bearer ") ? said[7..] : "";
+}

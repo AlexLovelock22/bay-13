@@ -1,0 +1,218 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Web;
+using Bay13.Accounts;
+using Npgsql;
+
+// Checks the accounts service against a real database, which it makes for itself and then drops, and a pretend Steam. Nothing it does
+// leaves this computer. "tools\dev.ps1 -Check" runs it here, and .github/workflows/accounts.yml before a release.
+
+const string LOGIN = "https://steamcommunity.com/openid/login";
+var failed = 0;
+void Is(string what, bool right) {
+	if (!right) failed++;
+	Console.WriteLine($"  {(right ? "ok    " : "WRONG ")} {what}");
+}
+
+string Said(string name, string otherwise = "") => Environment.GetEnvironmentVariable("BAY13_DATABASE_" + name) is { Length: > 0 } said ? said : otherwise;
+var main = new NpgsqlConnectionStringBuilder { Host = Said("HOST", "127.0.0.1"), Port = int.Parse(Said("PORT", "5432")), Database = Said("NAME", "postgres"), Username = Said("USER", "bay13"), Password = Said("PASSWORD") };
+var own = new NpgsqlConnectionStringBuilder(main.ConnectionString) { Database = "bay13_check_" + Guid.NewGuid().ToString("N")[..8] };
+await using var maker = NpgsqlDataSource.Create(main.ConnectionString);
+await using (var make = maker.CreateCommand($"create database {own.Database}")) await make.ExecuteNonQueryAsync();
+try {
+	var steam = new PretendSteam();
+	var port = Free();
+	var settings = new Settings { Database = own.ConnectionString, Address = new Uri($"http://localhost:{port}"), Pretend = true }.Checked();
+	var app = App.Build(settings, steam);
+	app.Urls.Add($"http://localhost:{port}");
+	var store = app.Services.GetRequiredService<Store>();
+	await Task.WhenAll(store.Update(), store.Update()); // two copies starting at once
+	await store.Update(); // and again, when there's nothing to do
+	await app.StartAsync();
+	await Everything(settings, steam, store);
+	await app.StopAsync();
+	await app.DisposeAsync();
+} finally {
+	NpgsqlConnection.ClearAllPools();
+	await using var drop = maker.CreateCommand($"drop database {own.Database} with (force)");
+	await drop.ExecuteNonQueryAsync();
+}
+Console.WriteLine(failed == 0 ? "CHECK PASSED" : $"CHECK FAILED: {failed} wrong");
+return failed == 0 ? 0 : 1;
+
+async Task Everything(Settings settings, PretendSteam steam, Store store) {
+	var game = new HttpClient { BaseAddress = settings.Address };
+	HttpClient Browser() => new(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = settings.Address };
+	async Task<HttpResponseMessage> Press(HttpClient browser, string at, string? origin) {
+		var press = new HttpRequestMessage(HttpMethod.Post, at);
+		if (origin != null) press.Headers.Add("Origin", origin);
+		return await browser.SendAsync(press);
+	}
+	var here = settings.At("");
+	async Task<JsonElement> Start() => await (await game.PostAsync("/signin", null)).Content.ReadFromJsonAsync<JsonElement>();
+	Task<HttpResponseMessage> Claim(JsonElement one, string? secret = null) => game.PostAsJsonAsync("/signin/claim", new { id = one.GetProperty("id").GetString(), secret = secret ?? one.GetProperty("secret").GetString() });
+	Dictionary<string, string> Answer(string id, string who) => new() {
+		["openid.ns"] = "http://specs.openid.net/auth/2.0", ["openid.mode"] = "id_res", ["openid.op_endpoint"] = LOGIN,
+		["openid.claimed_id"] = "https://steamcommunity.com/openid/id/" + who, ["openid.identity"] = "https://steamcommunity.com/openid/id/" + who,
+		["openid.return_to"] = settings.At($"/signin/{id}/back"), ["openid.response_nonce"] = "2026-12-26T00:00:00Zabc", ["openid.assoc_handle"] = "1234567890",
+		["openid.signed"] = "signed,op_endpoint,claimed_id,identity,return_to,response_nonce,assoc_handle", ["openid.sig"] = "good",
+	};
+	string Back(string id, Dictionary<string, string> said) => $"/signin/{id}/back?" + string.Join("&", said.Select(one => one.Key + "=" + Uri.EscapeDataString(one.Value)));
+
+	Console.WriteLine("Signing in with Steam");
+	Is("it's well", (await game.GetAsync("/health")).IsSuccessStatusCode);
+	var first = await Start();
+	var id = first.GetProperty("id").GetString()!;
+	var browser = Browser();
+	var page = await browser.GetAsync("/signin/" + id);
+	Is("the page shows the game's code", (await page.Content.ReadAsStringAsync()).Contains(first.GetProperty("code").GetString()!));
+	Is("the game's told to wait", (await Claim(first)).StatusCode == HttpStatusCode.Accepted);
+	Is("another site can't press the button", (await Press(browser, $"/signin/{id}/steam", "https://example.com")).StatusCode == HttpStatusCode.Gone);
+	Is("nor can one that won't say where it is", (await Press(browser, $"/signin/{id}/steam", null)).StatusCode == HttpStatusCode.Gone);
+	var sent = await Press(browser, $"/signin/{id}/steam", here);
+	var asked = HttpUtility.ParseQueryString(sent.Headers.Location?.Query ?? "");
+	Is("the button goes to Steam", sent.StatusCode == HttpStatusCode.Redirect && sent.Headers.Location!.ToString().StartsWith(LOGIN + "?") && asked["openid.return_to"] == settings.At($"/signin/{id}/back"));
+
+	const string WHO = "76561190000000001";
+	async Task<bool> Refuses(Action<Dictionary<string, string>> change, HttpClient? from = null, string extra = "") {
+		var said = Answer(id, WHO);
+		change(said);
+		var got = await (from ?? browser).GetAsync(Back(id, said) + extra);
+		return !got.IsSuccessStatusCode && (await Claim(first)).StatusCode == HttpStatusCode.Accepted;
+	}
+	Is("an answer Steam didn't sign is refused", await Refuses(said => said["openid.sig"] = "forged"));
+	Is("so is one from another site", await Refuses(said => said["openid.op_endpoint"] = "https://example.com/openid/login"));
+	Is("and one about somebody at another site", await Refuses(said => said["openid.claimed_id"] = said["openid.identity"] = "https://example.com/openid/id/" + WHO));
+	Is("and one that was for another site", await Refuses(said => said["openid.return_to"] = "https://example.com/"));
+	Is("and one that isn't signed all through", await Refuses(said => said["openid.signed"] = "signed,op_endpoint,return_to"));
+	Is("and one that says two things", await Refuses(_ => { }, extra: "&openid.claimed_id=https%3A%2F%2Fsteamcommunity.com%2Fopenid%2Fid%2F76561190000000002"));
+	Is("and somebody saying no", await Refuses(said => said["openid.mode"] = "cancel"));
+	Is("another browser can't finish it", await Refuses(_ => { }, Browser()));
+	steam.Down = true;
+	Is("it survives Steam being down", await Refuses(_ => { }));
+	steam.Down = false;
+	Is("a real one works", (await browser.GetAsync(Back(id, Answer(id, WHO)))).IsSuccessStatusCode);
+	Is("once", !(await browser.GetAsync(Back(id, Answer(id, WHO)))).IsSuccessStatusCode);
+	Is("the wrong game can't have it", (await Claim(first, new string('0', 64))).StatusCode == HttpStatusCode.Gone);
+	var token = (await (await Claim(first)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
+	Is("the right one can", token.Length == 64);
+	Is("once", (await Claim(first)).StatusCode == HttpStatusCode.Gone);
+
+	Console.WriteLine("What they have");
+	HttpClient As(string with) {
+		var made = new HttpClient { BaseAddress = settings.Address };
+		made.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", with);
+		return made;
+	}
+	async Task<string> Be(int who) {
+		var one = await Start();
+		var at = one.GetProperty("id").GetString();
+		await Press(Browser(), $"/signin/{at}/pretend/{who}", here);
+		return (await (await Claim(one)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
+	}
+	var me = As(token);
+	async Task<JsonElement> Mine(HttpClient whose) => await whose.GetFromJsonAsync<JsonElement>("/me");
+	long Bolts(JsonElement of) => of.GetProperty("bolts").GetInt64();
+	int Tech(JsonElement of, int tier) => of.GetProperty("tech")[tier - 1].GetInt32();
+	int Many(JsonElement of, int kind) => of.GetProperty("own").TryGetProperty(kind.ToString(), out var many) ? many.GetInt32() : 0;
+	Task<HttpResponseMessage> Print(HttpClient whose, int kind, int many, Guid? request = null) => whose.PostAsJsonAsync("/me/print", new { request = request ?? Guid.NewGuid(), kind, many });
+	Task<HttpResponseMessage> Unlock(HttpClient whose, int kind, Guid? request = null) => whose.PostAsJsonAsync("/me/unlock", new { request = request ?? Guid.NewGuid(), kind });
+	var rules = new Rules();
+	const int WHEEL = 2, HOVER = 3, PLASMA = 5;
+
+	Is("nobody gets in without signing in", (await game.GetAsync("/me")).StatusCode == HttpStatusCode.Unauthorized && (await As(new string('0', 64)).GetAsync("/me")).StatusCode == HttpStatusCode.Unauthorized);
+	var has = await Mine(me);
+	Is("they start with what the game gives", Bolts(has) == rules.StartBolts && Tech(has, 1) == rules.StartTech && Many(has, WHEEL) == rules.Kinds[WHEEL].Start && rules.Kinds[WHEEL].Start > 0);
+	var once = Guid.NewGuid();
+	await Print(me, WHEEL, 3, once);
+	await Print(me, WHEEL, 3, once);
+	has = await Mine(me);
+	Is("asking twice prints once", Many(has, WHEEL) == rules.Kinds[WHEEL].Start + 3 && Bolts(has) == rules.StartBolts - 3 * rules.Kinds[WHEEL].Bolts);
+	Is("but not for something else", (await Print(me, HOVER, 3, once)).StatusCode == HttpStatusCode.Conflict);
+	Is("they can't print without a blueprint", (await Print(me, PLASMA, 1)).StatusCode == HttpStatusCode.Conflict);
+	Is("or what never runs out", (await Print(me, 1, 1)).StatusCode == HttpStatusCode.Conflict);
+	Is("or none, or fewer", (await Print(me, WHEEL, 0)).StatusCode == HttpStatusCode.Conflict && (await Print(me, WHEEL, -5)).StatusCode == HttpStatusCode.Conflict);
+	Is("or more than they can pay for", (await Print(me, WHEEL, 900)).StatusCode == HttpStatusCode.Conflict);
+	Is("or what there isn't", (await Print(me, 77, 1)).StatusCode == HttpStatusCode.Conflict);
+	await Unlock(me, PLASMA);
+	has = await Mine(me);
+	Is("unlocking takes tech points", Tech(has, 1) == rules.StartTech - rules.Kinds[PLASMA].Tech && has.GetProperty("known").EnumerateArray().Any(one => one.GetInt32() == PLASMA));
+	Is("once", (await Unlock(me, PLASMA)).StatusCode == HttpStatusCode.Conflict);
+	Is("not without what's before it", (await Unlock(me, 200 + WHEEL)).StatusCode == HttpStatusCode.Conflict);
+	Is("or without that tier's points", (await Unlock(me, 100 + WHEEL)).StatusCode == HttpStatusCode.Conflict);
+	Is("then it can be printed", (await Print(me, PLASMA, 1)).IsSuccessStatusCode);
+	Is("nothing refused was charged for", Bolts(await Mine(me)) == Bolts(has) - rules.Kinds[PLASMA].Bolts);
+
+	var other = As(await Be(2));
+	var cost = rules.Kinds[HOVER].Bolts;
+	var most = rules.StartBolts / cost;
+	var rush = await Task.WhenAll(Enumerable.Range(0, most + 10).Select(_ => Print(other, HOVER, 1)));
+	has = await Mine(other);
+	Is("a rush can't spend the same bolts twice", rush.Count(one => one.IsSuccessStatusCode) == most && Bolts(has) == rules.StartBolts - most * cost && Many(has, HOVER) == rules.Kinds[HOVER].Start + most);
+	Is("and nobody else is charged", Many(await Mine(me), HOVER) == rules.Kinds[HOVER].Start);
+	Is("names are kept", (await (await me.PostAsJsonAsync("/me/name", new { name = " Zoë\n " })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("name").GetString() == "Zoë");
+	Is("if they fit", (await me.PostAsJsonAsync("/me/name", new { name = new string('a', 21) })).StatusCode == HttpStatusCode.Conflict && (await me.PostAsJsonAsync("/me/name", new { name = " " })).StatusCode == HttpStatusCode.Conflict);
+	Is("signing in again finds the same account", Bolts(await Mine(As(await Be(2)))) == Bolts(has));
+	await using (var on = NpgsqlDataSource.Create(own.ConnectionString)) {
+		await using var sums = on.CreateCommand("select count(*) from accounts a where bolts <> (select sum(bolts) from ledger l where l.account = a.id) or (select sum(t) from unnest(tech) t) <> (select sum(tech) from ledger l where l.account = a.id)");
+		Is("the ledger adds up to what everyone has", (long)(await sums.ExecuteScalarAsync())! == 0);
+		await using var bare = on.CreateCommand($"select count(*) from sessions where encode(token, 'hex') = '{token.ToLower()}'");
+		Is("the database doesn't have what signs them in", (long)(await bare.ExecuteScalarAsync())! == 0);
+	}
+	Console.WriteLine("Their robots");
+	int[][] parts = [[3, 0, 0], [0, 0, 1, 0, 0, 0], [1, 0, 0, 1, 0, 0]];
+	async Task<(HttpStatusCode, long)> Put(HttpClient whose, string key, object what, long seen, string name = "Robot 1") {
+		var got = await whose.PutAsJsonAsync("/me/robots/" + key, new { name, parts = what, @base = seen });
+		return (got.StatusCode, got.IsSuccessStatusCode ? (await got.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("revision").GetInt64() : 0);
+	}
+	async Task<JsonElement> Garage(HttpClient whose) => await whose.GetFromJsonAsync<JsonElement>("/me/robots");
+	Is("a new garage is empty", (await Garage(me)).GetProperty("revision").GetInt64() == 0);
+	var (_, one) = await Put(me, "robot-aa", parts, 0);
+	var back = await me.GetFromJsonAsync<JsonElement>("/me/robots/robot-aa");
+	Is("a robot comes back as it was", one == 1 && back.GetProperty("parts").GetRawText().Replace(" ", "") == JsonSerializer.Serialize(parts) && back.GetProperty("name").GetString() == "Robot 1");
+	var (_, two) = await Put(me, "robot-aa", parts, one, "Renamed");
+	Is("it can be changed by whoever's up to date", two > one);
+	Is("and not by whoever isn't", (await Put(me, "robot-aa", parts, one)).Item1 == HttpStatusCode.PreconditionFailed && (await Put(me, "robot-aa", parts, 0)).Item1 == HttpStatusCode.PreconditionFailed);
+	Is("nobody else can see it", (await other.GetAsync("/me/robots/robot-aa")).StatusCode == HttpStatusCode.NotFound && (await Garage(other)).GetProperty("all").GetArrayLength() == 0);
+	Is("or delete it", (await other.DeleteAsync($"/me/robots/robot-aa?seen={two}")).IsSuccessStatusCode && (await Garage(me)).GetProperty("all").GetArrayLength() == 1);
+	Is("deleting needs them to be up to date too", (await me.DeleteAsync($"/me/robots/robot-aa?seen={one}")).StatusCode == HttpStatusCode.PreconditionFailed);
+	Is("then it goes", (await me.DeleteAsync($"/me/robots/robot-aa?seen={two}")).StatusCode == HttpStatusCode.NoContent && (await me.GetAsync("/me/robots/robot-aa")).StatusCode == HttpStatusCode.NotFound);
+	object[] bad = ["no", Array.Empty<int[]>(), new object[] { new object[] { 1, "2", 3 } }, new object[] { new[] { 1, 2 } }, new object[] { new[] { 1, 2, 99999 } }, Enumerable.Repeat(new[] { 0, 0, 1, 0, 0, 0 }, 1602).ToArray()];
+	Is("only robots can be put there", (await Task.WhenAll(bad.Select(what => Put(me, "robot-bb", what, 0)))).All(got => got.Item1 == HttpStatusCode.Conflict));
+	Is("with proper keys and names", (await Put(me, "robot-A.B", parts, 0)).Item1 == HttpStatusCode.Conflict && (await Put(me, "robot-bb", parts, 0, "")).Item1 == HttpStatusCode.Conflict);
+	Is("the biggest there can be fits", (await Put(me, "robot-big", Enumerable.Repeat(new[] { -12, -12, 24, 418, 13, 23 }, 1601).ToArray(), 0)).Item1 == HttpStatusCode.OK);
+	var filled = await Task.WhenAll(Enumerable.Range(0, 45).Select(i => Put(me, $"robot-{i}", parts, 0)));
+	Is("there's room for 40", filled.Count(got => got.Item1 == HttpStatusCode.OK) == 39 && (await Garage(me)).GetProperty("all").GetArrayLength() == 40);
+	await me.PutAsJsonAsync("/me/order", new { order = new[] { "robot-5", "robot-big" } });
+	Is("their order's kept", (await Garage(me)).GetProperty("order").EnumerateArray().Select(key => key.GetString()).SequenceEqual(["robot-5", "robot-big"]));
+
+	await me.PostAsync("/me/signout", null);
+	Is("signing out works", (await me.GetAsync("/me")).StatusCode == HttpStatusCode.Unauthorized);
+
+	Console.WriteLine("How it's set up");
+	bool Wrong(string address, bool pretend) {
+		try { new Settings { Database = "", Address = new Uri(address), Pretend = pretend }.Checked(); return false; } catch (Trouble) { return true; }
+	}
+	Is("no test players on a live server", Wrong("https://accounts.example.com", true) && !Wrong("https://accounts.example.com", false));
+	Is("and none of it without https", Wrong("http://accounts.example.com", false));
+	Is("there's an end to how often anyone can ask", (await Task.WhenAll(Enumerable.Range(0, 30).Select(_ => game.PostAsync("/signin", null)))).Any(one => (int)one.StatusCode == 429));
+}
+
+static int Free() {
+	using var on = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+	on.Start();
+	return ((IPEndPoint)on.LocalEndpoint).Port;
+}
+
+/// Says yes only to what's signed "good".
+sealed class PretendSteam : HttpMessageHandler {
+	public bool Down;
+	protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage asked, CancellationToken stop) {
+		if (Down) throw new HttpRequestException("down");
+		var said = HttpUtility.ParseQueryString(await asked.Content!.ReadAsStringAsync(stop));
+		var good = asked.RequestUri!.ToString() == "https://steamcommunity.com/openid/login" && said["openid.mode"] == "check_authentication" && said["openid.sig"] == "good";
+		return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent($"ns:http://specs.openid.net/auth/2.0\nis_valid:{(good ? "true" : "false")}\n") };
+	}
+}

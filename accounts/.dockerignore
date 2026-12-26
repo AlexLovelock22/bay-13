@@ -1,0 +1,5 @@
+bin
+obj
+check
+**/bin
+**/obj

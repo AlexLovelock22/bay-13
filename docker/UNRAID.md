@@ -34,3 +34,79 @@ For 64-bit Intel or AMD. It needs no graphics card and keeps no files. You only 
 ```sh
 docker run -d --name bay13-server --restart unless-stopped -p 8442:8442/udp ghcr.io/alexlovelock22/bay13-server
 ```
+
+# The database
+
+For players' accounts, which the accounts service below looks after. **The game doesn't use either yet, so neither's needed until it does.** It's the
+official PostgreSQL, so there's nothing of ours in it to build. It can't be reached from the internet or the home network, only by containers on a Docker network of its own.
+**Don't open a port for it.**
+
+1. **Keep Docker networks.** In Settings, Docker, with Advanced View on, **Preserve user defined networks** should be **Yes**. Docker has to be
+   stopped to change it, which stops everything else in it for a moment.
+
+2. **Make the network and get the template.** In Unraid's terminal:
+
+   ```sh
+   docker network create bay13
+   curl -fsSL -o /boot/config/plugins/dockerMan/templates-user/my-Bay13-Database.xml https://raw.githubusercontent.com/AlexLovelock22/bay-13/main/docker/bay13-database.xml
+   ```
+
+3. **Make up a password.** This prints a good one. Keep it in a password manager: the accounts service will need it too. Don't put it in chat or on GitHub.
+
+   ```sh
+   openssl rand -hex 24
+   ```
+
+4. **Add it.** Docker tab, **Add Container**, and pick **Bay13-Database** in the Template list. Paste in the password, then **Apply**.
+
+5. **Check it.** This should say `accepting connections`:
+
+   ```sh
+   docker exec Bay13-Database pg_isready -U bay13 -d bay13
+   ```
+
+Leave the repository at `postgres:18`. Small updates to 18 are fine, but 19 can't read 18's files without moving them across first.
+
+## Backing it up
+
+Copying its folder while it runs can make a broken copy, so have it write its own. Install **User Scripts** from the Apps tab, add
+this as a new script, and set it to run daily. It keeps two weeks of them.
+
+```sh
+#!/bin/bash
+set -e
+to=/mnt/user/appdata/bay13-backups
+umask 077
+mkdir -p "$to"
+file="$to/bay13-$(date +%F).dump"
+docker exec Bay13-Database pg_dump -U bay13 -Fc bay13 > "$file.part"
+mv "$file.part" "$file"
+find "$to" -name 'bay13-*.dump' -mtime +14 -delete
+```
+
+Run it once by hand, and see that there's a file. They're on the same machine as the database, so once there are real players in it, copy them somewhere else too.
+
+To put one back, which **replaces what's in the database now**:
+
+```sh
+docker exec -i Bay13-Database pg_restore -U bay13 -d bay13 --clean --if-exists --single-transaction < /mnt/user/appdata/bay13-backups/bay13-2027-01-31.dump
+```
+
+# The accounts service
+
+It needs the database first. It keeps no files of its own.
+
+1. **An https address for it**, such as `accounts.` in front of a name you have. Point it at port **8480** on the Unraid box in your reverse proxy
+   (Nginx Proxy Manager, SWAG and so on), with a certificate. Only the proxy should reach 8480: don't open it on the router.
+
+2. **Get the template.**
+
+   ```sh
+   curl -fsSL -o /boot/config/plugins/dockerMan/templates-user/my-Bay13-Accounts.xml https://raw.githubusercontent.com/AlexLovelock22/bay-13/main/docker/bay13-accounts.xml
+   ```
+
+3. **Add it.** Docker tab, **Add Container**, and pick **Bay13-Accounts**. Put in the address and the database's password, then **Apply**.
+
+4. **Check it.** Its log should say `Bay 13 accounts: ready at https://...`, and opening that address with `/health` after it should say `{"ok":true}`.
+
+5. **Turn on updates** for it, at the same time of day as `Bay13-Server`. It brings the database up to date by itself when it starts.

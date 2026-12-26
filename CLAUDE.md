@@ -21,6 +21,7 @@ matches, servers and releases work, and where things are. `art/STYLE_GUIDE.md` i
   `godot --headless --path . res://net/server.tscn -- --port=9000 --fill=3 --until-empty`, then
   `godot --headless --path . --script tools/check_server.gd -- 127.0.0.1:9000`, which should say CHECK PASSED.
 - `--headless` for anything that doesn't need a picture, and one game window at a time.
+- Accounts (`accounts/`): `tools/dev.ps1 -Check` checks them, and needs nobody's game. After changing what anything costs, run `tools/export_rules.gd`.
 - `VERSION` in `net/link.gd` goes up when messages between game and server change, or the map does, if that version's been released.
 
 ## How it stands (24 December 2026)
@@ -64,6 +65,10 @@ Just finished, and the newest things to break:
 - **Balance** is counted in hits from an SMG of the part's own tier, up close: a cube 1.8, a hoverblade or the pilot seat 3, a wheel or an SMG 4, a nano healer or a rail
   gun 5, a leg or a plasma cannon 6, a tesla blade 8. `STEADY` in `build/tiers.gd` is the parts that keep that at every tier: not thrusters
   yet. A plasma shell does `plasma_direct` to the part it strikes and `plasma_damage` to what's round it, and grows as fast.
+
+- **Accounts** (`accounts/`, in C#): signing in with Steam, and what players have, in PostgreSQL. The game doesn't use them yet: `build/stash.gd` still keeps it all.
+  Next are saved robots, then bolts and parts with matches paying through it, then the match server checking players own what they bring.
+  `Development server.bat` runs everything on this computer. The live server is Sconch's, and only gets what's released.
 
 ## What's next
 

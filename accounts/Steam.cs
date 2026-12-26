@@ -1,0 +1,37 @@
+using System.Text.RegularExpressions;
+
+namespace Bay13.Accounts;
+
+/// Signing in on Steam's own page (OpenID 2.0). It needs nothing set up with Steam. We never see a password: Steam sends the browser back
+/// with who they are, and then we ask Steam itself whether it really said that.
+public sealed partial class Steam(HttpClient http) {
+	const string LOGIN = "https://steamcommunity.com/openid/login";
+	const string NS = "http://specs.openid.net/auth/2.0";
+	static readonly string[] SIGNED = ["op_endpoint", "claimed_id", "identity", "return_to", "response_nonce", "assoc_handle"];
+
+	[GeneratedRegex(@"\Ahttps://steamcommunity\.com/openid/id/([0-9]{17})\z", RegexOptions.CultureInvariant)]
+	private static partial Regex Claimed();
+
+	public static string Page(string back, string realm) => LOGIN + QueryString.Create(new Dictionary<string, string?> {
+		["openid.ns"] = NS, ["openid.mode"] = "checkid_setup", ["openid.return_to"] = back, ["openid.realm"] = realm,
+		["openid.identity"] = NS + "/identifier_select", ["openid.claimed_id"] = NS + "/identifier_select",
+	});
+
+	/// Their Steam ID, or null if it isn't Steam that says so, or it wasn't for us.
+	public async Task<string?> Who(IQueryCollection said, string back) {
+		var fields = said.Where(one => one.Key.StartsWith("openid.")).ToDictionary(one => one.Key, one => one.Value);
+		if (fields.Values.Any(value => value.Count != 1)) return null; // said twice, so we and Steam might not read the same one
+		string Get(string name) => fields.TryGetValue("openid." + name, out var value) ? value.ToString() : "";
+		var who = Claimed().Match(Get("claimed_id"));
+		var signed = Get("signed").Split(',');
+		if (Get("ns") != NS || Get("mode") != "id_res" || Get("op_endpoint") != LOGIN || Get("return_to") != back || !who.Success
+			|| Get("identity") != Get("claimed_id") || SIGNED.Any(name => !signed.Contains(name)))
+			return null;
+		var ask = fields.ToDictionary(one => one.Key, one => one.Value.ToString());
+		ask["openid.mode"] = "check_authentication";
+		using var answer = await http.PostAsync(LOGIN, new FormUrlEncodedContent(ask));
+		if (!answer.IsSuccessStatusCode) throw new HttpRequestException($"Steam said {(int)answer.StatusCode}");
+		var lines = (await answer.Content.ReadAsStringAsync()).Split('\n').Select(line => line.Trim());
+		return lines.Contains("is_valid:true") ? who.Groups[1].Value : null;
+	}
+}

@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Bay13-Accounts</Name>
+  <Repository>ghcr.io/alexlovelock22/bay13-accounts:latest</Repository>
+  <Registry>https://github.com/AlexLovelock22/bay-13/pkgs/container/bay13-accounts</Registry>
+  <Network>bay13</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/AlexLovelock22/bay-13/issues</Support>
+  <Project>https://github.com/AlexLovelock22/bay-13</Project>
+  <Overview>Bay 13's accounts: signing in, and what players have. It needs Bay13-Database, and an https address: see docker/UNRAID.md. It keeps no files.</Overview>
+  <Category>GameServers:</Category>
+  <ExtraParams>--restart=unless-stopped</ExtraParams>
+  <Config Name="Port" Target="8080" Default="8480" Mode="tcp" Description="Only for your reverse proxy. Don't open it on the router" Type="Port" Display="always" Required="true" Mask="false">8480</Config>
+  <Config Name="Address" Target="BAY13_ADDRESS" Default="" Mode="" Description="Where players reach it, starting with https:// and with nothing after the name" Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="Database password" Target="BAY13_DATABASE_PASSWORD" Default="" Mode="" Description="The one Bay13-Database was given" Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="Database" Target="BAY13_DATABASE_HOST" Default="Bay13-Database" Mode="" Description="Leave this as it is" Type="Variable" Display="advanced" Required="true" Mask="false">Bay13-Database</Config>
+  <Config Name="Behind a proxy" Target="BAY13_PROXIED" Default="yes" Mode="" Description="yes, so that limits on how often anyone can ask go by who's really asking" Type="Variable" Display="advanced" Required="true" Mask="false">yes</Config>
+</Container>

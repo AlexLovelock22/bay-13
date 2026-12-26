@@ -1,0 +1,44 @@
+using Npgsql;
+
+namespace Bay13.Accounts;
+
+/// How it's been set up, from the environment: BAY13_DATABASE_HOST and so on. The development server (tools/dev.ps1) and the live one
+/// (docker/bay13-accounts.xml) differ only in these.
+public sealed class Settings {
+	public required string Database { get; init; }
+	/// Where players' browsers find it: https://..., or http://localhost:8480 while it's being made.
+	public required Uri Address { get; init; }
+	/// Lets anyone sign in as a made-up player, without Steam.
+	public bool Pretend { get; init; }
+	/// It's behind something that passes on who's really asking, such as Nginx Proxy Manager. Only say so if nothing else can reach it.
+	public bool Proxied { get; init; }
+
+	public static Settings Read() {
+		string Get(string name, string? otherwise = null) {
+			var said = Environment.GetEnvironmentVariable("BAY13_" + name)?.Trim();
+			return !string.IsNullOrEmpty(said) ? said : otherwise ?? throw new Trouble($"BAY13_{name} needs setting");
+		}
+		var database = new NpgsqlConnectionStringBuilder {
+			Host = Get("DATABASE_HOST"), Port = int.Parse(Get("DATABASE_PORT", "5432")), Database = Get("DATABASE_NAME", "bay13"),
+			Username = Get("DATABASE_USER", "bay13"), Password = Get("DATABASE_PASSWORD"),
+		};
+		return new Settings {
+			Database = database.ConnectionString, Address = new Uri(Get("ADDRESS").TrimEnd('/')),
+			Pretend = Get("PRETEND", "no") == "yes", Proxied = Get("PROXIED", "no") == "yes",
+		}.Checked();
+	}
+
+	/// Pretend players are for one computer only, and everywhere else it has to be https, or sign-ins could be read on the way.
+	public Settings Checked() {
+		if (Pretend && !Address.IsLoopback) throw new Trouble("BAY13_PRETEND is only for a server on this computer, at http://localhost");
+		if (Address.Scheme != "https" && !Address.IsLoopback) throw new Trouble("BAY13_ADDRESS has to start with https://");
+		if (Address.AbsolutePath != "/") throw new Trouble("BAY13_ADDRESS can't have anything after the name");
+		return this;
+	}
+
+	/// Somewhere on it.
+	public string At(string path) => Address.GetLeftPart(UriPartial.Authority) + path;
+}
+
+/// Something that can be put to whoever's asking, or whoever's running it, as it is.
+public sealed class Trouble(string says) : Exception(says);
