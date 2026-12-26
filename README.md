@@ -112,6 +112,10 @@ they differ. GitHub then makes both halves from the same code:
 Old copies of changed art stay behind in the older files. When they add up, the build says so: a tag such as `v8.3-fresh` starts again
 with all the art in new files, and everybody downloads the whole game once more. The older releases can go after that.
 
+Importing the art takes 11 minutes, so when it changes on `main`, `.github/workflows/import.yml` does it ahead of time and keeps the result for
+releases to start from. If there's been no release or new art for a week GitHub throws that away, and the next release takes the 11 minutes. To save
+it that, run Import from the Actions page first.
+
 ### The launcher
 
 Players only need `Bay13-Launcher.exe`, from the [newest release](https://github.com/AlexLovelock22/bay-13/releases/latest). It installs the game in

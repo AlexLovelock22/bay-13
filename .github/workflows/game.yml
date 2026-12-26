@@ -102,6 +102,19 @@ jobs:
       - name: Stand-ins for the rest
         run: python tools/stand_ins.py --really
 
+      - name: What's been imported already
+        # On main, by import.yml. Without it, or for whatever's changed since, Godot does it here
+        if: steps.big.outputs.all == 'no'
+        uses: actions/cache/restore@v6
+        with:
+          path: .godot/imported
+          key: imported-${{ env.GODOT }}-
+          restore-keys: imported-${{ env.GODOT }}-
+          enableCrossOsArchive: true
+
+      - name: Only what's still right
+        run: python tools/kept_imports.py --drop
+
       - name: Import
         # Twice: the first time round, the terrain add-on isn't there yet for the scripts that use it
         run: |

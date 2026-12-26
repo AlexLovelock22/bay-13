@@ -1,0 +1,74 @@
+# Imports the art when it changes on main and keeps what Godot makes of it, so that a release (game.yml, server.yml) doesn't spend 11
+# minutes on it. It has to be on main: what's kept by one tag's build can't be seen by the next one's. GitHub throws it away after
+# a week without being used, and then a release takes as long as it used to. Run this by hand from the Actions page to make it again.
+name: Import
+on:
+  push:
+    branches: [main]
+    # Not pictures: they're stand-ins here (tools/stand_ins.py), and a release imports the new ones itself
+    paths: ["**.glb", "**.exr", "**.webp", "**.svg", "**.wav", "**.import", tools/true_lods.gd, tools/kept_imports.py, .github/workflows/import.yml, "!art/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: import
+  cancel-in-progress: true
+env: # the same as in game.yml
+  GODOT: 4.7.2-stable
+  GODOT_SUM: 83decd58fdf67b9d657958a1ae6bf1929c20785315a81effe245874cdc57acb709bf868e00778a96984338c1b29dafdb453c6847747694621c6ecf5da2259993
+  TEMPLATES_SUM: ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079
+
+jobs:
+  import:
+    # Windows, as the game's made there: the hangar's baked lighting depends on exactly how its model comes out
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: What the art is now
+        id: art
+        run: echo "key=imported-$GODOT-$(python tools/kept_imports.py --key)" >> "$GITHUB_OUTPUT"
+
+      - name: What was kept last time
+        id: kept
+        uses: actions/cache/restore@v6
+        with:
+          path: .godot/imported
+          key: ${{ steps.art.outputs.key }}
+          restore-keys: imported-${{ env.GODOT }}-
+          enableCrossOsArchive: true
+
+      - name: Godot, from last time
+        id: godot
+        if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/godot
+          key: godot-windows-${{ env.GODOT }}
+
+      - name: Godot
+        if: steps.kept.outputs.cache-hit != 'true' && steps.godot.outputs.cache-hit != 'true'
+        run: python tools/get_godot.py "$GODOT" ~/godot
+
+      - name: Import
+        # Twice, as in game.yml
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          git lfs pull --exclude="*.png,*.blend,*.so,art"
+          python tools/stand_ins.py --really
+          python tools/kept_imports.py --drop
+          ~/godot/godot.exe --headless --path . --import > import.log 2>&1 || true
+          ~/godot/godot.exe --headless --path . --import > import.log 2>&1 || { tail -50 import.log; exit 1; }
+          python tools/kept_imports.py --note
+
+      - name: Keep it
+        if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .godot/imported
+          key: ${{ steps.art.outputs.key }}
+          enableCrossOsArchive: true
