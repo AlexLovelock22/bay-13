@@ -90,6 +90,19 @@ In the game people have, Advanced is hidden until you press ↑ ↑ ↓ ↓ ← 
 `Host for a friend.bat` runs one that friends elsewhere can join: it asks the router to open the port while it runs, and says what they need to type.
 
 The server decides what every shot does.
+
+### The development server
+
+There are two of everything, and they never touch: the live server, and one on your own computer for while the game's being made.
+`Development server.bat` starts yours: a database, the accounts service and a match server, with none of the live one's players in it. Ctrl+C stops it.
+
+- The first time, it fetches PostgreSQL (390 MB). It needs the .NET 8 SDK or newer. It's all kept in `builds/dev`: delete `builds/dev/data` for an empty database.
+- It makes `server.cfg`, so that PLAY joins your computer when the game's run from the project. Delete that to join the live server. It's never in Git, so
+  the game people have always joins the live one.
+- Signing in offers three test players as well as Steam. A live server can't: it won't start if it's asked to.
+
+The live server only changes when a release is tagged, and gets the same code.
+
 ### Accounts
 
 `accounts/` is the service that knows who players are and what they have, in C#, with a PostgreSQL database. **The game doesn't use it yet.** Players sign in
