@@ -227,9 +227,9 @@ static func engines(arena: RCArena, where: Transform3D) -> void:
 			var bell: Array = BELLS[i]
 			var turned := Basis(Vector3.RIGHT, i * 1.9).scaled(Vector3.ONE * bell[2]) # so their stains differ
 			_mesh(arena, "Bell", where * Transform3D(turned, Vector3(bell[3], bell[0], bell[1])), false).set_instance_shader_parameter("along", Vector2(-1000, 1))
-		var faults := RCFaults.new(arena.position.y + where.origin.y - 2.6)
+		var faults := RCFaults.new(arena.position.y + RCRiver.real(where.origin + Vector3.DOWN * 2.6).y)
 		faults.transform = where
-		arena.add_child(faults)
+		arena.scene.add_child(faults)
 	const SIDE := [Vector2(19.2, 15.6), Vector2(14.6, 20.2), Vector2(4.7, 20.2), Vector2(1.2, 16.7)] # y, z round its hull
 	const BAND := [Vector2(20.1, 15.97), Vector2(14.97, 21.1), Vector2(4.49, 21.1), Vector2(0.75, 17.36)] # and round its thick middle
 	_wrapped(arena, where, SIDE, 4.0, 28.2, true)
@@ -307,7 +307,7 @@ static func crane(arena: RCArena, where: Transform3D) -> void:
 		_crane_part(arena, "CraneTrolley", where)
 		var hung := Node3D.new() # it sways a little, only to look at: by less than 15 cm
 		hung.transform = where * Transform3D(Basis(), Vector3(0, 62, 0))
-		arena.add_child(hung)
+		arena.scene.add_child(hung)
 		var load_ := _crane_part(hung, "CraneLoad", Transform3D(Basis(), Vector3(0, -62, 0)))
 		load_.ready.connect(func() -> void:
 			var still := hung.basis
@@ -474,7 +474,7 @@ static func _bank(arena: RCArena, where: Transform3D, long: float, side: float, 
 		look.set_shader_parameter(map, load("res://maps/textures/%s.webp" % map))
 	node.mesh.surface_set_material(0, look)
 	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	arena.add_child(node)
+	arena.scene.add_child(node)
 
 # A piece, `at` along the ship. The kit's are for the z > 0 side: turned half round, they do the other.
 static func _place(into: Node3D, where: Transform3D, piece: String, at: float, turned: bool, named: Vector2, space: bool) -> void:
@@ -492,7 +492,7 @@ static func _mesh(into: Node3D, piece: String, at: Transform3D, space: bool) -> 
 	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	if space:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	into.add_child(node)
+	((into as RCArena).scene if into is RCArena else into).add_child(node)
 	return node
 
 static func _solid(arena: RCArena, where: Transform3D, from: Vector3, to: Vector3) -> void:

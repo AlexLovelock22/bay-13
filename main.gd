@@ -81,5 +81,5 @@ func _process(delta: float) -> void:
 		text += RCKeys.fill("\n%s: drive    " % RCKeys.say_all(["ahead", "left", "back", "right"]) + ("{^higher} / {lower_down}: higher / lower    " if climbs else "")
 			+ ("{^fire}: fire    {^second}: zoom    {^reload}: reload    " if $Drive.weapons.has_rails() else "{^fire}: heal one ally or hurt an enemy    {^second}: heal all in range    " if $Drive.weapons.has_nano() else "{^fire}: fire    {^second}: zoom    " if robot.weapons else "")
 			+ ("Ram enemies with your blades    " if $Drive.weapons.has_blades() else "")
-			+ "{^flip}: flip upright\n{^closer} / {further}: camera distance    {^sky}: look from the sky    {^leave}: back to building")
+			+ "\n{^flip}: flip upright    {^closer} / {further}: camera distance\n{^sky}: look from the sky    {^leave}: back to building")
 	$UI/Info.text = text

@@ -16,7 +16,7 @@ void vertex() {
 	float big = stone_at(MODEL_MATRIX, distance(place.xz, CAMERA_POSITION_WORLD.xz), turn, uv, lie, bake);
 	vec3 at = place + turn * VERTEX * big * 1.5;
 	at.xz -= sunward * big * 0.20;
-	at.y = textureLod(heights, uv, 0.0).r - dot(lie.xz, at.xz - place.xz) / max(lie.y, 0.5) + 0.01;
+	at.y = high_up(textureLod(heights, uv, 0.0).r) - dot(lie.xz, at.xz - place.xz) / max(lie.y, 0.5) + 0.01;
 	VERTEX = (VIEW_MATRIX * vec4(at, 1.0)).xyz;
 	VERTEX -= normalize(VERTEX) * 0.05; // a little nearer, so it isn't in the ground
 	out_from = UV.x;

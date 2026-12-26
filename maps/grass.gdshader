@@ -30,7 +30,7 @@ float number(vec2 of) {
 
 void vertex() {
 	vec3 place = MODEL_MATRIX[3].xyz;
-	vec2 on_map = place.xz - middle; // from the middle: smaller numbers, so they stay exact
+	vec2 on_map = (place.xz - middle) / bigger; // from the middle: smaller numbers, so they stay exact
 	float own = number(on_map);
 	vec2 uv = (on_map + size * 0.5 + 0.5) / size;
 	vec4 worn = textureLod(cover, uv, 0.0);
@@ -66,7 +66,7 @@ void vertex() {
 		offset.y *= cos(over);
 	}
 	vec3 lie = normalize(vec3(bake.r, sqrt(max(1.0 - dot(bake.rg, bake.rg), 0.0025)), bake.g));
-	at = vec3(place.x + offset.x, textureLod(heights, uv, 0.0).r - 0.06, place.z + offset.z);
+	at = vec3(place.x + offset.x, high_up(textureLod(heights, uv, 0.0).r) - 0.06, place.z + offset.z);
 	at.y += offset.y - dot(lie.xz, offset.xz) / max(lie.y, 0.5) * (1.0 - high); // its foot follows the slope
 	VERTEX = (VIEW_MATRIX * vec4(at, 1.0)).xyz;
 	out_of = normalize(lie + normalize(mat3(MODEL_MATRIX) * NORMAL) * 0.35 + vec3(blown.x, 0.0, blown.y) * 0.4);
@@ -80,7 +80,7 @@ void vertex() {
 	colour = mix(colour, colour * vec3(1.50, 1.32, 1.10), step(0.70, fract(own * 5.3 + UV.x * 7.7))); // a dead blade among them
 	float flowers = smoothstep(0.64, 0.76, textureLod(noise, on_map * 0.017 + 0.41, 0.0).r) * step(0.88, fract(own * 3.1 + UV.x * 5.9));
 	head = mix(colour * 1.5, own > 0.4 ? vec3(0.30, 0.285, 0.22) : vec3(0.27, 0.20, 0.075), flowers);
-	ground = bake.ba;
+	ground = vec2(high_up(bake.b), bake.a);
 }
 
 void fragment() {

@@ -5,6 +5,7 @@ shader_type spatial;
 // it was pressed (whole sixteenths) with how much it skidded (the rest).
 render_mode unshaded, blend_mul, cull_disabled, shadows_disabled, depth_draw_never, fog_disabled, skip_vertex_transform;
 
+#include "res://maps/place.gdshaderinc"
 uniform sampler2D noise_map : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform sampler2D heights : repeat_disable, filter_linear;
 uniform sampler2D kinds : repeat_disable, filter_linear_mipmap;
@@ -33,7 +34,7 @@ void vertex() {
 	vec3 side = mix(MODEL_MATRIX[0].xyz, MODEL_MATRIX[1].xyz, t);
 	at = MODEL_MATRIX[3].xyz + MODEL_MATRIX[2].xyz * t + side * hand * EDGE;
 	float was = at.y;
-	at.y = textureLod(heights, (at.xz - middle + size * 0.5 + 0.5) / size, 0.0).r + 0.02;
+	at.y = high_up(textureLod(heights, ((at.xz - middle) / bigger + size * 0.5 + 0.5) / size, 0.0).r) + 0.02;
 	fits = 1.0 - smoothstep(0.35, 0.6, abs(at.y - was));
 	on = vec2(hand * EDGE, INSTANCE_CUSTOM.y + INSTANCE_CUSTOM.z * t);
 	float age = mod(now - INSTANCE_CUSTOM.x + 64.0, 64.0);
@@ -58,7 +59,7 @@ float lugs(vec2 p, float soft) {
 }
 
 void fragment() {
-	vec2 on_map = (at.xz - middle + size * 0.5 + 0.5) / size;
+	vec2 on_map = ((at.xz - middle) / bigger + size * 0.5 + 0.5) / size;
 	float rock = max(texture(kinds, on_map).r, 1.0 - smoothstep(0.62, 0.84, texture(kinds, on_map).a));
 	float bare = max(texture(cover, on_map).r, (1.0 - smoothstep(3.0, 7.5, texture(cover, on_map).b * 12.0)) * texture(cover, on_map).a);
 	float rough = texture(noise_map, at.xz * 0.9).g;

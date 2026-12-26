@@ -10,6 +10,7 @@ func _initialize() -> void:
 	_run()
 
 func _run() -> void:
+	RCRiver.as_drawn = true
 	change_scene_to_file("res://bay13.tscn")
 	for i in 3:
 		await process_frame

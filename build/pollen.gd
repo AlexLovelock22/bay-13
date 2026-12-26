@@ -37,7 +37,7 @@ func _init() -> void:
 
 ## The ground it's over: a look that has its heights and what it's made of (maps/grass.gdshader's), and the map's sunlight.
 func use(ground: ShaderMaterial, arena: RCArena) -> void:
-	for same: String in ["heights", "cover", "noise", "middle", "size", "cloud_dark"]:
+	for same: String in ["heights", "cover", "noise", "middle", "size", "bigger", "cloud_dark"]:
 		look.set_shader_parameter(same, ground.get_shader_parameter(same))
 	RCSun.light(look, arena)
 

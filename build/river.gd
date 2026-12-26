@@ -12,9 +12,13 @@ extends RefCounted
 ## The same code runs more than one map: SITES has what's different about each, and use() goes over to one of them. In
 ## capitals here are the current one's.
 const SITES := {
-	"river": { "place": Vector3(0, 0, 2560), "file": "canyon", "extent": 424.0, "base": Vector2(280, -5) },
-	"yard": { "place": Vector3(0, 0, -2560), "file": "yard", "extent": 286.0, "base": Vector2(212, 0) }, # the wreck: build/yard.gd
+	"river": { "place": Vector3(0, 0, 2560), "file": "canyon", "extent": 424.0, "base": Vector2(280, -5), "bigger": 1.0 },
+	"yard": { "place": Vector3(0, 0, -2560), "file": "yard", "extent": 286.0, "base": Vector2(212, 0), "bigger": 1.1 }, # the wreck: build/yard.gd
 }
+## How many times bigger each is made than it's drawn. Everything in here, build/yard.gd and what they use is as drawn, and so are the ground, the
+## shade and the notes kept in maps/. It all goes into RCArena.scene, which is that much bigger, and what's solid is made to match. The river's
+## surface stays as high as it was. From outside, use real(), ground_here() and surface_here(). Only the map grows, not robots.
+static var as_drawn := false # for tools that make what's kept: 1.0 whatever the map
 static var site := "river"
 static var _kept := {} # what's been loaded or made for the others
 static var BASE := Vector2(280, -5) # the middle of the right base
@@ -88,7 +92,8 @@ static func use(map: String) -> void:
 	PLACE = its.place
 	BASE = its.base
 	EXTENT = its.extent
-	BOUNDS = AABB(Vector3(-EXTENT, -25, -EXTENT), Vector3(EXTENT * 2, 500, EXTENT * 2))
+	var far := EXTENT * bigger()
+	BOUNDS = AABB(Vector3(-far, -25, -far), Vector3(far * 2, 500, far * 2)) # as it really is
 	HEIGHTS = "res://maps/%s.heights" % its.file
 	LAND = "res://maps/%s.scn" % its.file
 	ROCKS = "res://maps/%s.rocks" % its.file
@@ -196,7 +201,25 @@ static func _canyon() -> bool:
 			_ground_heights.clear()
 	return not _ground_heights.is_empty()
 
-## How high the ground is there.
+static func bigger() -> float:
+	return 1.0 if as_drawn else SITES[site].bigger
+
+## Where the drawing goes, from the middle of the map.
+static func lie() -> Transform3D:
+	return Transform3D(Basis.from_scale(Vector3.ONE * bigger()), Vector3(0, WATER * (1.0 - bigger()), 0))
+
+## Where a place in the drawing really is, from the middle of the map.
+static func real(at: Vector3) -> Vector3:
+	return lie() * at
+
+## How high the ground really is there, and how high you'd be driving.
+static func ground_here(x: float, z: float) -> float:
+	return WATER + (ground(x / bigger(), z / bigger()) - WATER) * bigger()
+
+static func surface_here(x: float, z: float) -> float:
+	return WATER + (surface(x / bigger(), z / bigger()) - WATER) * bigger()
+
+## How high the ground is there, in the drawing.
 static func ground(x: float, z: float) -> float:
 	if _canyon():
 		var edge := Vector2(clampf(x, -GROUND_END, GROUND_END), clampf(z, -GROUND_END, GROUND_END))
@@ -300,11 +323,12 @@ static func surface(x: float, z: float) -> float:
 ## Where a team's robots start, in a line across their base in front of its dome, facing the other one.
 static func start_of(team: int, slot: int) -> Transform3D:
 	var side := -1.0 if team == RCArena.YOURS else 1.0
-	var aside := BASE.y + (slot + 1) / 2 * 7.0 * (1 if slot % 2 else -1)
+	var out := side * BASE.x * bigger()
+	var aside := BASE.y * bigger() + (slot + 1) / 2 * 7.0 * (1 if slot % 2 else -1)
 	var facing := Basis(Vector3.UP, -side * PI / 2.0) # robots face +z unturned
-	return Transform3D(facing, PLACE + Vector3(side * BASE.x, surface(side * BASE.x, aside), aside))
+	return Transform3D(facing, PLACE + Vector3(out, surface_here(out, aside), aside))
 
-## Every place bots go, by name, with which they go on to. The right side's names begin with +.
+## Every place bots go, as they really are, by name, with which they go on to. The right side's names begin with +.
 static func paths() -> Dictionary:
 	var all := {}
 	var routes: Dictionary = RCYard.PATHS if site == "yard" else PATHS
@@ -323,6 +347,7 @@ static func paths() -> Dictionary:
 	for named: String in all: # the ones in the middle are only listed once
 		all[named][1] = all[named][1].map(func(other: String) -> String:
 			return other.substr(1) if other.begins_with("+") and not all.has(other) else other)
+		all[named][0] = real(all[named][0])
 	return all
 
 # --- Building it ---
@@ -332,6 +357,7 @@ static func build(arena: RCArena, solid: StaticBody3D, looks: bool) -> void:
 	_source()
 	# Out of the world while it's put together: in it, everything it's made of is worked out again for each shape that's added.
 	PhysicsServer3D.body_set_space(solid.get_rid(), RID())
+	arena.scene.transform = lie()
 	_ground(arena, solid, looks)
 	if PIECES:
 		_pieces(arena, solid, looks)
@@ -350,10 +376,20 @@ static func build(arena: RCArena, solid: StaticBody3D, looks: bool) -> void:
 		node.position = Vector3(0, WATER, 0)
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		arena.add_child(node)
+		arena.scene.add_child(node)
 
+	_grow(solid)
 	PhysicsServer3D.body_set_space(solid.get_rid(), solid.get_world_3d().space)
-	arena.edge.enclose(RCYard.outline() if arena.map == "yard" else RCField.box(BOUNDS), looks, arena.position.y + WATER)
+	var round_it := PackedVector2Array()
+	for corner in RCYard.outline():
+		round_it.append(corner * bigger())
+	arena.edge.enclose(round_it if arena.map == "yard" else RCField.box(BOUNDS), looks, arena.position.y + WATER)
+
+# Makes what's solid as big as what's drawn. (Not by being in RCArena.scene: physics bodies can't be bigger themselves, only their shapes.)
+static func _grow(body: StaticBody3D) -> void:
+	for node in body.get_children():
+		if node is CollisionShape3D:
+			node.transform = lie() * node.transform
 
 # The bridges, the fort, the domes and the crates.
 static func _pieces(arena: RCArena, solid: StaticBody3D, looks: bool) -> void:
@@ -398,7 +434,7 @@ static func _pieces(arena: RCArena, solid: StaticBody3D, looks: bool) -> void:
 			node.mesh = mesh
 			node.position = middle
 			node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-			arena.add_child(node)
+			arena.scene.add_child(node)
 		for spot: Vector2 in [Vector2(250, -22), Vector2(250, 14), Vector2(275, -34), Vector2(275, 24)]:
 			var x := side * spot.x
 			arena.block(Vector3(x, surface(x, spot.y) + 1.5, spot.y), Vector3(3, 3, 8), cover)
@@ -429,13 +465,14 @@ static func _ground(arena: RCArena, solid: StaticBody3D, looks: bool) -> void:
 		water_look = null
 		if looks:
 			var land: Node3D = load(LAND).instantiate()
-			arena.add_child(land)
+			arena.scene.add_child(land)
 			var water := land.get_node_or_null("Water") as MeshInstance3D
 			water_node = water
 			if water:
 				water_look = water.mesh.material as ShaderMaterial
 				water.mesh = _water_grid()
 				water.mesh.surface_set_material(0, water_look)
+				water.scale = Vector3.ONE / bigger() # its waves are as high as robots think
 			_far(arena, GROUND_END)
 			_rocks(arena, solid, land.get_child(0).mesh.surface_get_material(0))
 			_plants(arena, land.get_child(0).mesh.surface_get_material(0))
@@ -491,7 +528,7 @@ static func _ground(arena: RCArena, solid: StaticBody3D, looks: bool) -> void:
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	arena.add_child(node)
+	arena.scene.add_child(node)
 	_far(arena, EXTENT)
 
 ## The boulders. Only big ones, about 2.4 m across and up, are solid: robots drive through smaller ones.
@@ -522,6 +559,7 @@ static func _rocks(arena: RCArena, solid: StaticBody3D, ground_look: ShaderMater
 			if not batches.has(batch):
 				batches[batch] = []
 			batches[batch].append(at.scaled_local(Vector3.ONE * size))
+	_grow(body)
 	arena.add_child(body)
 	if not ground_look:
 		return
@@ -554,7 +592,7 @@ static func _rocks(arena: RCArena, solid: StaticBody3D, ground_look: ShaderMater
 			node.visibility_range_end = [150.0, 420.0][batch.w] + ROCK_AREA * 0.5
 		if batch.w == 0:
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		arena.add_child(node)
+		arena.scene.add_child(node)
 
 # Where they all are, from the middle, as a MultiMesh keeps it. Handing it over all at once is far quicker than one at a time.
 static func _placed(all: Array, middle: Vector3) -> PackedFloat32Array:
@@ -620,7 +658,7 @@ static func _plants(arena: RCArena, ground_look: ShaderMaterial) -> void:
 			node.visibility_range_end = (340.0 if batch.z < 3 else 150.0) + area * 0.5
 		if batch.z in [3, 4]:
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		arena.add_child(node)
+		arena.scene.add_child(node)
 
 # The mountains round the edge, out to the horizon, coarser than the ground inside, which goes inside either side.
 ## Rings round the middle, closer together near it, out past the edge of the map. The waves move it up and down.
@@ -686,7 +724,7 @@ static func _far(arena: RCArena, inside: float) -> void:
 	node.material_override = look
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	arena.add_child(node)
+	arena.scene.add_child(node)
 
 # How much higher or lower the slopes there are than ground() has them, once they've stood and been rained on: `shaped` is whole
 # metres, SHAPED x SHAPED of them out to MOUNTAINS_REACH.

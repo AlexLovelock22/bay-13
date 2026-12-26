@@ -4,7 +4,7 @@ extends RefCounted
 
 const MAP := "yard" ## Where they're all played: one of RCRiver.SITES. A game and its server have to agree, so RCLink.VERSION goes up with it.
 
-## `ready` is whether a server can run it yet: only then can it be played. `shut` puts tape across it, and `look` is whose pictures it has if not
+## `ready` is whether PLAY's server runs it yet: only then can it be played from its card. Advanced can start one here for any of them. `shut` puts tape across it, and `look` is whose pictures it has if not
 ## its own: the arena's are there for when it opens.
 const LIST: Array[Dictionary] = [
 	{ key = "deathmatch", name = "TEAM DEATHMATCH", tag = "PLAY NOW", ready = true, pictures = 2,
@@ -16,6 +16,13 @@ const LIST: Array[Dictionary] = [
 ]
 
 static var _pictures := {}
+
+## The one with that key, or the first if there isn't one.
+static func called(key: String) -> Dictionary:
+	for mode in LIST:
+		if mode.key == key:
+			return mode
+	return LIST[0]
 
 static func pictures(mode: Dictionary) -> Array:
 	if not _pictures.has(mode.key):

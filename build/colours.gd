@@ -61,8 +61,8 @@ func of(hit: Dictionary) -> Color:
 		return paint if RCGrid.is_structural(block.type) else paint.lerp(METAL, 0.45) # the rest are part bare metal
 	var at: Vector3 = hit.position
 	var local := at - _arena.global_position
-	var slope := Vector2(RCRiver.ground(local.x + 0.5, local.z) - RCRiver.ground(local.x - 0.5, local.z), RCRiver.ground(local.x, local.z + 0.5) - RCRiver.ground(local.x, local.z - 0.5))
-	if (local.y - RCRiver.ground(local.x, local.z)) / sqrt(1.0 + slope.length_squared()) < 0.15: # how far off it, straight out
+	var slope := Vector2(RCRiver.ground_here(local.x + 0.5, local.z) - RCRiver.ground_here(local.x - 0.5, local.z), RCRiver.ground_here(local.x, local.z + 0.5) - RCRiver.ground_here(local.x, local.z - 0.5))
+	if (local.y - RCRiver.ground_here(local.x, local.z)) / sqrt(1.0 + slope.length_squared()) < 0.15: # how far off it, straight out
 		return _ground_at(local)
 	var sum := Color(0, 0, 0, 0)
 	var weight := 0.0
@@ -93,7 +93,7 @@ func depth(at: Vector3) -> float:
 ## Whether that's in the river or over it.
 func over_water(at: Vector3) -> bool:
 	var local := at - _arena.global_position
-	return RCRiver.ground(local.x, local.z) < RCRiver.WATER
+	return RCRiver.ground_here(local.x, local.z) < RCRiver.WATER
 
 ## The ground's colour there, on a map with any.
 func ground_at(at: Vector3) -> Color:
@@ -102,7 +102,7 @@ func ground_at(at: Vector3) -> Color:
 func _ground_at(local: Vector3) -> Color:
 	if not _ground:
 		return ROCK
-	var on := (Vector2(local.x, local.z) / 1024.0 + Vector2(0.5, 0.5)) * Vector2(_ground.get_size()) # as in maps/canyon.gdshader
+	var on := (Vector2(local.x, local.z) / (1024.0 * RCRiver.bigger()) + Vector2(0.5, 0.5)) * Vector2(_ground.get_size()) # as in maps/canyon.gdshader
 	var found := _ground.get_pixel(clampi(int(on.x), 0, _ground.get_width() - 1), clampi(int(on.y), 0, _ground.get_height() - 1)).srgb_to_linear()
 	found.a = 1.0
 	return found

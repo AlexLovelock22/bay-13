@@ -4,7 +4,7 @@ extends Node
 ## top, named Link), and hear the other's messages as its signals.
 ## The server believes nothing it's told without checking it first (net/server.gd).
 
-const VERSION := 11 # goes up whenever what's said changes, or the map does: a game and a server with different ones can't play together
+const VERSION := 12 # goes up whenever what's said changes, or the map does: a game and a server with different ones can't play together
 const PORT := 8442 # UDP
 const USUAL := "mc.sconch.cc:8442" # the server PLAY joins, unless a server.cfg says otherwise
 const LOADING := 30000 # ms the other side can say nothing: a game stops dead while it loads the map, longest the first time ever
@@ -33,6 +33,7 @@ signal paid(pay: PackedInt32Array, final: bool)
 signal wounds_told(number: int, amount: float, place: Vector3)
 signal watch_heard(peer: int, version: int)
 signal news_heard(news: PackedInt32Array)
+signal yards_heard(tier: int, fresh: bool, numbers: PackedInt32Array)
 
 func _init() -> void:
 	name = "Link"
@@ -151,7 +152,8 @@ func try_spot(number: int) -> void:
 func wages(pay: PackedInt32Array, final: bool) -> void:
 	paid.emit(pay, final)
 
-## How much health your shots have just taken off someone, and which part lost most: where it is on their robot.
+## How much health your shots have just taken off someone, and which part lost most: where it is on their robot. Below 0 it's a tower or reactor:
+## -1 is the first of RCArena.cells, and where is in the world.
 @rpc("authority", "call_remote", "reliable")
 func wounds(number: int, amount: float, place: Vector3) -> void:
 	wounds_told.emit(number, amount, place)
@@ -166,6 +168,12 @@ func yard_watch(version: int) -> void:
 @rpc("authority", "call_remote", "reliable")
 func yard_news(news: PackedInt32Array) -> void:
 	news_heard.emit(news)
+
+## Where there are towers and bases: which tier they're for, and how each one stands (RCCells.told), one after another in RCArena.cells' order.
+## Fresh is when that isn't news: a new round, or you've only just joined. Then it comes before anything else, so you know what you're in for.
+@rpc("authority", "call_remote", "reliable")
+func yards_held(tier: int, fresh: bool, numbers: PackedInt32Array) -> void:
+	yards_heard.emit(tier, fresh, numbers)
 
 # --- Robots, as plain numbers ---
 

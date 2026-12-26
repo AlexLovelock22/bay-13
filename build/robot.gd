@@ -823,7 +823,7 @@ func _leave_tracks(state: PhysicsDirectBodyState3D) -> void:
 	for wheel in wheels:
 		var hub := body.transform * wheel.mount
 		var at_ := hub - up * (wheel.drop + WHEEL_RADIUS)
-		var ground := map_at.y + RCRiver.ground(at_.x - map_at.x, at_.z - map_at.z) if wheel.grounded else -INF
+		var ground := map_at.y + RCRiver.ground_here(at_.x - map_at.x, at_.z - map_at.z) if wheel.grounded else -INF
 		if absf(at_.y - ground) > 0.5 or ground < water:
 			wheel.line.going = false
 			continue
@@ -898,7 +898,7 @@ func _hover_forces(delta: float, throttle: float, state: PhysicsDirectBodyState3
 func _blow_on_land(spot: Vector3, height: float, hard: float, wide: float, delta: float) -> void:
 	if hard < 0.04 or map_at == Vector3.INF or unseen or not models:
 		return
-	if absf(map_at.y + RCRiver.ground(spot.x - map_at.x, spot.z - map_at.z) - height) > 0.6 or height < water:
+	if absf(map_at.y + RCRiver.ground_here(spot.x - map_at.x, spot.z - map_at.z) - height) > 0.6 or height < water:
 		return
 	washes.append(Vector4(spot.x, spot.z, hard, wide))
 	if randf() < hard * hard * delta * 14.0:
@@ -967,7 +967,7 @@ func _thruster_forces(delta: float, throttle: float, climb: float, state: Physic
 					fx.spray(meets, along.normalized() * randf_range(4.0, 8.0) * (0.5 + along.length()) + Vector3.UP * randf_range(1.0, 3.0), 0.1, randf() < 0.4)
 		if map_at != Vector3.INF and models and not unseen:
 			var nozzle := frame * (thruster.mount - push * 1.2 * thruster.size)
-			var land := map_at.y + RCRiver.ground(nozzle.x - map_at.x, nozzle.z - map_at.z)
+			var land := map_at.y + RCRiver.ground_here(nozzle.x - map_at.x, nozzle.z - map_at.z)
 			var above := nozzle.y - land
 			var reach := 6.0 * thruster.size
 			var meets := Vector3.INF

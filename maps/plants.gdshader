@@ -35,7 +35,8 @@ void vertex() {
 	float own = fract(sin(dot(place.xz, vec2(12.99, 78.23))) * 437.58);
 	float dry = clamp(textureLod(noise, place.xz * 0.0113, 0.0).r * 1.3 - 0.35 + own * 0.35, 0.0, 1.0) * dries;
 	tint = mix(vec3(1.30, 1.18, 0.96), vec3(1.62, 1.28, 0.92), dry) * mix(0.72, 1.08, fract(own * 7.3));
-	ground = textureLod(baked, (place.xz - middle + size * 0.5 + 0.5) / size, 0.0).ba;
+	ground = textureLod(baked, ((place.xz - middle) / bigger + size * 0.5 + 0.5) / size, 0.0).ba;
+	ground.x = high_up(ground.x);
 }
 
 void fragment() {

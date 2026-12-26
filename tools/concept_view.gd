@@ -7,7 +7,7 @@ extends SceneTree
 ## south bridge line up; what doesn't is what's built differently.
 
 const CONCEPT := "res://art/concepts/yard.png"
-const PLACE := Vector3(55.0, 125.5, 249.7) # on the map: metres, x east, z south
+const PLACE := Vector3(55.0, 125.5, 249.7) # on the map as it's drawn: metres, x east, z south
 const TURNED := Vector2(-19.61, 14.34) # degrees: down, and to the west of north
 const FOV := 53.3 # upright, for a 16:9 picture
 const SIZE := Vector2i(1920, 1080)
@@ -40,7 +40,7 @@ func _run() -> void:
 	root.add_child(camera)
 	camera.far = 7000.0
 	camera.fov = FOV
-	camera.position = _arena.position + PLACE
+	camera.position = _arena.position + RCRiver.real(PLACE)
 	camera.rotation_degrees = Vector3(TURNED.x, TURNED.y, 0)
 	camera.make_current()
 

@@ -113,9 +113,9 @@ void fragment() {
 	vec3 dy = dFdy(at);
 	vec3 face = normalize(cross(dy, dx) + vec3(0.0, 1e-9, 0.0)); // the very triangle
 	face *= face.y < 0.0 ? -1.0 : 1.0;
-	vec2 on_map = (at.xz - middle + size * 0.5 + 0.5) / size;
-	vec2 map_dx = dx.xz / size;
-	vec2 map_dy = dy.xz / size;
+	vec2 on_map = ((at.xz - middle) / bigger + size * 0.5 + 0.5) / size;
+	vec2 map_dx = dx.xz / bigger / size;
+	vec2 map_dy = dy.xz / bigger / size;
 	vec4 bake = texture(baked, on_map);
 	vec3 n = normalize(vec3(bake.r, sqrt(max(1.0 - dot(bake.rg, bake.rg), 0.0025)), bake.g)); // and how the land lies there
 	float away = -VERTEX.z;
@@ -149,7 +149,7 @@ void fragment() {
 		float track = (1.0 - smoothstep(3.0, 7.5, off)) * worn.a;
 		float rut = (1.0 - smoothstep(0.3, 1.5, abs(off - 2.3))) * track * (1.0 - lush);
 		if (lush > 0.0) {
-			wheels = textureGrad(roads, (at.xz - middle) / 640.0 + 0.5, dx.xz / 640.0, dy.xz / 640.0);
+			wheels = textureGrad(roads, (at.xz - middle) / bigger / 640.0 + 0.5, dx.xz / bigger / 640.0, dy.xz / bigger / 640.0);
 		}
 		float bare = max(worn.r, track * (0.80 + 0.35 * max(smoothstep(0.0, 1.8, off), lush))); // some grass left between the ruts
 		bare = clamp(bare + tufts * (1.6 - track) * bare * (1.5 - bare), 0.0, 1.0); // tufts and gaps
@@ -263,7 +263,7 @@ void fragment() {
 	AO = bake.a * (1.0 - 0.55 * shut);
 	NORMAL = normalize((VIEW_MATRIX * vec4(n + bumps, 0.0)).xyz);
 	FOG = haze(at, CAMERA_POSITION_WORLD, mist_patchy(texture(noise, mist_at(at, TIME)).r));
-	sunlit = smoothstep(-1.2, 1.2, at.y + 0.4 - bake.b) * under_clouds(noise, at, TIME) * under_sun(at);
+	sunlit = smoothstep(-1.2, 1.2, at.y + 0.4 - high_up(bake.b)) * under_clouds(noise, at, TIME) * under_sun(at);
 }
 
 void light() {

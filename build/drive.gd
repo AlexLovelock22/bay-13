@@ -40,6 +40,7 @@ var _crosshair := RCCrosshair.new()
 var sights := CanvasLayer.new()
 var _status := RCStatus.new()
 var _numbers := RCDamageNumbers.new()
+var _tower_hud: RCTowerHud
 var _probe := PhysicsShapeQueryParameters3D.new()
 var _firing := false
 var _second := false # right click held
@@ -98,7 +99,7 @@ func go(online: RCClient = null, first := Callable()) -> void:
 		if online:
 			online.process_mode = Node.PROCESS_MODE_INHERIT
 			get_tree().multiplayer_poll = true
-	RCCurtain.across("Breaker's Yard", "Team deathmatch" if online else "Test area", PackedStringArray() if arena else RCMapFiles.LIST,
+	RCCurtain.across("Breaker's Yard", online.mode().name.capitalize() if online else "Test area", PackedStringArray() if arena else RCMapFiles.LIST,
 		{ "Putting the yard together": _make_arena, "Everyone's robots" if online else "Your robot": work }, "yard")
 
 ## In the test area, or in a match on a server. Both are on RCModes.MAP.
@@ -123,10 +124,20 @@ func start(online: RCClient = null) -> void:
 		client.mine = _mine
 		client.arena = arena
 		client.dealt.connect(_numbers.add)
+		if client.bases:
+			client.tower_dealt.connect(func(tower: RCCells, amount: float, where: Vector3) -> void: _numbers.add_to_tower(null, amount, where, tower))
+			_tower_hud = RCTowerHud.new(arena, true)
+			sights.add_child(_tower_hud) # under the match's own, so its marks don't cover the lists
 		sights.add_child(client.hud)
 	else:
 		_mine = arena.join(_builder.design.connected(), RCArena.YOURS, arena.test_start(), controls)
 		arena.put_targets(_builder.design.connected())
+		arena.put_towers(RCTiers.of_rank(_builder.design.rank), [RCArena.FOES, RCTower.NOBODY, RCTower.NOBODY]) # to try taking one off them too
+		arena.put_bases(RCTiers.of_rank(_builder.design.rank))
+		for tower in arena.cells:
+			tower.hurt_by.connect(_numbers.add_to_tower.bind(tower))
+		_tower_hud = RCTowerHud.new(arena)
+		sights.add_child(_tower_hud)
 	_on_spawned(_mine)
 	_was_view = _camera.global_transform
 	_camera.set_active(false)
@@ -176,6 +187,9 @@ func stop() -> void:
 	_set_running(false)
 	_crosshair.hide()
 	_numbers.clear()
+	if _tower_hud:
+		_tower_hud.queue_free()
+		_tower_hud = null
 	arena.leave(_mine)
 	_mine = null
 	_fx.me = null
@@ -209,7 +223,7 @@ func _on_spawned(entry: RCArena.Entry) -> void:
 func _toggle_sky() -> void:
 	sky = not sky
 	if sky:
-		_camera.global_transform = Transform3D(Basis(), arena.position + Vector3(0, 540, 580) * RCRiver.EXTENT / 424.0).looking_at(arena.position + Vector3(0, 25, 50))
+		_camera.global_transform = Transform3D(Basis(), arena.position + Vector3(0, 540, 580) * RCRiver.EXTENT * RCRiver.bigger() / 424.0).looking_at(arena.position + Vector3(0, 25, 50))
 		_camera.fov = 70.0
 		_camera.sensitivity = _was_sensitivity
 		_was_flying = Vector3(_camera.speed, _camera.acceleration, _camera.braking)

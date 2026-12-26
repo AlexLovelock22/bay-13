@@ -37,6 +37,8 @@ class Beam:
 	var loose := false # no patient: it shines where you look
 	var foe: RCRobot # the enemy it's hurting
 	var foe_part: RCGrid.Block
+	var tower: RCCells # or the tower or reactor, and which of its cells
+	var cell := -1
 	var normal := Vector3.UP # of what it lands on
 	var tail := false # it ends in mid-air
 	var thick := 0.0
@@ -57,6 +59,7 @@ var _tick := 0.0
 var _aims := {} # robot -> Aim
 var _doses := {} # robot -> health on its way to it
 var _harm := {} # enemy -> { part -> damage on its way to it }
+var _tower_harm := {} # tower -> { cell -> the same }
 var attacking := false
 var _fighting := 0.0 # seconds left of not grabbing an ally because the crosshair slipped off an enemy
 var _sting := 0.0 # until the next sparks off an enemy
@@ -184,6 +187,7 @@ func update(delta: float, seen: Dictionary, view: Transform3D, aim_point: Vector
 	for beam in _beams:
 		beam.loose = loose
 		beam.foe = null
+		beam.tower = null
 	if loose:
 		_share_guns()
 	var busy := {}
@@ -202,7 +206,11 @@ func update(delta: float, seen: Dictionary, view: Transform3D, aim_point: Vector
 		if loose:
 			beam.on = beam.gun != null and _shine(beam, focusing)
 			if beam.on:
-				on += 1.0 if beam.foe else 0.12
+				on += 1.0 if beam.foe or beam.tower else 0.12
+			if beam.tower:
+				attacking = true
+				var cells: Dictionary = _tower_harm.get_or_add(beam.tower, {})
+				cells[beam.cell] = cells.get(beam.cell, 0.0) + tune.nano_damage * RCTiers.strength(beam.gun.block.kind) * delta
 			if beam.foe:
 				attacking = true
 				var hurt: Dictionary = _harm.get_or_add(beam.foe, {})
@@ -345,6 +353,11 @@ func _shine(beam: Beam, hurting: bool) -> bool:
 		beam.foe = other
 		beam.foe_part = struck.block
 		beam.normal = struck.normal
+	var tower: RCCells = struck.get("tower")
+	if hurting and tower and tower.team != _robot.team:
+		beam.tower = tower
+		beam.cell = struck.cell
+		beam.normal = struck.normal
 	return true
 
 ## Moves a beam's end to the part its ally is having mended. Every beam on that ally goes to the same one.
@@ -406,7 +419,7 @@ func _burn(delta: float) -> void:
 	_sting -= delta
 	if not attacking or _sting > 0.0:
 		return
-	var landing := _beams.filter(func(b: Beam) -> bool: return b.foe != null)
+	var landing := _beams.filter(func(b: Beam) -> bool: return b.foe != null or b.tower != null)
 	_sting = randf_range(0.05, 0.11) / (0.6 + 0.6 * landing.size() / float(MAX_BEAMS))
 	var beam: Beam = landing.pick_random()
 	var color := RED if fx.hostile(_robot) else BLUE
@@ -426,6 +439,10 @@ func _hurt() -> void:
 				hurt[part] = _harm[foe][part]
 		_guns.report(foe.damage(hurt, _robot))
 	_harm.clear()
+	for tower: Variant in _tower_harm:
+		if is_instance_valid(tower):
+			_guns.report(tower.damage(_tower_harm[tower], _robot))
+	_tower_harm.clear()
 
 func _lined_up(beam: Beam) -> bool:
 	var gun := _robot.at * _robot.gun(beam.gun)
@@ -436,7 +453,7 @@ func _lined_up(beam: Beam) -> bool:
 func _show(beam: Beam, delta: float) -> void:
 	var wanted := 0.0
 	if beam.on:
-		wanted = 1.0 if beam.foe or beam.patient and beam.patient.wholeness() < 1.0 else IDLE # nothing to do
+		wanted = 1.0 if beam.foe or beam.tower or beam.patient and beam.patient.wholeness() < 1.0 else IDLE # nothing to do
 		beam.thick = lerpf(beam.thick, 1.0 if wanted == 1.0 else 0.40, 1.0 - exp(-14.0 * delta))
 		beam.harm = move_toward(beam.harm, float(fx.hostile(_robot)), delta * 8.0)
 	beam.power = move_toward(beam.power, wanted, delta * (6.0 if beam.on else 14.0))

@@ -15,6 +15,7 @@ const WHITE := Color(0.96, 0.97, 0.98)
 
 class Chain:
 	var robot: RCRobot
+	var tower: RCCells # or this
 	var place := Vector3.ZERO # on the robot
 	var where := Vector3.ZERO # in the world: it stays there once the robot's gone
 	var total := 0.0
@@ -47,6 +48,22 @@ func add(robot: RCRobot, amount: float, place: Vector3) -> void:
 	chain.place = chain.place.lerp(place, 0.35) # not all over the place with every shot
 	chain.where = robot.at * chain.place
 
+## The same for a tower, at this place in the world.
+func add_to_tower(_by: RCRobot, amount: float, where: Vector3, tower: RCCells) -> void:
+	var chain: Chain
+	for one in _chains:
+		if one.tower == tower:
+			chain = one
+	if not chain:
+		chain = Chain.new()
+		chain.tower = tower
+		chain.where = where
+		_chains.append(chain)
+	chain.total += amount
+	chain.left = CHAIN
+	chain.pop = 1.0
+	chain.where = chain.where.lerp(where, 0.35)
+
 func clear() -> void:
 	_chains.clear()
 	queue_redraw()
@@ -58,6 +75,8 @@ func _process(delta: float) -> void:
 		chain.left -= delta
 		chain.pop = maxf(chain.pop - delta / POP, 0.0)
 		chain.shown = minf(maxf(lerpf(chain.shown, chain.total, 1.0 - exp(-16.0 * delta)), chain.shown + 40.0 * delta), chain.total)
+		if chain.tower:
+			continue
 		if not is_instance_valid(chain.robot):
 			chain.gone = true
 		elif not chain.gone:

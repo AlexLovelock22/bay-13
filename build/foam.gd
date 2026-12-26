@@ -3,7 +3,7 @@ class_name RCFoam
 ## the nearest solid thing cutting its surface. Worked out from what's solid as a map's made, so whatever is built in the water
 ## gets foam without being listed anywhere. Boulders aren't in it: the river's own map has those (tools/build_canyon.gd).
 
-const SIZE := 1024.0 # metres across, as the river's map
+const SIZE := 1024.0 # metres across, as the river's map is drawn
 const DOTS := 2048
 const REACH := 4.0 # how far off it's worked out, and INSIDE how far in: the shader has the same
 const INSIDE := 1.0
@@ -51,22 +51,23 @@ static func slice(shape: Shape3D, at: Transform3D, level: float) -> PackedVector
 
 static func _draw(dots: PackedByteArray, cut: PackedVector2Array) -> void:
 	var wet := false
+	var size := SIZE * RCRiver.bigger()
 	var box := Rect2(cut[0], Vector2.ZERO)
 	for i in cut.size() - 1:
 		box = box.expand(cut[i])
 		var side := cut[i + 1] - cut[i]
 		for k in ceili(side.length() / 4.0): # is any of its edge out in the river, not under the ground?
 			var p := cut[i] + side * k / ceilf(side.length() / 4.0)
-			wet = wet or RCRiver.ground(p.x, p.y) < RCRiver.WATER
+			wet = wet or RCRiver.ground_here(p.x, p.y) < RCRiver.WATER
 	if not wet:
 		return
 	box = box.grow(REACH)
-	var dot := SIZE / DOTS
-	var from := Vector2i(((box.position + Vector2.ONE * SIZE / 2.0) / dot).floor()).clampi(0, DOTS)
-	var to := Vector2i(((box.end + Vector2.ONE * SIZE / 2.0) / dot).ceil()).clampi(0, DOTS)
+	var dot := size / DOTS
+	var from := Vector2i(((box.position + Vector2.ONE * size / 2.0) / dot).floor()).clampi(0, DOTS)
+	var to := Vector2i(((box.end + Vector2.ONE * size / 2.0) / dot).ceil()).clampi(0, DOTS)
 	for j in range(from.y, to.y):
 		for i in range(from.x, to.x):
-			var p := Vector2(i + 0.5, j + 0.5) * dot - Vector2.ONE * SIZE / 2.0
+			var p := Vector2(i + 0.5, j + 0.5) * dot - Vector2.ONE * size / 2.0
 			var near := INF
 			for k in cut.size() - 1:
 				near = minf(near, p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p, cut[k], cut[k + 1])))

@@ -13,6 +13,7 @@ const BOTS: Array[int] = [0, 3, 6] # each side made up to this many
 
 static var in_the_making := OS.is_debug_build() ## Not the game that people have: Advanced is hidden there.
 static var _server := -1 # the one we started: its process id
+static var _served := [] # and what we asked it for
 
 var _root := Control.new()
 var _back := ColorRect.new() # the chosen mode's picture, out of focus
@@ -35,6 +36,8 @@ var _usual: ConfigFile # what server.cfg says
 var _says := RCUi.text(18, Color(0.84, 0.88, 0.91))
 var _bots := 6
 var _bot_buttons: Array[Button] = []
+var _play_what := "deathmatch" # what a server we start plays: one of RCModes.LIST
+var _mode_buttons: Array[Button] = []
 var _go: Array[Button] = []
 var _line := RCInventory._text(20, RCInventory.ACCENT) # shown over everything but this screen while in the queue
 var _client: RCClient
@@ -73,6 +76,7 @@ func _ready() -> void:
 	_watch.start()
 	_address.text = file.get_value("multiplayer", "address", "127.0.0.1")
 	_bots = file.get_value("multiplayer", "fill", 6)
+	_play_what = RCModes.called(str(file.get_value("multiplayer", "mode", ""))).key
 	_mark()
 	_set_busy(false)
 	get_viewport().size_changed.connect(_place)
@@ -124,6 +128,12 @@ func _make_advanced() -> void:
 	rows.add_theme_constant_override("separation", 12)
 	_panel.add_child(rows)
 	_field(rows, "Server address", _address)
+	var modes := _row(rows, "Gamemode, if you start one")
+	for mode in RCModes.LIST:
+		_mode_buttons.append(RCSettings._button(modes, mode.name.capitalize(), func() -> void:
+			_play_what = mode.key
+			_mark()))
+		_mode_buttons.back().custom_minimum_size.x = 150
 	var row := _row(rows, "Bots make up each side to, if you start one")
 	for count in BOTS:
 		_bot_buttons.append(RCSettings._button(row, str(count) if count else "None", func() -> void:
@@ -181,6 +191,8 @@ func _field(into: Container, named: String, field: LineEdit) -> void:
 func _mark() -> void:
 	for i in _bot_buttons.size():
 		RCSettings._paint(_bot_buttons[i], BOTS[i] == _bots)
+	for i in _mode_buttons.size():
+		RCSettings._paint(_mode_buttons[i], RCModes.LIST[i].key == _play_what)
 
 func _place() -> void:
 	var view := _root.get_viewport_rect().size
@@ -361,10 +373,16 @@ func _on_queued(position: int) -> void:
 func _host() -> void:
 	if _client:
 		return
-	if _server < 0 or not OS.is_process_running(_server):
+	var wanted := [_play_what, _bots]
+	var running := _server >= 0 and OS.is_process_running(_server)
+	if running and _served != wanted: # it can't change what it's playing
+		OS.kill(_server)
+		running = false
+	if not running:
+		_served = wanted
 		# The same program, with no window. It closes by itself once everyone has gone.
 		var project := PackedStringArray() if OS.has_feature("template") else PackedStringArray(["--path", ProjectSettings.globalize_path("res://")])
-		_server = OS.create_process(OS.get_executable_path(), PackedStringArray(["--headless"]) + project + PackedStringArray(["--", "--serve", "--until-empty", "--port=%d" % RCLink.PORT, "--fill=%d" % _bots, "--wait=5"]))
+		_server = OS.create_process(OS.get_executable_path(), PackedStringArray(["--headless"]) + project + PackedStringArray(["--", "--serve", "--until-empty", "--port=%d" % RCLink.PORT, "--mode=" + _play_what, "--fill=%d" % _bots, "--wait=5"]))
 		if _server < 0:
 			_says.text = "Couldn't start a server."
 			return
@@ -381,7 +399,7 @@ func _connect_to(address: String) -> void:
 		_says.text = "Your robot needs a pilot seat first."
 		return
 	var file := ConfigFile.new()
-	for setting: Array in [["address", _address.text], ["fill", _bots]]:
+	for setting: Array in [["address", _address.text], ["fill", _bots], ["mode", _play_what]]:
 		file.set_value("multiplayer", setting[0], setting[1])
 	file.save(FILE)
 	_set_busy(true)

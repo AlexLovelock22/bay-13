@@ -30,6 +30,7 @@ func _init() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
+	RCRiver.as_drawn = true
 	var maps := OS.get_cmdline_user_args()
 	for map: String in maps if maps else PackedStringArray(["yard", "river"]):
 		await _bake(map)

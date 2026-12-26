@@ -11,11 +11,15 @@ var me: RCRobot: # the robot of whoever is at this computer. Null while it's des
 		me = robot
 		if robot:
 			_side = robot.team
+var shields: Array[RCShield] = [] # over the bases, if there are any
 var _side := -1 # their team
 
 ## Whether a robot is on the other side from whoever is at this computer: its shots and beams are red, not blue.
 func hostile(robot: RCRobot) -> bool:
 	return _side >= 0 and robot.team != _side
+
+func is_theirs(team: int) -> bool:
+	return _side >= 0 and team != _side
 
 ## Turns a blue glow into an enemy's red one. White-hot goes to a pale orange.
 static func reddened(color: Color) -> Color:

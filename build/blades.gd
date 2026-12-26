@@ -108,6 +108,17 @@ func _touch(place: Transform3D) -> Dictionary:
 			if struck and arena.clear(from, struck.position - way / long * minf(0.1, struck.distance)):
 				deepest = struck.distance / long
 				best = { struck = struck, from = from, dir = way / long }
+	for tower in arena.cells:
+		if tower.team == _robot.team or not tower.is_by(middle, 3.2):
+			continue
+		for probe in _probes:
+			var from := place * (probe[0] + Vector3(0, 0, LEVELS[_level]))
+			var way := place.basis * (probe[1] - probe[0])
+			var long := way.length()
+			var struck := tower.raycast(from, way / long, long * deepest)
+			if struck:
+				deepest = struck.distance / long
+				best = { struck = struck, from = from, dir = way / long }
 	return best
 
 func _bite(weapon: RCRobot.Weapon, touched: Dictionary) -> void:
@@ -124,8 +135,9 @@ func _bite(weapon: RCRobot.Weapon, touched: Dictionary) -> void:
 	fx.vapour(where, struck.normal * 1.5, fx.hostile(_robot))
 	fx.sound("tesla_hit", 4, where, 0.9, 8.0, 80.0, 0.06, 6)
 	fx.shake(_robot, 0.7, 0.2)
-	fx.shake(struck.robot, 1.0, 0.25)
-	(struck.robot as RCRobot).show_surge(struck.block, tune.tesla_spread, fx.hostile(_robot))
+	if struck.has("robot"):
+		fx.shake(struck.robot, 1.0, 0.25)
+		(struck.robot as RCRobot).show_surge(struck.block, tune.tesla_spread, fx.hostile(_robot))
 	_guns.report(arena.land(weapon.block.kind, _robot, touched.from, touched.dir, struck))
 
 func _show(delta: float) -> void:

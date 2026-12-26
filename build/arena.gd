@@ -9,11 +9,18 @@ extends Node3D
 const Part = RCGrid.Part
 const RESPAWN := 4.0 # seconds
 ## Where you start in the test area, and where the targets are: the wall, the cube and a copy of your own robot. In metres from the
-## middle of the map, all on the flat ground of the left base, and turned to face each other.
+## middle of the map as it's drawn (RCRiver.bigger), all on the flat ground of the left base, and turned to face each other.
 const TEST_START := Vector2(-212, -24)
 const TARGETS: Array[Vector2] = [Vector2(-217, 25), Vector2(-205, 25), Vector2(-212, 9)]
 ## And a block of each tier's cubes, tier 1 first, in a row off to your left as you start. The last is nearer, off the bank beside it.
 const TIER_TARGETS: Array[Vector2] = [Vector2(-177, -35.6), Vector2(-177, -30.3), Vector2(-177, -25), Vector2(-177, -19.7), Vector2(-180, -13)]
+
+## The towers, one in the middle of each way across: its letter, what it's called, and where it stands. Halfway for both sides.
+const TOWERS := [["A", "NORTH BRIDGE", Vector3(0, 77, -191)], ["B", "THE WRECK", Vector3(0, 29.5, 0)], ["C", "SOUTH BRIDGE", Vector3(0, 28.3, 141)]]
+
+## Each team's reactor stands at the foot of the cliff behind where they start. The right side's: the left's is mirrored.
+const REACTOR := Vector2(232, 0)
+const AGAIN := 8.0 # seconds
 
 const FOES := 0 # teams
 const YOURS := 1
@@ -36,11 +43,17 @@ var tune: RCTuning
 var map := "yard" # one of RCRiver.SITES
 var fx: RCStage
 var entries: Array[Entry] = []
+var towers: Array[RCTower] = [] # to fight over, if that's what's being played
+var reactors: Array[RCReactor] = [] # and each team's own, by team
+var shields: Array[RCShield] = []
+var cells: Array[RCCells] = [] # the towers and the reactors: all there is to shoot at but robots
+var _again := 0.0 # seconds until it's all put back, once a reactor's gone
 var hurts := true # whether what shots do is decided here. In a match on a server, the server does that
 var _boulders: Array[Mesh] = []
 var _boulder_points := {} # mesh -> the corners of what things bump into
 var _ray := PhysicsRayQueryParameters3D.new()
 var _solid := StaticBody3D.new()
+var scene := Node3D.new() # what the map looks like, made this much bigger than it's drawn (RCRiver.bigger)
 var _edge_ray := PhysicsRayQueryParameters3D.new()
 var grows: Array[ShaderMaterial] = [] # the looks of what hoverblades blow about (RCGrass.blow)
 var _blowing := false
@@ -73,6 +86,7 @@ func _ready() -> void:
 	_solid.physics_material_override = PhysicsMaterial.new()
 	_solid.physics_material_override.friction = 0.7
 	add_child(_solid)
+	add_child(scene)
 	_edge_ray.collision_mask = RCRobot.EDGE_LAYER
 	add_child(edge)
 
@@ -109,7 +123,7 @@ func _ready() -> void:
 
 ## What the ground's drawn with, on a map with real ground.
 func ground_look() -> ShaderMaterial:
-	return (find_child("Canyon", false, false).get_child(0) as MeshInstance3D).mesh.surface_get_material(0)
+	return (scene.find_child("Canyon", false, false).get_child(0) as MeshInstance3D).mesh.surface_get_material(0)
 
 # Tells everything here how dark the clouds that shade it are, how thick the haze is, and how veiled the sky.
 func _set_air(dark: float, haze: float, veil: float) -> void:
@@ -121,6 +135,7 @@ func _set_air(dark: float, haze: float, veil: float) -> void:
 				looks.append(mesh.surface_get_material(i))
 		for look in looks:
 			if look is ShaderMaterial:
+				look.set_shader_parameter("bigger", RCRiver.bigger()) # maps/place.gdshaderinc
 				look.set_shader_parameter("cloud_dark", dark)
 				look.set_shader_parameter("thick", haze)
 				look.set_shader_parameter("veil", veil)
@@ -149,7 +164,7 @@ func block(middle: Vector3, size: Vector3, material: Material, solid := true, tu
 	node.mesh = mesh
 	node.transform = at
 	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	add_child(node)
+	scene.add_child(node)
 	return node
 
 func boulder(kind: int) -> Mesh:
@@ -228,12 +243,59 @@ func put_targets(yours: RCDesign) -> void:
 	for i in TIER_TARGETS.size():
 		join(_tier_block(i + 1), FOES, _on_base(TIER_TARGETS[i], -PI / 2), null)
 
+## Puts the towers out, as strong as this tier's guns need. Whose each one is to start with, if they aren't all nobody's.
+func put_towers(tier: int, whose: Array[int] = []) -> void:
+	for i in TOWERS.size():
+		var tower := RCTower.new(fx, TOWERS[i][0], TOWERS[i][1], tier, whose[i] if whose else RCTower.NOBODY)
+		tower.position = RCRiver.real(TOWERS[i][2])
+		tower.led = not hurts
+		add_child(tower)
+		towers.append(tower)
+		cells.append(tower)
+
+## And each side's base: its reactor, and the shield over that. A team's shield is up until the other one has every tower.
+## Again is whether it all starts again by itself once somebody's won: a match does that itself.
+func put_bases(tier: int, again := true) -> void:
+	for team in 2:
+		var at := Vector2(REACTOR.x * (1.0 if team == FOES else -1.0), REACTOR.y) * RCRiver.bigger()
+		var shield := RCShield.new(fx, team)
+		shield.position = Vector3(at.x, RCRiver.surface_here(at.x, at.y), at.y)
+		add_child(shield)
+		shields.append(shield)
+		var reactor := RCReactor.new(fx, team, tier)
+		reactor.shield = shield
+		reactor.position = shield.position
+		reactor.led = not hurts
+		if again:
+			reactor.fallen.connect(func() -> void: _again = AGAIN)
+		add_child(reactor)
+		reactors.append(reactor)
+		cells.append(reactor)
+	fx.shields = shields
+
+# Whether a team's shield is between a place and a shot going off somewhere else.
+func _covered(where: Vector3, from: Vector3, by: RCRobot) -> bool:
+	return shields.any(func(shield: RCShield) -> bool: return shield.covers(where, from, by))
+
+# The towers' say in the shields, and starting again once somebody's won.
+func _run_bases(delta: float) -> void:
+	for shield in shields:
+		shield.set_up(not towers.all(func(tower: RCTower) -> bool: return tower.team == 1 - shield.team))
+		if hurts:
+			shield.heal(entries, delta)
+	if _again > 0.0:
+		_again -= delta
+		if _again <= 0.0:
+			for one in cells:
+				one.renew()
+
 ## Where you start with them.
 func test_start() -> Transform3D:
 	return _on_base(TEST_START, 0.0)
 
 func _on_base(at: Vector2, turn: float) -> Transform3D:
-	return Transform3D(Basis(Vector3.UP, turn), position + Vector3(at.x, RCRiver.surface(at.x, at.y) + 0.05, at.y))
+	at *= RCRiver.bigger()
+	return Transform3D(Basis(Vector3.UP, turn), position + Vector3(at.x, RCRiver.surface_here(at.x, at.y) + 0.05, at.y))
 
 func close() -> void:
 	hide()
@@ -243,6 +305,18 @@ func close() -> void:
 			target.robot.free()
 			target.robot = null
 	entries.clear()
+	clear_bases()
+
+## Takes the towers and bases away.
+func clear_bases() -> void:
+	for node: Node in cells + shields:
+		node.free()
+	cells.clear()
+	towers.clear()
+	reactors.clear()
+	shields.clear()
+	fx.shields = shields
+	_again = 0.0
 
 func _spawn(target: Entry) -> void:
 	var design := RCDesign.new() # a copy: it loses parts as they're shot off
@@ -280,6 +354,10 @@ func respawn(target: Entry) -> void:
 
 ## Every physics step.
 func step(delta: float) -> void:
+	for one in cells:
+		one.step(delta)
+	if shields:
+		_run_bases(delta)
 	for target in entries:
 		if not target.robot:
 			target.wait -= delta
@@ -312,6 +390,10 @@ func draw(delta: float) -> void:
 	for target in entries:
 		if target.robot:
 			target.robot.draw(delta)
+	for one in cells:
+		one.draw(delta)
+	for shield in shields:
+		shield.draw(delta)
 	edge.draw(delta, entries, fx)
 	if RCRiver.water_look:
 		_wakes()
@@ -364,7 +446,7 @@ func contains(point: Vector3) -> bool:
 
 # --- Shooting ---
 
-## What a shot from here meets first: { position, normal, distance, and robot and block, or field }, or {}.
+## What a shot from here meets first: { position, normal, distance, and robot and block, tower and cell, or field, and shield if it's that }, or {}.
 func trace(from: Vector3, dir: Vector3, reach: float, shooter: RCRobot) -> Dictionary:
 	_ray.from = from
 	_ray.to = from + dir * reach
@@ -379,6 +461,16 @@ func trace(from: Vector3, dir: Vector3, reach: float, shooter: RCRobot) -> Dicti
 			if struck:
 				best = struck
 				reach = struck.distance
+	for one in cells:
+		var struck := one.raycast(from, dir, reach)
+		if struck:
+			best = struck
+			reach = struck.distance
+	for shield in shields:
+		var struck := shield.raycast(from, dir, reach, shooter)
+		if struck:
+			best = struck
+			reach = struck.distance
 	if not best.has("robot"): # the forcefield never saves anyone who's in front of the gun
 		_edge_ray.from = from
 		_edge_ray.to = from + dir * reach
@@ -418,7 +510,11 @@ func land(kind: int, shooter: RCRobot, from: Vector3, dir: Vector3, struck: Dict
 			struck_you.emit(shooter)
 		return -1
 	if type == Part.PLASMA:
-		return blast(struck.position, shooter, strength, struck.get("robot"), struck.get("block"))
+		return blast(struck.position, shooter, strength, struck.get("robot"), struck.get("block"), struck.get("tower"), struck.get("cell", -1))
+	var tower: RCCells = struck.get("tower")
+	if tower:
+		var amount := tune.rail_damage if type == Part.RAIL else tune.tesla_damage if type == Part.TESLA else laser_damage(from.distance_to(struck.position)) * (1.0 + tune.laser_shared)
+		return tower.damage({ struck.cell: amount * strength }, shooter)
 	var shove := dir * (RCWeapons.RAIL_PUSH if type == Part.RAIL else RCWeapons.TESLA_PUSH if type == Part.TESLA else RCWeapons.LASER_PUSH * RCTiers.pace(kind))
 	var target: RCRobot = struck.get("robot")
 	if not target:
@@ -436,12 +532,14 @@ func land(kind: int, shooter: RCRobot, from: Vector3, dir: Vector3, struck: Dict
 	return destroyed
 
 ## A plasma shell going off. Returns how many parts it destroyed, or -1 if it hurt nothing.
-func blast(where: Vector3, shooter: RCRobot, strength := 1.0, struck: RCRobot = null, part: RCGrid.Block = null) -> int:
+func blast(where: Vector3, shooter: RCRobot, strength := 1.0, struck: RCRobot = null, part: RCGrid.Block = null, on: RCCells = null, cell := -1) -> int:
 	var destroyed := -1
 	for target in entries:
-		if target.robot:
+		if target.robot and not _covered(target.robot.middle(), where, shooter):
 			destroyed = maxi(destroyed, target.robot.blast(where, tune.plasma_radius, tune.plasma_damage * strength, 3.0, 0.4, shooter,
 				part if target.robot == struck else null, tune.plasma_direct * strength))
+	for one in cells:
+		destroyed = maxi(destroyed, one.blast(where, tune.plasma_radius, tune.plasma_damage * strength, shooter, cell if one == on else -1, tune.plasma_direct * strength))
 	return destroyed
 
 # --- Robots to fight ---

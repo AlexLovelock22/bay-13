@@ -182,6 +182,14 @@ func _draw() -> void:
 		_draw_boast()
 
 func _draw_top() -> void:
+	if _client.bases: # build/tower_hud.gd has how each side's doing, so this is only the time, under it
+		if _client.over:
+			return
+		RCUi.plate(self, Rect2(-70, 112, 140, 32), Color(RCUi.RECESS, 0.72), RCUi.EDGE, 8)
+		var late := _client.left <= 0.0
+		var time := "NEXT LEAD WINS" if late else "%d:%02d" % [ceili(_client.left) / 60, ceili(_client.left) % 60]
+		RCUi.say(self, time, Vector2(0, 135), 16 if late else 22, RCUi.AMBER if _client.left < 60.0 else PALE, HORIZONTAL_ALIGNMENT_CENTER, 700)
+		return
 	RCUi.plate(self, Rect2(-206, 12, 412, 70), Color(RCUi.RECESS, 0.72), RCUi.EDGE, 14)
 	for side: Array in [[_ours(), -1, OURS], [_theirs(), 1, THEIRS]]:
 		RCUi.say(self, str(side[0]), Vector2(side[1] * 134, 56), 42, side[2], HORIZONTAL_ALIGNMENT_CENTER, 700, 88)
@@ -204,10 +212,11 @@ func _draw_earned() -> void:
 	var big := 17
 	var bolts := RCCoin.price_width(_earned, big)
 	var wide := bolts + 22.0 + RCCoin.price_width(_due(), big)
-	RCUi.plate(self, Rect2(-wide / 2.0 - 14, 87, wide + 28, 28), Color(RCUi.RECESS, 0.6), Color(RCUi.EDGE, 0.4), 8)
+	var y := 162.0 if _client.bases else 101.0
+	RCUi.plate(self, Rect2(-wide / 2.0 - 14, y - 14, wide + 28, 28), Color(RCUi.RECESS, 0.6), Color(RCUi.EDGE, 0.4), 8)
 	var lit := _gained / GAIN
-	RCCoin.price(self, RCCoin.BOLTS, _earned, Vector2(-wide / 2.0, 101), big, PALE.lerp(RCUi.AMBER, lit), 1.0 + 0.5 * lit)
-	RCCoin.price(self, RCCoin.TECH, _due(), Vector2(-wide / 2.0 + bolts + 22.0, 101), big, Color(PALE, 1.0 if _due() else 0.5), 1.0 if _due() else 0.2, _client.pay[RCPay.TIER] if _client.pay else 0)
+	RCCoin.price(self, RCCoin.BOLTS, _earned, Vector2(-wide / 2.0, y), big, PALE.lerp(RCUi.AMBER, lit), 1.0 + 0.5 * lit)
+	RCCoin.price(self, RCCoin.TECH, _due(), Vector2(-wide / 2.0 + bolts + 22.0, y), big, Color(PALE, 1.0 if _due() else 0.5), 1.0 if _due() else 0.2, _client.pay[RCPay.TIER] if _client.pay else 0)
 
 ## Who's on each side, best first: their weapon, their name and their kills. Faded while they're destroyed.
 func _draw_lists() -> void:
@@ -258,10 +267,10 @@ func _draw_start() -> void:
 	var left := _client.until_start()
 	var seen := clampf(maxf(_joined, left) * 2.0, 0.0, 1.0)
 	if seen > 0.0:
-		var mode: Dictionary = RCModes.LIST[0]
+		var mode: Dictionary = _client.mode()
 		RCUi.plate(self, Rect2(-300, 196, 600, 92), Color(RCUi.RECESS, 0.8 * snappedf(seen, 0.1)), Color(RCUi.EDGE, snappedf(seen, 0.1)), 16)
 		RCUi.say(self, mode.name, Vector2(0, 244), 42, Color(PALE, seen), HORIZONTAL_ALIGNMENT_CENTER, 700, 88)
-		RCUi.say(self, "FIRST TO %d    %s" % [_client.limit, mode.facts.back()], Vector2(0, 272), 17, Color(RCUi.AMBER, seen))
+		RCUi.say(self, "%s    %s" % ["TAKE ALL THREE TOWERS, THEN THEIR REACTOR" if _client.bases else "FIRST TO %d" % _client.limit, mode.facts.back()], Vector2(0, 272), 17, Color(RCUi.AMBER, seen))
 	if left > 0.0:
 		var beat := 1.0 - fposmod(left, 1.0) # how far into this second it is
 		var number := ceili(left)
@@ -302,7 +311,10 @@ func _draw_result() -> void:
 	var color := OURS if won else THEIRS
 	var land := 1.0 - pow(1.0 - clampf(_over_for / 0.25, 0.0, 1.0), 3.0) # the word drops in
 	RCUi.say(self, "VICTORY" if won else "DEFEAT", Vector2(0, 196), roundi(lerpf(150, 96, land)), Color(color, land), HORIZONTAL_ALIGNMENT_CENTER, 700, 88)
-	RCUi.say(self, "%d - %d" % [_ours(), _theirs()], Vector2(0, 240), 30, PALE, HORIZONTAL_ALIGNMENT_CENTER, 700)
+	var score := "%d - %d" % [_ours(), _theirs()]
+	if _client.bases:
+		score = "REACTORS  %d%% - %d%%    TOWERS  %d - %d" % [_ours() / RCMatch.BASE, _theirs() / RCMatch.BASE, _ours() % RCMatch.BASE, _theirs() % RCMatch.BASE]
+	RCUi.say(self, score, Vector2(0, 240), 30, PALE, HORIZONTAL_ALIGNMENT_CENTER, 700)
 	var rows := _client.standings()
 	var place := rows.find_custom(func(row: Array) -> bool: return _client.is_me(row[0]))
 	if rows:

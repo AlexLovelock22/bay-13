@@ -28,7 +28,8 @@ void vertex() {
 	vec3 place = MODEL_MATRIX[3].xyz;
 	grain = VERTEX * big + place * 0.37;
 	tone = mix(0.80, 1.14, fract(sin(dot(place, vec3(12.99, 78.23, 37.72))) * 437.58));
-	ground = textureLod(baked, (place.xz - middle + size * 0.5 + 0.5) / size, 0.0).ba;
+	ground = textureLod(baked, ((place.xz - middle) / bigger + size * 0.5 + 0.5) / size, 0.0).ba;
+	ground.x = high_up(ground.x);
 	foot = place.y - (hewn ? 0.1 : big * 0.15);
 	faces = NORMAL;
 	opened = COLOR.r;

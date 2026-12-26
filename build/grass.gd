@@ -118,7 +118,7 @@ static func set_detail(arena: RCArena, level: int) -> void:
 	var share: Vector2 = DETAIL[level]
 	var done := {}
 	for node: Node in arena.get_tree().get_nodes_in_group("carpet"):
-		if node.get_parent() != arena:
+		if node.get_parent() != arena.scene:
 			continue
 		var many := (node as MultiMeshInstance3D).multimesh
 		var mesh := many.mesh
@@ -169,9 +169,9 @@ static func _lay(arena: RCArena, kept: Array, looks: Array, mesh: ArrayMesh, wid
 		node.custom_aabb = AABB(Vector3(on.position.x - 1.0, low - 1.0, on.position.y - 1.0), Vector3(on.size.x + 2.0, high - low + 4.0, on.size.y + 2.0))
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		node.set_meta("reach", on.size.x * 0.71 + (high - low) / 2.0) # this goes by the middle of it, up and down too, and the shader by each clump, on the level
+		node.set_meta("reach", (on.size.x * 0.71 + (high - low) / 2.0) * RCRiver.bigger()) # this goes by the middle of it, up and down too, and the shader by each clump, on the level
 		node.add_to_group("carpet")
-		arena.add_child(node)
+		arena.scene.add_child(node)
 
 # A stone about 1 m across: a ball with pieces struck off it, its edges worn. It has plainer versions for further off, from `plainer` metres on a
 # screen 2560 across: nearer on a smaller one.

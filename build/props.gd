@@ -50,7 +50,7 @@ static var _looks := {}
 ## Stands one there. `paint` is for all but the drums on DrumPallet and DrumSpill, which have colours of their own: leave those PALE.
 static func put(arena: RCArena, what: String, where: Transform3D, paint := PALE) -> void:
 	if arena.fx.draws:
-		arena.add_child(show_one(what, where, paint))
+		arena.scene.add_child(show_one(what, where, paint))
 	add_solid(arena._solid, what, where)
 
 ## Only how it looks.

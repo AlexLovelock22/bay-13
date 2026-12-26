@@ -85,7 +85,7 @@ vec4 rippled(vec2 p) {
 
 // How far off anything standing in it is, in metres: less than 0 is inside.
 float off_solid(vec2 p) {
-	return texture(standing, (p - middle) / size + 0.5).r * 5.0 - 1.0;
+	return texture(standing, (p - middle) / bigger / size + 0.5).r * 5.0 - 1.0;
 }
 
 void vertex() { // the waves lift and lower it, near enough to see them
@@ -96,11 +96,11 @@ void vertex() { // the waves lift and lower it, near enough to see them
 }
 
 void fragment() {
-	vec2 on_map = (at.xz - middle + size * 0.5 + 0.5) / size;
+	vec2 on_map = ((at.xz - middle) / bigger + size * 0.5 + 0.5) / size;
 	vec4 here = texture(river, on_map);
 	vec2 past_edge = max(abs(on_map - 0.5) - 0.497, 0.0); // past the map's edge it's deep, and runs south: its banks hide the rest
 	here = mix(here, vec4(0.62, 0.0, 0.5, 0.75), smoothstep(0.0, 0.003, max(past_edge.x, past_edge.y)));
-	float deep = here.r * 8.0 - 1.0 + (at.y - MIST_FROM); // metres (tools/build_canyon.gd's RIVER_DEPTHS), with the wave here
+	float deep = (here.r * 8.0 - 1.0) * bigger + (at.y - MIST_FROM); // metres (tools/build_canyon.gd's RIVER_DEPTHS), with the wave here
 	vec2 run = here.ba * 2.0 - 1.0;
 	run *= smoothstep(0.02, 0.06, length(run)); // 0.5 isn't quite nothing
 	vec3 way = CAMERA_POSITION_WORLD - at;
@@ -177,8 +177,8 @@ void fragment() {
 	float far = 5.0;
 	for (int i = 0; i < 6; i++) {
 		vec3 spot = at + to * far;
-		vec2 land = textureLod(tops, (spot.xz - middle + size * 0.5 + 0.5) / size, float(i) * 0.4).rg;
-		float hit = smoothstep(-1.0, 2.0 + far * 0.05, land.r - spot.y) * open;
+		vec2 land = textureLod(tops, ((spot.xz - middle) / bigger + size * 0.5 + 0.5) / size, float(i) * 0.4).rg;
+		float hit = smoothstep(-1.0, 2.0 + far * 0.05, high_up(land.r) - spot.y) * open;
 		seen += hit * mix(mix(vec3(0.045, 0.050, 0.052), vec3(0.150, 0.138, 0.115), land.g), HAZE_COLOR, 1.0 - exp(-far * 0.0012));
 		open -= hit;
 		far *= 1.9;
@@ -228,7 +228,7 @@ void fragment() {
 	ROUGHNESS = 0.1 + foam * 0.8;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	FOG = haze(at, CAMERA_POSITION_WORLD, mist_patchy(texture(noise, mist_at(at, TIME)).r));
-	sunlit = smoothstep(-1.2, 1.2, at.y + 0.4 - texture(baked, on_map).b) * under_clouds(noise, at, TIME) * under_sun(at);
+	sunlit = smoothstep(-1.2, 1.2, at.y + 0.4 - high_up(texture(baked, on_map).b)) * under_clouds(noise, at, TIME) * under_sun(at);
 }
 
 void light() {

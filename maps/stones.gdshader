@@ -18,7 +18,7 @@ varying flat vec2 ground; // how high the shade reaches, and how open it is
 
 void vertex() {
 	vec3 place = MODEL_MATRIX[3].xyz;
-	vec2 on_map = place.xz - middle;
+	vec2 on_map = (place.xz - middle) / bigger;
 	vec2 uv;
 	vec3 lie;
 	vec4 bake;
@@ -32,13 +32,13 @@ void vertex() {
 	out_of = normalize(turn * (over * NORMAL / squash));
 	offset.y -= dot(lie.xz, offset.xz) / max(lie.y, 0.5); // it lies with the slope
 	float sunk = mix(0.02, 0.14, number(on_map + 3.3)) * big;
-	at = vec3(place.x, textureLod(heights, uv, 0.0).r + sunk, place.z) + offset;
+	at = vec3(place.x, high_up(textureLod(heights, uv, 0.0).r) + sunk, place.z) + offset;
 	above = (offset.y + dot(lie.xz, offset.xz) / max(lie.y, 0.5) + sunk) / max(big, 0.01);
 	grain = offset + place * 0.37;
 	VERTEX = (VIEW_MATRIX * vec4(at, 1.0)).xyz;
 	NORMAL = normalize(mat3(VIEW_MATRIX) * out_of);
 	colour = mix(vec3(0.62, 0.55, 0.46), vec3(1.06, 1.0, 0.90), number(on_map + 2.2)) * mix(0.78, 1.12, number(on_map + 7.7));
-	ground = bake.ba;
+	ground = vec2(high_up(bake.b), bake.a);
 }
 
 void fragment() {

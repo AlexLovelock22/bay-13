@@ -14,6 +14,7 @@ signal news_heard(news: PackedInt32Array) ## While you're in the queue (RCNews).
 signal destroyed(number: int, by: int) ## By is -1 if it was nobody.
 signal hurt(share: float, from: RCRobot) ## You lost this much of your robot, 0 to 1, to whoever that was. Null if it can't be told.
 signal dealt(to: RCRobot, amount: float, place: Vector3) ## As RCWeapons.dealt: what your shots did.
+signal tower_dealt(tower: RCCells, amount: float, where: Vector3) ## The same for a tower or a reactor.
 signal round_begun
 signal round_over
 signal ended(why: String) ## It couldn't get in, or it's over. Why is empty if you left yourself.
@@ -32,7 +33,9 @@ var hud := RCMatchHud.new(self)
 var over := false
 var left := 0.0 # seconds of this round, or until the next
 var limit := 0
-var score := Vector2i.ZERO
+var score := Vector2i.ZERO # with bases, how each one stands: see RCMatch.standing()
+var bases := 0 # the tier the towers and bases are for, or 0 if there aren't any: it's a deathmatch
+var _stand := PackedInt32Array() # and how they stood when we last heard
 var table := PackedInt32Array() # four for each player: who, kills, deaths, health given
 var pay := PackedInt32Array() # what you've earned this round (RCPay), as the server last said
 var kept := 0 # bolts you got for a round you left before the end
@@ -79,10 +82,15 @@ func go(address: String, as_name: String, robot: RCDesign) -> void:
 		if mine and mine.robot:
 			mine.robot.guns.hit.emit(destroyed))
 	_link.wounds_told.connect(func(number: int, amount: float, at: Vector3) -> void:
+		if number < 0:
+			if arena and -1 - number < arena.cells.size():
+				tower_dealt.emit(arena.cells[-1 - number], amount, at)
+			return
 		var entry := _entry(number)
 		if entry and entry.robot:
 			dealt.emit(entry.robot, amount, at))
 	_link.match_heard.connect(_on_match)
+	_link.yards_heard.connect(_on_yards)
 	_link.side_changed.connect(_on_side_changed)
 	_link.spotted.connect(func(number: int, seconds: float) -> void: spotted[number] = seconds)
 	_link.paid.connect(_on_paid)
@@ -206,6 +214,10 @@ func _on_joined(number: int, as_name: String, their_team: int, their_place: Tran
 
 func _set_arena(to: RCArena) -> void:
 	arena = to
+	if bases:
+		arena.put_towers(bases)
+		arena.put_bases(bases, false)
+		_stand_up(true)
 	arena.claimed.connect(_on_claimed)
 	arena.struck_you.connect(func(shooter: RCRobot) -> void:
 		_strikes.append([_time_now(), shooter])
@@ -213,6 +225,23 @@ func _set_arena(to: RCArena) -> void:
 			_strikes.pop_front())
 	for other: Dictionary in _others.values():
 		_bring_in(other)
+
+## What's being played: one of RCModes.LIST.
+func mode() -> Dictionary:
+	return RCModes.called("arena" if bases else "deathmatch")
+
+func _on_yards(tier: int, fresh: bool, numbers: PackedInt32Array) -> void:
+	bases = clampi(tier, 1, RCTiers.COUNT)
+	_stand = numbers
+	if arena:
+		_stand_up(fresh)
+
+func _stand_up(fresh: bool) -> void:
+	var at := 0
+	for one in arena.cells:
+		var long := one.health.size() + 1
+		one.hear(_stand.slice(at, at + long), fresh)
+		at += long
 
 func _bring_in(other: Dictionary) -> void:
 	other.entry = arena.join(other.design, other.team, other.place, RCControls.new())
@@ -257,7 +286,7 @@ func _on_match(is_over: bool, time_left: float, to_win: int, by_team: Vector2i, 
 	table = rows
 	if began:
 		var whole := ceilf(time_left / 60.0) * 60.0 # a round's a number of minutes, so this says if it's only just begun
-		_whole_round = whole if whole - time_left < RCServer.HOLD and score == Vector2i.ZERO else 0.0
+		_whole_round = whole if whole - time_left < RCServer.HOLD and score.x == score.y else 0.0
 		round_begun.emit()
 	elif ends:
 		round_over.emit()
@@ -373,7 +402,7 @@ func _on_claimed(kind: int, from: Vector3, dir: Vector3, struck: Dictionary) -> 
 			if entry and entry.robot == robot:
 				_link.claim.rpc_id(1, kind, from, dir, number, entry.follow.shown())
 				return
-	elif RCTiers.part_of(kind) == RCGrid.Part.PLASMA:
+	elif struck.has("tower") or RCTiers.part_of(kind) == RCGrid.Part.PLASMA:
 		_link.claim.rpc_id(1, kind, from, dir, -1, 0.0)
 
 func _on_parts_changed(number: int, changes: PackedInt32Array) -> void:

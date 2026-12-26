@@ -3,7 +3,7 @@ extends Control
 ## The ground round you, bottom right, with whichever way you're looking at the top. Your team's always on it; enemies are only
 ## while one of you could see them, and for a moment after, or for as long as they're spotted.
 
-const MAP := 340.0 # metres from the middle to the edge of the picture (tools/map_picture.gd)
+const MAP := 340.0 # metres from the middle to the edge of the picture (tools/map_picture.gd), as the map's drawn (RCRiver.bigger)
 const PICTURE := preload("res://menus/modes/yard_map.webp")
 const RANGE := 110.0 # metres from you to the rim
 const ROUND := 118.0 # how big it is, on a screen 1080 tall
@@ -94,8 +94,9 @@ func _place(camera: Camera3D, all: Array[Array]) -> void:
 	var ahead := Vector3.UP.cross(right)
 	var here := _client.mine.robot.middle() if _client.mine and _client.mine.robot else camera.global_position
 	var on_map := here - _client.arena.position
-	var across := RANGE / (MAP * 2.0)
-	_way = Transform2D(Vector2(right.x, right.z) * across, Vector2(ahead.x, ahead.z) * -across, Vector2(on_map.x, on_map.z) / (MAP * 2.0) + Vector2(0.5, 0.5))
+	var wide := MAP * 2.0 * RCRiver.bigger()
+	var across := RANGE / wide
+	_way = Transform2D(Vector2(right.x, right.z) * across, Vector2(ahead.x, ahead.z) * -across, Vector2(on_map.x, on_map.z) / wide + Vector2(0.5, 0.5))
 	_marks.clear()
 	for who in all:
 		var ours: bool = who[1] == _client.team

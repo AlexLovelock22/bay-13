@@ -2,7 +2,7 @@ class_name RCServer
 extends Node
 ## The server: the same test area and robots as the game, with no window, pictures or sound. Run it with server.bat, or
 ##   Godot --headless --path <this folder> res://net/server.tscn -- --port=8442 --fill=6
-## The options can be in server.cfg instead: port, matches, players, fill, wait, kills and minutes. Or they can be in the environment, as
+## The options can be in server.cfg instead: port, mode (deathmatch or arena), matches, players, fill, wait, kills and minutes. Or they can be in the environment, as
 ## BAY13_FILL and so on, which is how Docker sets them (docker/). Those win over the file, and the command line over both.
 ## It finds everyone a match (net/match.gd) for their robot's tier, and passes on what they say to it. If there's one going with room they're
 ## straight in. If not they wait in their tier's queue, and the first one there starts a countdown to a new match. A queue that's short of
@@ -58,7 +58,7 @@ var _told := PackedInt32Array() # the last news
 func _ready() -> void:
 	Engine.physics_ticks_per_second = 120
 	Engine.max_fps = 120 # the guns are worked out every frame
-	var options := { "port": str(RCLink.PORT), "matches": str(RCTiers.COUNT), "players": str(MOST_PLAYERS), "fill": str(TEAM), "wait": "30", "kills": "15", "minutes": "15" }
+	var options := { "port": str(RCLink.PORT), "mode": "deathmatch", "matches": str(RCTiers.COUNT), "players": str(MOST_PLAYERS), "fill": str(TEAM), "wait": "30", "kills": "15", "minutes": "15" }
 	var file := RCLink.config()
 	var names := options.keys()
 	for option: String in names:
@@ -76,6 +76,7 @@ func _ready() -> void:
 	var most := clampi(int(options.players), 1, MOST_PLAYERS)
 	_fill = clampi(int(options.fill), 0, TEAM)
 	var limit := clampi(int(options.kills), 1, 9999)
+	var mode: Dictionary = RCModes.called(options.mode)
 	var failed := _peer.create_server(int(options.port), MOST_ONLINE)
 	if failed:
 		printerr("Couldn't open UDP port %s: %s. Is there a server running already?" % [options.port, error_string(failed)])
@@ -102,11 +103,11 @@ func _ready() -> void:
 		if _playing.has(peer):
 			_playing[peer].on_spot(peer, number))
 	for i in clampi(int(options.matches), 1, MOST_MATCHES): # all of them now, as making one holds the others up
-		var one := RCMatch.new(_link, _peer, most, _fill, limit, clampf(float(options.minutes), 0.2, 600.0))
+		var one := RCMatch.new(_link, _peer, most, _fill, limit, clampf(float(options.minutes), 0.2, 600.0), mode.key)
 		matches.append(one)
 		add_child(one)
-	print("Bay 13 server: listening on UDP port %s. Up to %d matches at once, %dv%d with %s, first to %d or %s minutes, room for %d people in each" % [
-		options.port, matches.size(), TEAM, TEAM, "bots up to %d a side" % _fill if _fill else "no bots", limit, options.minutes, most])
+	print("Bay 13 server: %s, listening on UDP port %s. Up to %d matches at once, %dv%d with %s, %s or %s minutes, room for %d people in each" % [
+		mode.name.to_lower(), options.port, matches.size(), TEAM, TEAM, "bots up to %d a side" % _fill if _fill else "no bots", "first to %d" % limit if mode.key == "deathmatch" else "until a reactor goes", options.minutes, most])
 
 # --- Who's here ---
 

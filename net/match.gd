@@ -1,6 +1,7 @@
 class_name RCMatch
 extends SubViewport
-## One team deathmatch after another, for robots of one tier: first to so many kills, or whoever's ahead when time is up. The server
+## One match after another, for robots of one tier. A team deathmatch is first to so many kills, or whoever's ahead when time is up. In the
+## arena it's whoever destroys the other side's reactor (build/arena.gd), or has more of their own left when time is up. The server
 ## (net/server.gd) has several, and says who comes into which. Each has the map to itself: a viewport with a world of its own.
 ## Each player's own computer moves their robot and fires its guns, so both answer at once. This checks they could have gone
 ## where they say, and passes it on; and it decides what every shot and beam does, by putting whoever was shot at back to where
@@ -10,6 +11,8 @@ const TELL_EVERY := 1.0 # seconds
 const LAG := 1.0 # seconds of RCServer.TOP_SPEED they can make up for at once after a bad moment on the line
 const REWIND := 0.6 # seconds back a shot can be at someone
 const SPOTTED := 45.0 # seconds the other team can see someone through walls, after they're hit or pointed out
+const STAND_EVERY := 0.1 # seconds between saying how the towers and bases stand, while that's changing
+const BASE := 10 # more than there are towers (standing)
 const SETTLED := 60.0 # seconds after joining: by then their game has loaded
 
 class Player:
@@ -53,7 +56,10 @@ var _most := RCServer.MOST_PLAYERS
 var _fill := RCServer.TEAM # how many each team is made up to with bots
 var _limit := 15 # kills to win
 var _minutes := 15.0
-var _score := Vector2i.ZERO # by team
+var _score := Vector2i.ZERO # by team: kills, or standing()
+var _mode := "deathmatch" # one of RCModes.LIST
+var _stand := PackedInt32Array() # how the towers and bases were when anyone was last told
+var _until_stand := 0.0
 var _left := 0.0 # seconds of this round, or until the next
 var _over := false
 var _ran := 0.0 # seconds this round's been going
@@ -61,7 +67,8 @@ var _until_tell := 0.0
 
 static var _bot_robots: Array[Array] = [] # for each tier, the robots its bots take turns to have
 
-func _init(link: RCLink, peer: ENetMultiplayerPeer, most: int, fill: int, limit: int, minutes: float) -> void:
+func _init(link: RCLink, peer: ENetMultiplayerPeer, most: int, fill: int, limit: int, minutes: float, mode := "deathmatch") -> void:
+	_mode = mode
 	_link = link
 	_peer = peer
 	_most = most
@@ -132,8 +139,9 @@ func set_fill(to: int) -> void:
 		for bot: Player in there.slice(0, maxi(_on_team(team).size() - to, 0)):
 			_remove(bot)
 
+## Kills, or how much of each side's reactor is left out of 100.
 func score() -> Vector2i:
-	return _score
+	return _score / BASE if _has_bases() else _score
 
 func enter(peer: int, named: String, design: RCDesign) -> void:
 	coming.erase(peer)
@@ -141,6 +149,8 @@ func enter(peer: int, named: String, design: RCDesign) -> void:
 		_begin_round()
 	var team := _smaller_team()
 	_make_room(team)
+	if _has_bases(): # before they hear they're in, so they know what they're in
+		_link.yards_held.rpc_id(peer, home, true, _stands())
 	var player := _add(peer, named, RCLink.pack(design), team)
 	_introduce(player, peer) # they hear about themselves first
 	for other in players:
@@ -246,6 +256,8 @@ func _add_bots() -> void:
 ## Starts again from nothing, with the teams evened out: the best players of the last round take turns to be on each.
 func _begin_round() -> void:
 	_score = Vector2i.ZERO
+	if _has_bases():
+		_put_bases()
 	_left = _minutes * 60.0
 	_ran = 0.0
 	_over = false
@@ -288,12 +300,13 @@ func _count_kill(player: Player, by: int) -> void:
 	player.deaths += 1
 	if by < 0:
 		return
-	_score[1 - player.entry.team] += 1 # whoever it was may have left, but their team still gets it
+	if not _has_bases():
+		_score[1 - player.entry.team] += 1 # whoever it was may have left, but their team still gets it
 	for other in players:
 		if other.number == by:
 			other.kills += 1
 	_until_tell = 0.0
-	if _score[1 - player.entry.team] >= _limit or _left <= 0.0: # with time up it was a draw, so that settles it
+	if not _has_bases() and _score[1 - player.entry.team] >= _limit or not _has_bases() and _left <= 0.0: # with time up it was a draw, so that settles it
 		_end_round()
 
 func _end_round() -> void:
@@ -304,7 +317,62 @@ func _end_round() -> void:
 		if player.entry.robot:
 			player.entry.robot.hurts = false
 	_tell_pay()
-	print("T%d round over: %d to %d" % [home, _score[RCArena.YOURS], _score[RCArena.FOES]])
+	print("T%d round over: %d to %d" % [home, score()[RCArena.YOURS], score()[RCArena.FOES]])
+
+# --- Towers and bases ---
+
+func _has_bases() -> bool:
+	return _mode == "arena"
+
+## How well a side's doing where there are bases, as one number: what's left of its reactor out of 100, and then how many towers it has, which
+## only counts if those are the same.
+static func standing(left: float, towers: int) -> int:
+	return ceili(left * 100.0) * BASE + towers
+
+func _put_bases() -> void:
+	arena.clear_bases()
+	arena.put_towers(home)
+	arena.put_bases(home, false)
+	for i in arena.cells.size():
+		arena.cells[i].hurt_by.connect(_note_tower.bind(i))
+	for reactor in arena.reactors:
+		reactor.fallen.connect(func() -> void:
+			_look_at_bases()
+			if not _over:
+				_end_round())
+	_look_at_bases()
+	_stand = _stands()
+	_tell(func(to: int) -> void: _link.yards_held.rpc_id(to, home, true, _stand))
+
+func _look_at_bases() -> void:
+	if _over:
+		return
+	for team in 2:
+		_score[team] = standing(arena.reactors[team].wholeness(), arena.towers.filter(func(tower: RCTower) -> bool: return tower.team == team).size())
+
+func _stands() -> PackedInt32Array:
+	var numbers := PackedInt32Array()
+	for one in arena.cells:
+		numbers.append_array(one.told())
+	return numbers
+
+func _tell_stands(delta: float) -> void:
+	_until_stand -= delta
+	if _until_stand > 0.0:
+		return
+	_until_stand = STAND_EVERY
+	var now := _stands()
+	if now != _stand:
+		_stand = now
+		_tell(func(to: int) -> void: _link.yards_held.rpc_id(to, home, false, now))
+
+# It's worth as much to them as doing that to a robot like their own.
+func _note_tower(who: RCRobot, amount: float, where: Vector3, i: int) -> void:
+	for player in players:
+		if player.entry.robot == who:
+			_note(-1 - i, amount, where, player)
+			if not _over:
+				player.work += amount / who.full_health()
 
 func _keep_time(delta: float) -> void:
 	_left = maxf(_left - delta, 0.0)
@@ -380,8 +448,11 @@ func _fit(player: Player) -> void:
 	robot.destroyed.connect(_on_destroyed.bind(player, robot))
 
 func _note_damage(to: RCRobot, amount: float, place: Vector3, by: Player) -> void:
-	var before: float = by.dealt[to.number][0] if by.dealt.has(to.number) else 0.0
-	by.dealt[to.number] = [before + amount, place]
+	_note(to.number, amount, place, by)
+
+func _note(number: int, amount: float, place: Vector3, by: Player) -> void:
+	var before: float = by.dealt[number][0] if by.dealt.has(number) else 0.0
+	by.dealt[number] = [before + amount, place]
 
 # All of it since the last time in one go, however many shots that was.
 func _tell_damage() -> void:
@@ -452,8 +523,8 @@ func _judge(player: Player, kind: int, from: Vector3, dir: Vector3, number: int,
 	var away := from.distance_to(robot.middle())
 	if away > (RCWeapons.REACH * 2.0 if type == RCGrid.Part.PLASMA else robot.extent + 5.0):
 		return
-	var struck := _strike(type, from, dir, number, seen)
-	if not struck:
+	var struck := _strike(type, from, dir, number, seen, robot)
+	if not struck or number >= 0 and arena.shields.any(func(shield: RCShield) -> bool: return shield.covers(struck.position, from, robot)):
 		return
 	if biting:
 		player.bites -= 1.0
@@ -465,12 +536,12 @@ func _judge(player: Player, kind: int, from: Vector3, dir: Vector3, number: int,
 	_count_all_harm()
 
 # What the shot hits, with the one it was aimed at where the shooter saw them. Where it hits is moved along with them to now.
-func _strike(type: int, from: Vector3, dir: Vector3, number: int, seen: float) -> Dictionary:
+func _strike(type: int, from: Vector3, dir: Vector3, number: int, seen: float, by: RCRobot) -> Dictionary:
 	var reach := 4.0 if type == RCGrid.Part.PLASMA else RCBlades.REACH if type == RCGrid.Part.TESLA else RCWeapons.REACH # a shell is already there
 	if number < 0:
-		var wall := arena.trace(from, dir, reach, null)
+		var wall := arena.trace(from, dir, reach, by) if type == RCGrid.Part.PLASMA else _strike_tower(from, dir, reach, by)
 		wall.dir = dir
-		return wall if type == RCGrid.Part.PLASMA and wall.has("position") else {}
+		return wall if wall.has("position") else {}
 	for target in players:
 		if target.number != number:
 			continue
@@ -492,6 +563,18 @@ func _strike(type: int, from: Vector3, dir: Vector3, number: int, seen: float) -
 		struck.dir = (since.basis * dir).normalized()
 		return struck
 	return {}
+
+# The cell of a tower or reactor it hits, if there's nothing solid or a shield in the way. Robots are never in it: whoever fired saw them elsewhere.
+func _strike_tower(from: Vector3, dir: Vector3, reach: float, by: RCRobot) -> Dictionary:
+	var best := {}
+	for one in arena.cells:
+		var struck := one.raycast(from, dir, reach)
+		if struck:
+			best = struck
+			reach = struck.distance
+	if not best or not arena.clear(from, best.position - dir * minf(0.3, best.distance)):
+		return {}
+	return {} if arena.shields.any(func(shield: RCShield) -> bool: return not shield.raycast(from, dir, reach, by).is_empty()) else best
 
 # How fast each kind of gun can hit things, with some in hand for when messages bunch up.
 func _ready_guns(player: Player, delta: float) -> void:
@@ -570,6 +653,9 @@ func _step(delta: float) -> void:
 		player.spotted = maxf(player.spotted - delta, 0.0)
 		player.allowance = minf(player.allowance + RCServer.TOP_SPEED * delta, RCServer.TOP_SPEED * LAG)
 	arena.step(delta)
+	if _has_bases():
+		_look_at_bases()
+		_tell_stands(delta)
 	_until_send -= delta
 	if _until_send <= 0.0001:
 		_until_send += 1.0 / RCLink.RATE

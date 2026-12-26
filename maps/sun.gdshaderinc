@@ -1,4 +1,5 @@
 // The baked shade of what stands on a map (build/sun.gd). Goes after haze.gdshaderinc, which has TO_SUN.
+#include "res://maps/place.gdshaderinc"
 uniform sampler2D sun_tops : repeat_disable, filter_nearest, hint_default_black; // how far up each line of sunlight something's first met
 uniform sampler2D sun_near : repeat_disable, filter_linear, hint_default_black; // how close over the ground something is, 1 when it's on it
 uniform sampler2D sun_land : repeat_disable, filter_linear, hint_default_black; // the ground's `baked`: its blue is how high its own shade reaches
@@ -49,8 +50,8 @@ float under_land(vec3 at) {
 	if (sun_size.x <= 0.0) {
 		return 1.0;
 	}
-	vec2 s_uv = (at.xz - sun_middle.xz + sun_land_size * 0.5 + 0.5) / sun_land_size;
-	return smoothstep(-1.2, 1.2, at.y + 0.4 - textureLod(sun_land, s_uv, 0.0).b);
+	vec2 s_uv = ((at.xz - sun_middle.xz) / bigger + sun_land_size * 0.5 + 0.5) / sun_land_size;
+	return smoothstep(-1.2, 1.2, at.y + 0.4 - high_up(textureLod(sun_land, s_uv, 0.0).b));
 }
 
 // How shut in the ground is by what stands on it or just over it, 0 to 1.

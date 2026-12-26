@@ -306,7 +306,7 @@ static func _place(arena: Node3D, piece: String, where: Transform3D) -> MeshInst
 	node.mesh = _pieces[piece]
 	node.transform = where
 	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	arena.add_child(node)
+	((arena as RCArena).scene if arena is RCArena else arena).add_child(node)
 	return node
 
 # The kit's meshes, each painted surface given its baked maps.

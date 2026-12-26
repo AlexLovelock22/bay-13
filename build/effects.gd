@@ -521,16 +521,25 @@ func bolt(from: Vector3, to: Vector3, hit: Dictionary, hostile_ := false) -> voi
 	ball(from + dir * 0.14, (Color(1.0, 0.35, 0.22) if hostile_ else Color(0.45, 0.75, 1.0)) * GLOW, Vector3(0.09, 0.09, 0.42), Vector3(0, 0, 0.2), 0.06, facing)
 
 func spasm(where: Vector3, out: Vector3, size: float, slam: bool) -> void:
-	field.hit(where, size, 1.0 if slam else 0.75)
-	sparks(where, out, Color(0.35, 0.8, 1.0), 22 if slam else 4, 10.0 if slam else 7.0, 80.0)
-	flash(where + out * 0.6, Color(0.4, 0.85, 1.0), 6.0 if slam else 1.4, size * 1.4 + 2.0, 0.25 if slam else 0.1)
+	var glow := Color(0.35, 0.8, 1.0)
+	var on := -1
+	for i in shields.size():
+		if absf(where.distance_to(shields[i].global_position) - RCShield.ROUND) < 0.6:
+			on = i
+	if on >= 0:
+		shields[on].hit(where, size)
+		glow = shields[on].colour().lerp(Color.WHITE, 0.3)
+	else:
+		field.hit(where, size, 1.0 if slam else 0.75)
+	sparks(where, out, glow, 22 if slam else 4, 10.0 if slam else 7.0, 80.0)
+	flash(where + out * 0.6, glow, 6.0 if slam else 1.4, size * 1.4 + 2.0, 0.25 if slam else 0.1)
 	if slam:
 		sound("field_slam", 0, where, clampf(size / 11.0, 0.35, 1.0), 14.0, 120.0, 0.08, 4)
 	else:
 		sound("field_hit", 3, where, 0.5, 10.0, 90.0, 0.08, 5)
 
 func scorch(kind: int, hit: Dictionary) -> void:
-	for what: String in ["robot", "block", "field"]:
+	for what: String in ["robot", "block", "field", "tower"]:
 		if hit.get(what):
 			return
 	if not colours or colours.depth(hit.position) < 0.0: # not at the bottom of the river
@@ -634,6 +643,8 @@ func _land(bolt_: Dictionary) -> void:
 func colour_of(hit: Dictionary) -> Color:
 	if hit.has("field"):
 		return Color(0.35, 0.65, 0.85)
+	if hit.has("tower"):
+		return (hit.tower as RCCells).colour()
 	return colours.of(hit) if colours else Color(0.3, 0.3, 0.3)
 
 ## A quick puff of dust knocked off something: a jet straight out of it, and a skirt along it.

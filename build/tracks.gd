@@ -51,7 +51,7 @@ func _init() -> void:
 
 ## The ground they go on: a look that has its heights and what it's made of (maps/grass.gdshader's).
 func use(ground: ShaderMaterial) -> void:
-	for same: String in ["heights", "kinds", "cover", "middle", "size"]:
+	for same: String in ["heights", "kinds", "cover", "middle", "size", "bigger"]:
 		_look.set_shader_parameter(same, ground.get_shader_parameter(same))
 
 ## How many there can be, as a share of the most, and how long they last.

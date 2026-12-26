@@ -47,7 +47,12 @@ static func sum(arena: RCArena) -> int:
 			if not node.get_meta("sun_cast", false):
 				continue
 		var many := (node as MultiMeshInstance3D).multimesh.instance_count if node is MultiMeshInstance3D else 1
-		numbers.append([(arena.global_transform.affine_inverse() * node.global_transform).origin.snappedf(0.1), many])
+		var at := node.transform # in the drawing: the same however big the map's made
+		var on := node.get_parent() as Node3D
+		while on != arena.scene and on != arena:
+			at = on.transform * at
+			on = on.get_parent() as Node3D
+		numbers.append([at.origin.snappedf(0.1), many])
 	return hash(numbers)
 
 ## Has the map use its baked shadows, if they're there and still right, and its things stop casting live ones.
@@ -59,10 +64,12 @@ static func use(arena: RCArena, map: String) -> void:
 	if tops.get_meta("sum", 0) != sum(arena):
 		push_warning("%s has changed since its shadows were baked: run \"Bake shadows.bat\"" % map)
 		return
+	var by := RCRiver.bigger()
 	arena.sunlight = {
+		"bigger": by,
 		"sun_tops": tops, "sun_near": tops.get_meta("near"), "sun_land": arena.ground_look().get_shader_parameter("baked"),
-		"sun_land_size": float(RCRiver.GROUND_SIZE), "sun_middle": arena.global_position + MIDDLE, "sun_right": facing().x, "sun_up": facing().y,
-		"sun_size": size(map), "sun_deep": DEEP, "sun_half": HALF[map],
+		"sun_land_size": float(RCRiver.GROUND_SIZE), "sun_middle": arena.global_position + RCRiver.real(MIDDLE), "sun_right": facing().x, "sun_up": facing().y,
+		"sun_size": size(map) * by, "sun_deep": DEEP * by, "sun_half": HALF[map] * by,
 	}
 	for node in standing(arena):
 		node.set_meta("sun_cast", node.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)

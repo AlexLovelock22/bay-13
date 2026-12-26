@@ -54,8 +54,8 @@ void vertex() {
 	vec2 on_map = at.xz - middle;
 	at += vec3(0.92, 0.12, 0.38) * (0.80 * sin(dot(on_map, vec2(0.11, 0.045)) - TIME * 0.55) + 0.45 * sin(dot(on_map, vec2(-0.05, 0.13)) - TIME * 0.83));
 
-	vec2 uv = (at.xz - middle + size * 0.5 + 0.5) / size;
-	float up = at.y - textureLod(heights, uv, 0.0).r;
+	vec2 uv = ((at.xz - middle) / bigger + size * 0.5 + 0.5) / size;
+	float up = at.y - high_up(textureLod(heights, uv, 0.0).r);
 	vec2 blown = washed(at.xz, 0.0) * // held still, as its ripples would shake it
 			 (1.0 - smoothstep(1.0, 3.5, up));
 	at += vec3(blown.x, length(blown) * 0.7, blown.y) * 0.9;

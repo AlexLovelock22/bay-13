@@ -55,7 +55,7 @@ void fragment() {
 	color = mix(color, color * vec3(0.42, 0.46, 0.33), wet);
 
 	// Mud up its sides from the ground, splashed and soaked in.
-	float up = world.y - textureLod(tops, (world.xz - middle + size * 0.5 + 0.5) / size, 0.0).r;
+	float up = world.y - high_up(textureLod(tops, ((world.xz - middle) / bigger + size * 0.5 + 0.5) / size, 0.0).r);
 	float splash = texture(wear_map, on / 6.3).r * 0.6 + texture(wear_map, on / 1.7).g * 0.4;
 	float outside = max(step(23.8, abs(aboard.z)), step(aboard.x, -500.0)); // the end frame's put far off, to say so,
 	outside *= 1.0 - 0.7 * step(aboard.x, -1500.0); // and scrap further: it's not lain there as long
@@ -63,7 +63,7 @@ void fragment() {
 	color = mix(color, vec3(0.135, 0.100, 0.066) * (0.65 + detail.b * 0.7), mud * 0.88);
 	color *= 1.0 - 0.28 * (1.0 - smoothstep(0.0, 6.5, up)) * outside;
 
-	vec3 there = vec3(world.x - middle.x, world.y, world.z - middle.y) + normalize(way) * 0.30;
+	vec3 there = vec3((world.x - middle.x) / bigger, as_drawn(world.y), (world.z - middle.y) / bigger) + normalize(way) * 0.30;
 	there = (vec3(abs(there.x), there.yz) - NOOKS_FROM) / NOOKS_SIZE;
 	vec4 near_it = texture(nooks, there.xzy);
 	vec3 rim = min(there, 1.0 - there) * NOOKS_SIZE;
