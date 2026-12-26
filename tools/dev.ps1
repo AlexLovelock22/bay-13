@@ -70,6 +70,7 @@ try {
 	$env:BAY13_PRETEND = 'yes'
 	$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 	$env:DOTNET_NOLOGO = '1'
+	Set-Location "$root\accounts" # where global.json says which .NET to use
 	if (-not (& dotnet --list-sdks | Where-Object { $_ -like '10.*' })) { throw 'The accounts service needs .NET 10. To get it: winget install --id Microsoft.DotNet.SDK.10 --exact' }
 
 	if ($Check) {

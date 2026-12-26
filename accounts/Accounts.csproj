@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 	<PropertyGroup>
-		<!-- The same .NET as in Dockerfile and .github/workflows/accounts.yml: change them together. -->
+		<!-- The same .NET as in global.json and Dockerfile: change them together. -->
 		<TargetFramework>net10.0</TargetFramework>
 		<Nullable>enable</Nullable>
 		<ImplicitUsings>enable</ImplicitUsings>

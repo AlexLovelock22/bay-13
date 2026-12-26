@@ -32,11 +32,13 @@ jobs:
 
       - uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: 10.0.x
+          global-json-file: accounts/global.json
 
+      # In accounts, where global.json is: anywhere else, it'd be built with the newest .NET this machine has
       - name: Build it
+        working-directory: accounts
         run: |
-          if ! dotnet build accounts/check/Check.csproj > build.txt 2>&1; then
+          if ! dotnet build check/Check.csproj > build.txt 2>&1; then
             cat build.txt
             grep -m 5 -E 'error' build.txt | sed 's/^/::error title=Build::/'
             exit 1
@@ -44,10 +46,11 @@ jobs:
           cat build.txt
 
       - name: Check it
+        working-directory: accounts
         env:
           BAY13_DATABASE_NAME: bay13
           BAY13_DATABASE_PASSWORD: check
-        run: dotnet run --no-build --project accounts/check/Check.csproj
+        run: dotnet run --no-build --project check/Check.csproj
 
       - name: Docker image
         run: |
