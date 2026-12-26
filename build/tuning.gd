@@ -37,6 +37,7 @@ extends Resource
 @export var hover_upright_damping := 4.0
 @export var hover_bank := 0.3
 @export var hover_max_bank := 18.0 ## Degrees.
+@export var hover_max_slope := 45.0 ## Degrees: the steepest ground it tilts to and rises with. Anything steeper is a wall to it.
 @export_group("Legs")
 @export var leg_walk_speed := 4.0 ## m/s: how fast it sets off.
 @export var leg_run_speed := 8.0 ## m/s: what it works up to.

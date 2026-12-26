@@ -159,6 +159,7 @@ var _current := Transform3D()
 var _drawn_steer := 0.0
 var _fan_spin := 0.0
 var _looseness := 1.0 # how easily the robot banks (see _hover_forces)
+var _ground_up := Vector3.UP # which way the ground under its hoverblades faces, smoothed
 var _damaged := false
 var _calm := 0.0
 
@@ -508,6 +509,7 @@ func teleport(to: Transform3D) -> void:
 	jumps += 1
 	_previous = to
 	_current = to
+	_ground_up = Vector3.UP
 	at = to
 	_drawn.transform = to
 	legs.reset(to)
@@ -841,6 +843,11 @@ func _hover_forces(delta: float, throttle: float, state: PhysicsDirectBodyState3
 	var share := body.mass / hovers.size()
 	var reach := target_height * 2.0
 	var in_range := 0
+	var facing := Vector3.ZERO
+	var steepest := cos(deg_to_rad(tune.hover_max_slope))
+	# How fast the ground comes up to meet it as it climbs. Blades hold it steady against that, not against rising at all,
+	# or going uphill would press it into the slope.
+	var uphill := maxf(-(velocity.x * _ground_up.x + velocity.z * _ground_up.z) / _ground_up.y, 0.0)
 	# Each blade holds its own height above the ground, which also levels the robot.
 	for hover in hovers:
 		var mount := at * hover.mount
@@ -857,6 +864,7 @@ func _hover_forces(delta: float, throttle: float, state: PhysicsDirectBodyState3
 		if below == -INF:
 			continue
 		in_range += 1
+		facing += hit.normal if not on_water and hit.normal.y > steepest else Vector3.UP
 		var distance: float = mount.y - below
 		if on_water: # and blows it about
 			var blowing := 1.0 - distance / reach
@@ -867,7 +875,7 @@ func _hover_forces(delta: float, throttle: float, state: PhysicsDirectBodyState3
 				out = Vector3(out.x, 0, out.z).normalized()
 				fx.spray(Vector3(mount.x, surface, mount.z) + out * 0.5, out * randf_range(4.0, 8.0) + Vector3.UP * randf_range(0.8, 2.2), 0.11, randf() < 0.5)
 		var rising := (velocity + turning.cross(mount - centre)).y
-		var lift := clampf(GRAVITY + tune.hover_stiffness * (target_height - distance) - tune.hover_damping * rising, 0.0, tune.hover_max_lift * GRAVITY)
+		var lift := clampf(GRAVITY + tune.hover_stiffness * (target_height - distance) - tune.hover_damping * (rising - uphill), 0.0, tune.hover_max_lift * GRAVITY)
 		body.apply_force(Vector3.UP * lift * share, mount - at.origin)
 		if not on_water:
 			_blow_on_land(mount, below, clampf(1.35 - distance / 4.5, 0.0, 1.0) * (0.85 + 0.35 * hover_effort), 1.3 + distance * 0.35, delta)
@@ -876,17 +884,20 @@ func _hover_forces(delta: float, throttle: float, state: PhysicsDirectBodyState3
 			var out := RCStage.scatter(1.0)
 			fx.dust(Vector3(mount.x, below, mount.z), Vector3(out.x, 0, out.z).normalized() * 3.0)
 	hovering = in_range > 0
+	_ground_up = _ground_up.lerp(facing.normalized() if hovering else Vector3.UP, 1.0 - exp(-12.0 * delta)).normalized()
 	if not hovering:
 		return
 	var authority := float(in_range) / hovers.size()
 	var forward := Vector3(at.basis.z.x, 0, at.basis.z.z).normalized()
 	var flat := Vector3(velocity.x, 0, velocity.z)
-	body.apply_central_force((forward * throttle * tune.hover_accel - flat * tune.hover_drag) * authority * body.mass)
+	var along := forward.slide(_ground_up).normalized() # so it's no quicker over a slope than on the flat
+	var push := Vector2(along.x, along.z).length() if along.y * throttle > 0.0 else 1.0
+	body.apply_central_force((forward * throttle * push * tune.hover_accel - flat * tune.hover_drag) * authority * body.mass)
 
-	# Lean into turns by how hard the robot is really turning.
+	# Tilt with the ground, and lean into turns by how hard the robot is really turning.
 	var inward := Vector3(0, turning.y, 0).cross(flat)
 	var bank := minf(atan(inward.length() / GRAVITY) * tune.hover_bank * _looseness, deg_to_rad(tune.hover_max_bank))
-	var up_wanted := Vector3.UP * cos(bank) + inward.normalized() * sin(bank)
+	var up_wanted := (_ground_up * cos(bank) + inward.normalized() * sin(bank)).normalized()
 	# Looser robots level more softly; damping keeps the same ratio, so they rock rather than wobble.
 	var firmness := tune.hover_upright / maxf(_looseness, 0.5)
 	var settle := tune.hover_upright_damping * sqrt(firmness / tune.hover_upright)
