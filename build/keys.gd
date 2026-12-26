@@ -48,7 +48,7 @@ const LIST := {
 	"VIEW": {
 		closer = ["Camera closer", DRIVING, WHEEL_UP], further = ["Camera further", DRIVING, WHEEL_DOWN],
 		view_up = ["Camera higher", DRIVING, KEY_MASK_ALT | WHEEL_UP], view_down = ["Camera lower", DRIVING, KEY_MASK_ALT | WHEEL_DOWN],
-		sky = ["From the sky", DRIVING, KEY_V], swap_sky = ["Other sky", DRIVING, KEY_K], scores = ["Scores", DRIVING, KEY_TAB],
+		sky = ["From the sky", DRIVING, KEY_V], swap_sky = ["Other sky", DRIVING, KEY_K], scores = ["Scores", DRIVING, KEY_TAB], map = ["Big map", DRIVING, KEY_M],
 		leave = ["Back to the bay", DRIVING, KEY_T],
 	},
 	"GO TO": {

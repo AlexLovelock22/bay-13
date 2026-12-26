@@ -414,6 +414,8 @@ func _input(event: InputEvent) -> void: # which key is which is in build/keys.gd
 		return
 	elif RCKeys.is_it(event, "spot") and client:
 		client.hud.spot()
+	elif RCKeys.is_it(event, "map") and client:
+		client.hud.map.toggle()
 	elif RCKeys.is_it(event, "fire"):
 		_firing = true
 	elif RCKeys.is_it(event, "second"):

@@ -1,7 +1,8 @@
 class_name RCRadar
 extends Control
 ## The ground round you, bottom right, with whichever way you're looking at the top. Your team's always on it; enemies are only
-## while one of you could see them, and for a moment after, or for as long as they're spotted.
+## while one of you could see them, and for a moment after, or for as long as they're spotted. Each is the icon of their kind of weapon,
+## and your team's have a point on the side they're facing. The whole map's on M (net/big_map.gd).
 
 const MAP := 340.0 # metres from the middle to the edge of the picture (tools/map_picture.gd), as the map's drawn (RCRiver.bigger)
 const PICTURE := preload("res://menus/modes/yard_map.webp")
@@ -11,7 +12,9 @@ const SEE := 260.0 # metres: the furthest off anyone's spotted
 const LOOK_EVERY := 0.05 # seconds between looking for one enemy and the next
 const REMEMBER := 1.2 # seconds they're shown after they were last seen
 const ROUND_STEPS := 48
+const YOU := -2
 const POINTER: PackedVector2Array = [Vector2(0, -1.1), Vector2(0.8, 0.9), Vector2(0, 0.45), Vector2(-0.8, 0.9)]
+const NIB: PackedVector2Array = [Vector2(0, -2.1), Vector2(0.75, -1.1), Vector2(-0.75, -1.1)]
 
 var _client: RCClient
 var _look_in := 0.0
@@ -22,7 +25,7 @@ var _lines := Control.new() # what's over it: only how much you're looking at ev
 var _dots := Control.new() # everyone
 var _fov := 0.0
 var _way := Transform2D() # from the rim to the picture
-var _marks: Array[Array] = [] # [where on the screen, which way it points or NAN for a dot, how big, colour] each
+var _marks: Array[Array] = [] # [where on the screen, which way it points or NAN, how big, colour, kind of weapon or YOU] each
 var _ways := PackedVector2Array() # round the rim
 var _slices := PackedInt32Array() # the triangles that make the map up
 
@@ -82,6 +85,14 @@ func _is_seen(foe: RCRobot) -> bool:
 				return true
 	return false
 
+## How clearly an enemy shows, 0 to 1: it fades once they're out of sight.
+func seen(number: int) -> float:
+	return clampf(_seen[number][0] / (REMEMBER * 0.5), 0.0, 1.0) if _seen.has(number) else 0.0
+
+## Where an enemy was when last seen.
+func last_place(number: int) -> Vector3:
+	return _seen[number][1]
+
 func _middle() -> Vector2:
 	return size - Vector2.ONE * (ROUND + 20.0) * size.y / 1080.0
 
@@ -111,15 +122,11 @@ func _place(camera: Camera3D, all: Array[Array]) -> void:
 		at = middle + at.limit_length(0.94) * far
 		var color := RCMatchHud.OURS if ours else RCMatchHud.THEIRS
 		if past: # beyond the rim
-			_marks.append([at, NAN, 3.5 * s, Color(color, 0.75)])
-		elif ours:
-			_marks.append([at, _heading(robot, right, ahead), 7.0 * s, color])
+			_marks.append([at, NAN, 7.0 * s, Color(color, 0.75 if ours else 0.75 * seen(who[0])), _client.weapon_of(who[0])])
 		else:
-			var fade := clampf(_seen[who[0]][0] / (REMEMBER * 0.5), 0.0, 1.0)
-			_marks.append([at, NAN, 7.0 * s, Color(0, 0, 0, 0.55 * fade)])
-			_marks.append([at, NAN, 5.2 * s, Color(color, fade)])
+			_marks.append([at, _heading(robot, right, ahead) if ours else NAN, 8.5 * s, color if ours else Color(color, seen(who[0])), _client.weapon_of(who[0])])
 	if me:
-		_marks.append([middle, _heading(me, right, ahead), 9.0 * s, Color.WHITE])
+		_marks.append([middle, _heading(me, right, ahead), 9.0 * s, Color.WHITE, YOU])
 	queue_redraw()
 	_dots.queue_redraw()
 	if camera.fov != _fov:
@@ -149,11 +156,26 @@ func _draw_lines() -> void:
 
 func _draw_dots() -> void:
 	for mark in _marks:
-		if is_nan(mark[1]):
-			_dots.draw_circle(mark[0], mark[2], mark[3], true, -1.0, true)
-			continue
-		for layer: Array in [[1.4, Color(0, 0, 0, 0.6)], [1.0, mark[3]]]:
-			_dots.draw_colored_polygon(Transform2D(mark[1], Vector2.ONE * mark[2] * layer[0], 0.0, mark[0]) * POINTER, layer[1])
+		if mark[4] == YOU:
+			pointer(_dots, mark[0], mark[1], mark[2], mark[3])
+		else:
+			icon(_dots, mark[0], mark[2], mark[3], mark[4], mark[1])
+
+## You, pointing where you're facing.
+static func pointer(on: CanvasItem, at: Vector2, way: float, big: float, color: Color) -> void:
+	for layer: Array in [[1.4, Color(0, 0, 0, 0.6)], [1.0, color]]:
+		on.draw_colored_polygon(Transform2D(way, Vector2.ONE * big * layer[0], 0.0, at) * POINTER, layer[1])
+
+## Someone else: their kind of weapon, on something dark so it shows up on any ground. The point's on the side they're facing, unless that's NAN.
+static func icon(on: CanvasItem, at: Vector2, big: float, color: Color, weapon: int, way := NAN) -> void:
+	if not is_nan(way):
+		on.draw_colored_polygon(Transform2D(way, Vector2.ONE * big, 0.0, at) * NIB, color)
+	on.draw_circle(at, big * 1.35, Color(RCUi.RECESS, 0.8 * color.a), true, -1.0, true)
+	var picture: Texture2D = RCMatchHud.CLASSES.get(weapon)
+	if picture:
+		on.draw_texture_rect(picture, Rect2(at - Vector2.ONE * big, Vector2.ONE * big * 2.0), false, color)
+	else: # it has no weapon left to say
+		on.draw_circle(at, big * 0.6, color, true, -1.0, true)
 
 static func _heading(robot: RCRobot, right: Vector3, ahead: Vector3) -> float:
 	var way := robot.at.basis.z

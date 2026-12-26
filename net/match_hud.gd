@@ -3,7 +3,7 @@ extends Control
 ## The match on screen: the score and the time left along the top, both sides' players in the top corners with who destroyed whom
 ## under them, and in the middle whatever's just happened: a round starting, who you destroyed, who destroyed you. All the scores
 ## show while Tab is held, and with the result when a round ends. Your own side is always blue and on the left.
-## The marks for who's shooting you (net/hit_marks.gd), the radar (net/radar.gd) and the tags over robots (net/tags.gd) are on it too.
+## The marks for who's shooting you (net/hit_marks.gd), the radar (net/radar.gd), the big map (net/big_map.gd) and the tags over robots (net/tags.gd) are on it too.
 
 const OURS := Color(0.45, 0.75, 1.0)
 const THEIRS := Color(1.0, 0.42, 0.35)
@@ -45,6 +45,7 @@ var _gained := 0.0 # seconds left of lighting up
 var _paid_out := 0 # how much of the pay has been shown
 var _marks: RCHitMarks
 var _radar: RCRadar
+var map: RCBigMap
 var _tags: RCTags
 var _shown := [] # what it said when it was last drawn
 
@@ -58,6 +59,8 @@ func _init(client: RCClient) -> void:
 	add_child(_tags)
 	add_child(_marks)
 	add_child(_radar)
+	map = RCBigMap.new(client, _radar)
+	add_child(map)
 	client.destroyed.connect(_on_destroyed)
 	client.round_begun.connect(_on_round_begun)
 	client.round_over.connect(func() -> void:
@@ -133,7 +136,7 @@ func _is_moving() -> bool:
 # Everything else that _draw() shows.
 func _showing() -> Array:
 	return [_client.limit, _earned, _due(), _client.score, _client.table, ceili(_client.left), _client.left < 60.0, _news.size(), RCKeys.held("scores"),
-		Engine.get_frames_per_second(), _client.ping(), RCKeys.says("spot"), RCKeys.says("scores"), _client.lineup()]
+		Engine.get_frames_per_second(), _client.ping(), RCKeys.says("spot"), RCKeys.says("scores"), RCKeys.says("map"), _client.lineup()]
 
 func _count_down() -> void:
 	var left := ceili(_client.until_start())
@@ -242,7 +245,7 @@ func _draw_lists() -> void:
 			RCUi.say(self, str(row[3]), Vector2(left + LIST_WIDE - 14, y), 16, Color(1, 1, 1, seen), HORIZONTAL_ALIGNMENT_RIGHT, 700)
 
 	var corner := Vector2(-size.x / 2.0 / _size + LIST.x + 2, LIST.y + _list_tall() + 20.0)
-	RCUi.say(self, "%d FPS    %d ms    %s spot    %s scores    ESC settings" % [Engine.get_frames_per_second(), _client.ping(), RCKeys.says("spot"), RCKeys.says("scores")], corner, 14, Color(PALE, 0.95), HORIZONTAL_ALIGNMENT_LEFT)
+	RCUi.say(self, "%d FPS    %d ms    %s spot    %s scores    %s map    ESC settings" % [Engine.get_frames_per_second(), _client.ping(), RCKeys.says("spot"), RCKeys.says("scores"), RCKeys.says("map")], corner, 14, Color(PALE, 0.95), HORIZONTAL_ALIGNMENT_LEFT)
 
 ## Who destroyed whom, newest first, under the enemies.
 func _draw_news() -> void:

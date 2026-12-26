@@ -59,6 +59,7 @@ Volumes, mouse sensitivity and field of view are on Esc too.
 | F | flip upright |
 | Q | spot the enemy you're looking at: your team sees them through walls for 45 seconds |
 | Tab (hold) | scores |
+| M | in a match: the whole map, and M again to close it |
 
 F1 hides the interface and F11 is fullscreen.
 
