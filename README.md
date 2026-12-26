@@ -64,7 +64,7 @@ F1 hides the interface and F11 is fullscreen.
 
 ## Multiplayer
 
-Press N while building, pick a mode and press PLAY. Team deathmatch is the only one you can play so far (`build/modes.gd`), in the breaker's yard: 6 against 6, first to 20 kills, or whoever's ahead after 15 minutes.
+Press N while building, pick a mode and press PLAY. Team deathmatch is the only one you can play so far (`build/modes.gd`), in the breaker's yard: 6 against 6, first to 15 kills, or whoever's ahead after 15 minutes.
 Your robot's tier decides which match you get. If there's one going with room you're straight in. If not you wait in that tier's queue, and the first
 one there starts a 30 second countdown to a new match. A queue with fewer than 4 people when it's done goes in with the tier above or below, if there's
 anyone there, but nobody ever meets a robot more than one tier from their own. The board on that screen shows how many are online, and in each tier's

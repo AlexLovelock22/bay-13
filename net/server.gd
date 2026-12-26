@@ -58,7 +58,7 @@ var _told := PackedInt32Array() # the last news
 func _ready() -> void:
 	Engine.physics_ticks_per_second = 120
 	Engine.max_fps = 120 # the guns are worked out every frame
-	var options := { "port": str(RCLink.PORT), "matches": str(RCTiers.COUNT), "players": str(MOST_PLAYERS), "fill": str(TEAM), "wait": "30", "kills": "20", "minutes": "15" }
+	var options := { "port": str(RCLink.PORT), "matches": str(RCTiers.COUNT), "players": str(MOST_PLAYERS), "fill": str(TEAM), "wait": "30", "kills": "15", "minutes": "15" }
 	var file := RCLink.config()
 	var names := options.keys()
 	for option: String in names:
@@ -66,7 +66,7 @@ func _ready() -> void:
 	options.merge(asked, true)
 	for option: String in names:
 		var said := OS.get_environment("BAY13_" + option.to_upper()).strip_edges()
-		if said: # one that's left blank doesn't count
+		if said and option != "kills": # one that's left blank doesn't count. Unraid keeps the kills from when it was set up, so those never do
 			options[option] = said
 	for option in OS.get_cmdline_user_args():
 		var parts := option.trim_prefix("--").split("=", true, 1)

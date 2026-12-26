@@ -29,7 +29,7 @@ Build a robot, then press N
 Click PLAY
 Your name is in the settings (Esc), under Player
 
-It's team deathmatch, 6 against 6, first to 20 kills. Bots fill the gaps.
+It's team deathmatch, 6 against 6, first to 15 kills. Bots fill the gaps.
 If it's full you go in a queue, and can keep building while you wait.
 
 Hold Tab: scores
@@ -56,7 +56,7 @@ wait=30
 ; bots make each side up to this many: 0 for none, 6 at most. There are fewer if it's too busy to keep up
 fill=6
 ; a team wins with this many kills, or by being ahead after this many minutes
-kills=20
+kills=15
 minutes=15
 """
 SERVER_SH = """#!/bin/sh
