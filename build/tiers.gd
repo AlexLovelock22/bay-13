@@ -34,6 +34,7 @@ const NEXT := { RCGrid.Part.MINI_THRUSTER: RCGrid.Part.THRUSTER }
 ## Kind -> whatever that tier of that part has of its own:
 ##   health, cpu, mass, tech, bolts: numbers, as in RCGrid and RCStash, and rank, as in RANKS
 ##   strength, thrust: how many times what's in RCTuning
+##   splash: the same for the rest of a plasma shell's blast, past the part it strikes
 ##   pieces: its models, as in RCModels.PIECES (they need loading there too), and gun or thruster: what goes with them, as in
 ##     RCModels.WEAPONS and RCModels.THRUSTERS
 ##   room: the space it takes up if that's different, as an Array of AABBs in cells, from its own cell and before it's turned.
@@ -43,6 +44,7 @@ const NEXT := { RCGrid.Part.MINI_THRUSTER: RCGrid.Part.THRUSTER }
 static var OWN := {
 	RCGrid.Part.LASER: { pieces = ["Smg1Base", "Smg1Turret", "Smg1Mount"], tall = 1.35, reach = 0.9, # the SG-01, a small one (tools/make_smg1.py)
 		gun = { hinge = Vector3(0, 0.408, -0.123), muzzle = Vector3(0.087, 0.132, 0.56), twin = true, base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 } },
+	RCGrid.Part.PLASMA: { strength = 1.35, splash = 1.6 }, # tier 1 robots can't have many blocks, and a blast that spreads out does less to a thin one. At 1.4 one shell would be enough for a pilot seat
 }
 
 static func kind(part: int, tier: int) -> int:
@@ -107,7 +109,7 @@ static func colour(tier: int) -> Color:
 const RANKS := { RCGrid.Part.PILOT: 0, RCGrid.Part.CUBE: 3, RCGrid.Part.WEDGE: 3, RCGrid.Part.CORNER: 3, RCGrid.Part.INNER_CORNER: 3,
 	RCGrid.Part.ROD_2: 3, RCGrid.Part.ROD_3: 6, RCGrid.Part.ROD_4: 9, RCGrid.Part.ROD_ELBOW: 9,
 	RCGrid.Part.WHEEL: 80, RCGrid.Part.HOVER: 80, RCGrid.Part.LEG: 120, RCGrid.Part.MINI_THRUSTER: 60, RCGrid.Part.THRUSTER: 160,
-	RCGrid.Part.LASER: 120, RCGrid.Part.PLASMA: 180, RCGrid.Part.RAIL: 240, RCGrid.Part.NANO: 160, RCGrid.Part.TESLA: 200 }
+	RCGrid.Part.LASER: 120, RCGrid.Part.PLASMA: 120, RCGrid.Part.RAIL: 240, RCGrid.Part.NANO: 160, RCGrid.Part.TESLA: 200 }
 const RANK_STEP := 3 # each tier of a part gives this many times the last one's
 ## The ranking a robot needs to be tier 2, 3 and so on. Enough tier 1 parts make a tier 2 robot, which is how anyone starts to earn
 ## tier 2 points, but however many there are they can't make a tier 3 one: the most that fit in RCGrid.MAX_CPU come to about 800. As both
@@ -159,6 +161,11 @@ static func strength(of_kind: int) -> float:
 	if part_of(of_kind) in [RCGrid.Part.PLASMA, RCGrid.Part.NANO]: # as much as STEADY health does, from the first tier there is
 		more *= pow(SLOWER, tier_of(of_kind) - tier_of(first(part_of(of_kind))))
 	return own(of_kind, "strength", more * pace(of_kind))
+
+## How many times the splash in RCTuning a plasma shell's blast does. Its direct hit keeps up with health (strength), so it takes as many of those in
+## any tier. This only grows as an SMG's damage does, or plasma would gain on them with every tier, as they fire more slowly in each.
+static func splash(of_kind: int) -> float:
+	return own(of_kind, "splash", pow(STRONGER, tier_of(of_kind) - 1))
 
 ## How long an SMG takes between shots, next to a tier 5 one. 1 for everything else.
 static func pace(of_kind: int) -> float:
