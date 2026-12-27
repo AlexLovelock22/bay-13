@@ -1,14 +1,16 @@
 """Draws the SMG's lettering and panel lines -> art/smg_marks.png, smg_dents.png.
 
     python tools/smg_markings.py      (needs Pillow; then run tools/bake_part.py -- smg)
+    python tools/smg_markings.py smg5   the tier 5 one's -> art/smg5_marks.png, smg5_dents.png
 
 Three bands, bottom to top: what's seen from the gun's +side, from its other side, and from above.
 """
-import os
+import os, sys
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 ART = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "art")
-LONG, WIDE = (-0.50, 1.10), 0.50                                         # as in bake_part.py: along the gun, and each band's height
+FIVE = "smg5" in sys.argv
+LONG, WIDE = (-0.50, 1.10), 1.00 if FIVE else 0.50                                         # as in bake_part.py: along the gun, and each band's height
 MM = 3                                                                   # pixels
 W, H = int((LONG[1] - LONG[0]) * 1000 * MM), int(WIDE * 1000 * MM)
 BLACK = (20, 20, 22, 235)
@@ -50,7 +52,10 @@ for flip in (True, False):
          [(.06, -.25), (.06, -.095)], [(-.135, .062), (.130, .075)]],
         [(1.002, .032, .020, .006), (1.017, .032, .020, .006), (.490, .032, .016, .0), (.502, .032, .016, .0)],
         [(.430, .075), (.430, -.075), (.150, .085), (.480, -.045), (.927, -.045), (.720, .045), (.957, .045)])
-    letter(ink, "SG-12", 54, .268, .086, flip, .8)
+    if FIVE:
+        letter(ink, "SG-20", 42, .262, .109, flip, .72)                  # higher up, clear of the breathers
+    else:
+        letter(ink, "SG-12", 54, .268, .086, flip, .8)
     turn = -1 if flip else 1                                             # the triangle comes first as it's read
     sign = Image.new("RGBA", (46 * MM, 42 * MM), (20, 20, 22, 0))
     t = ImageDraw.Draw(sign)
@@ -59,12 +64,13 @@ for flip in (True, False):
     place(ink, sign, .085 - turn * .062, -.016, flip)
     letter(ink, "CAUTION", 21, .085 + turn * .026, -.016, flip)
     sides.append((ink, dent))
-above = band([[(.70, k * a) for a in (.0, .25)] for k in (1, -1)] + [[(.48, k * .112), (.66, k * .112), (.685, k * .085), (.967, k * .085)] for k in (1, -1)]
+pods = [[(f, k * a) for a in (.235, .46)] for k in (1, -1) for f in (.176, .004)] if FIVE else []   # across the tops of its breathers
+above = band(pods + [[(.70, k * a) for a in (.0, .25)] for k in (1, -1)] + [[(.48, k * .112), (.66, k * .112), (.685, k * .085), (.967, k * .085)] for k in (1, -1)]
              + [[(.130, k * a) for a in (.04, .25)] for k in (1, -1)] + [[(.130, k * .095), (.405, k * .095)] for k in (1, -1)] + [[(.405, k * a) for a in (.04, .25)] for k in (1, -1)],
-             [(f, k * .125, k * .028, 0) for k in (1, -1) for f in (1.002, 1.019, .545, .560)],
+             [(f, k * .125, k * .028, 0) for k in (1, -1) for f in (1.002, 1.019, .545, .560)] + ([(f, k * .385, k * .022, 0) for k in (1, -1) for f in (.150, .030)] if FIVE else []),
              [(f, k * s) for k in (1, -1) for f, s in ((.485, .075), (.485, .150), (.952, .150), (.720, .070), (.425, .075), (.425, .140), (.150, .070))])
 for name, n, mode in (("marks", 0, "RGBA"), ("dents", 1, "L")):
     sheet = Image.new(mode, (W, H * 3))
     for i, b in enumerate((above, sides[1], sides[0])):                  # images start at the top
         sheet.paste(b[n], (0, H * i))
-    sheet.save(os.path.join(ART, "smg_%s.png" % name))
+    sheet.save(os.path.join(ART, "%s_%s.png" % ("smg5" if FIVE else "smg", name)))

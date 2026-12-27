@@ -47,7 +47,7 @@ const HOVER_GLOW := 1.1 * LIGHTS
 const HOVER_PIVOT := Vector3(0, 0, 0.06)
 ## Too small for anyone to miss their shadows, on a robot that moves.
 const NO_SHADOW := ["WheelPlate", "WheelKnuckle", "WheelArmUpper", "WheelArmLower", "WheelShockBody", "WheelShockRod", "WheelSpring", "WheelShaft",
-	"PlasmaMount", "PlasmaBase", "Smg1Mount", "Smg1Base", "HoverRotor", "LegStrutRod", "LegAnkle", "ThrusterPetal", "ThrusterFlame", "NanoFan", "TeslaArcs"]
+	"PlasmaMount", "PlasmaBase", "Smg1Mount", "Smg1Base", "Smg2Mount", "Smg2Base", "Smg3Mount", "Smg3Base", "HoverRotor", "LegStrutRod", "LegAnkle", "ThrusterPetal", "ThrusterFlame", "NanoFan", "TeslaArcs"]
 const BEVEL := 0.05 # metres: corners nearer than this are the two sides of one bevel (_with_far)
 const FAR_BLOCK := 0.1 # how wrong Godot should think the simpler blocks are, in metres: on others' robots they take over at about 35 m
 const BLOCKS := ["Cube", "Wedge", "Corner", "InnerCorner"] # these wear by where they are
@@ -175,6 +175,9 @@ static func _load_meshes() -> void:
 		SKIN = _skin(preload("res://parts/plasma_color.png"), preload("res://parts/plasma_orm.png"), preload("res://parts/plasma_normal.png")),
 		SMGSKIN = _skin(preload("res://parts/smg_color.png"), preload("res://parts/smg_orm.png"), preload("res://parts/smg_normal.png")),
 		SMGONESKIN = _skin(preload("res://parts/smg1_color.png"), preload("res://parts/smg1_orm.png"), preload("res://parts/smg1_normal.png")),
+		SMGTWOSKIN = _skin(preload("res://parts/smg2_color.png"), preload("res://parts/smg2_orm.png"), preload("res://parts/smg2_normal.png")),
+		SMGTHREESKIN = _skin(preload("res://parts/smg3_color.png"), preload("res://parts/smg3_orm.png"), preload("res://parts/smg3_normal.png")),
+		SMGFIVESKIN = _skin(preload("res://parts/smg5_color.png"), preload("res://parts/smg5_orm.png"), preload("res://parts/smg5_normal.png")),
 		RAILSKIN = _skin(preload("res://parts/rail_color.png"), preload("res://parts/rail_orm.png"), preload("res://parts/rail_normal.png")),
 		WHEELSKIN = _skin(preload("res://parts/wheel_color.png"), preload("res://parts/wheel_orm.png"), preload("res://parts/wheel_normal.png")),
 		HOVERSKIN = _skin(preload("res://parts/hover_color.png"), preload("res://parts/hover_orm.png"), preload("res://parts/hover_normal.png")),
@@ -216,6 +219,9 @@ static func _load_meshes() -> void:
 		for piece: String in PIECES[type] if type != Part.NANO else [PIECES[type][1]]: # its stand is the others'
 			glows[piece] = glowing(WEAPONS[type].glow, WEAPONS[type].glow_strength * LIGHTS)
 	glows["Smg1Turret"] = glows["SmgTurret"]
+	glows["Smg2Turret"] = glows["SmgTurret"]
+	glows["Smg3Turret"] = glows["SmgTurret"]
+	glows["Smg5Turret"] = glows["SmgTurret"]
 	_nano_glow = glows["NanoTurret"]
 	glows["NanoBody"] = _nano_glow
 	glows["NanoFan"] = _nano_glow

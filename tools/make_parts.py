@@ -79,8 +79,10 @@ PARTS = {
     # The weapons are this project's own models: art/*.blend, already the right way round, with each object's
     # origin where it goes (the gun's on its hinge). tools/make_*.py made them, tools/bake_part.py their textures.
     "PlasmaBase": [("plasma.blend", None)], "PlasmaTurret": [("plasma.blend", None)], "PlasmaMount": [("plasma.blend", None)],
-    "SmgTurret": [("smg.blend", None)], "RailTurret": [("rail.blend", None)], "NanoBody": [("nano.blend", None)],  # these stand on the plasma's base and mount
+    "SmgTurret": [("smg.blend", None)], "Smg5Turret": [("smg5.blend", None)], "RailTurret": [("rail.blend", None)], "NanoBody": [("nano.blend", None)],  # these stand on the plasma's base and mount
     "Smg1Base": [("smg1.blend", None)], "Smg1Turret": [("smg1.blend", None)], "Smg1Mount": [("smg1.blend", None)],  # but the tier 1 SMG has its own
+    "Smg2Base": [("smg2.blend", None)], "Smg2Turret": [("smg2.blend", None)], "Smg2Mount": [("smg2.blend", None)],  # and so do tier 2's
+    "Smg3Base": [("smg3.blend", None)], "Smg3Turret": [("smg3.blend", None)], "Smg3Mount": [("smg3.blend", None)],  # and tier 3's
     "NanoTurret": [("nano.blend:NanoBody", None), ("nano.blend:NanoFan", Matrix.Translation((0, .385, .185)))],  # the nano healer in one, for building
     "NanoFan": [("nano.blend", None)],                                         # and its turbine, which spins (tools/make_nano.py)
     "TeslaBlade": [("tesla.blend:TeslaBody", OUTWARD), ("tesla.blend:TeslaArm", OUTWARD @ ARM), ("tesla.blend:TeslaArm", OUTWARD @ Matrix.Rotation(math.pi, 4, "Y") @ ARM)],
@@ -111,7 +113,7 @@ for name, pieces in PARTS.items():
                 base = bpy.data.materials.get(slot.material.name.split(".")[0])
                 o.data.materials[i] = base or slot.material
             if own:                                                            # all but what glows is in its textures
-                skin = {"plasma.blend": "SKIN", "smg.blend": "SMGSKIN", "smg1.blend": "SMGONESKIN", "rail.blend": "RAILSKIN", "wheel.blend": "WHEELSKIN", "hover.blend": "HOVERSKIN", "buildgun.blend": "GUNSKIN", "seat.blend": "SEATSKIN", "leg.blend": "LEGSKIN", "thruster.blend": "THRUSTERSKIN", "minithruster.blend": "MINITHRUSTERSKIN", "rod.blend": "RODSKIN", "nano.blend": "NANOSKIN", "tesla.blend": "TESLASKIN"}[path]
+                skin = {"plasma.blend": "SKIN", "smg.blend": "SMGSKIN", "smg1.blend": "SMGONESKIN", "smg2.blend": "SMGTWOSKIN", "smg3.blend": "SMGTHREESKIN", "smg5.blend": "SMGFIVESKIN", "rail.blend": "RAILSKIN", "wheel.blend": "WHEELSKIN", "hover.blend": "HOVERSKIN", "buildgun.blend": "GUNSKIN", "seat.blend": "SEATSKIN", "leg.blend": "LEGSKIN", "thruster.blend": "THRUSTERSKIN", "minithruster.blend": "MINITHRUSTERSKIN", "rod.blend": "RODSKIN", "nano.blend": "NANOSKIN", "tesla.blend": "TESLASKIN"}[path]
                 bpy.data.materials.get(skin) or bpy.data.materials.new(skin)
                 glows = [s.material.name if s.material.name in ("GLOW", "AMBER", "PLASMA") else skin for s in o.material_slots]
                 names = sorted(set(glows))

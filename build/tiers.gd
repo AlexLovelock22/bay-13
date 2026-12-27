@@ -44,6 +44,11 @@ const NEXT := { RCGrid.Part.MINI_THRUSTER: RCGrid.Part.THRUSTER }
 static var OWN := {
 	RCGrid.Part.LASER: { pieces = ["Smg1Base", "Smg1Turret", "Smg1Mount"], tall = 1.35, reach = 0.9, # the SG-01, a small one (tools/make_smg1.py)
 		gun = { hinge = Vector3(0, 0.408, -0.123), muzzle = Vector3(0.087, 0.132, 0.56), twin = true, base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 } },
+	RCGrid.Part.LASER + STEP: { pieces = ["Smg2Base", "Smg2Turret", "Smg2Mount"], tall = 1.42, reach = 1.2, # the SG-02, halfway from that to the SG-03 (tools/make_smg2.py)
+		gun = { hinge = Vector3(0, 0.400, -0.1175), muzzle = Vector3(0.0972, 0.145, 0.751), twin = true, base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 } },
+	RCGrid.Part.LASER + STEP * 2: { pieces = ["Smg3Base", "Smg3Turret", "Smg3Mount"], tall = 1.5, reach = 1.55, # the SG-03, halfway from the SG-01 to the SG-12 (tools/make_smg3.py)
+		gun = { hinge = Vector3(0, 0.392, -0.112), muzzle = Vector3(0.108, 0.158, 0.942), twin = true, base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 } },
+	RCGrid.Part.LASER + STEP * 4: { pieces = ["PlasmaBase", "Smg5Turret", "PlasmaMount"] }, # the SG-20: tier 4's SG-12 with wide breathers on its sides (tools/make_smg.py)
 	RCGrid.Part.PLASMA: { strength = 1.35, splash = 1.6 }, # tier 1 robots can't have many blocks, and a blast that spreads out does less to a thin one. At 1.4 one shell would be enough for a pilot seat
 }
 

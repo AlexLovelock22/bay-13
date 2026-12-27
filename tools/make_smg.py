@@ -6,8 +6,12 @@
     blender -b --python tools/make_parts.py -- "<RC26>/SourceArt"   into parts/parts.glb
 
 To change the model by hand, edit the .blend and run only the last two.
+
+The tier 5 one (SG-20) is the same gun with wide breathers on its sides: put `-- smg5` after the first command, `smg5` after the
+second, and smg5 for smg in the third -> art/smg5.blend, parts/smg5_*.png.
 """
 import math, os, sys
+WIDE = "smg5" in sys.argv                                                  # the tier 5 one
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import part_kit
 from part_kit import *
@@ -78,16 +82,38 @@ hull([(.02, .14, -.070), (.02, .222, -.066), (.02, .14, -.112), (.02, .200, -.10
 hull([(-.370, .192, -.121), (-.370, .273, -.131), (-.370, .192, -.153), (-.370, .266, -.161), (-.415, .210, -.132), (-.415, .277, -.143), (-.415, .210, -.160), (-.415, .271, -.169)], "FRAME", .003, True)
 
 # ---------------------------------------------------------------- side pods: amber light in front, armour, then lit cells
-hull([(.200, .288, .030), (.200, .288, -.062), (-.030, .288, .030), (-.030, .288, -.062), (.245, .205, .056), (.245, .205, -.088), (-.085, .205, .054), (-.085, .205, -.086)], "SHELL", .005, True)
-hull([(.186, .294, .036), (.186, .294, -.068), (.276, .262, .034), (.276, .262, -.066), (.312, .200, .050), (.312, .200, -.082), (.176, .200, .062), (.176, .200, -.094)], "FRAME", .005, True)
-vent(face_at((.234, .6, -.016), (0, -1, 0)), .084, .080, 5, "AMBER", rim=.004)
-hull([(-.050, .262, .028), (-.050, .262, -.060), (-.215, .232, .024), (-.215, .232, -.056), (-.040, .18, .044), (-.040, .18, -.076), (-.235, .16, .040), (-.235, .16, -.072)], "FRAME", .004, True)
-for f, length, bars, mat in ((-.102, .062, 4, "AMBER"), (-.176, .056, 2, "GLOW")):
-    vent(face_at((f, .6, -.016), (0, -1, 0)), length, .062, bars, mat, rim=.004)
-cap = face_at((.085, .6, -.016), (0, -1, 0))                             # nothing on the pod itself: that's where the lettering goes
-for x in (-.098, .085):
-    for y in (-.036, .036):
-        on_face(cap, x - .0055, x + .0055, y - .0055, y + .0055, -.002, .004, "STEEL", 0, .003)
+if not WIDE:
+    hull([(.200, .288, .030), (.200, .288, -.062), (-.030, .288, .030), (-.030, .288, -.062), (.245, .205, .056), (.245, .205, -.088), (-.085, .205, .054), (-.085, .205, -.086)], "SHELL", .005, True)
+    hull([(.186, .294, .036), (.186, .294, -.068), (.276, .262, .034), (.276, .262, -.066), (.312, .200, .050), (.312, .200, -.082), (.176, .200, .062), (.176, .200, -.094)], "FRAME", .005, True)
+    vent(face_at((.234, .6, -.016), (0, -1, 0)), .084, .080, 5, "AMBER", rim=.004)
+    hull([(-.050, .262, .028), (-.050, .262, -.060), (-.215, .232, .024), (-.215, .232, -.056), (-.040, .18, .044), (-.040, .18, -.076), (-.235, .16, .040), (-.235, .16, -.072)], "FRAME", .004, True)
+    for f, length, bars, mat in ((-.102, .062, 4, "AMBER"), (-.176, .056, 2, "GLOW")):
+        vent(face_at((f, .6, -.016), (0, -1, 0)), length, .062, bars, mat, rim=.004)
+    cap = face_at((.085, .6, -.016), (0, -1, 0))                             # nothing on the pod itself: that's where the lettering goes
+    for x in (-.098, .085):
+        for y in (-.036, .036):
+            on_face(cap, x - .0055, x + .0055, y - .0055, y + .0055, -.002, .004, "STEEL", 0, .003)
+else:                                                                    # breathers: wide wedges bolted on, with an amber grille in the slope at each end
+    def pod(front, back, grow, mat, bevel):                              # its front and back edges, each (forward at the body, forward at its outside)
+        hull([(f, s, u) for near, far in (front, back) for f, s, u in ((near, .200, .082 + grow), (near, .200, -.092 - grow), (far + (near - far) * .09, .428 + grow, .074 + grow),
+              (far + (near - far) * .09, .428 + grow, -.082 - grow), (far, .452 + grow, .048 + grow), (far, .452 + grow, -.056 - grow))], mat, bevel, True)
+    pod((.292, .196), (-.112, -.016), 0, "SHELL", .005)
+    pod((.336, .240), (.290, .194), .007, "FRAME", .006)
+    pod((-.156, -.060), (-.110, -.014), .007, "FRAME", .006)
+    for f, way, frames in ((.7, -1, part_kit.pieces[-4:-2]), (-.7, 1, part_kit.pieces[-2:])): # each grille's sunk in its frame
+        slope = face_at((f, .334, -.004), (way, 0, 0))
+        for one in frames:
+            cut(one, lambda: on_face(slope, -.094, .094, -.058, .058, -.026, .05, "FRAME", 0, .016))
+        vent(face_at((f, .334, -.004), (way, 0, 0)), .182, .110, 6, "AMBER", rim=.002)
+    lid = face_at((.090, .345, .6), (0, 0, -1))
+    on_face(lid, -.050, .050, -.030, .030, -.01, .005, "FRAME", .002, .008)
+    on_face(lid, -.040, .040, -.021, .021, 0, .008, "STEEL", .002, .006)
+    for f, s in ((.205, .268), (-.025, .268), (.168, .412), (.012, .412)):
+        stud(face_at((f, s, .6), (0, 0, -1))[0].yxz * Vector((-1, 1, 1)) - Vector((0, 0, AXIS)), (0, 0, 1), .0065, .004)
+        stud(face_at((f, -s, .6), (0, 0, -1))[0].yxz * Vector((-1, 1, 1)) - Vector((0, 0, AXIS)), (0, 0, 1), .0065, .004)
+    hull([(-.120, .238, .028), (-.120, .238, -.060), (-.275, .206, .024), (-.275, .206, -.056), (-.110, .16, .044), (-.110, .16, -.076), (-.288, .13, .040), (-.288, .13, -.072)], "FRAME", .004, True)
+    for f, length, bars, mat in ((-.182, .040, 2, "GLOW"), (-.236, .056, 4, "AMBER")):
+        vent(face_at((f, .6, -.016), (0, -1, 0)), length, .062, bars, mat, rim=.004)
 latch = face_at((.372, .6, .0), (0, -1, 0))                              # the latch in front of the pod
 on_face(latch, -.040, .040, -.024, .024, -.01, .012, "FRAME", .004, .008)
 on_face(latch, -.024, .018, -.010, .010, 0, .016, "STEEL", .002, .003)
@@ -121,5 +147,5 @@ for k in (1, -1):
         rod((f, k * .118, -.108), (f, k * .118, -.126), .0135, 10, "STEEL")
         tube(curve([(f, k * .118, -.118), (f - .003, k * .118, -.160), (f - .032, k * .114, -.198 + i * .006), (.088 - i * .012, k * .108, -.205 + i * .012), (.035 - i * .01, k * .100, -.170)], 4), .0085, 8, "RUBBER")
     tube(curve([(-.200, k * .120, -.095), (-.212, k * .130, -.155), (-.165, k * .138, -.205), (-.095, k * .132, -.215), (-.040, k * .120, -.190)], 4), .0105, 8, "RUBBER")
-finish("SmgTurret", at((HINGE[0], 0, HINGE[1])) - Vector((0, 0, AXIS)))
-save("smg.blend")
+finish("Smg5Turret" if WIDE else "SmgTurret", at((HINGE[0], 0, HINGE[1])) - Vector((0, 0, AXIS)))
+save("smg5.blend" if WIDE else "smg.blend")

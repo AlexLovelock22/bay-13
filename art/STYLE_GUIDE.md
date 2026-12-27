@@ -94,9 +94,12 @@ Model it if it changes the outline or is bigger than about 1 cm. Otherwise put i
 After editing a `.blend` by hand, run only the last two. The commands are at the top of each file. `tools/part_kit.py` has the
 shared modelling tools. Both guns stand on the plasma's stand: new guns should too, with the hinge in the same place.
 
-SG-12 for comparison: about 11,000 triangles without the stand, 2K texture, 1.5 mm per pixel.
+SG-20, the tier 5 SMG: the SG-12 with wide breathers on its sides, made by the same script (`-- smg5`). About 12,700, 2.5K texture, 1.4 mm per pixel.
+SG-12, the tier 4 SMG, for comparison: about 11,000 triangles without the stand, 2K texture, 1.5 mm per pixel.
 RG-16: about 27,500 without the stand, 3K texture, 1.2 mm per pixel.
 SG-01, the tier 1 SMG: about 21,300 with a small stand of its own, 2K texture, 1.3 mm per pixel. `FINE` in `bake_part.py` scales its wear down.
+SG-02, the tier 2 SMG: halfway between the SG-01 and SG-03. About 23,800 with its own stand, 2K texture, 1.3 mm per pixel.
+SG-03, the tier 3 SMG: halfway between the SG-01 and SG-12 in every direction. About 22,500 with its own stand, 2K texture, 1.5 mm per pixel.
 
 Big glowing areas look flat. Break them up: a thin hot line or rings with dark metal between (RG-16's coil), or a ring round a
 dark middle (its muzzle).
