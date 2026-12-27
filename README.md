@@ -175,3 +175,5 @@ Esc, then Reports, shows the file. Nothing is sent anywhere.
 - `parts/`, `hangar/`: models and textures. `art/`: their Blender files, and `STYLE_GUIDE.md`.
 - `launcher/`: what players install and update the game with.
 - `tools/`: the scripts that model, paint and export the art.
+
+& "C:\Users\kloak\RC26-Godot\Road map.bat"
