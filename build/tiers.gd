@@ -49,7 +49,14 @@ static var OWN := {
 	RCGrid.Part.LASER + STEP * 2: { pieces = ["Smg3Base", "Smg3Turret", "Smg3Mount"], tall = 1.5, reach = 1.55, # the SG-03, halfway from the SG-01 to the SG-12 (tools/make_smg3.py)
 		gun = { hinge = Vector3(0, 0.392, -0.112), muzzle = Vector3(0.108, 0.158, 0.942), twin = true, base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 } },
 	RCGrid.Part.LASER + STEP * 4: { pieces = ["PlasmaBase", "Smg5Turret", "PlasmaMount"] }, # the SG-20: tier 4's SG-12 with wide breathers on its sides (tools/make_smg.py)
-	RCGrid.Part.PLASMA: { strength = 1.35, splash = 1.6 }, # tier 1 robots can't have many blocks, and a blast that spreads out does less to a thin one. At 1.4 one shell would be enough for a pilot seat
+	RCGrid.Part.PLASMA: { pieces = ["Smg1Base", "Plasma1Turret", "Smg1Mount"], tall = 1.4, reach = 0.9, # the PC-01, on its tier's SMG's stand as they all are (tools/make_plasmas.py)
+		gun = { hinge = Vector3(0, 0.408, -0.123), muzzle = Vector3(0, 0.141, 0.516), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 },
+		strength = 1.35, splash = 1.6 }, # tier 1 robots can't have many blocks, and a blast that spreads out does less to a thin one. At 1.4 one shell would be enough for a pilot seat
+	RCGrid.Part.PLASMA + STEP: { pieces = ["Smg2Base", "Plasma2Turret", "Smg2Mount"], tall = 1.5, reach = 1.2, # the PC-02
+		gun = { hinge = Vector3(0, 0.400, -0.1175), muzzle = Vector3(0, 0.166, 0.684), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 } },
+	RCGrid.Part.PLASMA + STEP * 2: { pieces = ["Smg3Base", "Plasma3Turret", "Smg3Mount"], tall = 1.6, reach = 1.55, # the PC-03
+		gun = { hinge = Vector3(0, 0.392, -0.112), muzzle = Vector3(0, 0.191, 0.85), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 } },
+	RCGrid.Part.PLASMA + STEP * 4: { pieces = ["PlasmaBase", "Plasma5Turret", "PlasmaMount"] }, # the PC-12: tier 4's PC-08 with a glowing cell strapped to each side (tools/make_plasma.py)
 }
 
 static func kind(part: int, tier: int) -> int:

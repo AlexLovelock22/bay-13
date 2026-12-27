@@ -4,11 +4,15 @@
     blender -b art/plasma.blend --python tools/bake_part.py     its textures -> parts/plasma_*.png
     blender -b --python tools/make_parts.py -- "<RC26>/SourceArt"   into parts/parts.glb
 
+With `-- plasma5` it makes the tier 5 one instead, the PC-12: the same gun with a glowing cell strapped to each side, in place of its amber vents -> art/plasma5.blend.
+It stands on the PC-08's base and plate. Tiers 1 to 3 are in make_plasmas.py.
+
 To change the model by hand, edit the .blend and run only the last two.
 Everything here is given as (forward, side, up) in metres; `side` parts are mirrored. Three objects:
 PlasmaMount (the square plate, stays put), PlasmaBase (turntable and arms, turns) and PlasmaTurret (the gun, tilts on its hinge).
 """
 import math, os, sys
+TANKS = "plasma5" in sys.argv                                               # the tier 5 one
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import part_kit
 from part_kit import *
@@ -94,7 +98,7 @@ for a in (48, -48, 132, -132):
     claw(a, [(-.205, .22, top(vane, -.205) + .006, .030, .022), (-.320, .24, top(vane, -.320) + .007, .024, .018)], "HULL", .003)
 
 # ---- Amber vents: one in each side and one on top.
-for a, r in ((90, .212), (-90, .212), (0, .212)):
+for a, r in ((0, .212),) if TANKS else ((90, .212), (-90, .212), (0, .212)):
     claw(a, [(.012, r - .03, r + .010, .058, .050), (.004, r - .03, r + .022, .058, .046), (-.150, r - .03, r + .022, .058, .046), (-.160, r - .03, r + .010, .058, .050)], "FRAME", .004)
     window(a, -.138, -.010, .038, r, r + .0235, .008, "TRIM")
     for i in range(6):
@@ -102,9 +106,32 @@ for a, r in ((90, .212), (-90, .212), (0, .212)):
     for w in (-1, 1):                                                    # a bar over the lights
         claw(a, [(-.012, r, r + .029, .0035, .0035), (-.136, r, r + .029, .0035, .0035)], "FRAME", 0)
         break
-for k in (90, -90):                                                      # the latch in front of the side one
+for k in () if TANKS else (90, -90):                                     # the latch in front of the side one
     claw(k, [(.085, .185, .212, .030, .024), (.078, .185, .222, .030, .022), (.030, .185, .224, .030, .022), (.004, .185, .226, .026, .020)], "FRAME", .003)
     claw(k, [(.070, .2, .2265, .012, .010), (.028, .2, .2285, .012, .010)], "STEEL", .002)
+if TANKS:                                                                # a glowing cell strapped to each side, with a hose into the drum
+    OUT, RADIUS = .272, .054                                             # how far out its middle is, and its radius
+    for k in (1, -1):
+        def spin(profile, mat, n=24):
+            lathe(profile, n, mat, place=lambda a, x, y: (a, k * OUT + x, y))
+        spin([(.128, 0), (.128, .022), (.120, .032), (.100, .046), (.094, RADIUS + .003), (.050, RADIUS + .003), (.046, RADIUS - .006)], "FRAME")
+        spin([(.050, RADIUS - .004), (.046, RADIUS), (-.004, RADIUS), (-.008, RADIUS - .014)], "HULL")
+        spin([(-.004, RADIUS - .014), (-.134, RADIUS - .014)], "TRIM")
+        for i in range(6):                                               # coils like the barrel's, behind bars
+            f = -.012 - i * .020
+            spin([(f, RADIUS - .015), (f - .002, RADIUS - .008), (f - .0125, RADIUS - .008), (f - .0145, RADIUS - .015)], "GLOW")
+        for i in range(6):
+            a = math.radians(i * 60 + 30)
+            s, c = math.sin(a), math.cos(a)
+            hull([(f, k * OUT + s * r + c * w, c * r - s * w) for f in (.000, -.138) for r in (RADIUS - .012, RADIUS + .002) for w in (-.0065, .0065)], "FRAME", .0015)
+        spin([(-.130, RADIUS - .014), (-.134, RADIUS), (-.184, RADIUS), (-.188, RADIUS - .004)], "HULL")
+        spin([(-.184, RADIUS - .006), (-.188, RADIUS + .003), (-.228, RADIUS + .003), (-.236, .046), (-.252, .032), (-.258, .020), (-.258, 0)], "FRAME")
+        for f in (.022, -.160):                                          # straps
+            spin([(f + .011, RADIUS - .002), (f + .009, RADIUS + .007), (f - .009, RADIUS + .007), (f - .011, RADIUS - .002)], "FRAME")
+            hull([(f + d, k * s, u) for d in (-.013, .013) for s, u in ((.19, -.046), (.19, .046), (OUT - .010, -.034), (OUT - .010, .034))], "FRAME", .003)
+            stud((f, k * (OUT + RADIUS + .006), 0), (0, k, 0), .0075, .005)
+        tube(curve([(.124, k * OUT, 0), (.160, k * OUT, 0), (.192, k * (OUT - .016), 0), (.206, k * .225, 0), (.208, k * .190, 0)], 5), .0125, 10, "RUBBER")
+        claw(90 * k, [(.232, .19, .208, .026, .022), (.184, .19, .208, .026, .022)], "FRAME", .003)
 # The ribbed plate along the top of the drum.
 claw(0, [(.255, .185, .2035, .062, .054), (.245, .185, .216, .062, .052), (.040, .185, .226, .066, .054), (.030, .185, .212, .068, .060)], "FRAME", .004)
 for i in range(7):
@@ -129,7 +156,10 @@ for k in (1, -1):
         lathe([(0, .0145), (.012, .0145), (.014, .011), (.014, 0)], 10, "STEEL", place=lambda a, x, y: (f + x, k * (.094 + y * .9 + a * .3), -.172 - a - y * .45))
         tube(curve([(f, k * .097, -.168), (f - .003, k * .104, -.205), (f - .030, k * .108, -.236 + i * .006), (.085 - i * .012, k * .104, -.232 + i * .012), (.035 - i * .01, k * .100, -.195)], 4), .0085, 8, "RUBBER")
     tube(curve([(-.215, k * .125, -.155), (-.222, k * .135, -.205), (-.170, k * .140, -.245), (-.095, k * .132, -.235), (-.040, k * .120, -.205)], 4), .0105, 8, "RUBBER")
-finish("PlasmaTurret", at((HINGE[0], 0, HINGE[1])) - Vector((0, 0, AXIS)))
+finish("Plasma5Turret" if TANKS else "PlasmaTurret", at((HINGE[0], 0, HINGE[1])) - Vector((0, 0, AXIS)))
+if TANKS:
+    save("plasma5.blend")
+    sys.exit()
 
 # ================================================================ turntable and arms
 part_kit.lift = 0.0

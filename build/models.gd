@@ -173,6 +173,10 @@ static func _load_meshes() -> void:
 		BLOCK = block, GLOW = _glow, PALE = lit(Color(0.72, 0.74, 0.76), 0.1, 0.45), ALLOY = lit(Color(0.50, 0.52, 0.55), 0.6, 0.35),
 		METAL = lit(Color(0.38, 0.40, 0.43), 0.6, 0.4), HULL = lit(Color.WHITE, 0.1, 0.45, true),
 		SKIN = _skin(preload("res://parts/plasma_color.png"), preload("res://parts/plasma_orm.png"), preload("res://parts/plasma_normal.png")),
+		PLASMAONESKIN = _skin(preload("res://parts/plasma1_color.png"), preload("res://parts/plasma1_orm.png"), preload("res://parts/plasma1_normal.png")),
+		PLASMATWOSKIN = _skin(preload("res://parts/plasma2_color.png"), preload("res://parts/plasma2_orm.png"), preload("res://parts/plasma2_normal.png")),
+		PLASMATHREESKIN = _skin(preload("res://parts/plasma3_color.png"), preload("res://parts/plasma3_orm.png"), preload("res://parts/plasma3_normal.png")),
+		PLASMAFIVESKIN = _skin(preload("res://parts/plasma5_color.png"), preload("res://parts/plasma5_orm.png"), preload("res://parts/plasma5_normal.png")),
 		SMGSKIN = _skin(preload("res://parts/smg_color.png"), preload("res://parts/smg_orm.png"), preload("res://parts/smg_normal.png")),
 		SMGONESKIN = _skin(preload("res://parts/smg1_color.png"), preload("res://parts/smg1_orm.png"), preload("res://parts/smg1_normal.png")),
 		SMGTWOSKIN = _skin(preload("res://parts/smg2_color.png"), preload("res://parts/smg2_orm.png"), preload("res://parts/smg2_normal.png")),
@@ -222,6 +226,10 @@ static func _load_meshes() -> void:
 	glows["Smg2Turret"] = glows["SmgTurret"]
 	glows["Smg3Turret"] = glows["SmgTurret"]
 	glows["Smg5Turret"] = glows["SmgTurret"]
+	glows["Plasma1Turret"] = glows["PlasmaTurret"]
+	glows["Plasma2Turret"] = glows["PlasmaTurret"]
+	glows["Plasma3Turret"] = glows["PlasmaTurret"]
+	glows["Plasma5Turret"] = glows["PlasmaTurret"]
 	_nano_glow = glows["NanoTurret"]
 	glows["NanoBody"] = _nano_glow
 	glows["NanoFan"] = _nano_glow

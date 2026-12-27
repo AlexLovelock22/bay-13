@@ -19,12 +19,12 @@ TARGETS = {
     "WheelShockRod": 240, "WheelSpring": 800, "WheelShaft": 400, "WheelSuspension": 6000,
     "HoverFrame": 11020, "HoverRotor": 3600, "Leg": 10160, "LegMount": 800, "LegShoulder": 1880, "LegThigh": 2800,
     "LegShin": 2220, "LegAnkle": 440, "LegFoot": 1120, "LegStrutBody": 720, "LegStrutRod": 200,
-    "PlasmaBase": 3460, "PlasmaMount": 1240, "SmgTurret": 6000, "Smg5Turret": 6900, "Smg1Base": 2400, "Smg1Turret": 6000, "Smg1Mount": 1240, "Smg2Base": 2500, "Smg2Turret": 6000, "Smg2Mount": 1240, "Smg3Base": 2600, "Smg3Turret": 6000, "Smg3Mount": 1240, "PlasmaTurret": 11500, "RailTurret": 14800,
+    "PlasmaBase": 3460, "PlasmaMount": 1240, "SmgTurret": 6000, "Smg5Turret": 6900, "Smg1Base": 2400, "Smg1Turret": 6000, "Smg1Mount": 1240, "Smg2Base": 2500, "Smg2Turret": 6000, "Smg2Mount": 1240, "Smg3Base": 2600, "Smg3Turret": 6000, "Smg3Mount": 1240, "PlasmaTurret": 11500, "Plasma1Turret": 6000, "Plasma2Turret": 7200, "Plasma3Turret": 8800, "Plasma5Turret": 14000, "RailTurret": 14800,
     "NanoTurret": 18000, "NanoBody": 17600, "NanoFan": 748, "TeslaBlade": 18000,
     "Thruster": 7260, "ThrusterBody": 3980, "ThrusterNozzle": 1840, "MiniThruster": 4640, "MiniThrusterBody": 2740, "MiniThrusterNozzle": 1900,
 }
 LIT = ("GLOW", "AMBER", "PLASMA")
-BARRED = ("SmgTurret", "Smg5Turret", "Smg1Turret", "Smg2Turret", "Smg3Turret", "PlasmaTurret", "RailTurret", "NanoTurret", "NanoBody", "TeslaBlade") # thin bars cross their amber lights: they stay too
+BARRED = ("SmgTurret", "Smg5Turret", "Smg1Turret", "Smg2Turret", "Smg3Turret", "PlasmaTurret", "Plasma1Turret", "Plasma2Turret", "Plasma3Turret", "Plasma5Turret", "RailTurret", "NanoTurret", "NanoBody", "TeslaBlade") # thin bars cross their amber lights: they stay too
 RAYS = 48
 random.seed(13)
 

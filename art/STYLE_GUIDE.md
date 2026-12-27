@@ -242,6 +242,15 @@ slice has one thing to look at (a torn-off mount, a missing plate, a radiator) a
 - Bots drive fast and swing wide in the hold: no legs near its middle lane, and nothing low to get wedged under.
 - 4K-6K textures, 7-16 mm per pixel.
 
+### The other tiers' plasma cannons (PC-01, PC-02, PC-03 and PC-12)
+
+The PC-08 is tier 4's. `tools/make_plasmas.py` makes tiers 1 to 3 (give it the tier) and `tools/make_plasma.py -- plasma5` tier 5's. Then `tools/plasma_markings.py` with
+the tier, and `bake_part.py -- plasma1` and so on.
+
+- What says "plasma" at every tier: lit coils in a dark cage, a round drum with its name on, and four flared vents. Lower tiers have fewer and smaller of everything else.
+- Only the gun is each tier's own. It stands on its tier's SMG's stand, so they swing in the same room and share its textures.
+- The PC-12 is the PC-08 with a glowing cell strapped to each side. A gun's tier 5 is its tier 4 with one thing bolted on, and its barrel left alone: the SG-20's is its breathers.
+
 ## The tesla blade (TB-20)
 
 - A ram weapon: a coil in a housing, with an arm out to each side and three arcs between them. White and dark armour, yellow ticks and blue lights like the guns, and copper only on the coil.
