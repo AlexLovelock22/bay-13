@@ -333,17 +333,18 @@ func _notification(what: int) -> void:
 		if _save_in >= 0.0:
 			_save_robot()
 
-## Choosing a part: frees the mouse and holds the camera still meanwhile.
-func show_inventory(on: bool) -> void:
+## Choosing a part: frees the mouse and holds the camera still meanwhile. `moving_on` is for closing it to open another menu, which wants them the same.
+func show_inventory(on: bool, moving_on := false) -> void:
 	if on == _hud.inventory.is_open():
 		return
-	_camera.held = on
+	_camera.held = on or moving_on
 	if on:
 		_hud.inventory.open(part, design, _testing)
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	else:
 		_hud.inventory.close()
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		if not moving_on:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 ## The swatches (build/accent_strip.gd), which hold the camera still too, but leave the robot in view to try them on.
 func _show_accents() -> void:

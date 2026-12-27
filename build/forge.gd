@@ -8,21 +8,12 @@ signal go(tab: String, part: int)
 signal scrapped
 
 const Part = RCGrid.Part
-const SECTIONS := {
-	"ALL": RCGrid.BUILD_ORDER, "BLOCKS": [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW],
-	"MOVEMENT": [Part.WHEEL, Part.HOVER, Part.LEG, Part.THRUSTER, Part.MINI_THRUSTER], "WEAPONS": [Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO, Part.TESLA],
-}
-const ACROSS := 5
 const MOST := 99 # at once
 
 var _shade := ColorRect.new()
 var _shop := RCPlate.new()
 var _side := RCPlate.new()
-var _grid := GridContainer.new()
-var _tabs := {} # section -> its button
-var _tiles := {} # part -> RCPartTile, showing the tier that's chosen
-var _tiers := RCTierRow.new(46.0)
-var _tier := 1
+var _shelf: RCPartShelf
 var _machine := RCMachine.new()
 var _modes := {} # "print" or "scrap" -> its button
 var _mode := "print"
@@ -41,7 +32,6 @@ var _hold := RCHold.new()
 var _other: Button
 var _note := RCUi.text(18, RCUi.CYAN, 700)
 var _test := HBoxContainer.new()
-var _section := "ALL"
 var _chosen: int = Part.WHEEL # its kind: the part and its tier
 var _version := -1
 var _icons: Callable
@@ -69,37 +59,13 @@ func _make_shop() -> void:
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 16)
 	_shop.add_child(rows)
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 8)
-	rows.add_child(top)
-	top.add_child(RCUi.Title.new("FORGE"))
-	for section: String in SECTIONS:
-		var button := RCSettings._button(top, section, _show_section.bind(section))
-		button.custom_minimum_size = Vector2(104, 36)
-		button.size_flags_vertical = SIZE_SHRINK_CENTER
-		_tabs[section] = button
-	var gap := Control.new()
-	gap.size_flags_horizontal = SIZE_EXPAND_FILL
-	top.add_child(gap)
-	top.add_child(_tiers)
-	_tiers.picked.connect(func(tier: int) -> void:
-		var kind := RCTiers.at(RCTiers.part_of(_chosen), tier)
-		_choose(kind if kind >= 0 else RCTiers.kind(SECTIONS[_section][0], tier)))
-	_grid.columns = ACROSS
-	_grid.add_theme_constant_override("h_separation", 12)
-	_grid.add_theme_constant_override("v_separation", 12)
-	_grid.custom_minimum_size = Vector2(ACROSS * 176 + (ACROSS - 1) * 12, 4 * 158 + 3 * 12)
-	rows.add_child(_grid)
-	for part: int in RCGrid.BUILD_ORDER:
-		var tile := RCPartTile.new(part, _icons.call(part))
-		tile.shop = true
-		tile.custom_minimum_size.y = 158
-		tile.pressed.connect(func() -> void:
-			RCSound.menu("press")
-			_choose(tile.part))
-		tile.mouse_entered.connect(RCSound.menu.bind("point"))
-		_grid.add_child(tile)
-		_tiles[part] = tile
+	rows.add_child(RCUi.Title.new("FORGE"))
+	_shelf = RCPartShelf.new(_icons, true)
+	rows.add_child(_shelf)
+	_shelf.picked.connect(func(kind: int) -> void:
+		RCSound.menu("press")
+		_choose(kind))
+	_shelf.looked.connect(func(_kind: int) -> void: RCSound.menu("point"))
 
 func _make_side() -> void:
 	add_child(_side)
@@ -193,10 +159,8 @@ func open(part := -1) -> void:
 	_place()
 	modulate.a = 0.0
 	RCUi.move(self, Tween.TRANS_LINEAR).tween_property(self, "modulate:a", 1.0, 0.12)
-	if part >= 0 and not RCTiers.part_of(part) in SECTIONS[_section]:
-		_section = "ALL"
-	_show_section(_section)
 	_choose(part if RCTiers.part_of(part) in RCGrid.BUILD_ORDER else _chosen, true)
+	_shelf.roll_up(0.08)
 	_shop.arrive()
 	_side.arrive()
 
@@ -218,39 +182,21 @@ func _place() -> void:
 
 # --- Using it ---
 
-func _show_section(section: String) -> void:
-	_section = section
-	for one: String in _tabs:
-		RCSettings._paint(_tabs[one], one == section)
-	var along := 0
-	for part: int in _tiles:
-		var tile: RCPartTile = _tiles[part]
-		tile.visible = part in SECTIONS[section] and RCTiers.exists(RCTiers.kind(part, _tier))
-		if tile.visible:
-			tile.roll_up(0.08 + 0.025 * along)
-			along += 1
-
 func _choose(part: int, again := false) -> void:
 	if _machine.is_running() or part == _chosen and not again:
 		return
 	_chosen = part
 	_amount = 1
-	_tier = RCTiers.tier_of(part)
 	_dress_tiles()
-	for one: int in _tiles:
-		_tiles[one].held = _tiles[one].part == part
-		_tiles[one]._settled = false
+	_shelf.show_part(part)
 	_hold.let_go()
 	_machine.show_part(part)
 	_tell()
 
 func _dress_tiles() -> void:
-	_tiers.show_tier(_tier, func(tier: int) -> bool: return RCGrid.BUILD_ORDER.any(func(part: int) -> bool: return RCStash.is_known(RCTiers.kind(part, tier))))
-	for part: int in _tiles:
-		var kind := RCTiers.kind(part, _tier)
-		_tiles[part].visible = part in SECTIONS[_section] and RCTiers.exists(kind)
-		_tiles[part].show_kind(kind, _icons.call(kind))
-		_tiles[part].locked = not RCStash.is_known(kind)
+	for kind: int in _shelf.tiles:
+		_shelf.tiles[kind].locked = not RCStash.is_known(kind)
+	_shelf.hold(_chosen)
 
 func _set_mode(to: String) -> void:
 	if _machine.is_running() or to == _mode:
@@ -321,9 +267,9 @@ func _on_finished() -> void:
 	_own.pivot_offset = _own.size / 2.0
 	_own.scale = Vector2(1.4, 1.4)
 	_own.create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).tween_property(_own, "scale", Vector2.ONE, 0.35)
-	var tile: RCPartTile = _tiles[RCTiers.part_of(_chosen)]
+	var tile: RCPartTile = _shelf.tiles[_chosen]
 	tile._sweep = 0.0
-	tile._settled = false
+	tile.refresh()
 
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
@@ -350,13 +296,12 @@ func _process(delta: float) -> void:
 
 ## The keys that are for this page. False if it's for something else.
 func key(event: InputEventKey) -> bool:
-	var list: Array = SECTIONS[_section].filter(func(part: int) -> bool: return RCTiers.exists(RCTiers.kind(part, _tier)))
-	for way: Array in [["fly_left", KEY_LEFT, -1], ["fly_right", KEY_RIGHT, 1], ["fly_ahead", KEY_UP, -ACROSS], ["fly_back", KEY_DOWN, ACROSS]]:
+	for way: Array in [["fly_left", KEY_LEFT, Vector2i.LEFT], ["fly_right", KEY_RIGHT, Vector2i.RIGHT], ["fly_ahead", KEY_UP, Vector2i.UP], ["fly_back", KEY_DOWN, Vector2i.DOWN]]:
 		if event.keycode == way[1] or RCKeys.is_it(event, way[0]):
-			var to: int = list.find(RCTiers.part_of(_chosen)) + way[2]
-			if to >= 0 and to < list.size():
+			var to := _shelf.beside(_chosen, way[2])
+			if to >= 0:
 				RCSound.menu("point")
-				_choose(RCTiers.kind(list[to], _tier))
+				_choose(to)
 			return true
 	if event.keycode in [KEY_EQUAL, KEY_KP_ADD, KEY_MINUS, KEY_KP_SUBTRACT]:
 		_add(1 if event.keycode in [KEY_EQUAL, KEY_KP_ADD] else -1)

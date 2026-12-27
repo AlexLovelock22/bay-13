@@ -60,7 +60,7 @@ func _draw() -> void:
 	draw_style_box(RCUi.box(RCUi.RECESS, RCUi.EDGE, 0, 18), Rect2(Vector2.ZERO, size))
 	# The stand: rings on the floor, with marks going round.
 	var middle := Vector2(size.x / 2.0, size.y * 0.80)
-	draw_set_transform(middle, 0.0, Vector2(1.0, 0.26))
+	draw_set_transform(middle, 0.0, Vector2(1.0, 0.26) * size.x / SHAPE.x)
 	for ring: Array in [[150.0, 0.30, 2.0], [122.0, 0.16, 1.5]]:
 		draw_arc(Vector2.ZERO, ring[0], 0.0, TAU, 72, Color(RCUi.CYAN, ring[1]), ring[2], true)
 	for i in 3:

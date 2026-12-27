@@ -1,6 +1,6 @@
 class_name RCTierRow
 extends HBoxContainer
-## T1 to T5, to choose which tier to look at: in the inventory, the Forge and the blueprints.
+## T1 to T5, to choose which tier to look at, in the blueprints.
 
 signal picked(tier: int)
 

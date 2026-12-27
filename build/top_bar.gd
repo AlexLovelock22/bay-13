@@ -61,6 +61,11 @@ static func _spaced(weight: int, by: int) -> FontVariation:
 	made.spacing_glyph = by
 	return made
 
+## It's been out of sight: everything's where it should be when it comes back, rather than on its way there.
+func catch_up() -> void:
+	_light = Vector2.ZERO
+	_stash = -1
+
 # --- Where things are ---
 
 ## Which way a tab leans, and where it starts and ends along the housing's bottom edge.
@@ -76,7 +81,10 @@ func _place(tab: String) -> Vector2:
 
 ## Whether there's room for the purse beside the tabs, or it has to hang under them.
 func purse_fits() -> bool:
-	return size.x / 2.0 - HALF - WIDE * 3.0 - DEEP > PURSE + 20.0
+	return has_room(size.x)
+
+static func has_room(wide: float) -> bool:
+	return wide / 2.0 - HALF - WIDE * 3.0 - DEEP > PURSE + 20.0
 
 ## Along an edge that's at x at the bottom of the housing: where it is at this height.
 func _lean(x: float, y: float) -> float:

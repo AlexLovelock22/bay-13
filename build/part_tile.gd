@@ -1,8 +1,8 @@
 class_name RCPartTile
 extends Button
-## One part in the inventory: a locker with a shutter that rolls up when it's opened. Parts you can't use stay half shut.
+## One tier of a part, in the inventory or the Forge (build/part_shelf.gd): a locker with a shutter that rolls up when it's opened. Parts you can't use stay half shut.
 
-const PLATE := 48.0 # how tall the name plate is
+const PLATE := 28.0 # how tall the plate along the bottom is
 const HALF := 0.46
 
 var part := 0 # its kind: the part and its tier
@@ -26,7 +26,6 @@ var _settled := false
 func _init(of: int, icon_: Texture2D) -> void:
 	part = of
 	picture = icon_
-	custom_minimum_size = Vector2(176, 150)
 	focus_mode = FOCUS_NONE
 	for state: String in ["normal", "hover", "pressed", "disabled", "hover_pressed"]:
 		add_theme_stylebox_override(state, StyleBoxEmpty.new())
@@ -40,10 +39,12 @@ func _init(of: int, icon_: Texture2D) -> void:
 	mouse_exited.connect(func() -> void: _settled = false)
 	button_down.connect(func() -> void: _press = 1.0)
 
-## Another tier of the same part.
-func show_kind(kind: int, icon_: Texture2D) -> void:
-	part = kind
+func show_picture(icon_: Texture2D) -> void:
 	picture = icon_
+	refresh()
+
+## Something about it has changed.
+func refresh() -> void:
 	_settled = false
 	queue_redraw()
 
@@ -88,7 +89,8 @@ func _draw() -> void:
 	var high := Color(RCUi.CYAN, 0.0)
 	draw_polygon(PackedVector2Array([Vector2(2, floor_ - 70), Vector2(size.x - 2, floor_ - 70), Vector2(size.x - 2, floor_), Vector2(2, floor_)]), PackedColorArray([high, high, low, low]))
 	var side := (floor_ - 6.0) * (1.0 + 0.14 * _over)
-	draw_texture_rect(picture, Rect2(Vector2((size.x - side) / 2.0, floor_ - side - 2.0 + 5.0 * _over), Vector2(side, side)), false, Color(1, 1, 1, 0.4) if locked else Color.WHITE)
+	if picture:
+		draw_texture_rect(picture, Rect2(Vector2((size.x - side) / 2.0, floor_ - side - 2.0 + 5.0 * _over), Vector2(side, side)), false, Color(1, 1, 1, 0.4) if locked else Color.WHITE)
 	if _sweep < 1.0 and not locked:
 		var x := lerpf(4.0, size.x - 44.0, _sweep)
 		var shine := Color(1, 1, 1, 0.16 * sin(_sweep * PI))
@@ -99,13 +101,12 @@ func _draw() -> void:
 	_plate.bg_color = RCUi.ARMOUR.darkened(0.36) if locked else RCUi.ARMOUR.darkened(0.10).lerp(Color.WHITE, glow * 0.9)
 	draw_style_box(_plate, Rect2(3, floor_, size.x - 6, PLATE - 3))
 	draw_rect(Rect2(3, floor_, size.x - 6, 3), RCUi.EDGE.lerp(RCUi.CYAN, glow))
-	draw_string(RCUi.font(700, 90), Vector2(12, floor_ + 22), RCGrid.NAMES[RCTiers.part_of(part)].to_upper(), HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 16, RCUi.INK)
 	if shop:
-		_draw_price(floor_ + 34)
+		_draw_price(floor_ + 14)
 		return _draw_clamps()
-	draw_string(RCUi.font(600), Vector2(12, floor_ + 39), "%d CPU" % RCTiers.cpu(part), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(RCUi.INK, 0.8))
+	draw_string(RCUi.font(600), Vector2(12, floor_ + 19), "%d CPU" % RCTiers.cpu(part), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(RCUi.INK, 0.8))
 	if left < RCStash.MOST or count:
-		draw_string(RCUi.font(700 if left < RCStash.MOST else 600), Vector2(12, floor_ + 39), "%d LEFT" % left if left < RCStash.MOST else "%d FITTED" % count, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 28, 13, Color(RCUi.INK, 0.8))
+		draw_string(RCUi.font(700 if left < RCStash.MOST else 600), Vector2(12, floor_ + 19), "%d LEFT" % left if left < RCStash.MOST else "%d FITTED" % count, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 24, 13, Color(RCUi.INK, 0.8))
 	_draw_clamps()
 
 func _draw_price(y: float) -> void:
@@ -116,9 +117,9 @@ func _draw_price(y: float) -> void:
 	if RCStash.is_known(part):
 		RCCoin.price(self, RCCoin.BOLTS, RCStash.bolt_cost(part), Vector2(11, y), 15, RCUi.INK if RCStash.bolts >= RCStash.bolt_cost(part) else Color(0.66, 0.12, 0.06))
 	else:
-		draw_string(RCUi.font(600, 88), Vector2(12, y + 5), "NEEDS BLUEPRINT", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(RCUi.INK, 0.75))
+		draw_string(RCUi.font(600, 88), Vector2(12, y + 5), "LOCKED" if own else "NEEDS BLUEPRINT", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(RCUi.INK, 0.75))
 	if own:
-		draw_string(RCUi.font(700), Vector2(12, y + 5), "%d OWNED" % own if RCStash.is_known(part) else "x%d" % own, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 28, 13, Color(0.0, 0.36, 0.45))
+		draw_string(RCUi.font(700), Vector2(12, y + 5), "x%d" % own, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 24, 13, Color(0.0, 0.36, 0.45))
 
 ## They close in round whatever's pointed at or in hand.
 func _draw_clamps() -> void:

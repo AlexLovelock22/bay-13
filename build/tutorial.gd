@@ -122,8 +122,8 @@ func _make_steps() -> void:
 			says = func() -> String: return "Here you put parts on your robot. Have a look round: the mouse turns you.\n\nThen press %s to open your inventory, to select a part to build with." % RCKeys.says("inventory"),
 			done = func() -> bool: return _builder._hud.inventory.is_open() },
 		{ title = "PICK A PART", side = "beside",
-			begin = func() -> void: _builder._hud.inventory._show_tier(1),
-			at = func() -> Dictionary: return { use = [_rect(_builder._hud.inventory._tiles[_to_pick()])] },
+			begin = func() -> void: _builder._hud.inventory._shelf.show_part(_to_pick()),
+			at = func() -> Dictionary: return { use = [_rect(_builder._hud.inventory._shelf.tiles[_to_pick()])] },
 			says = func() -> String: return ("Here's the %s you printed." if _to_pick() == _part and RCStash.many(_part) > _had else "Everything you can build with is in here, like the %s.") % RCGrid.NAMES[_to_pick()].to_lower() + " Click it to pick it up.",
 			done = func() -> bool: return not _builder._hud.inventory.is_open() },
 		{ title = "READY TO BUILD", side = "corner", leaving = true, keys = ["garage"] + FLY,
@@ -139,7 +139,7 @@ func _make_steps() -> void:
 
 ## What they printed, or a cube if there isn't one to spare.
 func _to_pick() -> int:
-	return RCGrid.Part.CUBE if _builder._hud.inventory._tiles[_part].disabled else _part
+	return RCGrid.Part.CUBE if _builder._hud.inventory._shelf.tiles[_part].disabled else _part
 
 ## Whether the mouse is free to click on things. Flying round the bay, it isn't.
 static func _has_mouse(one: Dictionary) -> bool:

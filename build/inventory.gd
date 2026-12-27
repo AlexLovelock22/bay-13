@@ -1,14 +1,8 @@
 class_name RCInventory
 extends Control
-## The parts you can build with. Q opens and closes it; clicking a part takes it and goes back to building.
+## The parts you can build with, on the whole screen under the bar along the top. Q opens and closes it; clicking a part takes it and goes back to building.
 
 const Part = RCGrid.Part
-const SECTIONS := {
-	"BLOCKS": [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.PILOT],
-	"AERORODS": [Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW],
-	"MOVEMENT": [Part.WHEEL, Part.HOVER, Part.LEG, Part.THRUSTER, Part.MINI_THRUSTER],
-	"WEAPONS": [Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO, Part.TESLA],
-}
 const ROD := "Very light, and only its two ends take other parts. Look anywhere along it to build on from its free end. Easy to break, and whatever it alone was holding falls off."
 const THRUSTER := "Pushes the way it points, so turn it before you place it ({turn}). Forward ones fire on {ahead}, backward ones on {back}, upward ones on {higher}. One off to a side turns the robot, and helps it steer. Heavy robots need more of them."
 const ABOUT := {
@@ -35,6 +29,8 @@ const ABOUT := {
 const ACCENT := RCUi.CYAN
 const QUIET := Color(0.70, 0.74, 0.77)
 const ICON := 256
+const SOLID := Color(0.01, 0.015, 0.02, 0.97) # what's behind it: nothing of the bay to look at
+const SEE_THROUGH := Color(0.01, 0.015, 0.02, 0.55) # but the robot can be seen while it asks about deleting it
 
 signal picked(part: int)
 signal deleted # the whole robot, once they've said they're sure
@@ -42,8 +38,7 @@ signal closed
 
 static var _icons := {} # kind -> its picture. Tiers that look the same share one
 
-var _tiles := {} # part -> RCPartTile
-var _headings: Array[Control] = []
+var _shelf: RCPartShelf
 var _panel := RCPlate.new()
 var _shade := ColorRect.new()
 var _delete: Button
@@ -59,8 +54,6 @@ var _amounts_shown: Array[float] = [0.0, 0.0, 0.0]
 var _budget := RCGauge.new(60, 16.0)
 var _rank := RCUi.text(18, Color.WHITE, 600)
 var _budget_text := RCUi.text(17, Color.WHITE, 600)
-var _tiers := RCTierRow.new()
-var _tier := 1 # the one that's shown
 var _held := Part.CUBE # a kind, as are these
 var _shown := -1 # the part that's being described
 var _back_in := -1.0 # seconds till it goes back to the one in hand
@@ -114,6 +107,7 @@ func icon(kind: int) -> Texture2D:
 		elif type == Part.LEG or RCGrid.is_rod(type):
 			from = Vector3(-1.0, 0.35, 0.45).normalized()
 		var room := studio(Vector2i(ICON, ICON), bounds, from, 2.3 if RCGrid.is_structural(type) or RCGrid.is_rod(type) else 1.65)
+		fit(room.get_child(-1), models)
 		room.add_child(models)
 		add_child(room)
 		_icons[part] = ImageTexture.new()
@@ -145,6 +139,25 @@ static func studio(size_: Vector2i, bounds: AABB, from: Vector3, away: float) ->
 	made.add_child(camera)
 	return made
 
+## Moves the camera so all of a part's in the picture, and in the middle of it. What's nearest looks biggest, so the middle of its box isn't enough to go by.
+static func fit(camera: Camera3D, models: Node3D) -> void:
+	var points := PackedVector3Array()
+	for node: MeshInstance3D in models.get_children():
+		for point in node.mesh.create_convex_shape().points: # only its outermost ones
+			points.append(node.position + point)
+	var most := tan(deg_to_rad(camera.fov / 2.0)) * 0.94
+	for turn in 3: # moving it changes what looks biggest, a little
+		var seen := Rect2()
+		var away := 0.0
+		for i in points.size():
+			var at := points[i] * camera.transform # as the camera sees it
+			var spot := Vector2(at.x, at.y) / -at.z
+			seen = seen.expand(spot) if i else Rect2(spot, Vector2.ZERO)
+			away -= at.z / points.size()
+		var middle := seen.get_center()
+		var back := maxf(maxf(seen.size.x, seen.size.y) / 2.0 / most - 1.0, 0.0)
+		camera.position += camera.basis * Vector3(middle.x, middle.y, back) * away
+
 ## Takes it, once it's been drawn, and clears up.
 static func take(studio: SubViewport, into: ImageTexture) -> void:
 	await RenderingServer.frame_post_draw
@@ -157,7 +170,6 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_STOP
 	hide()
-	_shade.color = Color(0.01, 0.015, 0.02, 0.55)
 	_shade.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_shade)
 	_shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -173,33 +185,32 @@ func _ready() -> void:
 	var hint := _text(16, QUIET)
 	hint.text = "Click a part to build with it    Q: close"
 	top.add_child(hint)
-	top.add_child(_tiers)
-	_tiers.picked.connect(_show_tier)
 	_delete = RCSettings._button(top, "Delete robot", ask_delete.bind(false))
 	_delete.custom_minimum_size.x = 130
 	RCConfirm.redden(_delete, 0.45)
 
 	var body := HBoxContainer.new()
 	body.add_theme_constant_override("separation", 34)
+	body.size_flags_vertical = SIZE_EXPAND_FILL
 	rows.add_child(body)
-	var lockers := VBoxContainer.new()
-	lockers.add_theme_constant_override("separation", 9)
-	body.add_child(lockers)
-	for section: String in SECTIONS:
-		lockers.add_child(_heading(section))
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 12)
-		lockers.add_child(row)
-		for part: int in SECTIONS[section]:
-			row.add_child(_tile(part))
+	_shelf = RCPartShelf.new(icon)
+	_shelf.size_flags_horizontal = SIZE_EXPAND_FILL
+	body.add_child(_shelf)
+	_shelf.picked.connect(func(kind: int) -> void: picked.emit(kind))
+	_shelf.looked.connect(func(kind: int) -> void:
+		_back_in = -1.0
+		_describe(kind))
+	_shelf.looked_away.connect(func() -> void: _back_in = 0.25)
 
 	# What's being looked at.
 	var side := VBoxContainer.new()
 	side.add_theme_constant_override("separation", 12)
 	body.add_child(side)
+	_view.custom_minimum_size = RCTurntable.SHAPE * 1.25
 	side.add_child(_view)
 	side.add_child(_name)
-	_about.custom_minimum_size = Vector2(RCTurntable.SHAPE.x, 168)
+	_about.custom_minimum_size = Vector2(_view.custom_minimum_size.x, 100)
+	_about.size_flags_vertical = SIZE_EXPAND_FILL
 	_about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_about.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING # or words jump lines as they're written
 	side.add_child(_about)
@@ -256,55 +267,37 @@ func _process(delta: float) -> void:
 		if _back_in < 0.0 and _open:
 			_describe(_held)
 
-## A section's name, and a line that runs out from it.
-func _heading(named: String) -> Control:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	var label := RCUi.text(16, ACCENT, 700)
-	label.text = named
-	row.add_child(label)
-	var line := ColorRect.new()
-	line.color = RCUi.EDGE
-	line.custom_minimum_size.y = 2
-	line.size_flags_horizontal = SIZE_EXPAND_FILL
-	line.size_flags_vertical = SIZE_SHRINK_CENTER
-	line.offset_transform_enabled = true
-	line.offset_transform_pivot_ratio = Vector2.ZERO
-	row.add_child(line)
-	_headings.append(line)
-	return row
-
 ## Asks whether to delete the robot, in place of the inventory. Alone if it's all they opened it for.
 func ask_delete(alone: bool) -> void:
 	_only_asking = alone
 	_panel.hide()
+	_shade.color = SEE_THROUGH
 	_sure.ask("Delete the whole robot?", "%s will go. Only the pilot seat stays, ready for a new robot.\nIf you change your mind, %s brings it back." % ["1 part" if _parts == 1 else "All %d parts" % _parts, RCKeys.says("undo")],
 		func() -> void: deleted.emit(), func() -> void:
 			if _only_asking:
 				closed.emit()
 			else:
 				_panel.show()
+				_shade.color = SOLID
 				_panel.arrive())
 
-func _tile(part: int) -> RCPartTile:
-	var tile := RCPartTile.new(part, icon(part))
-	tile.pressed.connect(func() -> void: picked.emit(tile.part))
-	tile.mouse_entered.connect(func() -> void:
-		_back_in = -1.0
-		_describe(tile.part))
-	tile.mouse_exited.connect(func() -> void: _back_in = 0.25)
-	_tiles[part] = tile
-	return tile
-
-# In the middle, and the same share of the screen at any resolution.
+# All of the screen under the bar along the top, and under the money too where that hangs below it. What's on it is the same share of the
+# screen at any resolution.
 func _centre() -> void:
 	var view := get_viewport_rect().size
-	_panel.scale = Vector2.ONE * minf(view.y / maxf(1080.0, _panel.size.y + 40.0), view.x / (_panel.size.x + 40.0))
-	_panel.position = (view - _panel.size * _panel.scale) / 2.0
+	var by := minf(view.y / 1080.0, view.x / 1500.0) # as the bar goes by
+	var top := 58.0 if RCTopBar.has_room(view.x / by) else 108.0
+	_panel.scale = Vector2.ONE * by
+	_panel.position = Vector2(0, top * by)
+	_panel.size = view / by - Vector2(0, top)
 
 ## Not the same as being visible: it takes a moment to go once it's closed.
 func is_open() -> bool:
 	return _open
+
+## Whether it's asking if they're sure, which has to be answered first.
+func is_asking() -> bool:
+	return _open and _sure.visible
 
 ## `endless` is for the test robot, which isn't short of anything.
 func open(held: int, design: RCDesign, endless := false) -> void:
@@ -317,15 +310,9 @@ func open(held: int, design: RCDesign, endless := false) -> void:
 	_counts = {}
 	for block: RCGrid.Block in design.blocks.values():
 		_counts[block.kind] = _counts.get(block.kind, 0) + 1
-	_held = held
-	_tier = RCTiers.tier_of(held)
-	_set_tiles(0.12)
-	var down := 0
-	for section: String in SECTIONS:
-		var line := _headings[down]
-		line.offset_transform_scale = Vector2(0, 1)
-		RCUi.move(line, Tween.TRANS_CUBIC).tween_property(line, "offset_transform_scale:x", 1.0, 0.45).set_delay(0.1 + 0.05 * down)
-		down += 1
+	_set_tiles()
+	_shelf.show_part(held)
+	_shelf.roll_up(0.12)
 	_budget.empty()
 	_budget.value = _cpu
 	for bar in _bars:
@@ -338,40 +325,21 @@ func open(held: int, design: RCDesign, endless := false) -> void:
 	_parts = design.blocks.size() - (1 if design.seat else 0)
 	mouse_filter = MOUSE_FILTER_STOP
 	show()
+	_shade.color = SOLID
 	_panel.show()
 	_describe(held)
 	_centre()
 	_panel.arrive()
 	_fade(1.0, 0.2)
 
-# Every part, in the tier that's shown. Their shutters roll up one after another, from this long after.
-func _set_tiles(after: float) -> void:
-	_tiers.show_tier(_tier, func(tier: int) -> bool: return _endless or tier == 1 or SECTIONS.values().any(func(list: Array) -> bool:
-		return list.any(func(part: int) -> bool: return RCStash.many(RCTiers.kind(part, tier)) > 0)))
-	var down := 0
-	for section: String in SECTIONS:
-		var along := 0
-		for part: int in SECTIONS[section]:
-			var tile: RCPartTile = _tiles[part]
-			var kind := RCTiers.kind(part, _tier)
-			tile.visible = RCTiers.exists(kind)
-			tile.show_kind(kind, icon(kind))
-			tile.locked = _locked(kind)
-			tile.disabled = tile.locked
-			tile.held = kind == _held
-			tile.count = _counts.get(kind, 0)
-			tile.left = _left(kind)
-			tile.roll_up(after + 0.035 * (along + down))
-			along += 1
-		down += 1
-
-func _show_tier(tier: int) -> void:
-	if tier == _tier:
-		return
-	_tier = tier
-	_set_tiles(0.0)
-	var kind := RCTiers.at(RCTiers.part_of(_shown), tier)
-	_describe(kind if kind >= 0 else RCTiers.kind(Part.CUBE, tier))
+func _set_tiles() -> void:
+	for kind: int in _shelf.tiles:
+		var tile: RCPartTile = _shelf.tiles[kind]
+		tile.locked = _locked(kind)
+		tile.disabled = tile.locked
+		tile.count = _counts.get(kind, 0)
+		tile.left = _left(kind)
+	_shelf.hold(_held)
 
 func close() -> void:
 	if not _open:

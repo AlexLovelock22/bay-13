@@ -14,6 +14,9 @@ const MOVES := { RCGrid.Part.WHEEL: "Wheels", RCGrid.Part.HOVER: "Hoverblades", 
 
 var _root := Control.new()
 var _bar := RCTopBar.new()
+var _over_parts := RCTopBar.new() # the same again over the inventory, which is in the bay and not in here
+var _to_parts := false # on the way from here to the inventory
+var _bar_stays := false # they came from there, so the bar's up already
 var _forge: RCForge
 var _blueprints := RCBlueprints.new()
 var _page := "garage" # or "forge" or "blueprints", over the bay
@@ -100,6 +103,11 @@ func _ready() -> void:
 func _make_bar() -> void:
 	_root.add_child(_bar)
 	_bar.picked.connect(_on_tab)
+	add_child(_over_parts)
+	_over_parts.here = "inventory"
+	_over_parts.coming = 0.0
+	_over_parts.hide()
+	_over_parts.picked.connect(_leave_parts)
 
 func _make_pages() -> void:
 	_forge = RCForge.new(_builder._hud.inventory.icon)
@@ -138,6 +146,47 @@ func _on_tab(tab: String) -> void:
 		"battle": _go_battle()
 		"test": _go_drive()
 		"settings": get_parent()._settings.open()
+
+func _in_parts() -> bool:
+	return _builder._hud.inventory.is_open() and not _builder._hud.inventory.is_asking()
+
+## From the inventory straight to somewhere else.
+func _leave_parts(tab: String) -> void:
+	if not _in_parts() or _builder.locked:
+		return
+	match tab:
+		"garage", "forge", "blueprints":
+			_builder.show_inventory(false, true)
+			_bar_stays = true
+			open(tab != "garage") # the pages hide the bay, so there's no flight to see
+			show_page(tab)
+		"battle":
+			_builder.show_inventory(false, true)
+			_lobby.open()
+		"test":
+			if _builder.has_seat():
+				_drive.go()
+			else:
+				RCUi.shake(_builder._hud.inventory._panel)
+		"settings":
+			_builder.show_inventory(false, true)
+			get_parent()._settings.open()
+
+func _show_over_parts(delta: float) -> void:
+	var on := _in_parts() or _to_parts
+	if on and not _over_parts.visible:
+		_over_parts.show()
+		_over_parts.catch_up()
+	if on:
+		_over_parts.waiting = _lobby.waiting()
+		_over_parts.tier = _builder.design.tier()
+	if _to_parts: # it was here already
+		_over_parts.coming = 1.0
+	elif _open: # and it still is
+		_over_parts.coming = 0.0
+	else:
+		_over_parts.coming = move_toward(_over_parts.coming, float(on), delta / (ARRIVING if on else LEAVING))
+	_over_parts.visible = _over_parts.coming > 0.0 or on
 
 func _make_info() -> void:
 	_root.add_child(_info)
@@ -246,6 +295,7 @@ func open(at_once := false) -> void:
 		_was_view = _camera.global_transform
 	_open = true
 	_return = false
+	_to_parts = false
 	_then = Callable()
 	_builder.build(RCGarage.current()) # in case the test robot's out
 	_builder.keep()
@@ -278,6 +328,7 @@ func close() -> void:
 	show_page("garage")
 	_leave_menu()
 	_return = true
+	_to_parts = false
 	_then = Callable()
 	_land()
 
@@ -291,6 +342,7 @@ func _go(then := Callable()) -> void:
 	_then = then
 
 func _leave_menu() -> void:
+	_bar_stays = false
 	_accents.close()
 	_rename()
 	_name.release_focus()
@@ -302,8 +354,10 @@ func _land() -> void:
 	_coming = 0.0
 	_camera.global_transform = _was_view
 	_camera.fov = RCSettings.lens("bay_view")
-	_camera.held = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if not _to_parts: # that wants them as they are, and the mouse would jump
+		_camera.held = false
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_to_parts = false
 	_builder.set_home(false)
 	if _then:
 		_then.call()
@@ -313,7 +367,13 @@ func _go_build() -> void:
 	_go()
 
 func _go_inventory() -> void:
+	if not _open:
+		return
+	var straight := _page != "garage" # the bay's behind a page, so there's no flight to see
+	_to_parts = true
 	_go(_builder.show_inventory.bind(true))
+	if straight:
+		_land()
 
 func _go_battle() -> void:
 	_name.release_focus()
@@ -331,6 +391,14 @@ func _is_covered() -> bool:
 
 func _input(event: InputEvent) -> void:
 	var key := event as InputEventKey
+	if not is_open() and _in_parts():
+		if not _builder.locked and not _is_covered() and key and key.pressed and not key.echo:
+			for tab: String in ["garage", "forge", "blueprints", "battle"]: # the inventory hears its own key, and the test area its
+				if RCKeys.is_it(key, RCTopBar.CONTROLS[tab]):
+					_leave_parts(tab)
+					get_viewport().set_input_as_handled()
+					break
+		return
 	if not is_open():
 		var to := ["garage", "forge", "blueprints"].find_custom(func(one: String) -> bool: return RCKeys.is_it(event, one))
 		if event.is_pressed() and not event.is_echo() and to >= 0 and _builder.active and not _builder.bare and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -409,6 +477,7 @@ func _look_round(event: InputEvent) -> void:
 		_pitch = clampf(_pitch - event.relative.y * 0.16, -80.0, 4.0)
 
 func _process(delta: float) -> void:
+	_show_over_parts(delta)
 	if not is_open():
 		if _return and not _drive.active:
 			open(RCCurtain.is_up()) # already there as it leaves
@@ -488,10 +557,11 @@ func _settle() -> void:
 	var out := func(late: float) -> float: # 1 is off the screen
 		var left := 1.0 - clampf((_coming - late) / (1.0 - late), 0.0, 1.0)
 		return left * left * left
-	for piece: Control in [_bar, _info, _low, _message]:
+	for piece: Control in [_bar, _over_parts, _info, _low, _message]:
 		piece.scale = Vector2.ONE * by
-	_bar.size = Vector2(view.x / by, _bar.custom_minimum_size.y)
-	_bar.coming = _coming
+	for bar: RCTopBar in [_bar, _over_parts]:
+		bar.size = Vector2(view.x / by, bar.custom_minimum_size.y)
+	_bar.coming = 1.0 if _bar_stays else _coming
 	_low.size.x = view.x / by
 	_low.position = Vector2(0, view.y - _low.size.y * by + 260.0 * by * out.call(0.25))
 	_info.position = Vector2(view.x - (_info.size.x + 22.0) * by + 460.0 * by * out.call(0.4), (78.0 if _bar.purse_fits() else 112.0) * by)
