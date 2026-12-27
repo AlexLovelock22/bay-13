@@ -56,7 +56,7 @@ func _faces(kind: int) -> Array[PackedVector3Array]:
 	var type := RCTiers.part_of(kind)
 	var offset := Vector3.ZERO # some are beside their cell (RCGrid.model_offset)
 	if type == Part.HOVER:
-		offset = Vector3(0, 0, RCGrid.CELL)
+		offset = Vector3(0, 0, RCGrid.CELL * (RCTiers.pad(kind) - 1) / 2.0)
 	elif type == Part.WHEEL:
 		offset = Vector3(-RCWheelSize.of(kind).middle * RCGrid.CELL, 0, 0)
 	var list: Array[PackedVector3Array] = []

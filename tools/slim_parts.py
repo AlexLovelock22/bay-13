@@ -21,7 +21,7 @@ TARGETS = {
     "Wheel2Tyre": 9000, "Wheel2Plate": 1100, "Wheel2Knuckle": 1300, "Wheel2ArmUpper": 440, "Wheel2ArmLower": 560, "Wheel2ShockBody": 720, "Wheel2ShockRod": 240, "Wheel2Spring": 700, "Wheel2Shaft": 400, "Wheel2Suspension": 5200,
     "Wheel3Tyre": 10000, "Wheel3Plate": 1200, "Wheel3Knuckle": 1400, "Wheel3ArmUpper": 640, "Wheel3ArmLower": 640, "Wheel3ShockBody": 720, "Wheel3ShockRod": 240, "Wheel3Spring": 760, "Wheel3Shaft": 400, "Wheel3Suspension": 5900,
     "Wheel5Tyre": 13500, "Wheel5Plate": 1300, "Wheel5Knuckle": 1400, "Wheel5ArmUpper": 660, "Wheel5ArmLower": 700, "Wheel5ShockBody": 1440, "Wheel5ShockRod": 480, "Wheel5Spring": 1600, "Wheel5Shaft": 400, "Wheel5Suspension": 7800,
-    "HoverFrame": 11020, "HoverRotor": 3600, "Leg": 10160, "LegMount": 800, "LegShoulder": 1880, "LegThigh": 2800,
+    "HoverFrame": 11020, "HoverRotor": 3600, "Hover1Frame": 4200, "Hover1Rotor": 2400, "Hover2Frame": 6800, "Hover2Rotor": 3000, "Hover3Frame": 8800, "Hover3Rotor": 3600, "Hover5Frame": 14000, "Hover5Rotor": 4400, "Hover5Under": 2400, "Leg": 10160, "LegMount": 800, "LegShoulder": 1880, "LegThigh": 2800,
     "LegShin": 2220, "LegAnkle": 440, "LegFoot": 1120, "LegStrutBody": 720, "LegStrutRod": 200,
     "PlasmaBase": 3460, "PlasmaMount": 1240, "SmgTurret": 6000, "Smg5Turret": 6900, "Smg1Base": 2400, "Smg1Turret": 6000, "Smg1Mount": 1240, "Smg2Base": 2500, "Smg2Turret": 6000, "Smg2Mount": 1240, "Smg3Base": 2600, "Smg3Turret": 6000, "Smg3Mount": 1240, "PlasmaTurret": 11500, "Plasma1Turret": 6000, "Plasma2Turret": 7200, "Plasma3Turret": 8800, "Plasma5Turret": 14000, "RailTurret": 14800,
     "NanoTurret": 18000, "NanoBody": 17600, "NanoFan": 748, "TeslaBlade": 18000,

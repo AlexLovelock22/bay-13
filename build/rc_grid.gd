@@ -244,7 +244,7 @@ static func footprint(block: Block) -> Array[Vector3i]:
 	match block.type:
 		Part.HOVER:
 			var across := Vector3i(out.y, out.x, 0)
-			for along in 3:
+			for along in RCTiers.pad(block.kind): # one 2 across is in line with its block, so it's half in the cells each side
 				for side in [-1, 0, 1]:
 					cells.append(block.cell + out * along + across * side)
 		Part.LEG: # its mount and the strut over it, then room for it to swing
@@ -320,7 +320,8 @@ static func build_mask(block: Block, cell: Vector3i) -> int:
 		return -1 # all 64 bits (cells outside the footprint are never asked for)
 	var offset := cell - block.cell
 	var size := RCWheelSize.of(block.kind) if block.type == Part.WHEEL else null
-	var key := [RCTiers.shape(block.kind) if size else block.type, block.rot, offset]
+	var pad := RCTiers.pad(block.kind)
+	var key := [RCTiers.shape(block.kind) if size else block.type, block.rot, offset, pad]
 	if _masks.has(key):
 		return _masks[key]
 	var mask := 0
@@ -335,10 +336,11 @@ static func build_mask(block: Block, cell: Vector3i) -> int:
 					var w := Vector3(offset) + p
 					inside = _in_wheel(Vector3(absf(w.x), w.y * out.y + 0.5, w.z), size)
 				elif block.type == Part.HOVER:
-					var q := Vector3(offset) - out + p
+					var q := Vector3(offset) - model_offset(block) + p
 					var along := q.x * out.x + q.y * out.y
 					var across := absf(q.x * out.y - q.y * out.x)
-					inside = absf(q.x) < 1.5 and absf(q.y) < 1.5 and across - along < 1.999 and across + along < 2.249
+					var half := pad / 2.0
+					inside = absf(q.x) < half and absf(q.y) < half and across - along < half + 0.499 and across + along < half + 0.749
 				elif block.type == Part.THRUSTER:
 					inside = _in_thruster(inverse * (Vector3(offset) + p))
 				elif is_rod(block.type):
@@ -430,7 +432,7 @@ static func in_sweep(d: Vector3, up: Vector3, slope: float, reach: float) -> boo
 static func model_offset(block: Block) -> Vector3:
 	match block.type:
 		Part.WHEEL: return Vector3(rotation_up(block.rot)) * RCWheelSize.of(block.kind).middle
-		Part.HOVER: return Vector3(rotation_up(block.rot))
+		Part.HOVER: return Vector3(rotation_up(block.rot)) * (RCTiers.pad(block.kind) - 1) / 2.0
 	return Vector3.ZERO
 
 static func model_basis(block: Block) -> Basis:
@@ -463,8 +465,8 @@ static func box_of(block: Block) -> AABB:
 			middle = Vector3(0, wheel_side(block) * (wheel.layers - 1) / 2.0, 0)
 			size = Vector3(2 if wheel.is_small() else 3, wheel.layers, 2 if wheel.is_small() else 3)
 		Part.HOVER:
-			middle = Vector3(rotation_up(block.rot))
-			size = Vector3(3, 3, 1)
+			middle = model_offset(block)
+			size = Vector3(RCTiers.pad(block.kind), RCTiers.pad(block.kind), 1)
 		Part.LEG:
 			middle = Vector3(rotation_up(block.rot)) * 3.0 + Vector3(0, 0, 0.5)
 			size = Vector3(3, 3, 6) + Vector3(rotation_up(block.rot)).abs() * 4.0
@@ -560,11 +562,13 @@ static func hulls(kind: int, rot: int) -> Array:
 			list.append(tyre)
 		Part.HOVER:
 			var out := Vector3(rotation_up(rot))
-			var pad := _box(out, Vector3(1.5, 1.5, 0.4))
+			var half := RCTiers.pad(kind) / 2.0
+			var middle := out * (half - 0.5)
+			var pad := _box(middle, Vector3(half, half, 0.4))
 			for side: float in [-1.0, 1.0]:
 				var across := Vector3(out.y, out.x, 0) * side
-				pad.append(Plane((across - out).normalized(), (2.0 + (across - out).dot(out)) / sqrt(2)))
-				pad.append(Plane((across + out).normalized(), (2.25 + (across + out).dot(out)) / sqrt(2)))
+				pad.append(Plane((across - out).normalized(), (half + 0.5 + (across - out).dot(middle)) / sqrt(2)))
+				pad.append(Plane((across + out).normalized(), (half + 0.75 + (across + out).dot(middle)) / sqrt(2)))
 			list.append(pad)
 		Part.LEG:
 			var out := Vector3(rotation_up(rot))

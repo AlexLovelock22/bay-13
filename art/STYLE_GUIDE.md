@@ -145,6 +145,14 @@ make it, then `bake_part.py -- hover` and `make_parts.py`.
 - The plasma between the blades is `build/plasma_swirl.gdshader`. It and the lights brighten as the blades work harder.
 - About 28,000 triangles, 2K texture, 1.5 mm per pixel.
 
+It's tier 4's. The others are made by `tools/make_hovers.py` and `tools/hovers_markings.py`, in the same kind of shares:
+
+- HB-01, HB-02 and HB-03, tiers 1 to 3, are two blocks across instead of three, and in line with the block they're on, so they go side by side
+  every two blocks. They gain covers, lit rims, pods, louvres and blades as they go up: 10,400, 18,200 and 23,500 triangles, 1K and 1.5K textures.
+- HB-05, tier 5, is as big as the HB-04: a split nose, fins swept back, breathers and two lit rims, and two rotors that turn opposite ways.
+  About 38,000, 2.5K texture.
+- Their sizes and the middles of their discs are in `RCTiers.OWN` (`pad` and `pivot`). A disc's middle is also in `make_hovers.py`, `hovers_markings.py` and `make_parts.py`.
+
 ### The thruster (PC-08 wedge thruster)
 
 Finished like the wheel and hoverblade. `tools/make_thruster.py` and `tools/thruster_markings.py` make it, then

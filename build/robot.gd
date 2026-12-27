@@ -336,6 +336,18 @@ func _build_body() -> void:
 		var weight: float = pow(RCGrid.CELL, 3) * thruster.block.mass / RCGrid.MASS[Part.CUBE]
 		volume += weight
 		balance += thruster.mount * weight
+	for hover in hovers: # the smaller ones
+		if RCTiers.pad(hover.block.kind) != 2:
+			continue
+		var pad := in_metres(_moved(RCGrid.box_of(hover.block), hover.block.cell)).grow(-0.01)
+		if not _other_shapes.has(hover.block):
+			var shape := BoxShape3D.new()
+			shape.size = pad.size
+			add_shape(body, shape, Transform3D(Basis(), pad.get_center()))
+			_other_shapes[hover.block] = [body.get_child(-1)]
+		_solid_low = minf(_solid_low, pad.position.y)
+		volume += pad.get_volume()
+		balance += pad.get_center() * pad.get_volume()
 	# Weapons bump into things too, whichever way they're turned, but don't count towards the balance: the handling is the
 	# same with and without them.
 	body.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
@@ -469,6 +481,8 @@ static func solid_cells(block: RCGrid.Block) -> Array[Vector3i]:
 				elif from.z < 0 or (from.x != 0 and from.z != 0): # the corners of its box are mostly empty
 					continue
 			Part.HOVER:
+				if RCTiers.pad(block.kind) == 2: # it's half in some of these, so it has a box of its own
+					continue
 				var filled := 0
 				var mask := RCGrid.build_mask(block, c)
 				for bit in 64:
@@ -1697,12 +1711,11 @@ func _draw_hovers(delta: float) -> void:
 		return
 	models.hover_glow.emission_energy_multiplier = lerpf(0.6, 1.4, hover_effort) * RCModels.LIGHTS
 	models.hover_plasma.set_shader_parameter("strength", lerpf(0.5, 1.8, hover_effort))
-	var rotors := models.multi("HoverRotor")
+	var drawn := {} # rotor -> how many so far: they're in the order of the design (RCModels.draw)
 	_fan_spin = fmod(_fan_spin + FAN_SPEED * delta, TAU)
 	# The rotors lean into the direction of travel, fully at 60% of top speed.
 	var travel := at.basis.inverse() * body.linear_velocity
 	var full_lean_at := tune.hover_accel / tune.hover_drag * 0.6
-	var spin := Basis(Vector3.UP, -_fan_spin)
 	for i in hovers.size():
 		var hover := hovers[i]
 		var flat := hover.root.basis.inverse() * travel
@@ -1710,4 +1723,9 @@ func _draw_hovers(delta: float) -> void:
 		var lean := Basis()
 		if flat.length() > 0.001:
 			lean = Basis(Vector3.UP.cross(flat).normalized(), deg_to_rad(30.0) * minf(flat.length() / full_lean_at, 1.0))
-		rotors.set_instance_transform(i, hover.root * Transform3D(lean * spin, RCModels.HOVER_PIVOT))
+		var way := -1.0
+		for rotor: String in RCTiers.pieces(hover.block.kind).slice(1):
+			var which: int = drawn.get(rotor, 0)
+			drawn[rotor] = which + 1
+			models.multi(rotor).set_instance_transform(which, hover.root * Transform3D(lean * Basis(Vector3.UP, way * _fan_spin), RCModels.rest(hover.block.kind, rotor)))
+			way = -way

@@ -51,6 +51,8 @@ Just finished, and the newest things to break:
   Every tier has its own model: SG-01, SG-02, SG-03, SG-12 and SG-20. So do plasma cannons, on the same stands: PC-01, PC-02, PC-03, PC-08 and PC-12.
 - **Wheels** are a different size in every tier (`build/wheel_size.gd`, and `wheel` in `RCTiers.OWN`): tiers 1 and 2 are 2 blocks across and 3 out, tier 3 is
   3 across and 3 out, and 4 and 5 are 3 across and 4 out. They all drive the same; small ones only sit the robot 26 cm lower. `tools/wheel_tiers.py` has the same sizes.
+- **Hoverblades**: every tier has its own model, HB-01 to HB-05. Tiers 1 to 3 are 2x2 blocks (`pad` in `RCTiers.OWN`) and the other two 3x3. All five are in
+  line with the block they're on, so a 2x2 one only half fills the cells each side of it.
 - **Bots** (`net/wanderer.gd`): `STYLES` says how far off each gun likes to fight and whether it hides to reload. They find their way by a map of
   everywhere robots can drive (`net/ways.gd`), worked out from what's solid when it's first needed, so moving things about needs nothing more. Its `ROOM`
   can't be more than 6, or there's no way through the ship. After any change, `tools/watch_bots.gd` has them fight 6 a side without a picture, and says how often

@@ -1,7 +1,7 @@
 """Paints a weapon: unwraps art/<name>.blend and bakes worn paint, grime, edge wear, panel lines and markings
 -> parts/<name>_color.png (alpha: how much the robot's paint colour shows), <name>_orm.png, <name>_normal.png.
 
-    blender -b art/smg.blend --python tools/bake_part.py -- smg          (or smg1, smg2, smg3, smg5, plasma, plasma1, plasma2, plasma3, plasma5, rail, wheel, wheel1, wheel2, wheel3, wheel5, hover, buildgun, seat, leg, thruster, minithruster, rod, nano, tesla)
+    blender -b art/smg.blend --python tools/bake_part.py -- smg          (or smg1, smg2, smg3, smg5, plasma, plasma1, plasma2, plasma3, plasma5, rail, wheel, wheel1, wheel2, wheel3, wheel5, hover, hover1, hover2, hover3, hover5, buildgun, seat, leg, thruster, minithruster, rod, nano, tesla)
 
 The look of each material is in paint(), the same for every weapon. The markings come from tools/<name>_markings.py.
 Saves the .blend with its new UVs.
@@ -12,16 +12,17 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT, ART = os.path.join(ROOT, "parts"), os.path.join(ROOT, "art")
 NAME = sys.argv[sys.argv.index("--") + 1]
-SIZE = {"plasma": 4096, "plasma1": 1536, "plasma2": 2048, "plasma3": 2560, "plasma5": 3072, "smg": 2048, "smg1": 2048, "smg2": 2048, "smg3": 2048, "smg5": 2560, "rail": 3072, "wheel": 3072, "wheel1": 2048, "wheel2": 2048, "wheel3": 3072, "wheel5": 3584, "hover": 2048, "buildgun": 2048, "seat": 3072, "leg": 4096, "thruster": 4096, "minithruster": 3072, "rod": 2048, "nano": 3072, "tesla": 4096}[NAME]
+SIZE = {"plasma": 4096, "plasma1": 1536, "plasma2": 2048, "plasma3": 2560, "plasma5": 3072, "smg": 2048, "smg1": 2048, "smg2": 2048, "smg3": 2048, "smg5": 2560, "rail": 3072, "wheel": 3072, "wheel1": 2048, "wheel2": 2048, "wheel3": 3072, "wheel5": 3584, "hover": 2048, "hover1": 1024, "hover2": 1536, "hover3": 1536, "hover5": 2560, "buildgun": 2048, "seat": 3072, "leg": 4096, "thruster": 4096, "minithruster": 3072, "rod": 2048, "nano": 3072, "tesla": 4096}[NAME]
 objs = [o for o in bpy.data.objects if o.type == "MESH" and not o.name.startswith("OTHER")]   # those are only there to shade the rest
 # Where the markings go on SHELL: rolled round the plasma's drum (axis height, from, to), or laid on the others from
 # the sides and above (axis height, from, to, height of each band).
 IS_PLASMA = NAME.startswith("plasma")
 DRUM = {"plasma1": (0.141, -0.084, 0.216), "plasma2": (0.166, -0.1008, 0.2592), "plasma3": (0.191, -0.119, 0.306)}.get(NAME, (0.205, -0.14, 0.36))
 IS_WHEEL = NAME.startswith("wheel")
-CLEAN = IS_WHEEL or NAME == "hover"
+IS_HOVER = NAME.startswith("hover")
+CLEAN = IS_WHEEL or IS_HOVER
 WORN = 0.0 if CLEAN or NAME in ("buildgun", "seat", "leg", "thruster", "minithruster", "rod") else 1.0                                    # how much paint is chipped off
-FINE = {"smg1": 0.75, "smg2": 0.81, "smg3": 0.87, "plasma1": 0.75, "plasma2": 0.81, "plasma3": 0.87, "wheel1": 0.81, "wheel2": 0.81}.get(NAME, 1.0)                                        # how big its wear is: small parts get finer chips and grime
+FINE = {"smg1": 0.75, "smg2": 0.81, "smg3": 0.87, "plasma1": 0.75, "plasma2": 0.81, "plasma3": 0.87, "wheel1": 0.81, "wheel2": 0.81, "hover1": 0.75, "hover2": 0.8, "hover3": 0.85}.get(NAME, 1.0)                                        # how big its wear is: small parts get finer chips and grime
 WHEEL = 1.50                                                              # seen along its axle: the width of its markings
 FLAT = {"smg": (0.185, -0.50, 1.10, 0.50), "smg1": (0.132, -0.225, 0.375, 0.375), "smg2": (0.145, -0.35, 0.80, 0.40), "smg3": (0.158, -0.40, 1.00, 0.45), "smg5": (0.185, -0.50, 1.10, 1.00), "rail": (0.205, -0.55, 1.64, 0.60), "buildgun": (0.0, -0.45, 0.45, 0.50), "seat": (0.5, -0.25, 0.75, 1.50), "leg": (-0.665, -0.38, 1.52, 2.47), "thruster": (0.40, -1.25, 1.25, 1.30), "minithruster": (0.20, -1.05, 0.80, 0.90), "rod": (-0.170, -0.25, 0.25, 0.60), "nano": (0.30, -0.50, 1.30, 1.00), "tesla": (0.0, 0.0, 2.0, 0.50)}
 
@@ -121,7 +122,7 @@ def paint(m, marks, dents):
             ink, dent = (new("ShaderNodeTexImage", Vector=uv) for _ in range(2))
             ink.image, dent.image = marks, dents
             worn = math_("MULTIPLY", ink.outputs["Alpha"], math_("SUBTRACT", 1.0, math_("MULTIPLY", ramp(fine, .55, .66), worn_ink)))
-            if NAME == "hover":                                          # not underneath, where it would be back to front
+            if IS_HOVER:                                          # not underneath, where it would be back to front
                 worn = math_("MULTIPLY", worn, math_("GREATER_THAN", new("ShaderNodeSeparateXYZ", Vector=geo.outputs["True Normal"]).outputs[2], .3))
             color = mix(worn, color, ink.outputs["Color"])
             groove = math_("SUBTRACT", 1.0, dent.outputs["Color"])
@@ -187,7 +188,7 @@ for i, o in enumerate(objs):
     o.data.uv_layers[0].uv.foreach_set("vector", np.zeros(len(o.data.loops) * 2, dtype=np.float32))
     glow = [s.material.name in ("GLOW", "AMBER", "PLASMA") for s in o.material_slots]
     o.data.polygons.foreach_set("select", [not glow[p.material_index] for p in o.data.polygons])
-    if NAME != "hover" or o.name == "HoverRotor":
+    if not IS_HOVER or o.name.endswith(("Rotor", "Under")):
         o.location = (i * 3, 0, 0)                                       # apart, so they don't shade each other
     o.select_set(True)
 bpy.context.view_layer.objects.active = objs[0]

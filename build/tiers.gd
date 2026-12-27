@@ -41,6 +41,8 @@ const NEXT := { RCGrid.Part.MINI_THRUSTER: RCGrid.Part.THRUSTER }
 ##   room: the space it takes up if that's different, as an Array of AABBs in cells, from its own cell and before it's turned.
 ##   tall: how many cells high a gun really is, for being hit and bumping into things, if it isn't 2. It still needs the room of one that is.
 ##   reach: how much room its gun needs to swing, if that isn't what's in RCGrid.WEAPON_REACH
+##   pad: how many blocks across a hoverblade is, if it isn't 3, pivot: the middle of its disc, as RCModels.HOVER_PIVOT, and pieces: what
+##     stays still, then its rotors, each turning the other way to the last
 ## Settle a tier's room before anyone builds with it: parts of saved robots that no longer fit are dropped.
 static var OWN := {
 	RCGrid.Part.WHEEL: { pieces = ["Wheel1Tyre", "Wheel1Suspension"], # the small one, on one arm (tools/make_wheels.py, as all but tier 4's are)
@@ -58,6 +60,10 @@ static var OWN := {
 	RCGrid.Part.LASER + STEP * 2: { pieces = ["Smg3Base", "Smg3Turret", "Smg3Mount"], tall = 1.5, reach = 1.55, # the SG-03, halfway from the SG-01 to the SG-12 (tools/make_smg3.py)
 		gun = { hinge = Vector3(0, 0.392, -0.112), muzzle = Vector3(0.108, 0.158, 0.942), twin = true, base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 } },
 	RCGrid.Part.LASER + STEP * 4: { pieces = ["PlasmaBase", "Smg5Turret", "PlasmaMount"] }, # the SG-20: tier 4's SG-12 with wide breathers on its sides (tools/make_smg.py)
+	RCGrid.Part.HOVER: { pieces = ["Hover1Frame", "Hover1Rotor"], pad = 2, pivot = Vector3(0, 0, 0.070) }, # the HB-01 (tools/make_hovers.py)
+	RCGrid.Part.HOVER + STEP: { pieces = ["Hover2Frame", "Hover2Rotor"], pad = 2, pivot = Vector3(0, 0, 0.060) }, # the HB-02
+	RCGrid.Part.HOVER + STEP * 2: { pieces = ["Hover3Frame", "Hover3Rotor"], pad = 2, pivot = Vector3(0, 0, 0.046) }, # the HB-03
+	RCGrid.Part.HOVER + STEP * 4: { pieces = ["Hover5Frame", "Hover5Rotor", "Hover5Under"] }, # the HB-05: as big as tier 4's HB-04, with two rotors
 	RCGrid.Part.PLASMA: { pieces = ["Smg1Base", "Plasma1Turret", "Smg1Mount"], tall = 1.4, reach = 0.9, # the PC-01, on its tier's SMG's stand as they all are (tools/make_plasmas.py)
 		gun = { hinge = Vector3(0, 0.408, -0.123), muzzle = Vector3(0, 0.141, 0.516), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 },
 		strength = 1.35, splash = 1.6 }, # tier 1 robots can't have many blocks, and a blast that spreads out does less to a thin one. At 1.4 one shell would be enough for a pilot seat
@@ -223,6 +229,10 @@ static func _has_shape(of_kind: int) -> bool:
 
 static func tall(of_kind: int) -> float:
 	return own(of_kind, "tall", 2.0)
+
+## How many blocks across a hoverblade is, each way.
+static func pad(of_kind: int) -> int:
+	return own(of_kind, "pad", 3)
 
 ## How big a ball a gun sweeps, in cells.
 static func reach(of_kind: int) -> float:

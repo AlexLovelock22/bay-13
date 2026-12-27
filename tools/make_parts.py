@@ -53,6 +53,15 @@ def about_disc(quarters):
     return middle @ Matrix.Rotation(quarters * math.tau / 4, 4, "Z") @ middle.inverted()
 
 
+def hoverblade(tier, middle, *sides):
+    """Another tier's: a quarter of its ring, whatever's at its front and sides, and what there's one of (tools/make_hovers.py)."""
+    def about(quarters):
+        m = Matrix.Translation((0, -middle, 0))
+        return m @ Matrix.Rotation(quarters * math.tau / 4, 4, "Z") @ m.inverted()
+    b = "hover%d.blend:Hover%d" % (tier, tier)
+    return [(b + "Ring", about(i)) for i in range(4)] + [(b + s, about(i)) for s in sides for i in (0, 1, 3)] + [(b + "Mount", None)]
+
+
 def weapon(scale, facing, pivot):
     """RCVisuals' FModelPart: turned so the barrel points forward, scaled, and moved so `pivot` (cm, model space) is the origin."""
     return Matrix.Scale(scale, 4) @ Matrix.Rotation(math.radians(facing), 4, "Z") @ Matrix.Translation(-Vector(pivot) / 100)
@@ -77,6 +86,8 @@ PARTS = {
     # So is the hoverblade: a quarter of its ring, one lobe, its bracket, and a third of the rotor.
     "HoverFrame": [("hover.blend:HoverRing", about_disc(i)) for i in range(4)] + [("hover.blend:HoverLobe", about_disc(i)) for i in (0, 1, 3)] + [("hover.blend:HoverMount", None)],
     "HoverRotor": [("hover.blend:HoverRotor", Matrix.Rotation(i * math.tau / 3, 4, "Z")) for i in range(3)],
+    "Hover1Frame": hoverblade(1, .070), "Hover2Frame": hoverblade(2, .060, "Lobe"), "Hover3Frame": hoverblade(3, .046, "Lobe"), "Hover5Frame": hoverblade(5, .060, "Vent"),
+    **{"Hover" + n: [("hover%s.blend:Hover%s" % (n[0], n), Matrix.Rotation(i * math.tau / 3, 4, "Z")) for i in range(3)] for n in ("1Rotor", "2Rotor", "3Rotor", "5Rotor", "5Under")},
     "PilotSeat": [("seat.blend", None)],                                       # and the pilot seat
     # The walker leg, standing, for building. And its pieces for driving, each on its own joint (tools/leg_rig.py).
     "Leg": [("leg.blend:" + n, Matrix.Translation((0, -out, up)) @ Matrix.Rotation(math.radians(-angle), 4, "X")) for n, ((out, up), angle) in leg_rig.pose(*leg_rig.STAND)[0].items()],
@@ -130,7 +141,7 @@ for name, pieces in PARTS.items():
                 base = bpy.data.materials.get(slot.material.name.split(".")[0])
                 o.data.materials[i] = base or slot.material
             if own:                                                            # all but what glows is in its textures
-                skin = {"plasma.blend": "SKIN", "plasma1.blend": "PLASMAONESKIN", "plasma2.blend": "PLASMATWOSKIN", "plasma3.blend": "PLASMATHREESKIN", "plasma5.blend": "PLASMAFIVESKIN", "smg.blend": "SMGSKIN", "smg1.blend": "SMGONESKIN", "smg2.blend": "SMGTWOSKIN", "smg3.blend": "SMGTHREESKIN", "smg5.blend": "SMGFIVESKIN", "rail.blend": "RAILSKIN", "wheel.blend": "WHEELSKIN", "wheel1.blend": "WHEELONESKIN", "wheel2.blend": "WHEELTWOSKIN", "wheel3.blend": "WHEELTHREESKIN", "wheel5.blend": "WHEELFIVESKIN", "hover.blend": "HOVERSKIN", "buildgun.blend": "GUNSKIN", "seat.blend": "SEATSKIN", "leg.blend": "LEGSKIN", "thruster.blend": "THRUSTERSKIN", "minithruster.blend": "MINITHRUSTERSKIN", "rod.blend": "RODSKIN", "nano.blend": "NANOSKIN", "tesla.blend": "TESLASKIN"}[path]
+                skin = {"plasma.blend": "SKIN", "plasma1.blend": "PLASMAONESKIN", "plasma2.blend": "PLASMATWOSKIN", "plasma3.blend": "PLASMATHREESKIN", "plasma5.blend": "PLASMAFIVESKIN", "smg.blend": "SMGSKIN", "smg1.blend": "SMGONESKIN", "smg2.blend": "SMGTWOSKIN", "smg3.blend": "SMGTHREESKIN", "smg5.blend": "SMGFIVESKIN", "rail.blend": "RAILSKIN", "wheel.blend": "WHEELSKIN", "wheel1.blend": "WHEELONESKIN", "wheel2.blend": "WHEELTWOSKIN", "wheel3.blend": "WHEELTHREESKIN", "wheel5.blend": "WHEELFIVESKIN", "hover.blend": "HOVERSKIN", "hover1.blend": "HOVERONESKIN", "hover2.blend": "HOVERTWOSKIN", "hover3.blend": "HOVERTHREESKIN", "hover5.blend": "HOVERFIVESKIN", "buildgun.blend": "GUNSKIN", "seat.blend": "SEATSKIN", "leg.blend": "LEGSKIN", "thruster.blend": "THRUSTERSKIN", "minithruster.blend": "MINITHRUSTERSKIN", "rod.blend": "RODSKIN", "nano.blend": "NANOSKIN", "tesla.blend": "TESLASKIN"}[path]
                 bpy.data.materials.get(skin) or bpy.data.materials.new(skin)
                 glows = [s.material.name if s.material.name in ("GLOW", "AMBER", "PLASMA") else skin for s in o.material_slots]
                 names = sorted(set(glows))
@@ -145,7 +156,7 @@ for name, pieces in PARTS.items():
     bpy.context.view_layer.objects.active = objs[0]
     if len(objs) > 1:
         bpy.ops.object.join()
-    if name in ("HoverFrame", "HoverRotor") or name.endswith("Tyre"):                    # sews the shares together
+    if name.startswith("Hover") or name.endswith("Tyre"):                    # sews the shares together
         bm = bmesh.new()
         bm.from_mesh(objs[0].data)
         bmesh.ops.remove_doubles(bm, verts=[v for v in bm.verts if any(e.is_boundary for e in v.link_edges)], dist=.0001)

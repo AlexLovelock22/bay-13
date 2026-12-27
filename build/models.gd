@@ -46,7 +46,7 @@ const HOVER_PIVOT := Vector3(0, 0, 0.06)
 ## Too small for anyone to miss their shadows, on a robot that moves.
 ## So are all the pieces of a wheel's suspension.
 const NO_SHADOW := [
-	"PlasmaMount", "PlasmaBase", "Smg1Mount", "Smg1Base", "Smg2Mount", "Smg2Base", "Smg3Mount", "Smg3Base", "HoverRotor", "LegStrutRod", "LegAnkle", "ThrusterPetal", "ThrusterFlame", "NanoFan", "TeslaArcs"]
+	"PlasmaMount", "PlasmaBase", "Smg1Mount", "Smg1Base", "Smg2Mount", "Smg2Base", "Smg3Mount", "Smg3Base", "HoverRotor", "Hover1Rotor", "Hover2Rotor", "Hover3Rotor", "Hover5Rotor", "Hover5Under", "LegStrutRod", "LegAnkle", "ThrusterPetal", "ThrusterFlame", "NanoFan", "TeslaArcs"]
 const BEVEL := 0.05 # metres: corners nearer than this are the two sides of one bevel (_with_far)
 const FAR_BLOCK := 0.1 # how wrong Godot should think the simpler blocks are, in metres: on others' robots they take over at about 35 m
 const BLOCKS := ["Cube", "Wedge", "Corner", "InnerCorner"] # these wear by where they are
@@ -188,6 +188,10 @@ static func _load_meshes() -> void:
 		WHEELTHREESKIN = _skin(preload("res://parts/wheel3_color.png"), preload("res://parts/wheel3_orm.png"), preload("res://parts/wheel3_normal.png")),
 		WHEELFIVESKIN = _skin(preload("res://parts/wheel5_color.png"), preload("res://parts/wheel5_orm.png"), preload("res://parts/wheel5_normal.png")),
 		HOVERSKIN = _skin(preload("res://parts/hover_color.png"), preload("res://parts/hover_orm.png"), preload("res://parts/hover_normal.png")),
+		HOVERONESKIN = _skin(preload("res://parts/hover1_color.png"), preload("res://parts/hover1_orm.png"), preload("res://parts/hover1_normal.png")),
+		HOVERTWOSKIN = _skin(preload("res://parts/hover2_color.png"), preload("res://parts/hover2_orm.png"), preload("res://parts/hover2_normal.png")),
+		HOVERTHREESKIN = _skin(preload("res://parts/hover3_color.png"), preload("res://parts/hover3_orm.png"), preload("res://parts/hover3_normal.png")),
+		HOVERFIVESKIN = _skin(preload("res://parts/hover5_color.png"), preload("res://parts/hover5_orm.png"), preload("res://parts/hover5_normal.png")),
 		GUNSKIN = _skin(preload("res://parts/buildgun_color.png"), preload("res://parts/buildgun_orm.png"), preload("res://parts/buildgun_normal.png")),
 		SEATSKIN = _skin(preload("res://parts/seat_color.png"), preload("res://parts/seat_orm.png"), preload("res://parts/seat_normal.png")),
 		LEGSKIN = _skin(preload("res://parts/leg_color.png"), preload("res://parts/leg_orm.png"), preload("res://parts/leg_normal.png")),
@@ -222,8 +226,9 @@ static func _load_meshes() -> void:
 	var faint := glowing(Color(0.0, 0.50, 0.72), 0.9) # a robot can have dozens
 	for piece: String in ["Rod2", "Rod3", "Rod4", "RodElbow"]:
 		glows[piece] = faint
-	for piece: String in PIECES[Part.HOVER]:
-		glows[piece] = _hover_glow
+	for tier in range(1, RCTiers.COUNT + 1):
+		for piece: String in RCTiers.pieces(RCTiers.kind(Part.HOVER, tier)):
+			glows[piece] = _hover_glow
 	for type: int in WEAPONS:
 		for piece: String in PIECES[type] if type != Part.NANO else [PIECES[type][1]]: # its stand is the others'
 			glows[piece] = glowing(WEAPONS[type].glow, WEAPONS[type].glow_strength * LIGHTS)
@@ -448,7 +453,7 @@ static func _color_glow(glow: StandardMaterial3D, color: Color) -> void:
 
 # Whether the lights of a model are ones each robot has to itself.
 static func _has_own(model: String) -> bool:
-	return model in PIECES[Part.HOVER] or model in ["ThrusterNozzle", "MiniThrusterNozzle", "NanoBody", "NanoFan", "TeslaBlade"]
+	return model.begins_with("Hover") or model in ["ThrusterNozzle", "MiniThrusterNozzle", "NanoBody", "NanoFan", "TeslaBlade"]
 
 func _mesh(model: String) -> Mesh:
 	if not hostile or _has_own(model):
@@ -478,7 +483,7 @@ static func _reddened(material: Material) -> Material:
 func _own_mesh(model: String) -> Mesh:
 	var mesh := _mesh(model)
 	var own := {}
-	if model in PIECES[Part.HOVER] and hover_glow != _hover_glow:
+	if model.begins_with("Hover") and hover_glow != _hover_glow:
 		own = { _hover_glow: hover_glow, _hover_plasma: hover_plasma }
 	elif model in ["ThrusterNozzle", "MiniThrusterNozzle"] and nozzle_glow != _nozzle_glow:
 		own = { _nozzle_glow: nozzle_glow }
@@ -539,8 +544,10 @@ static func rest(kind: int, model: String) -> Vector3:
 	var type := RCTiers.part_of(kind)
 	if RCGrid.is_blade(type):
 		return FLOOR
+	if type == Part.HOVER and model != RCTiers.pieces(kind)[0]: # its rotors
+		return RCTiers.own(kind, "pivot", HOVER_PIVOT)
 	if not WEAPONS.has(type):
-		return HOVER_PIVOT if model == "HoverRotor" else Vector3.ZERO
+		return Vector3.ZERO
 	if model == "NanoFan":
 		return FLOOR + RCTiers.gun(kind).hinge + FAN
 	return FLOOR + RCTiers.gun(kind).hinge if model in [RCTiers.pieces(kind)[1], "NanoBody"] else FLOOR
