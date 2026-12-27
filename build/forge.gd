@@ -142,7 +142,10 @@ static func make_test_row(page: Control, row: HBoxContainer) -> void:
 	var label := RCUi.text(14, RCInventory.QUIET, 600)
 	label.text = "TESTING"
 	row.add_child(label)
-	for one: Array in [["+ Points and bolts", RCStash.give.bind(PackedInt32Array([50, 50, 50, 50, 50]), 5000)], ["Start over", RCStash.start_over]]:
+	var buttons := [["+ Points and bolts", RCStash.give.bind(PackedInt32Array([50, 50, 50, 50, 50]), 5000)], ["Start over", RCStash.start_over]]
+	if OS.is_debug_build(): # not in the game that people have
+		buttons.insert(1, ["+ 20 of everything", RCStash.stock_up.bind(20)])
+	for one: Array in buttons:
 		var button := RCSettings._button(row, one[0], one[1])
 		button.custom_minimum_size = Vector2(120, 28)
 		button.add_theme_font_size_override("font_size", 13)

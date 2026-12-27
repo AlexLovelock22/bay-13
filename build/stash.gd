@@ -136,14 +136,30 @@ static func give(more_tech: PackedInt32Array, more_bolts: int) -> void:
 	points.resize(tech.size())
 	_do({ what = "give", points = points.map(func(more: Variant) -> int: return int(more) if more else 0), bolts = more_bolts })
 
-## Back to what everyone starts with.
+## For testing: the points and bolts everyone starts with, but no blueprints or parts at all, not even the ones on their robots.
 static func start_over() -> void:
 	tech = PackedInt32Array([START_TECH, 0, 0, 0, 0])
 	bolts = START_BOLTS
 	_known.clear()
+	_own.clear()
 	_loaded = true
-	_first_parts()
+	count_needs()
 	_do(_all("reset"))
+
+## For testing: every blueprint, and so many more of everything that runs out, for nothing. It goes to the server as one change, as starting over does.
+static func stock_up(count: int) -> void:
+	load_it()
+	var change := _all("reset")
+	for part: int in TREE:
+		for tier in range(1, RCTiers.COUNT + 1):
+			var kind := RCTiers.kind(part, tier)
+			if not RCTiers.exists(kind):
+				continue
+			if not is_known(kind):
+				change.known.append(kind)
+			if not is_endless(kind):
+				change.own[kind] = mini(many(kind) + count, MOST)
+	_do(change)
 
 # --- What the server's asked for ---
 
