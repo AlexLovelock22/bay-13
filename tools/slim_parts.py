@@ -17,6 +17,10 @@ PARTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TARGETS = {
     "WheelTyre": 10000, "WheelPlate": 1200, "WheelKnuckle": 1400, "WheelArmUpper": 640, "WheelArmLower": 640, "WheelShockBody": 720,
     "WheelShockRod": 240, "WheelSpring": 800, "WheelShaft": 400, "WheelSuspension": 6000,
+    "Wheel1Tyre": 8000, "Wheel1Plate": 1000, "Wheel1Knuckle": 1200, "Wheel1ArmLower": 560, "Wheel1ShockBody": 720, "Wheel1ShockRod": 240, "Wheel1Spring": 640, "Wheel1Shaft": 400, "Wheel1Suspension": 4600,
+    "Wheel2Tyre": 9000, "Wheel2Plate": 1100, "Wheel2Knuckle": 1300, "Wheel2ArmUpper": 440, "Wheel2ArmLower": 560, "Wheel2ShockBody": 720, "Wheel2ShockRod": 240, "Wheel2Spring": 700, "Wheel2Shaft": 400, "Wheel2Suspension": 5200,
+    "Wheel3Tyre": 10000, "Wheel3Plate": 1200, "Wheel3Knuckle": 1400, "Wheel3ArmUpper": 640, "Wheel3ArmLower": 640, "Wheel3ShockBody": 720, "Wheel3ShockRod": 240, "Wheel3Spring": 760, "Wheel3Shaft": 400, "Wheel3Suspension": 5900,
+    "Wheel5Tyre": 13500, "Wheel5Plate": 1300, "Wheel5Knuckle": 1400, "Wheel5ArmUpper": 660, "Wheel5ArmLower": 700, "Wheel5ShockBody": 1440, "Wheel5ShockRod": 480, "Wheel5Spring": 1600, "Wheel5Shaft": 400, "Wheel5Suspension": 7800,
     "HoverFrame": 11020, "HoverRotor": 3600, "Leg": 10160, "LegMount": 800, "LegShoulder": 1880, "LegThigh": 2800,
     "LegShin": 2220, "LegAnkle": 440, "LegFoot": 1120, "LegStrutBody": 720, "LegStrutRod": 200,
     "PlasmaBase": 3460, "PlasmaMount": 1240, "SmgTurret": 6000, "Smg5Turret": 6900, "Smg1Base": 2400, "Smg1Turret": 6000, "Smg1Mount": 1240, "Smg2Base": 2500, "Smg2Turret": 6000, "Smg2Mount": 1240, "Smg3Base": 2600, "Smg3Turret": 6000, "Smg3Mount": 1240, "PlasmaTurret": 11500, "Plasma1Turret": 6000, "Plasma2Turret": 7200, "Plasma3Turret": 8800, "Plasma5Turret": 14000, "RailTurret": 14800,

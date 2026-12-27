@@ -16,8 +16,6 @@ const PIECES := {
 	Part.RAIL: ["PlasmaBase", "RailTurret", "PlasmaMount"], Part.NANO: ["PlasmaBase", "NanoTurret", "PlasmaMount"],
 	Part.TESLA: ["TeslaBlade", "TeslaArcs"],
 }
-## Driving moves the suspension's pieces, so it needs them separate.
-const DRIVE_WHEEL := ["WheelTyre", "WheelPlate", "WheelKnuckle", "WheelArmUpper", "WheelArmLower", "WheelShockBody", "WheelShockRod", "WheelSpring", "WheelShaft"]
 ## The walker leg's, each with its origin on the joint it turns on (tools/leg_rig.py). build/legs.gd moves them.
 const DRIVE_LEG := ["LegMount", "LegShoulder", "LegThigh", "LegShin", "LegAnkle", "LegFoot", "LegStrutBody", "LegStrutRod"]
 ## The thruster's: the nozzle swings, its eight petals open and close, and the flame is made here (build/thruster_flame.gdshader).
@@ -46,7 +44,8 @@ const HOVER_GLOW := 1.1 * LIGHTS
 ## The middle of a hoverblade's disc, from the middle of its space: the bracket takes the room behind it (tools/make_hover.py).
 const HOVER_PIVOT := Vector3(0, 0, 0.06)
 ## Too small for anyone to miss their shadows, on a robot that moves.
-const NO_SHADOW := ["WheelPlate", "WheelKnuckle", "WheelArmUpper", "WheelArmLower", "WheelShockBody", "WheelShockRod", "WheelSpring", "WheelShaft",
+## So are all the pieces of a wheel's suspension.
+const NO_SHADOW := [
 	"PlasmaMount", "PlasmaBase", "Smg1Mount", "Smg1Base", "Smg2Mount", "Smg2Base", "Smg3Mount", "Smg3Base", "HoverRotor", "LegStrutRod", "LegAnkle", "ThrusterPetal", "ThrusterFlame", "NanoFan", "TeslaArcs"]
 const BEVEL := 0.05 # metres: corners nearer than this are the two sides of one bevel (_with_far)
 const FAR_BLOCK := 0.1 # how wrong Godot should think the simpler blocks are, in metres: on others' robots they take over at about 35 m
@@ -184,6 +183,10 @@ static func _load_meshes() -> void:
 		SMGFIVESKIN = _skin(preload("res://parts/smg5_color.png"), preload("res://parts/smg5_orm.png"), preload("res://parts/smg5_normal.png")),
 		RAILSKIN = _skin(preload("res://parts/rail_color.png"), preload("res://parts/rail_orm.png"), preload("res://parts/rail_normal.png")),
 		WHEELSKIN = _skin(preload("res://parts/wheel_color.png"), preload("res://parts/wheel_orm.png"), preload("res://parts/wheel_normal.png")),
+		WHEELONESKIN = _skin(preload("res://parts/wheel1_color.png"), preload("res://parts/wheel1_orm.png"), preload("res://parts/wheel1_normal.png")),
+		WHEELTWOSKIN = _skin(preload("res://parts/wheel2_color.png"), preload("res://parts/wheel2_orm.png"), preload("res://parts/wheel2_normal.png")),
+		WHEELTHREESKIN = _skin(preload("res://parts/wheel3_color.png"), preload("res://parts/wheel3_orm.png"), preload("res://parts/wheel3_normal.png")),
+		WHEELFIVESKIN = _skin(preload("res://parts/wheel5_color.png"), preload("res://parts/wheel5_orm.png"), preload("res://parts/wheel5_normal.png")),
 		HOVERSKIN = _skin(preload("res://parts/hover_color.png"), preload("res://parts/hover_orm.png"), preload("res://parts/hover_normal.png")),
 		GUNSKIN = _skin(preload("res://parts/buildgun_color.png"), preload("res://parts/buildgun_orm.png"), preload("res://parts/buildgun_normal.png")),
 		SEATSKIN = _skin(preload("res://parts/seat_color.png"), preload("res://parts/seat_orm.png"), preload("res://parts/seat_normal.png")),
@@ -206,8 +209,10 @@ static func _load_meshes() -> void:
 	var glows := {}
 	for piece: String in ["BuildGun", "BuildClaw"]:
 		glows[piece] = glowing(Color(0.0, 0.50, 0.72), LIGHTS)
-	for piece: String in DRIVE_WHEEL + PIECES[Part.WHEEL]:
-		glows[piece] = glowing(Color(0.0, 0.50, 0.72), 1.1 * LIGHTS) # as the weapons'
+	var wheel_glow := glowing(Color(0.0, 0.50, 0.72), 1.1 * LIGHTS) # as the weapons'
+	for tier in range(1, RCTiers.COUNT + 1):
+		for piece: String in RCWheelSize.of(RCTiers.kind(Part.WHEEL, tier)).pieces + RCTiers.pieces(RCTiers.kind(Part.WHEEL, tier)):
+			glows[piece] = wheel_glow
 	for piece: String in ["PilotSeat", "Leg", "Thruster", "ThrusterBody"] + DRIVE_LEG:
 		glows[piece] = glows["WheelTyre"]
 	glows["ThrusterNozzle"] = _nozzle_glow
@@ -499,7 +504,7 @@ func multi(model: String) -> MultiMesh:
 		_multi[model] = made
 		var node := add_multi(root, made)
 		node.lod_bias = detail
-		if _own and model in NO_SHADOW:
+		if _own and (model in NO_SHADOW or model.begins_with("Wheel") and not model.ends_with("Tyre")):
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_nodes.append(node)
 	return _multi[model]
@@ -543,7 +548,7 @@ static func rest(kind: int, model: String) -> Vector3:
 static func _pieces(kind: int, driving: bool) -> Array:
 	var type := RCTiers.part_of(kind)
 	if driving and type == Part.WHEEL:
-		return DRIVE_WHEEL
+		return RCWheelSize.of(kind).pieces # driving moves the suspension's, so it needs them separate
 	if driving and type == Part.THRUSTER:
 		return DRIVE_THRUSTER
 	if driving and type == Part.MINI_THRUSTER:

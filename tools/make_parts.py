@@ -10,6 +10,7 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import leg_rig
+import wheel_tiers
 
 ART = sys.argv[sys.argv.index("--") + 1]
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "parts")
@@ -18,18 +19,32 @@ TO_BLENDER = Matrix(((0, -1, 0, 0), (-1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))) 
 
 
 def lie(start, end):
-    """RCRobot._lie: a piece lying along -X from its pivot, laid from start towards end. Both (x, up), in metres."""
+    """RCWheelSize.lie: a piece lying along -X from its pivot, laid from start towards end. Both (x, up), in metres."""
     (x0, z0), (x1, z1) = start, end
     far = math.dist(start, end)
     x, z = (x0 - x1) / far, (z0 - z1) / far
     return Matrix(((x, 0, -z, x0), (0, 1, 0, 0), (z, 0, x, z0), (0, 0, 0, 1)))
 
 
-# The wheel's suspension at rest, as RCRobot.pose_suspension has it
+# The wheel's suspension at rest, as RCWheelSize.pose has it
 UH, UJ, LH, LJ = (1.2075, .15), (.7125, .2175), (1.2075, -.1725), (.7125, -.2175)
 TOP, FOOT = (1.165, .185), tuple(a + (b - a) * .58 for a, b in zip(LH, LJ))
 ALONG = tuple((a - b) / math.dist(TOP, FOOT) for a, b in zip(TOP, FOOT))
 LOWER_SEAT, UPPER_SEAT = tuple(f + a * .087 for f, a in zip(FOOT, ALONG)), tuple(t - a * .036 for t, a in zip(TOP, ALONG))
+
+
+def wheel_tier(tier):
+    """Another tier's wheel (tools/make_wheels.py), in the same pieces as the one above and laid the same way, by its own sizes."""
+    w, path, own = wheel_tiers.SIZES[tier], "wheel%d.blend" % tier, "Wheel%d" % tier
+    along = tuple((a - b) / w.shock for a, b in zip(w.shock_top, w.foot))
+    seats = tuple(f + a * .087 for f, a in zip(w.foot, along)), tuple(t - a * .036 for t, a in zip(w.shock_top, along))
+    laid = {"Plate": I, "Knuckle": I, "ArmUpper": lie(w.upper_hinge, w.upper_joint), "ArmLower": lie(w.lower_hinge, w.lower_joint),
+            "ShockBody": lie(w.foot, w.shock_top), "ShockRod": lie(w.shock_top, w.foot), "Spring": lie(*seats), "Shaft": lie((w.shaft[0], 0), (w.shaft[1], 0))}
+    if tier == 1:                                                              # it has no upper arm
+        del laid["ArmUpper"]
+    return {own + "Tyre": [(path, Matrix.Rotation(i * math.tau / 3, 4, "X")) for i in range(3)],
+            own + "Suspension": [("%s:%s" % (path, own + n), p) for n, p in laid.items()],
+            **{own + n: [(path, None)] for n in laid}}
 
 
 def about_disc(quarters):
@@ -58,6 +73,7 @@ PARTS = {
         ("WheelPlate", I), ("WheelKnuckle", I), ("WheelArmUpper", lie(UH, UJ)), ("WheelArmLower", lie(LH, LJ)), ("WheelShockBody", lie(FOOT, TOP)),
         ("WheelShockRod", lie(TOP, FOOT)), ("WheelSpring", lie(LOWER_SEAT, UPPER_SEAT)), ("WheelShaft", lie((1.178, 0), (.760, 0))))],
     **{"Wheel" + p: [("wheel.blend", None)] for p in ("Plate", "Knuckle", "ArmUpper", "ArmLower", "ShockBody", "ShockRod", "Spring", "Shaft")},
+    **{n: p for tier in wheel_tiers.SIZES for n, p in wheel_tier(tier).items()},  # and the other tiers' wheels
     # So is the hoverblade: a quarter of its ring, one lobe, its bracket, and a third of the rotor.
     "HoverFrame": [("hover.blend:HoverRing", about_disc(i)) for i in range(4)] + [("hover.blend:HoverLobe", about_disc(i)) for i in (0, 1, 3)] + [("hover.blend:HoverMount", None)],
     "HoverRotor": [("hover.blend:HoverRotor", Matrix.Rotation(i * math.tau / 3, 4, "Z")) for i in range(3)],
@@ -114,7 +130,7 @@ for name, pieces in PARTS.items():
                 base = bpy.data.materials.get(slot.material.name.split(".")[0])
                 o.data.materials[i] = base or slot.material
             if own:                                                            # all but what glows is in its textures
-                skin = {"plasma.blend": "SKIN", "plasma1.blend": "PLASMAONESKIN", "plasma2.blend": "PLASMATWOSKIN", "plasma3.blend": "PLASMATHREESKIN", "plasma5.blend": "PLASMAFIVESKIN", "smg.blend": "SMGSKIN", "smg1.blend": "SMGONESKIN", "smg2.blend": "SMGTWOSKIN", "smg3.blend": "SMGTHREESKIN", "smg5.blend": "SMGFIVESKIN", "rail.blend": "RAILSKIN", "wheel.blend": "WHEELSKIN", "hover.blend": "HOVERSKIN", "buildgun.blend": "GUNSKIN", "seat.blend": "SEATSKIN", "leg.blend": "LEGSKIN", "thruster.blend": "THRUSTERSKIN", "minithruster.blend": "MINITHRUSTERSKIN", "rod.blend": "RODSKIN", "nano.blend": "NANOSKIN", "tesla.blend": "TESLASKIN"}[path]
+                skin = {"plasma.blend": "SKIN", "plasma1.blend": "PLASMAONESKIN", "plasma2.blend": "PLASMATWOSKIN", "plasma3.blend": "PLASMATHREESKIN", "plasma5.blend": "PLASMAFIVESKIN", "smg.blend": "SMGSKIN", "smg1.blend": "SMGONESKIN", "smg2.blend": "SMGTWOSKIN", "smg3.blend": "SMGTHREESKIN", "smg5.blend": "SMGFIVESKIN", "rail.blend": "RAILSKIN", "wheel.blend": "WHEELSKIN", "wheel1.blend": "WHEELONESKIN", "wheel2.blend": "WHEELTWOSKIN", "wheel3.blend": "WHEELTHREESKIN", "wheel5.blend": "WHEELFIVESKIN", "hover.blend": "HOVERSKIN", "buildgun.blend": "GUNSKIN", "seat.blend": "SEATSKIN", "leg.blend": "LEGSKIN", "thruster.blend": "THRUSTERSKIN", "minithruster.blend": "MINITHRUSTERSKIN", "rod.blend": "RODSKIN", "nano.blend": "NANOSKIN", "tesla.blend": "TESLASKIN"}[path]
                 bpy.data.materials.get(skin) or bpy.data.materials.new(skin)
                 glows = [s.material.name if s.material.name in ("GLOW", "AMBER", "PLASMA") else skin for s in o.material_slots]
                 names = sorted(set(glows))
@@ -129,7 +145,7 @@ for name, pieces in PARTS.items():
     bpy.context.view_layer.objects.active = objs[0]
     if len(objs) > 1:
         bpy.ops.object.join()
-    if name in ("WheelTyre", "HoverFrame", "HoverRotor"):                      # sews the shares together
+    if name in ("HoverFrame", "HoverRotor") or name.endswith("Tyre"):                    # sews the shares together
         bm = bmesh.new()
         bm.from_mesh(objs[0].data)
         bmesh.ops.remove_doubles(bm, verts=[v for v in bm.verts if any(e.is_boundary for e in v.link_edges)], dist=.0001)

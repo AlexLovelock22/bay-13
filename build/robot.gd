@@ -10,8 +10,6 @@ extends Node3D
 const Part = RCGrid.Part
 const Block = RCGrid.Block
 
-const WHEEL_RADIUS := 0.75
-const TREAD_HALF_WIDTH := 0.45
 const TRACE_STEPS := 3       # ground rays either side of straight down, round the tyre
 const TRACE_ARC := PI / 3
 const PLAIN: Array[int] = [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER]
@@ -40,6 +38,7 @@ const PADDLE_TURN := 0.9 # rad/s
 
 class Wheel:
 	var block: RCGrid.Block
+	var size: RCWheelSize
 	var mount: Vector3 # the middle of the tyre
 	var root: Transform3D
 	var side: float    # +1 faces RC26's +Y, -1 is turned around
@@ -195,6 +194,7 @@ func _init(for_design: RCDesign, tuning: RCTuning, effects: RCStage) -> void:
 			Part.WHEEL:
 				var wheel := Wheel.new()
 				wheel.block = block
+				wheel.size = RCWheelSize.of(block.kind)
 				wheel.root = RCGrid.model_transform(block)
 				wheel.mount = wheel.root.origin
 				wheel.side = RCGrid.wheel_side(block)
@@ -316,6 +316,11 @@ func _build_body() -> void:
 			var weight := _add_rod(block)
 			volume += weight
 			balance += in_metres(_moved(RCGrid.box_of(block), block.cell)).get_center() * weight
+	for wheel in wheels:
+		if wheel.size.is_small():
+			var weight := _add_tyre(wheel)
+			volume += weight
+			balance += wheel.mount * weight
 	# A thruster counts towards the balance by its weight, not the room it takes up.
 	for thruster in thrusters:
 		var made := []
@@ -366,6 +371,18 @@ func _build_body() -> void:
 		models.draw(design, true)
 	elif models:
 		models.redraw(design, altered, _others)
+
+## A small wheel's tyre bumps into things, all but the bottom, as a bigger one's does. Those are whole cells, but this is between them.
+## Returns what it counts towards the balance.
+func _add_tyre(wheel: Wheel) -> float:
+	var size := wheel.size
+	var box := BoxShape3D.new()
+	box.size = Vector3(size.wide * 2.0, size.radius * 1.4, size.radius * 1.8)
+	if not _other_shapes.has(wheel.block):
+		add_shape(body, box, Transform3D(Basis(), wheel.mount + Vector3.UP * size.radius * 0.2))
+		_other_shapes[wheel.block] = [body.get_child(-1)]
+	_solid_low = minf(_solid_low, wheel.mount.y - size.radius * 0.5)
+	return box.size.x * box.size.y * box.size.z
 
 static func _moved(box: AABB, by: Vector3i) -> AABB:
 	return AABB(box.position + Vector3(by), box.size)
@@ -443,9 +460,12 @@ static func solid_cells(block: RCGrid.Block) -> Array[Vector3i]:
 		var from := c - block.cell
 		match block.type:
 			Part.WHEEL:
-				if absi(from.y) < 2:
+				var size := RCWheelSize.of(block.kind)
+				if absi(from.y) < (1 if size.is_small() else size.layers - 2):
 					if from.x != 0 or from.z != 0:
 						continue
+				elif size.is_small(): # its tyre has a box of its own (_add_tyre)
+					continue
 				elif from.z < 0 or (from.x != 0 and from.z != 0): # the corners of its box are mostly empty
 					continue
 			Part.HOVER:
@@ -634,15 +654,15 @@ func _splash(delta: float, state: PhysicsDirectBodyState3D) -> void:
 		fx.spray(Vector3(middle_.x, water_here, middle_.z) - ahead * reach, flat * 0.2 + Vector3.UP * 0.8, 0.14, true)
 
 ## A wheel spinning in the water throws it up behind it.
-func _churn(hub: Vector3, forward: Vector3, throttle: float, delta: float) -> void:
+func _churn(hub: Vector3, radius: float, forward: Vector3, throttle: float, delta: float) -> void:
 	var surface := _water_at(hub)
-	if absf(throttle) < 0.1 or absf(hub.y - surface) > WHEEL_RADIUS * 1.2:
+	if absf(throttle) < 0.1 or absf(hub.y - surface) > radius * 1.2:
 		return
 	stir = maxf(stir, absf(throttle) * 0.6)
 	if unseen or not models or randf() > absf(throttle) * delta * 28.0:
 		return
 	var back := Vector3(forward.x, 0, forward.z).normalized() * -signf(throttle)
-	fx.spray(Vector3(hub.x, surface, hub.z) + back * WHEEL_RADIUS * 0.8, back * randf_range(3.0, 6.5) + Vector3.UP * randf_range(2.0, 4.5) + RCStage.scatter(1.0), 0.11, randf() < 0.3)
+	fx.spray(Vector3(hub.x, surface, hub.z) + back * radius * 0.8, back * randf_range(3.0, 6.5) + Vector3.UP * randf_range(2.0, 4.5) + RCStage.scatter(1.0), 0.11, randf() < 0.3)
 
 ## How high the water is there, waves and all.
 func _water_at(at_: Vector3) -> float:
@@ -715,9 +735,9 @@ func _wheel_forces(delta: float, throttle: float, state: PhysicsDirectBodyState3
 		var contact := Vector3.ZERO
 		for step in range(-TRACE_STEPS, TRACE_STEPS + 1):
 			var angle := TRACE_ARC * step / TRACE_STEPS
-			var lift := WHEEL_RADIUS * cos(angle)
-			var start_at := mount + tread_forward * (WHEEL_RADIUS * sin(angle))
-			for edge: float in [-TREAD_HALF_WIDTH, TREAD_HALF_WIDTH]:
+			var lift := wheel.size.radius * cos(angle)
+			var start_at := mount + tread_forward * (wheel.size.radius * sin(angle))
+			for edge: float in [-wheel.size.tread, wheel.size.tread]:
 				var from := start_at + tread_side * edge
 				_ray.from = from
 				_ray.to = from - up * (tune.suspension_travel + lift)
@@ -733,7 +753,7 @@ func _wheel_forces(delta: float, throttle: float, state: PhysicsDirectBodyState3
 		if wet > 0.02:
 			if not wheel.grounded: # the water holds it up, rather than letting it hang
 				wheel.drop = minf(tune.suspension_rest_drop, tune.suspension_travel)
-			_churn(mount - up * wheel.drop, tread_forward, throttle, delta)
+			_churn(mount - up * wheel.drop, wheel.size.radius, tread_forward, throttle, delta)
 		if not wheel.grounded:
 			continue
 		wheels_on_ground += 1
@@ -791,12 +811,12 @@ func _wheels_follow(delta: float, throttle: float, state: PhysicsDirectBodyState
 		var mount := at * wheel.mount
 		var tread_forward := at.basis.z.rotated(up, -wheel.steer)
 		if i % 2 == _turn:
-			var tread_side := right.rotated(up, -wheel.steer) * TREAD_HALF_WIDTH
+			var tread_side := right.rotated(up, -wheel.steer) * wheel.size.tread
 			wheel.grounded = false
 			wheel.drop = tune.suspension_travel
 			for step in range(-1, 2):
-				var lift := WHEEL_RADIUS * cos(TRACE_ARC * 0.5 * step)
-				var start_at := mount + tread_forward * (WHEEL_RADIUS * sin(TRACE_ARC * 0.5 * step))
+				var lift := wheel.size.radius * cos(TRACE_ARC * 0.5 * step)
+				var start_at := mount + tread_forward * (wheel.size.radius * sin(TRACE_ARC * 0.5 * step))
 				for edge: float in [-1.0, 1.0]:
 					_ray.from = start_at + tread_side * edge
 					_ray.to = _ray.from - up * (tune.suspension_travel + lift)
@@ -808,7 +828,7 @@ func _wheels_follow(delta: float, throttle: float, state: PhysicsDirectBodyState
 			if wet > 0.02 and not wheel.grounded: # the water holds it up, rather than letting it hang
 				wheel.drop = minf(tune.suspension_rest_drop, tune.suspension_travel)
 		if wet > 0.02:
-			_churn(mount - up * wheel.drop, tread_forward, throttle, delta)
+			_churn(mount - up * wheel.drop, wheel.size.radius, tread_forward, throttle, delta)
 		if not wheel.grounded:
 			continue
 		wheels_on_ground += 1
@@ -816,7 +836,7 @@ func _wheels_follow(delta: float, throttle: float, state: PhysicsDirectBodyState
 		var moving := state.linear_velocity + state.angular_velocity.cross(mount - centre)
 		var slip := absf(moving.dot(tread_forward.cross(up))) + absf(moving.dot(tread_forward)) * 0.3
 		if randf() < clampf(slip / 15.0, 0.0, 1.0) * delta * 30.0:
-			fx.dust(mount - up * (wheel.drop + WHEEL_RADIUS), moving * -0.1)
+			fx.dust(mount - up * (wheel.drop + wheel.size.radius), moving * -0.1)
 
 # Its tyres mark the ground, but not a bridge, a roof or the bottom of the river.
 func _leave_tracks(state: PhysicsDirectBodyState3D) -> void:
@@ -824,7 +844,7 @@ func _leave_tracks(state: PhysicsDirectBodyState3D) -> void:
 	var centre := body.transform.origin + state.center_of_mass
 	for wheel in wheels:
 		var hub := body.transform * wheel.mount
-		var at_ := hub - up * (wheel.drop + WHEEL_RADIUS)
+		var at_ := hub - up * (wheel.drop + wheel.size.radius)
 		var ground := map_at.y + RCRiver.ground_here(at_.x - map_at.x, at_.z - map_at.z) if wheel.grounded else -INF
 		if absf(at_.y - ground) > 0.5 or ground < water:
 			wheel.line.going = false
@@ -832,7 +852,7 @@ func _leave_tracks(state: PhysicsDirectBodyState3D) -> void:
 		var side := (-body.transform.basis.x).rotated(up, -wheel.steer)
 		var moving := state.linear_velocity + state.angular_velocity.cross(hub - centre)
 		var sliding := absf(moving.dot(side))
-		fx.track(wheel.line, at_, side * TREAD_HALF_WIDTH, 0.75 + sliding * 0.06, (sliding - 1.0) / 4.0)
+		fx.track(wheel.line, at_, side * wheel.size.tread, 0.75 + sliding * 0.06, (sliding - 1.0) / 4.0)
 
 func _hover_forces(delta: float, throttle: float, state: PhysicsDirectBodyState3D) -> void:
 	var space := state.get_space_state()
@@ -1593,20 +1613,18 @@ func _find_gap() -> float:
 func _draw_wheels(delta: float) -> void:
 	if not wheels:
 		return
-	var tyres := models.multi("WheelTyre").get_rid()
-	var knuckles := models.multi("WheelKnuckle").get_rid()
-	var uppers := models.multi("WheelArmUpper").get_rid()
-	var lowers := models.multi("WheelArmLower").get_rid()
-	var shocks := models.multi("WheelShockBody").get_rid()
-	var rods := models.multi("WheelShockRod").get_rid()
-	var springs := models.multi("WheelSpring").get_rid()
-	var shafts := models.multi("WheelShaft").get_rid()
+	var drawn := {} # how many of each size so far, and its pieces: they're drawn size by size
 	var middle := at * centre()
 	var speed := body.linear_velocity
 	var turning := body.angular_velocity
 	var most_steer := -deg_to_rad(tune.max_steer_angle) * _drawn_steer
-	for i in wheels.size():
-		var wheel := wheels[i]
+	for wheel in wheels:
+		var size := wheel.size
+		if not drawn.has(size):
+			drawn[size] = [0, size.pieces.map(func(piece: String) -> RID: return models.multi(piece).get_rid())]
+		var i: int = drawn[size][0]
+		var multis: Array = drawn[size][1]
+		drawn[size][0] += 1
 		# Eases towards the suspension instead of snapping, but never sinks more than a little into the ground.
 		if wheel.grounded:
 			wheel.visual_drop = minf(lerpf(wheel.visual_drop, wheel.drop, minf(delta * FOLLOW_SPEED, 1.0)), wheel.drop + VISUAL_SINK)
@@ -1615,48 +1633,17 @@ func _draw_wheels(delta: float) -> void:
 		var steered := Basis(Vector3.UP, most_steer * wheel.steer_factor)
 		# Each rolls at its own speed: the outside ones faster in a turn, and opposite ways turning on the spot.
 		var moving := speed + turning.cross(at * wheel.mount - middle)
-		wheel.spin = fmod(wheel.spin + moving.dot(at.basis * steered.z) * delta / WHEEL_RADIUS, TAU)
+		wheel.spin = fmod(wheel.spin + moving.dot(at.basis * steered.z) * delta / size.radius, TAU)
 		if wet > 0.02 and not wheel.grounded: # paddling
 			wheel.spin = fmod(wheel.spin + _paddling * 9.0 * delta, TAU)
 		var turned := steered * Basis(Vector3.RIGHT, wheel.spin * wheel.side)
 		# The plate stays on its block and the knuckle rides with the wheel; the arms swing between them, and the spring
 		# squeezes and stretches.
 		var root := wheel.root
-		var down := Vector3(0, -wheel.visual_drop, 0)
-		var lower := LOWER_JOINT + down
-		var foot := LOWER_HINGE.lerp(lower, SHOCK_FOOT)
-		var along := (SHOCK_TOP - foot).normalized()
-		RenderingServer.multimesh_instance_set_transform(tyres, i, root * Transform3D(turned, down))
-		RenderingServer.multimesh_instance_set_transform(knuckles, i, root.translated_local(down))
-		RenderingServer.multimesh_instance_set_transform(uppers, i, root * _lie(UPPER_HINGE, UPPER_JOINT + down, UPPER_LENGTH))
-		RenderingServer.multimesh_instance_set_transform(lowers, i, root * _lie(LOWER_HINGE, lower, LOWER_LENGTH))
-		RenderingServer.multimesh_instance_set_transform(shocks, i, root * _lie(foot, SHOCK_TOP))
-		RenderingServer.multimesh_instance_set_transform(rods, i, root * _lie(SHOCK_TOP, foot))
-		RenderingServer.multimesh_instance_set_transform(springs, i, root * _lie(foot + along * SPRING_SEATS.x, SHOCK_TOP - along * SPRING_SEATS.y, SPRING_LENGTH))
-		RenderingServer.multimesh_instance_set_transform(shafts, i, root * _lie(SHAFT_IN, SHAFT_OUT + down, SHAFT_LENGTH))
-
-# Where the suspension hinges at rest, in the wheel's space: -X is out towards the tyre, whose middle is the origin.
-# tools/make_wheel.py and make_parts.py have the same numbers. The shock stays within the one block it's fixed to.
-const UPPER_HINGE := Vector3(1.2075, 0.15, 0)
-const UPPER_JOINT := Vector3(0.7125, 0.2175, 0)
-const LOWER_HINGE := Vector3(1.2075, -0.1725, 0)
-const LOWER_JOINT := Vector3(0.7125, -0.2175, 0)
-const SHOCK_TOP := Vector3(1.165, 0.185, 0)
-const SHOCK_FOOT := 0.58         # how far along the lower arm it stands
-const SPRING_SEATS := Vector2(0.087, 0.036) # in from the shock's ends
-const SPRING_LENGTH := 0.3319
-const SHAFT_IN := Vector3(1.178, 0, 0)
-const SHAFT_OUT := Vector3(0.760, 0, 0)
-static var UPPER_LENGTH := UPPER_HINGE.distance_to(UPPER_JOINT)
-static var LOWER_LENGTH := LOWER_HINGE.distance_to(LOWER_JOINT)
-static var SHAFT_LENGTH := SHAFT_IN.distance_to(SHAFT_OUT)
-
-## A piece modelled lying along -X from its pivot, laid from one point towards another and stretched to reach it. All of
-## them lie in the wheel's X-Y plane.
-static func _lie(from: Vector3, to: Vector3, rest_length := 0.0) -> Transform3D:
-	var back := from - to
-	var x := back.normalized()
-	return Transform3D(back / rest_length if rest_length else x, Vector3(-x.y, x.x, 0), Vector3(0, 0, 1), from)
+		RenderingServer.multimesh_instance_set_transform(multis[0], i, root * Transform3D(turned, Vector3(0, -wheel.visual_drop, 0)))
+		var places := size.pose(wheel.visual_drop)
+		for k in places.size():
+			RenderingServer.multimesh_instance_set_transform(multis[k + 1], i, root * places[k])
 
 func _draw_thrusters(delta: float) -> void:
 	if not thrusters:

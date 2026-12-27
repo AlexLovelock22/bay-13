@@ -59,7 +59,6 @@ const ELBOW_RADIUS := 2.5
 ## A tesla blade's cells, by how far out from the block it's on: how many to each side of its own. Its arcs fill the middle.
 const TESLA_ROOM: Array[int] = [1, 3, 4, 5, 5, 3]
 const TESLA_SPLAY := deg_to_rad(40.5) # its arms, as in tools/make_tesla.py
-const WHEEL_LAYERS := 4 # cells out from the block: suspension 0..1.5, tyre 1.5..3.75, 3 cells across
 
 ## RC26 axes -> Godot axes.
 const TO_GODOT := Basis(Vector3(0, 0, 1), Vector3(-1, 0, 0), Vector3(0, 1, 0))
@@ -257,7 +256,7 @@ static func footprint(block: Block) -> Array[Vector3i]:
 					for z in range(LEG_ROOM[along].x, LEG_ROOM[along].y + 1):
 						cells.append(block.cell + out * along + across * side + Vector3i(0, 0, z))
 		Part.WHEEL:
-			for layer in WHEEL_LAYERS:
+			for layer in RCWheelSize.of(block.kind).layers: # all three across for small ones too: they're in half of the outer ones
 				for x in [-1, 0, 1]:
 					for z in [-1, 0, 1]:
 						cells.append(block.cell + Vector3i(x, wheel_side(block) * layer, z))
@@ -320,7 +319,8 @@ static func build_mask(block: Block, cell: Vector3i) -> int:
 	if block.type == Part.PILOT or block.type == Part.CUBE or block.type == Part.LEG or is_weapon(block.type):
 		return -1 # all 64 bits (cells outside the footprint are never asked for)
 	var offset := cell - block.cell
-	var key := [block.type, block.rot, offset]
+	var size := RCWheelSize.of(block.kind) if block.type == Part.WHEEL else null
+	var key := [RCTiers.shape(block.kind) if size else block.type, block.rot, offset]
 	if _masks.has(key):
 		return _masks[key]
 	var mask := 0
@@ -333,7 +333,7 @@ static func build_mask(block: Block, cell: Vector3i) -> int:
 				var inside := false
 				if block.type == Part.WHEEL:
 					var w := Vector3(offset) + p
-					inside = _in_wheel(Vector3(absf(w.x), w.y * out.y + 0.5, w.z))
+					inside = _in_wheel(Vector3(absf(w.x), w.y * out.y + 0.5, w.z), size)
 				elif block.type == Part.HOVER:
 					var q := Vector3(offset) - out + p
 					var along := q.x * out.x + q.y * out.y
@@ -401,20 +401,22 @@ static func _in_mini_thruster(p: Vector3) -> bool:
 ## Whether a wheel ever reaches a point, in cells: x along the robot from the axle, y out from the block it's on, z up.
 ## Counts the tyre steered as far as it goes, and the suspension arms swinging down. Swinging up on a hard bump, the top one can go 10 cm
 ## into the cell above the mount, but that's left free: a block belongs there.
-static func _in_wheel(p: Vector3) -> bool:
-	if p.y < 1.48: # the suspension: one cell across, and further up and down the nearer it is to the tyre
-		var swing := clampf((p.y - 0.21) / 0.99, 0.0, 1.0)
+static func _in_wheel(p: Vector3, size: RCWheelSize) -> bool:
+	if p.y < size.inner + 0.01: # the suspension: one cell across, and further up and down the nearer it is to the tyre
+		var swing := clampf((p.y - 0.21) / ((size.face - size.knuckle) / CELL - 0.21), 0.0, 1.0)
 		var top := 0.5 if p.y < 1.0 else 0.5 + 0.4 * swing
 		if p.x < 0.5 and p.z < top and p.z > -0.5 - 0.8 * swing:
 			return true
-	var from_middle := Vector2(p.y - 2.625, p.x)
-	if absf(p.z) > 1.5 or from_middle.length() > 1.9:
+	var from_middle := Vector2(p.y - size.face / CELL, p.x)
+	var round_it := size.radius / CELL
+	var wide := size.wide / CELL
+	if absf(p.z) > round_it or from_middle.length() > Vector2(round_it, wide).length() + 0.1:
 		return false
 	var spare := 0.09 if p.y > 1.0 else 0.0 # sub-cells are coarse; right beside the mount a whole block just fits
 	for degrees in [-30, -20, -10, 0, 10, 20, 30]:
 		var q := from_middle.rotated(deg_to_rad(degrees))
 		var out := absf(q.x)
-		if out < 1.152 + spare and Vector2(q.y, p.z).length() < 1.5 + spare - 0.5 * maxf(out - 0.85, 0.0): # its shoulders are rounded
+		if out < wide + spare and Vector2(q.y, p.z).length() < round_it + spare - 0.5 * maxf(out - wide + 0.3, 0.0): # its shoulders are rounded
 			return true
 	return false
 
@@ -427,7 +429,7 @@ static func in_sweep(d: Vector3, up: Vector3, slope: float, reach: float) -> boo
 ## The middle of a part's model from its own cell, in cells: a wheel's tyre, a hoverblade's pad.
 static func model_offset(block: Block) -> Vector3:
 	match block.type:
-		Part.WHEEL: return Vector3(rotation_up(block.rot)) * 2.125
+		Part.WHEEL: return Vector3(rotation_up(block.rot)) * RCWheelSize.of(block.kind).middle
 		Part.HOVER: return Vector3(rotation_up(block.rot))
 	return Vector3.ZERO
 
@@ -457,8 +459,9 @@ static func box_of(block: Block) -> AABB:
 	var size := Vector3.ONE
 	match block.type:
 		Part.WHEEL:
-			middle = Vector3(0, wheel_side(block) * 1.5, 0)
-			size = Vector3(3, 4, 3)
+			var wheel := RCWheelSize.of(block.kind)
+			middle = Vector3(0, wheel_side(block) * (wheel.layers - 1) / 2.0, 0)
+			size = Vector3(2 if wheel.is_small() else 3, wheel.layers, 2 if wheel.is_small() else 3)
 		Part.HOVER:
 			middle = Vector3(rotation_up(block.rot))
 			size = Vector3(3, 3, 1)
@@ -548,10 +551,12 @@ static func hulls(kind: int, rot: int) -> Array:
 			list.append(_box((Vector3(SEAT) - Vector3.ONE) / 2.0, Vector3(SEAT) / 2.0))
 		Part.WHEEL:
 			var side := -1.0 if rotation_up(rot).y < 0 else 1.0
-			list.append(_box(Vector3(0, side * 0.25, 0), Vector3(0.5, 0.75, 0.5)))      # suspension
-			var tyre: Array[Plane] = [Plane(Vector3(0, side, 0), 3.25), Plane(Vector3(0, -side, 0), -1.0)]
+			var size := RCWheelSize.of(kind)
+			list.append(_box(Vector3(0, side * (size.inner - 1.0) / 2.0, 0), Vector3(0.5, size.inner / 2.0, 0.5))) # suspension
+			var wide := size.wide / CELL - 0.027
+			var tyre: Array[Plane] = [Plane(Vector3(0, side, 0), size.middle + wide), Plane(Vector3(0, -side, 0), wide - size.middle)]
 			for i in 16:
-				tyre.append(Plane(Vector3(cos(i * TAU / 16), 0, sin(i * TAU / 16)), 1.5))
+				tyre.append(Plane(Vector3(cos(i * TAU / 16), 0, sin(i * TAU / 16)), size.radius / CELL))
 			list.append(tyre)
 		Part.HOVER:
 			var out := Vector3(rotation_up(rot))

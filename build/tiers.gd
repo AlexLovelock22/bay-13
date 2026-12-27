@@ -37,11 +37,20 @@ const NEXT := { RCGrid.Part.MINI_THRUSTER: RCGrid.Part.THRUSTER }
 ##   splash: the same for the rest of a plasma shell's blast, past the part it strikes
 ##   pieces: its models, as in RCModels.PIECES (they need loading there too), and gun or thruster: what goes with them, as in
 ##     RCModels.WEAPONS and RCModels.THRUSTERS
+##   wheel: how big it is and where its suspension hinges, as in RCWheelSize
 ##   room: the space it takes up if that's different, as an Array of AABBs in cells, from its own cell and before it's turned.
 ##   tall: how many cells high a gun really is, for being hit and bumping into things, if it isn't 2. It still needs the room of one that is.
 ##   reach: how much room its gun needs to swing, if that isn't what's in RCGrid.WEAPON_REACH
 ## Settle a tier's room before anyone builds with it: parts of saved robots that no longer fit are dropped.
 static var OWN := {
+	RCGrid.Part.WHEEL: { pieces = ["Wheel1Tyre", "Wheel1Suspension"], # the small one, on one arm (tools/make_wheels.py, as all but tier 4's are)
+		wheel = { name = "Wheel1", radius = 0.485, tread = 0.25, wide = 0.317, layers = 3, face = 0.82, knuckle = 0.330, joint = 0.120, low = 0.130, single = true } },
+	RCGrid.Part.WHEEL + STEP: { pieces = ["Wheel2Tyre", "Wheel2Suspension"], # as small, but wider, and on two
+		wheel = { name = "Wheel2", radius = 0.490, tread = 0.30, wide = 0.381, layers = 3, face = 0.885, knuckle = 0.375, joint = 0.155, low = 0.160 } },
+	RCGrid.Part.WHEEL + STEP * 2: { pieces = ["Wheel3Tyre", "Wheel3Suspension"], # as tall as tier 4's WH-04, but slimmer
+		wheel = { name = "Wheel3", tread = 0.34, wide = 0.436, layers = 3, face = 1.04, knuckle = 0.555, joint = 0.200 } },
+	RCGrid.Part.WHEEL + STEP * 4: { pieces = ["Wheel5Tyre", "Wheel5Suspension"], # as big as the WH-04, with fangs
+		wheel = { name = "Wheel5", tread = 0.46, wide = 0.592 } },
 	RCGrid.Part.LASER: { pieces = ["Smg1Base", "Smg1Turret", "Smg1Mount"], tall = 1.35, reach = 0.9, # the SG-01, a small one (tools/make_smg1.py)
 		gun = { hinge = Vector3(0, 0.408, -0.123), muzzle = Vector3(0.087, 0.132, 0.56), twin = true, base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 } },
 	RCGrid.Part.LASER + STEP: { pieces = ["Smg2Base", "Smg2Turret", "Smg2Mount"], tall = 1.42, reach = 1.2, # the SG-02, halfway from that to the SG-03 (tools/make_smg2.py)

@@ -1,7 +1,7 @@
 """Paints a weapon: unwraps art/<name>.blend and bakes worn paint, grime, edge wear, panel lines and markings
 -> parts/<name>_color.png (alpha: how much the robot's paint colour shows), <name>_orm.png, <name>_normal.png.
 
-    blender -b art/smg.blend --python tools/bake_part.py -- smg          (or smg1, smg2, smg3, smg5, plasma, plasma1, plasma2, plasma3, plasma5, rail, wheel, hover, buildgun, seat, leg, thruster, minithruster, rod, nano, tesla)
+    blender -b art/smg.blend --python tools/bake_part.py -- smg          (or smg1, smg2, smg3, smg5, plasma, plasma1, plasma2, plasma3, plasma5, rail, wheel, wheel1, wheel2, wheel3, wheel5, hover, buildgun, seat, leg, thruster, minithruster, rod, nano, tesla)
 
 The look of each material is in paint(), the same for every weapon. The markings come from tools/<name>_markings.py.
 Saves the .blend with its new UVs.
@@ -12,15 +12,16 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT, ART = os.path.join(ROOT, "parts"), os.path.join(ROOT, "art")
 NAME = sys.argv[sys.argv.index("--") + 1]
-SIZE = {"plasma": 4096, "plasma1": 1536, "plasma2": 2048, "plasma3": 2560, "plasma5": 3072, "smg": 2048, "smg1": 2048, "smg2": 2048, "smg3": 2048, "smg5": 2560, "rail": 3072, "wheel": 3072, "hover": 2048, "buildgun": 2048, "seat": 3072, "leg": 4096, "thruster": 4096, "minithruster": 3072, "rod": 2048, "nano": 3072, "tesla": 4096}[NAME]
+SIZE = {"plasma": 4096, "plasma1": 1536, "plasma2": 2048, "plasma3": 2560, "plasma5": 3072, "smg": 2048, "smg1": 2048, "smg2": 2048, "smg3": 2048, "smg5": 2560, "rail": 3072, "wheel": 3072, "wheel1": 2048, "wheel2": 2048, "wheel3": 3072, "wheel5": 3584, "hover": 2048, "buildgun": 2048, "seat": 3072, "leg": 4096, "thruster": 4096, "minithruster": 3072, "rod": 2048, "nano": 3072, "tesla": 4096}[NAME]
 objs = [o for o in bpy.data.objects if o.type == "MESH" and not o.name.startswith("OTHER")]   # those are only there to shade the rest
 # Where the markings go on SHELL: rolled round the plasma's drum (axis height, from, to), or laid on the others from
 # the sides and above (axis height, from, to, height of each band).
 IS_PLASMA = NAME.startswith("plasma")
 DRUM = {"plasma1": (0.141, -0.084, 0.216), "plasma2": (0.166, -0.1008, 0.2592), "plasma3": (0.191, -0.119, 0.306)}.get(NAME, (0.205, -0.14, 0.36))
-CLEAN = NAME in ("wheel", "hover")
+IS_WHEEL = NAME.startswith("wheel")
+CLEAN = IS_WHEEL or NAME == "hover"
 WORN = 0.0 if CLEAN or NAME in ("buildgun", "seat", "leg", "thruster", "minithruster", "rod") else 1.0                                    # how much paint is chipped off
-FINE = {"smg1": 0.75, "smg2": 0.81, "smg3": 0.87, "plasma1": 0.75, "plasma2": 0.81, "plasma3": 0.87}.get(NAME, 1.0)                                        # how big its wear is: small parts get finer chips and grime
+FINE = {"smg1": 0.75, "smg2": 0.81, "smg3": 0.87, "plasma1": 0.75, "plasma2": 0.81, "plasma3": 0.87, "wheel1": 0.81, "wheel2": 0.81}.get(NAME, 1.0)                                        # how big its wear is: small parts get finer chips and grime
 WHEEL = 1.50                                                              # seen along its axle: the width of its markings
 FLAT = {"smg": (0.185, -0.50, 1.10, 0.50), "smg1": (0.132, -0.225, 0.375, 0.375), "smg2": (0.145, -0.35, 0.80, 0.40), "smg3": (0.158, -0.40, 1.00, 0.45), "smg5": (0.185, -0.50, 1.10, 1.00), "rail": (0.205, -0.55, 1.64, 0.60), "buildgun": (0.0, -0.45, 0.45, 0.50), "seat": (0.5, -0.25, 0.75, 1.50), "leg": (-0.665, -0.38, 1.52, 2.47), "thruster": (0.40, -1.25, 1.25, 1.30), "minithruster": (0.20, -1.05, 0.80, 0.90), "rod": (-0.170, -0.25, 0.25, 0.60), "nano": (0.30, -0.50, 1.30, 1.00), "tesla": (0.0, 0.0, 2.0, 0.50)}
 
@@ -113,7 +114,7 @@ def paint(m, marks, dents):
                     above = 1.0
                 v = math_("DIVIDE", math_("ADD", math_("MULTIPLY", from_above, above), math_("MULTIPLY", from_side, math_("SUBTRACT", 1.0, above))), 3.0)
             if CLEAN:                                                    # the hoverblade is seen from above, with the block it's on at the top
-                u, v = (math_("ADD", math_("DIVIDE", a, WHEEL), .5) for a in ((forward, xyz[2]) if NAME == "wheel" else (xyz[0], xyz[1])))
+                u, v = (math_("ADD", math_("DIVIDE", a, WHEEL), .5) for a in ((forward, xyz[2]) if IS_WHEEL else (xyz[0], xyz[1])))
             else:
                 u = math_("DIVIDE", math_("SUBTRACT", forward, start), end - start)
             uv = new("ShaderNodeCombineXYZ", X=u, Y=v).outputs[0]
@@ -151,13 +152,13 @@ def paint(m, marks, dents):
         color = mix(math_("MULTIPLY", math_("MAXIMUM", math_("MULTIPLY", chip, .75), math_("MULTIPLY", edge, .35)), .9), color, worn_)
         rough = math_("ADD", rough_ - .06, math_("MULTIPLY", fine, .16))
         metal = metal_
-        if NAME == "wheel" and name == "RUBBER":                         # a fine grain, and the raised lettering on the side that shows
+        if IS_WHEEL and name == "RUBBER":                         # a fine grain, and the raised lettering on the side that shows
             xyz = new("ShaderNodeSeparateXYZ", Vector=where).outputs
             u, v = (math_("ADD", math_("DIVIDE", a, WHEEL), .5) for a in (math_("MULTIPLY", xyz[1], -1.0), xyz[2]))
             raised = new("ShaderNodeTexImage", Vector=new("ShaderNodeCombineXYZ", X=u, Y=v).outputs[0])
             raised.image = dents
             out_ = math_("LESS_THAN", new("ShaderNodeSeparateXYZ", Vector=geo.outputs["True Normal"]).outputs[0], -.4)
-            word = math_("MULTIPLY", math_("SUBTRACT", 1.0, raised.outputs["Color"]), math_("MULTIPLY", out_, math_("LESS_THAN", xyz[0], -.4)))
+            word = math_("MULTIPLY", math_("SUBTRACT", 1.0, raised.outputs["Color"]), math_("MULTIPLY", out_, math_("LESS_THAN", xyz[0], {"wheel1": -.2, "wheel2": -.2, "wheel3": -.3}.get(NAME, -.4))))
             height = math_("ADD", math_("MULTIPLY", noise(260, 2, shift=5), .35), math_("MULTIPLY", word, 1.6))
             color = mix(math_("MULTIPLY", word, .6), color, (.15, .15, .153))
     bump = new("ShaderNodeBump", Height=height, Distance=.0012 * FINE, Strength=.8, Normal=bevel.outputs[0])

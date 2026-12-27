@@ -5,10 +5,10 @@ extends RefCounted
 
 const THICK := 0.008 # metres, from the middle of a line to its edge
 const ARROW := Vector2(0.032, 0.085) # how wide each side, and how long
-const ROLL := 0.86 # metres from the middle of a wheel to the arc over it: the tyre's 0.75
+const ROLL := 0.11 # metres from a wheel's tyre to the arc over it
 const ROLL_EACH_WAY := 50.0 # degrees
-const ROLL_OUT := 0.5 # and how far out that is: at the tyre's outer edge, by the rim
-const STEER := 0.8 # and to the one it steers along, just outside the rim
+const ROLL_OUT := 0.076 # and how far in from the tyre's outer edge: by the rim
+const STEER := 0.05 # and from the tyre to the one it steers along, just outside the rim
 
 const STEP := 2.32 # and from a leg's mount out to the arc it steps along: just past its knee
 const STEP_UP := 0.85 # and how far above its mount that is
@@ -34,8 +34,9 @@ static func of(kind: int, steer_angle: float) -> Mesh:
 			var hole: Vector3 = RCTiers.own(kind, "thruster", RCModels.THRUSTERS[type]).nozzle
 			_arrow(points, hole, Vector3(hole.x, hole.y, box.position.z - box.size.z * PUSH))
 		else:
-			_arc(points, Vector3.LEFT * ROLL_OUT, Vector3.UP, Vector3.BACK, ROLL, deg_to_rad(ROLL_EACH_WAY))
-			_arc(points, Vector3.ZERO, Vector3.LEFT, Vector3.BACK, STEER, deg_to_rad(steer_angle))
+			var size := RCWheelSize.of(kind)
+			_arc(points, Vector3.LEFT * (size.wide - ROLL_OUT), Vector3.UP, Vector3.BACK, size.radius + ROLL, deg_to_rad(ROLL_EACH_WAY))
+			_arc(points, Vector3.ZERO, Vector3.LEFT, Vector3.BACK, size.radius + STEER, deg_to_rad(steer_angle))
 		_meshes[key] = points.commit()
 	return _meshes[key]
 

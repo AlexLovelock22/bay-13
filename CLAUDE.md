@@ -49,6 +49,8 @@ Just finished, and the newest things to break:
   Legs on one side need `LEG_GAP` blocks between them.
 - **SMGs**: tier 1 is quickest and weakest a shot, with the least shake, and each tier's slower and harder. Tier 5 is as slow as they should get.
   Every tier has its own model: SG-01, SG-02, SG-03, SG-12 and SG-20. So do plasma cannons, on the same stands: PC-01, PC-02, PC-03, PC-08 and PC-12.
+- **Wheels** are a different size in every tier (`build/wheel_size.gd`, and `wheel` in `RCTiers.OWN`): tiers 1 and 2 are 2 blocks across and 3 out, tier 3 is
+  3 across and 3 out, and 4 and 5 are 3 across and 4 out. They all drive the same; small ones only sit the robot 26 cm lower. `tools/wheel_tiers.py` has the same sizes.
 - **Bots** (`net/wanderer.gd`): `STYLES` says how far off each gun likes to fight and whether it hides to reload. They find their way by a map of
   everywhere robots can drive (`net/ways.gd`), worked out from what's solid when it's first needed, so moving things about needs nothing more. Its `ROOM`
   can't be more than 6, or there's no way through the ship. After any change, `tools/watch_bots.gd` has them fight 6 a side without a picture, and says how often

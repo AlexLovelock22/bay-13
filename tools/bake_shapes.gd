@@ -58,21 +58,20 @@ func _faces(kind: int) -> Array[PackedVector3Array]:
 	if type == Part.HOVER:
 		offset = Vector3(0, 0, RCGrid.CELL)
 	elif type == Part.WHEEL:
-		offset = Vector3(-2.125 * RCGrid.CELL, 0, 0)
+		offset = Vector3(-RCWheelSize.of(kind).middle * RCGrid.CELL, 0, 0)
 	var list: Array[PackedVector3Array] = []
 	for piece: String in RCTiers.pieces(kind):
 		if piece != "TeslaArcs": # only light
-			var size := Vector3(1, TREAD, TREAD) if piece == "WheelTyre" else Vector3.ONE
+			var size := Vector3(1, TREAD, TREAD) if piece.ends_with("Tyre") else Vector3.ONE
 			list.append(_turned(RCModels.full[piece], Transform3D(Basis.from_scale(size), offset + RCModels.rest(kind, piece))))
 	if type == Part.WHEEL: # as RCRobot moves them
+		var wheel := RCWheelSize.of(kind)
 		for drop: float in [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4]:
-			var down := Vector3(0, -drop, 0)
-			var foot := RCRobot.LOWER_HINGE.lerp(RCRobot.LOWER_JOINT + down, RCRobot.SHOCK_FOOT)
-			var beside := Transform3D(Basis(), offset)
-			list.append(_turned(RCModels.full["WheelArmUpper"], beside * RCRobot._lie(RCRobot.UPPER_HINGE, RCRobot.UPPER_JOINT + down, RCRobot.UPPER_LENGTH)))
-			list.append(_turned(RCModels.full["WheelArmLower"], beside * RCRobot._lie(RCRobot.LOWER_HINGE, RCRobot.LOWER_JOINT + down, RCRobot.LOWER_LENGTH)))
-			list.append(_turned(RCModels.full["WheelShockBody"], beside * RCRobot._lie(foot, RCRobot.SHOCK_TOP)))
-			list.append(_turned(RCModels.full["WheelShaft"], beside * RCRobot._lie(RCRobot.SHAFT_IN, RCRobot.SHAFT_OUT + down, RCRobot.SHAFT_LENGTH)))
+			var places := wheel.pose(drop)
+			for i in places.size():
+				var piece := wheel.pieces[i + 1]
+				if piece.contains("Arm") or piece.ends_with("ShockBody") or piece.ends_with("Shaft"): # the rest are in the way of nothing more
+					list.append(_turned(RCModels.full[piece], Transform3D(Basis(), offset) * places[i]))
 	if RCGrid.is_thruster(type):
 		var info: Dictionary = RCTiers.own(kind, "thruster", RCModels.THRUSTERS[type])
 		for axis: Vector3 in [Vector3.UP, Vector3.RIGHT]: # whichever's the robot's up

@@ -118,9 +118,21 @@ the robot's colour. `tools/make_wheel.py` and `tools/wheel_markings.py` make it,
 
 - It repeats every third of a turn, so only a third is modelled and painted: sharper textures for the same memory.
 - The suspension is eight pieces that move. Its pivots are in three files that must agree: `make_wheel.py`, `make_parts.py`
-  and `pose_suspension` in `build/robot.gd`. Everything near the block stays within that one block (0.25 m up or down).
+  and `build/wheel_size.gd`. Everything near the block stays within that one block (0.25 m up or down).
 - About 30,700 triangles for the tyre and 12,600 for the suspension, 3K texture, 1.6 mm per pixel. That's the ceiling: robots have
   four or more, and four cost about 2% of the frame rate next to the old wheel.
+
+### The other tiers' wheels (WH-01, WH-02, WH-03 and WH-05)
+
+The WH-04 is tier 4's. The rest are made and finished just as it is, by `tools/make_wheels.py` and `tools/wheels_markings.py` (give each the
+tier), then `bake_part.py -- wheel1` and so on. Their sizes and pivots are all in `tools/wheel_tiers.py`,
+and the game's own in `RCTiers.OWN` must agree.
+
+- What says "wheel" at every tier: three curved blades round a lit hexagon hub, in a dark rim. Lower tiers are plainer, never broken or rusty.
+- Each tier has more plates on its tyre (none, 3, 6, 12, 12 fangs), more light (hub, 3 strips, half the rim, all of it, and the tyre's split),
+  a steeper tread and more suspension (one bar, two, then A-shaped arms, then two springs and a cover).
+- Tiers 1 and 2 are 2 x 2 x 3 blocks, tier 3 is 3 x 3 x 3, and 4 and 5 are 3 x 3 x 4, the last number being out from the robot.
+- Tier 1 has no upper arm.
 
 ### The hoverblade (HB-04)
 
