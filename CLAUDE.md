@@ -15,6 +15,7 @@ matches, servers and releases work, and where things are. `art/STYLE_GUIDE.md` i
 
 ## Testing
 
+- **Test as little as you can.** The player checks how things look themselves, as it's quicker and cheaper: say what to look at instead of taking pictures.
 - **Never test on the player's own robots and bolts.** They're in `%APPDATA%\Godot\app_userdata\RC26 Hangar`. Copy the project somewhere else
   (without `.git`, `art`, `builds`) and change `config/name` in the copy's `project.godot`, which gives it a folder of its own.
 - Does it run, and can it be played on:
@@ -64,6 +65,10 @@ Just finished, and the newest things to break:
   kept in `maps/yard_look.json`: that's the player's own work too. Moving a base takes more: `base` in `RCRiver.SITES`,
   `RCArena.REACTOR`, and `ROADS`, `WORN` and `PATHS` in `build/yard.gd`, then `Update yard.bat`. The towers, and how big each
   is, are in `RCArena.TOWERS`, and how big the reactors are is `TIMES` in `build/reactor.gd`: those want `Update yard.bat` too. Don't overwrite that file: it's the player's work. `Update yard.bat` afterwards makes the grass, stones and shadows go by it.
+- **How big the yard is**: it was stretched in December 2026, so there's more ground between things and none of them are bigger. To do it again, move the numbers, not `bigger` in
+  `RCRiver.SITES`, which makes everything on it bigger too. They're in `tools/shape_yard.py`, `build/yard.gd`, `RCArena`, `HALF` and `DEEP` in `build/sun.gd`, `OVER` in `build/grass.gd`,
+  `MAP` in `net/radar.gd`, `tools/build_canyon.gd`, and the 700 in both `tools/make_yard_roads.py` and `maps/canyon.gdshader`. After `Update yard.bat`, run `tools/dump_mountains.gd` with
+  `tools/make_mountains.py`, then bake the shadows, then `tools/map_picture.gd` for the minimap.
 - **Bots** (`net/wanderer.gd`): `STYLES` says how far off each gun likes to fight and whether it hides to reload. They find their way by a map of
   everywhere robots can drive (`net/ways.gd`), worked out from what's solid when it's first needed, so moving things about needs nothing more. Its `ROOM`
   can't be more than 6, or there's no way through the ship. After any change, `tools/watch_bots.gd` has them fight 6 a side without a picture, and says how often

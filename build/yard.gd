@@ -18,26 +18,26 @@ const MOUTH := 105.0 # and ends
 const HALF := 25.0 # half its width
 
 const LINES := [ # as RCBridges.LINES
-	[Vector2(-80, -185), Vector2(134, -185), -6.0], # north, high up
-	[Vector2(-80, 132), Vector2(80, 132), 9.0], # south, low down
+	[Vector2(-80, -222), Vector2(134, -222), -6.0], # north, high up
+	[Vector2(-80, 158), Vector2(80, 158), 9.0], # south, low down
 ]
 
 ## The forcefield (build/field.gd), from the north round to the south: just behind the cliffs round the edge, whose corners are round.
-const EDGE := [Vector2(0, -238), Vector2(190, -238), Vector2(232, -226), Vector2(262, -206), Vector2(279, -180), Vector2(283, -150), Vector2(283, -108), Vector2(272, -78), Vector2(259, -56),
-	Vector2(259, 90), Vector2(250, 136), Vector2(224, 174), Vector2(186, 200), Vector2(140, 210), Vector2(112, 212), Vector2(78, 245), Vector2(0, 245)]
+const EDGE := [Vector2(0, -286), Vector2(229, -286), Vector2(278, -273), Vector2(316, -249), Vector2(336, -215), Vector2(340, -171), Vector2(340, -109), Vector2(328, -78), Vector2(313, -56),
+	Vector2(313, 101), Vector2(301, 163), Vector2(268, 211), Vector2(224, 244), Vector2(151, 256), Vector2(112, 258), Vector2(78, 294), Vector2(0, 294)]
 
 ## The road from behind each base, up between the cliffs and round onto the clifftop: tools/shape_yard.py's, with a dirt track on it.
-const ROAD := [Vector2(204, -30), Vector2(214, -52), Vector2(228, -64), Vector2(250, -84), Vector2(268, -114), Vector2(269, -150), Vector2(250, -180), Vector2(214, -190),
-	Vector2(170, -174)] # and onto the high bridge
+const ROAD := [Vector2(243, -30), Vector2(255, -52), Vector2(273, -64), Vector2(301, -84), Vector2(324, -117), Vector2(325, -171), Vector2(301, -215), Vector2(255, -228),
+	Vector2(206, -207)] # and onto the high bridge
 
 ## The other dirt roads, from place to place. The right side's: the left's are the same. tools/build_canyon.gd rounds their corners off.
 const ROADS := [
 	ROAD,
-	[Vector2(196, 34), Vector2(200, 16), Vector2(201, -4), Vector2(198, -22), Vector2(176, -24), Vector2(158, -17), Vector2(142, -6), Vector2(126, 0)], # out of the base to the ship,
-	[Vector2(196, 34), Vector2(184, 26), Vector2(172, 25), Vector2(158, 33), Vector2(142, 34), Vector2(130, 14), Vector2(126, 0)], # and the other way round
-	[Vector2(196, 34), Vector2(212, 32), Vector2(224, 43), Vector2(230, 64), Vector2(231, 86), Vector2(224, 114), Vector2(210, 142), Vector2(186, 158), Vector2(164, 153), Vector2(146, 144), Vector2(126, 135)], # by the fuel to the low bridge
-	[Vector2(142, 34), Vector2(142, 60), Vector2(124, 86), Vector2(111, 106), Vector2(110, 117)], # past the engines to it
-	[Vector2(198, -22), Vector2(174, -36), Vector2(146, -39), Vector2(126, -41), Vector2(112, -54), Vector2(110, -92)], # the cutting yard, and up to the shelf
+	[Vector2(235, 34), Vector2(239, 16), Vector2(240, -4), Vector2(237, -22), Vector2(214, -24), Vector2(188, -17), Vector2(155, -6), Vector2(127, 0)], # out of the base to the ship,
+	[Vector2(235, 34), Vector2(222, 26), Vector2(209, 25), Vector2(188, 33), Vector2(155, 34), Vector2(133, 14), Vector2(127, 0)], # and the other way round
+	[Vector2(235, 34), Vector2(253, 32), Vector2(268, 43), Vector2(275, 67), Vector2(277, 96), Vector2(268, 134), Vector2(250, 171), Vector2(224, 191), Vector2(198, 184), Vector2(164, 173), Vector2(127, 162)], # by the fuel to the low bridge
+	[Vector2(155, 34), Vector2(155, 62), Vector2(124, 96), Vector2(111, 123), Vector2(110, 139)], # past the engines to it
+	[Vector2(237, -22), Vector2(211, -36), Vector2(164, -39), Vector2(127, -41), Vector2(112, -54), Vector2(110, -92)], # the cutting yard, and up to the shelf
 ]
 ## Which of those lead onto a bridge: which road, and which of LINES. They're given their ends by it, so they always meet, wherever it goes: the
 ## bridges aren't the same on both sides.
@@ -67,19 +67,19 @@ static func roads(side: float, dug := false) -> Array[PackedVector2Array]:
 ## And from those right up onto the ship's ramps: three across its mouth, and the one to its roof. Only painted on, after all that grows there's been
 ## placed, so they move nothing.
 const APPROACHES := [
-	[Vector2(142, -6), Vector2(126, 0), Vector2(112, 0)],
-	[Vector2(158, -17), Vector2(146, -13), Vector2(132, -13), Vector2(112, -13)],
-	[Vector2(142, 34), Vector2(137, 22), Vector2(128, 13), Vector2(112, 13)],
-	[Vector2(176, -24), Vector2(158, -27), Vector2(140, -30), Vector2(112, -30)],
+	[Vector2(155, -6), Vector2(127, 0), Vector2(112, 0)],
+	[Vector2(188, -17), Vector2(164, -13), Vector2(136, -13), Vector2(112, -13)],
+	[Vector2(155, 34), Vector2(145, 22), Vector2(130, 13), Vector2(112, 13)],
+	[Vector2(214, -24), Vector2(188, -27), Vector2(151, -30), Vector2(112, -30)],
 ]
 const RAMP_FEET := [Vector2(118, -31), Vector2(118, 16)] # bare all along here
 ## Where it's worn bare by all that goes on there: from, to, how far round that, and how bare.
 const WORN := [
-	[Vector2(188, 24), Vector2(188, 44), 22.0, 0.62], [Vector2(178, 0), Vector2(134, 0), 24.0, 0.60], [Vector2(130, -14), Vector2(130, 14), 15.0, 1.0], # the base, and from there to the ship
-	[Vector2(178, -58), Vector2(136, -58), 19.0, 0.72], [Vector2(110, -56), Vector2(110, -90), 9.0, 0.7], [Vector2(134, -98), Vector2(134, -98), 12.0, 0.8],
-	[Vector2(206, 76), Vector2(206, 76), 19.0, 0.95], [Vector2(172, 60), Vector2(172, 60), 16.0, 0.9], [Vector2(195, 46), Vector2(195, 38), 16.0, 0.7], [Vector2(124, 47), Vector2(140, 60), 15.0, 0.7],
-	[Vector2(62, 66), Vector2(86, 82), 34.0, 0.85], [Vector2(122, 122), Vector2(106, 140), 15.0, 0.8], [Vector2(112, 156), Vector2(150, 168), 15.0, 0.85],
-	[Vector2(146, -212), Vector2(172, -210), 27.0, 0.85], [Vector2(194, -206), Vector2(194, -206), 13.0, 0.85], [Vector2(150, -152), Vector2(150, -152), 13.0, 0.6],
+	[Vector2(226, 24), Vector2(226, 44), 22.0, 0.62], [Vector2(216, 0), Vector2(139, 0), 24.0, 0.60], [Vector2(133, -14), Vector2(133, 14), 15.0, 1.0], # the base, and from there to the ship
+	[Vector2(216, -58), Vector2(143, -58), 19.0, 0.72], [Vector2(110, -56), Vector2(110, -90), 9.0, 0.7], [Vector2(139, -98), Vector2(139, -98), 12.0, 0.8],
+	[Vector2(244, 92), Vector2(244, 92), 19.0, 0.95], [Vector2(209, 62), Vector2(209, 62), 16.0, 0.9], [Vector2(233, 46), Vector2(233, 38), 16.0, 0.7], [Vector2(124, 47), Vector2(151, 62), 15.0, 0.7],
+	[Vector2(62, 69), Vector2(86, 90), 34.0, 0.85], [Vector2(122, 145), Vector2(106, 168), 15.0, 0.8], [Vector2(112, 188), Vector2(172, 204), 15.0, 0.85],
+	[Vector2(172, -256), Vector2(198, -254), 27.0, 0.85], [Vector2(220, -250), Vector2(220, -250), 13.0, 0.85], [Vector2(172, -174), Vector2(172, -174), 13.0, 0.6],
 ]
 
 ## How far from the nearest tower's or reactor's foot that is, in the drawing's metres: less than 0 under it.
@@ -109,40 +109,40 @@ static func worn(spot: Vector2, uneven := 0.0) -> Vector2:
 ## No boulders here. The right side's.
 const CLEAR := [
 	Rect2(0, -38, 132, 76), # the wreck
-	Rect2(30, 44, 80, 78), # the engines
-	Rect2(122, -238, 66, 52), # the bow
+	Rect2(30, 52, 80, 78), # the engines
+	Rect2(148, -282, 66, 52), # the bow
 	Rect2(101, -96, 18, 50), # the way up to the shelf
-	Rect2(136, 82, 70, 70), # the hill
-	Rect2(24, -72, 62, 24), Rect2(24, 166, 62, 28), # the ways out of the river
-	Rect2(118, -96, 18, 28), # between the shelf and the scrap at its foot
+	Rect2(171, 101, 70, 70), # the hill
+	Rect2(24, -72, 62, 24), Rect2(24, 205, 62, 28), # the ways out of the river
+	Rect2(119, -96, 18, 28), # between the shelf and the scrap at its foot
 	Rect2(70, -103, 34, 19), # the gangway's end
 ]
 
 const PATHS := { # as RCRiver.PATHS
-	"base": [Vector2(-178, 31), ["yard_n", "yard_s", "climb"]],
-	"yard_n": [Vector2(-168, -30), ["base", "pass_n"]],
-	"yard_s": [Vector2(-168, 31), ["base", "pass_s", "round"]],
-	"pass_n": [Vector2(-139, -36), ["yard_n", "mouth"]],
-	"pass_s": [Vector2(-139, 35), ["yard_s", "mouth"]],
+	"base": [Vector2(-216, 31), ["yard_n", "yard_s", "climb"]],
+	"yard_n": [Vector2(-204, -30), ["base", "pass_n"]],
+	"yard_s": [Vector2(-204, 31), ["base", "pass_s", "round"]],
+	"pass_n": [Vector2(-149, -36), ["yard_n", "mouth"]],
+	"pass_s": [Vector2(-149, 35), ["yard_s", "mouth"]],
 	"mouth": [Vector2(-125, 0), ["pass_n", "pass_s", "hold_door"]],
 	"hold_door": [Vector2(-100, 13), ["mouth", "hold"]],
 	"hold": [Vector2(-68, 4), ["hold_door", "hold_gap"]],
 	"hold_gap": [Vector2(-49, -10), ["hold", "deck_end"]],
 	"deck_end": [Vector2(-25, 0), ["hold_gap", "deck"]],
 	"deck": [Vector2(0, -3), ["deck_end", "+deck_end"]],
-	"climb": [Vector2(-211, -48), ["base", "gap"]],
-	"gap": [Vector2(-241, -76), ["climb", "bend"]],
-	"bend": [Vector2(-263, -110), ["gap", "half_way"]],
-	"half_way": [Vector2(-266, -147), ["bend", "bend_too"]],
-	"bend_too": [Vector2(-248, -177), ["half_way", "climbed"]],
-	"climbed": [Vector2(-214, -188), ["bend_too", "top"]],
-	"top": [Vector2(-168, -172), ["climbed", "north_end"]],
-	"north_end": [Vector2(-145, -185), ["top", "north_bridge"]],
-	"north_bridge": [Vector2(0, -191), ["north_end", "+north_end"]],
-	"round": [Vector2(-140, 60), ["yard_s", "bank"]],
-	"bank": [Vector2(-115, 92), ["round", "south_end"]],
-	"south_end": [Vector2(-98, 130), ["bank", "south_bridge"]],
-	"south_bridge": [Vector2(0, 141), ["south_end", "+south_end"]],
+	"climb": [Vector2(-251, -48), ["base", "gap"]],
+	"gap": [Vector2(-290, -76), ["climb", "bend"]],
+	"bend": [Vector2(-318, -112), ["gap", "half_way"]],
+	"half_way": [Vector2(-321, -166), ["bend", "bend_too"]],
+	"bend_too": [Vector2(-299, -211), ["half_way", "climbed"]],
+	"climbed": [Vector2(-255, -226), ["bend_too", "top"]],
+	"top": [Vector2(-204, -204), ["climbed", "north_end"]],
+	"north_end": [Vector2(-162, -222), ["top", "north_bridge"]],
+	"north_bridge": [Vector2(0, -230), ["north_end", "+north_end"]],
+	"round": [Vector2(-151, 62), ["yard_s", "bank"]],
+	"bank": [Vector2(-115, 104), ["round", "south_end"]],
+	"south_end": [Vector2(-98, 155), ["bank", "south_bridge"]],
+	"south_bridge": [Vector2(0, 169), ["south_end", "+south_end"]],
 }
 ## How high the places that aren't on the ground are.
 const STANDS := { "hold_door": FLOOR, "hold": FLOOR, "hold_gap": FLOOR, "deck_end": FLOOR, "deck": FLOOR, "north_bridge": 76.2, "south_bridge": 28.3 }
@@ -214,9 +214,9 @@ static func blocks() -> Array:
 
 ## The trees there's something to bump into of, pines up on the clifftop and broad ones below: where, and how high. More grow past the edge (tools/build_canyon.gd).
 const TREES := [
-	Vector3(174, 108, 16), Vector3(180, 116, 13), Vector3(168, 119, 14), # on the hill
-	Vector3(205, -142, 15), Vector3(211, -135, 12), Vector3(176, -142, 14), # the clifftop, inside the road's bend
-	Vector3(243, -196, 15), Vector3(200, 166, 14), Vector3(90, 200, 14), # at its edges
+	Vector3(209, 127, 16), Vector3(215, 135, 13), Vector3(203, 138, 14), # on the hill
+	Vector3(245, -158, 15), Vector3(251, -147, 12), Vector3(214, -158, 14), # the clifftop, inside the road's bend
+	Vector3(292, -236, 15), Vector3(239, 201, 14), Vector3(90, 244, 14), # at its edges
 ]
 
 ## Whether any of the bigger things is that near.
@@ -378,10 +378,10 @@ static func _cargo(arena: RCArena, side: float) -> void:
 static func _landmarks(arena: RCArena, side: float) -> void:
 	if side < 0.0:
 		# The bow, on the clifftop, its cut end towards the north bridge.
-		RCWreck.bow(arena, Transform3D(Basis(Vector3.UP, -0.3), Vector3(-178, CLIFFTOP, -220)), 1.5)
+		RCWreck.bow(arena, Transform3D(Basis(Vector3.UP, -0.3), Vector3(-204, CLIFFTOP, -264)), 1.5)
 	else:
 		# The engines, on the spit, their bells turned to the bridge's end. The ground falls away that way, and they lean with it.
-		RCWreck.engines(arena, Transform3D(Basis(Vector3.RIGHT, 0.061) * Basis(Vector3.UP, -0.93), Vector3(57, 27.0, 66)))
+		RCWreck.engines(arena, Transform3D(Basis(Vector3.RIGHT, 0.061) * Basis(Vector3.UP, -0.93), Vector3(57, 27.0, 73)))
 
 ## Stands one of `things` on one of its sides, and notes in the arena what that added to it.
 static func stand(arena: RCArena, number: int, side: float) -> void:

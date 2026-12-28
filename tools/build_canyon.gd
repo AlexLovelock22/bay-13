@@ -246,7 +246,7 @@ func _approaches(cover: Image, tracks: PackedFloat32Array, patches: FastNoiseLit
 	for j in SIZE:
 		for i in SIZE:
 			var at := Vector2(absf(i - SIZE / 2.0), j - SIZE / 2.0)
-			if at.x < 90.0 or at.x > 190.0 or absf(at.y) > 60.0:
+			if at.x < 90.0 or at.x > 229.0 or absf(at.y) > 60.0:
 				continue
 			var off := at.distance_to(Geometry2D.get_closest_point_to_segment(at, RCYard.RAMP_FEET[0], RCYard.RAMP_FEET[1])) + patches.get_noise_2d(i, j) * 5.0
 			var was := cover.get_pixel(i, j)
@@ -300,7 +300,7 @@ func _rounded(points: PackedVector2Array) -> PackedVector2Array:
 		road = bent
 	return road
 
-const HIGH_END := Rect2(-122, -205, 44, 40) # by the high bridge's left end, where digging would tip the bridge: the road just lies on the ground
+const HIGH_END := Rect2(-122, -242, 44, 40) # by the high bridge's left end, where digging would tip the bridge: the road just lies on the ground
 
 ## Digs the yard's roads into the ground, with banks in places beside them, and makes the rest roll a little. What stands there
 ## stands on the level, and so do the bases and the foot of the ship's ramps.
@@ -320,17 +320,17 @@ func _dig() -> void:
 	lumps.seed = 32
 	lumps.frequency = 0.07
 	lumps.fractal_octaves = 3
-	var still: Array[Rect2] = [RCYard.CLEAR[0].grow_individual(0, 0, 8, 0), Rect2(RCRiver.BASE.x - 13.0, RCRiver.BASE.y - 30.0, 26, 60), Rect2(RCArena.REACTOR.x - 14.0, RCArena.REACTOR.y - 14.0, 28, 28), RCYard.CLEAR[2], Rect2(52, 44, 50, 46), Rect2(78, 112, 40, 40), Rect2(118, -112, 32, 36)] # the last two: the low bridge's ends, and the scrap at the shelf's foot
+	var still: Array[Rect2] = [RCYard.CLEAR[0].grow_individual(0, 0, 8, 0), Rect2(RCRiver.BASE.x - 13.0, RCRiver.BASE.y - 30.0, 26, 60), Rect2(RCArena.REACTOR.x - 14.0, RCArena.REACTOR.y - 14.0, 28, 28), RCYard.CLEAR[2], Rect2(52, 51, 50, 46), Rect2(78, 138, 40, 40), Rect2(123, -112, 32, 36)] # the last two: the low bridge's ends, and the scrap at the shelf's foot
 	for j in range(40, SIZE - 40):
 		for i in range(40, SIZE - 40):
 			var k := j * SIZE + i
 			var spot := Vector2(i, j) - Vector2.ONE * SIZE / 2.0
 			var at := Vector2(absf(spot.x), spot.y)
-			if at.x > 330.0 or absf(at.y) > 290.0:
+			if at.x > 387.0 or absf(at.y) > 339.0:
 				continue
 			var off := lerpf(34.0, far[k], smoothstep(0.0, 12.0, spot.distance_to(spot.clamp(HIGH_END.position, HIGH_END.end))))
 			var steep := Vector2(_loose[k + 1] - _loose[k - 1], _loose[k + SIZE] - _loose[k - SIZE]).length() / 2.0 # of the ground as it was
-			var free := (1.0 - smoothstep(0.35, 0.65, steep)) * smoothstep(1.5, 4.0, _loose[k] - RCRiver.WATER) * (1.0 - smoothstep(290.0, 330.0, at.x)) * (1.0 - smoothstep(255.0, 290.0, absf(at.y)))
+			var free := (1.0 - smoothstep(0.35, 0.65, steep)) * smoothstep(1.5, 4.0, _loose[k] - RCRiver.WATER) * (1.0 - smoothstep(347.0, 387.0, at.x)) * (1.0 - smoothstep(304.0, 339.0, absf(at.y)))
 			for area in still:
 				free *= smoothstep(0.0, 9.0, at.distance_to(at.clamp(area.position, area.end)))
 			if free < 0.01:
@@ -836,7 +836,7 @@ func _strew_rocks() -> void:
 		if _slope(spot) < 0.9 and _dice.randf() < likely:
 			_rock(spot, 0.12 * pow(3.6, _dice.randf()), 2.0)
 	if RCRiver.site == "yard": # and along the roads' edges, small enough to drive over
-		for spot in _spots(3.0, 280.0):
+		for spot in _spots(3.0, 337.0):
 			var off := _pixel(spot).b * TRACK_REACH
 			if off > 7.0 and off < 11.8 and heaps.get_noise_2dv(spot * 1.6) > -0.1 and _dice.randf() < 0.42:
 				_rock(spot, 0.16 * pow(5.0, _dice.randf()), 7.0)
@@ -882,9 +882,9 @@ func _grow() -> void:
 			all.append_array(one)
 	var counts := [0, 0, 0]
 	var edge := PackedVector2Array(RCYard.EDGE)
-	for j in 97: # scrub
-		for i in 97:
-			var middle := Vector2(i - 48 + dice.randf(), j - 48 + dice.randf()) * 7.0
+	for j in 113: # scrub
+		for i in 113:
+			var middle := Vector2(i - 56 + dice.randf(), j - 56 + dice.randf()) * 7.0
 			var ground := _pixel(middle)
 			var likely := 0.06 + smoothstep(-0.05, 0.25, clumps.get_noise_2dv(middle)) * 0.75 + ground.g * 0.9 + (0.25 if ground.b < 0.97 else 0.0)
 			if dice.randf() > likely * lots:
@@ -895,9 +895,9 @@ func _grow() -> void:
 				if _room_to_grow(spot, true):
 					put.call(spot, size, dice.randi() % 3)
 					counts[0] += 1
-	for j in 290: # grass
-		for i in 290:
-			var spot := Vector2(i - 145 + dice.randf(), j - 145 + dice.randf()) * 2.1
+	for j in 346: # grass
+		for i in 346:
+			var spot := Vector2(i - 173 + dice.randf(), j - 173 + dice.randf()) * 2.1
 			var by := RCYard.in_the_way(spot, 0.9) and not RCYard.in_the_way(spot, 0.15) # up against something
 			if dice.randf() < (0.75 if by else 0.07 + smoothstep(-0.15, 0.4, clumps.get_noise_2dv(spot * 1.7)) * 0.6) * lots and _room_to_grow(spot, false, by):
 				put.call(spot, dice.randf_range(1.3, 2.4), 3 + dice.randi() % 2)
@@ -905,9 +905,9 @@ func _grow() -> void:
 	for tree: Vector3 in RCYard.TREES:
 		for side: float in [-1, 1]:
 			put.call(Vector2(tree.x * side, tree.y), tree.z, (7 if tree.y > 0.0 else 5) + int(tree.x) % 2, true)
-	for j in 62: # copses
-		for i in 62:
-			var spot := Vector2(i - 31 + dice.randf(), j - 31 + dice.randf()) * 14.0
+	for j in 70: # copses
+		for i in 70:
+			var spot := Vector2(i - 35 + dice.randf(), j - 35 + dice.randf()) * 14.0
 			var at := Vector2(absf(spot.x), spot.y)
 			if clumps.get_noise_2dv(spot * 0.45 + Vector2.ONE * 700.0) < 0.12 or dice.randf() < 1.0 - 0.65 * RCYardLook.value("tree_lots") or Geometry2D.is_point_in_polygon(at, edge) or _slope(spot) > 0.5 or _above_water(spot) < 6.0:
 				continue
@@ -966,7 +966,7 @@ func _rock(spot: Vector2, size: float, clear: float) -> bool:
 		return false
 	if _pixel(spot).b * TRACK_REACH < minf(clear + size, TRACK_REACH - 0.5) and size > 0.3: # off the tracks
 		return false
-	if size > 0.3 and Rect2(140, -45, 110, 122).has_point(Vector2(absf(spot.x), spot.y)): # and round the bases
+	if size > 0.3 and Rect2(178, -45, 114, 122).has_point(Vector2(absf(spot.x), spot.y)): # and round the bases
 		return false
 	if size > 0.3:
 		size = snappedf(size, 0.25) if size > 0.5 else 0.5 # so that few different shapes are needed

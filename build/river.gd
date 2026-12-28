@@ -13,7 +13,7 @@ extends RefCounted
 ## capitals here are the current one's.
 const SITES := {
 	"river": { "place": Vector3(0, 0, 2560), "file": "canyon", "extent": 424.0, "base": Vector2(280, -5), "bigger": 1.0 },
-	"yard": { "place": Vector3(0, 0, -2560), "file": "yard", "extent": 286.0, "base": Vector2(178, 31), "bigger": 1.21 }, # the wreck: build/yard.gd
+	"yard": { "place": Vector3(0, 0, -2560), "file": "yard", "extent": 343.0, "base": Vector2(216, 31), "bigger": 1.21 }, # the wreck: build/yard.gd
 }
 ## How many times bigger each is made than it's drawn. Everything in here, build/yard.gd and what they use is as drawn, and so are the ground, the
 ## shade and the notes kept in maps/. It all goes into RCArena.scene, which is that much bigger, and what's solid is made to match. The river's

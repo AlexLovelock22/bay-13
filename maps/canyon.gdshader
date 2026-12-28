@@ -156,7 +156,7 @@ void fragment() {
 		float track = (1.0 - smoothstep(3.0, 7.5, off)) * worn.a;
 		float rut = (1.0 - smoothstep(0.3, 1.5, abs(off - 2.3))) * track * (1.0 - lush);
 		if (lush > 0.0) {
-			wheels = textureGrad(roads, (at.xz - middle) / bigger / 640.0 + 0.5, dx.xz / bigger / 640.0, dy.xz / bigger / 640.0);
+			wheels = textureGrad(roads, (at.xz - middle) / bigger / 700.0 + 0.5, dx.xz / bigger / 700.0, dy.xz / bigger / 700.0);
 			wheels = vec4(mix(vec3(0.502, 0.502, 0.5), wheels.rgb, ruts_deep), min(wheels.a * puddles_lots, 1.0));
 		}
 		float bare = max(worn.r, track * (0.80 + 0.35 * max(smoothstep(0.0, 1.8, off), lush))); // some grass left between the ruts

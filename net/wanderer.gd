@@ -186,7 +186,7 @@ func _pick_lane() -> void:
 	var theirs := RCRiver.start_of(1 - _entry.team, 0).origin
 	if _via and absf(here.x - theirs.x) < absf(_via[0].x - theirs.x): # it's over already
 		_via.clear()
-	elif _entry.lane == "middle" and here.distance_to(RCRiver.start_of(_entry.team, 0).origin) < 50.0 * RCRiver.bigger(): # two ways out of the base to there: whichever's on its side
+	elif _entry.lane == "middle" and here.distance_to(RCRiver.start_of(_entry.team, 0).origin) < 65.0 * RCRiver.bigger(): # two ways out of the base to there: whichever's on its side
 		var out := ("" if _entry.team == RCArena.YOURS else "+") + ("pass_n" if here.z < RCRiver.start_of(_entry.team, 0).origin.z else "pass_s")
 		if _places.has(out):
 			_via.insert(0, _place(out))
@@ -197,7 +197,7 @@ func _lane_of(other: RCArena.Entry) -> String:
 	if other.lane:
 		return other.lane
 	var at := (other.robot.middle() - _arena.position) / RCRiver.bigger()
-	return "top" if at.z < -100.0 else "bottom" if at.z > 60.0 else "middle" if absf(at.x) < 135.0 else ""
+	return "top" if at.z < -110.0 else "bottom" if at.z > 65.0 else "middle" if absf(at.x) < 160.0 else ""
 
 static func _guns_of(entry: RCArena.Entry) -> int:
 	return RCTiers.part_of(entry.robot.weapons[0].block.kind) if entry.robot.weapons else -1

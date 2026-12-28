@@ -3,13 +3,13 @@
     "<Blender>/5.0/python/bin/python.exe" tools/make_yard_roads.py        (needs numpy, which Blender's python has)
 
 The roads are where tools/build_canyon.gd says, in builds/yard_tracks.json, so run it after that: "Update yard.bat" does
-both. One picture for the whole yard, 640 m across. Red and green: which way the
+both. One picture for the whole yard, 700 m across. Red and green: which way the
 dirt faces, east and south. Blue: how light it is, dark down in the ruts and pale on the ridges. Alpha: how wet it is, half for damp, and 1 for a puddle.
 """
 import json, os, struct, zlib
 import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ACROSS, WIDE = 4096, 640.0
+ACROSS, WIDE = 4096, 700.0
 PX = WIDE / ACROSS
 rng = np.random.default_rng(12)
 

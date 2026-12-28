@@ -4,7 +4,7 @@ extends Control
 ## while one of you could see them, and for a moment after, or for as long as they're spotted. Each is the icon of their kind of weapon,
 ## and your team's have a point on the side they're facing. The whole map's on M (net/big_map.gd).
 
-const MAP := 340.0 # metres from the middle to the edge of the picture (tools/map_picture.gd), as the map's drawn (RCRiver.bigger)
+const MAP := 400.0 # metres from the middle to the edge of the picture (tools/map_picture.gd), as the map's drawn (RCRiver.bigger)
 const PICTURE := preload("res://menus/modes/yard_map.webp")
 const RANGE := 110.0 # metres from you to the rim
 const ROUND := 118.0 # how big it is, on a screen 1080 tall

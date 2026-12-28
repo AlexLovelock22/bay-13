@@ -23,7 +23,7 @@ const STONES := [
 const SHADED := Vector2(38, 46) # how far off the shade under them goes
 ## For the setting: how much of it there is, and how far off it goes, as shares of all that.
 const DETAIL := [Vector2(0.45, 0.55), Vector2(0.72, 0.78), Vector2(1, 1)]
-const OVER := Vector2(304, 272) # how far it goes either side of the middle: a bit past RCYard.EDGE
+const OVER := Vector2(361, 321) # how far it goes either side of the middle: a bit past RCYard.EDGE
 const WASHED := 60.0 # metres off you'd see it blown about by hoverblades
 const WASHERS := 6 # robots at once that blow it about, the nearest
 static var most_washers := WASHERS # RCEffects.set_detail

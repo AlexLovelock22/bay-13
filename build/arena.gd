@@ -10,17 +10,17 @@ const Part = RCGrid.Part
 const RESPAWN := 4.0 # seconds
 ## Where you start in the test area, and where the targets are: the wall, the cube and a copy of your own robot. In metres from the
 ## middle of the map as it's drawn (RCRiver.bigger), all on the flat ground of the left base, and turned to face each other.
-const TEST_START := Vector2(-212, -24)
-const TARGETS: Array[Vector2] = [Vector2(-217, 14), Vector2(-205, 14), Vector2(-212, -2)] # beside the base, where there's room
+const TEST_START := Vector2(-250, -24)
+const TARGETS: Array[Vector2] = [Vector2(-255, 14), Vector2(-243, 14), Vector2(-250, -2)] # beside the base, where there's room
 ## And a block of each tier's cubes, tier 1 first, in a row off to your left as you start. The last is nearer, off the bank beside it.
-const TIER_TARGETS: Array[Vector2] = [Vector2(-177, -35.6), Vector2(-177, -30.3), Vector2(-177, -25), Vector2(-177, -19.7), Vector2(-180, -13)]
+const TIER_TARGETS: Array[Vector2] = [Vector2(-215, -35.6), Vector2(-215, -30.3), Vector2(-215, -25), Vector2(-215, -19.7), Vector2(-218, -13)]
 
 ## The towers: its letter, what it's called, where it stands, or on the ground there, and how many times bigger than it's modelled (the ship's can't be more: a slab hangs from the crane over it). One's nearer each side and one's halfway, and none are on the
 ## bridges, which are too thin to fight on. The ground's kept clear round them (RCYard.stands_by): "Update yard.bat" after moving one.
-const TOWERS := [["A", "NORTH CLIFF", Vector2(127, -160), 3.0], ["B", "THE WRECK", Vector3(0, 29.5, 0), 2.0], ["C", "SOUTH BANK", Vector2(-84, 173), 3.0]]
+const TOWERS := [["A", "NORTH CLIFF", Vector2(128, -186), 3.0], ["B", "THE WRECK", Vector3(0, 29.5, 0), 2.0], ["C", "SOUTH BANK", Vector2(-84, 210), 3.0]]
 
 ## Each team's reactor stands behind where they start (RCRiver.SITES). The right side's: the left's is mirrored.
-const REACTOR := Vector2(198, 38)
+const REACTOR := Vector2(236, 38)
 const AGAIN := 8.0 # seconds
 
 const FOES := 0 # teams

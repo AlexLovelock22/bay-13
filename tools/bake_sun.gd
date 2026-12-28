@@ -81,8 +81,8 @@ func _bake(map: String) -> void:
 		node.visible = node.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and not land # its own shade's in maps/<map>.scn
 	view.size = Vector2i(RCSun.ACROSS, ceili(RCSun.ACROSS * size.y / size.x))
 	camera.size = size.x
-	camera.far = RCSun.DEEP + 0.05
-	camera.global_transform = Transform3D(way, arena.position + RCSun.MIDDLE + way.z * (RCSun.DEEP / 2.0 + 0.05))
+	camera.far = RCSun.DEEP[map] + 0.05
+	camera.global_transform = Transform3D(way, arena.position + RCSun.MIDDLE + way.z * (RCSun.DEEP[map] / 2.0 + 0.05))
 	var tops := await _picture(view)
 	tops.convert(Image.FORMAT_RG8)
 	tops = Image.create_from_data(tops.get_width(), tops.get_height(), false, Image.FORMAT_R16, tops.get_data())

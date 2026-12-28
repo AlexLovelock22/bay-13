@@ -132,7 +132,7 @@ class Watcher extends Node:
 				print("WET %.0f s %s, at %.1f,%.1f,%.1f  going to %s" % [time, one.kind, here.x, here.y, here.z, (one.bot._goal - arena.position).snappedf(0.1)])
 			wet += delta
 		if absf(here.x) < 12.0:
-			var way := "north" if here.z < -120.0 else "south" if here.z > 90.0 else "middle"
+			var way := "north" if here.z < -140.0 else "south" if here.z > 100.0 else "middle"
 			over[way] = over.get(way, 0.0) + delta
 		if first < 0.0 and robot.wholeness() < 0.999:
 			first = time

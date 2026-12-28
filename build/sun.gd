@@ -5,8 +5,8 @@ class_name RCSun
 ## tools/bake_sun.gd makes them: run it again ("Bake shadows.bat") when what stands on a map has moved. Until then the map goes back to live ones.
 
 const ACROSS := 4096 # the picture's pixels
-const DEEP := 700.0 # metres along the sunlight that it covers
-const HALF := { "river": Vector2(440, 440), "yard": Vector2(340, 290) } # how far from the middle it goes, x and z
+const DEEP := { "river": 700.0, "yard": 800.0 } # metres along the sunlight that it covers
+const HALF := { "river": Vector2(440, 440), "yard": Vector2(400, 340) } # how far from the middle it goes, x and z
 const LOW := 10.0 # and from how high to how high
 const HIGH := 130.0
 const MIDDLE := Vector3(0, 40, 0)
@@ -69,7 +69,7 @@ static func use(arena: RCArena, map: String) -> void:
 		"bigger": by,
 		"sun_tops": tops, "sun_near": tops.get_meta("near"), "sun_land": arena.ground_look().get_shader_parameter("baked"),
 		"sun_land_size": float(RCRiver.GROUND_SIZE), "sun_middle": arena.global_position + RCRiver.real(MIDDLE), "sun_right": facing().x, "sun_up": facing().y,
-		"sun_size": size(map) * by, "sun_deep": DEEP * by, "sun_half": HALF[map] * by,
+		"sun_size": size(map) * by, "sun_deep": DEEP[map] * by, "sun_half": HALF[map] * by,
 	}
 	for node in standing(arena):
 		node.set_meta("sun_cast", node.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
