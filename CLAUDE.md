@@ -75,9 +75,9 @@ Just finished, and the newest things to break:
   going than back on themselves (`_drift`). Waiting for each other, and falling back sooner, were tried: they're outnumbered as often. How tidy that looks is what `watch_bots.gd` calls clean. To weigh one gun against another, use its `--against` and `--set`.
   Healers stand behind whoever they're with and out of the way of wherever anyone's heading (`_tend`); on a bridge, with no room, they go on ahead of them.
   `watch_bots.gd` has no network in it: whatever players are told about bots (`_pass_on` in `net/match.gd`) has to be checked by joining a server.
-- **Balance** is counted in hits from an SMG of the part's own tier, up close: a cube 1.8, a hoverblade or the pilot seat 3, a wheel or an SMG 4, a nano healer or a rail
-  gun 5, a leg or a plasma cannon 6, a tesla blade 8. `STEADY` in `build/tiers.gd` is the parts that keep that at every tier: not thrusters
-  yet. A plasma shell does `plasma_direct` to the part it strikes and `plasma_damage` to what's round it, and grows as fast.
+- **Balance** is counted in hits from an SMG of the part's own tier, up close: a cube 1.8, a hoverblade, a thruster or the pilot seat 3, a wheel or an SMG 4, a nano healer or a rail
+  gun 5, a leg or a plasma cannon 6, a tesla blade 8. `STEADY` in `build/tiers.gd` is the parts that keep that at every tier: all
+  of them. `tools/balance.gd` works out how every gun does against robots of its tier, and puts it in `balance.html`: run it after changing any of this. A plasma shell does `plasma_direct` to the part it strikes and `plasma_damage` to what's round it, and grows as fast.
 
 - **Accounts** (`accounts/`, in C#): signing in with Steam, and what players have, in PostgreSQL. The game (`build/account.gd`) signs in and keeps robots there as well as on the player's computer, and always goes by the copy on the computer. Unlocking, printing and salvaging happen at once in `build/stash.gd`, which queues them (`pending`) for the server: it has the last word, and what it refuses is undone. Match pay goes the same way for now, by `/me/give`, which only a server on this computer has, as it takes the game's word for it. **So a live accounts service has to wait until the match server pays.** Where it is comes from `accounts` in `server.cfg`, or `ACCOUNTS` in `build/player.gd` for the live one, which is empty until there is one: nobody's offered signing in till then.
   Next are matches paying through it, then the match server checking players own what they bring.

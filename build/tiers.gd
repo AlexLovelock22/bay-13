@@ -12,11 +12,11 @@ const FASTER := 1.1 # and thrusters push this many times as hard
 ## that much more on top of STRONGER, so what they do in a second still goes up by STRONGER. Tier 5 fires at RCTuning.laser_refire, the slowest.
 const SLOWER := 1.125
 ## An SMG's shot gains more each tier than health does, so most parts take fewer of them the higher the tier. These gain just as much, so they
-## always take the same number from an SMG of their own tier. Up close: a hoverblade or the pilot seat 3, a wheel or an SMG 4,
+## always take the same number from an SMG of their own tier. Up close: a hoverblade, a thruster or the pilot seat 3, a wheel or an SMG 4,
 ## a nano healer or a rail gun 5, a leg or a plasma cannon 6, and a tesla blade 8.
 ## A cube takes 1.8: what the second shot has left goes on into the parts joined to it.
 const STEADY: Array[int] = [RCGrid.Part.PILOT, RCGrid.Part.WHEEL, RCGrid.Part.HOVER, RCGrid.Part.LEG, RCGrid.Part.LASER, RCGrid.Part.NANO, RCGrid.Part.RAIL,
-	RCGrid.Part.PLASMA, RCGrid.Part.TESLA, RCGrid.Part.CUBE, RCGrid.Part.WEDGE, RCGrid.Part.CORNER, RCGrid.Part.INNER_CORNER,
+	RCGrid.Part.PLASMA, RCGrid.Part.TESLA, RCGrid.Part.MINI_THRUSTER, RCGrid.Part.THRUSTER, RCGrid.Part.CUBE, RCGrid.Part.WEDGE, RCGrid.Part.CORNER, RCGrid.Part.INNER_CORNER,
 	RCGrid.Part.ROD_2, RCGrid.Part.ROD_3, RCGrid.Part.ROD_4, RCGrid.Part.ROD_ELBOW]
 const SHAKIER := 1.33 # and each shot shakes the view this many times as much. Tier 5's is RCWeapons.LASER_SHAKE
 ## Each tier has its colour: white, cyan, pink, red and charcoal. PAINT is what blocks and rods of it are painted, linear, and COLOURS is
