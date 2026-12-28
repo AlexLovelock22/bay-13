@@ -14,20 +14,18 @@ const SECTIONS := {
 	"MOVEMENT": [Part.WHEEL, Part.HOVER, Part.LEG, Part.MINI_THRUSTER],
 	"WEAPONS": [Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO, Part.TESLA],
 }
-const TILE := Vector2(146, 118) # in the shop
-const WIDER := Vector2(120, 136) # in the inventory, which has the whole screen: at least this, and as wide as there's room for
-const NAME := 20.0 # how tall the line with its name is
-const UNDER := 3 # and the gap after it
-const GAP := 9
-const ROWS := 5 # to be seen at once in the shop. Any more, and it scrolls
-const ROUND := 8 # room for a tile to swell in, and for the clamps round it
+const TILE := Vector2(132, 136) # at least this, and as wide as there's room for
+const NAME := 24.0 # how tall the tab with its name is
+const RIM := 5.0 # the housing round the tiles, and between them
+const GAP := 11
+const ROUND := 8
 const NOTCH := 150.0 # how far one click of the mouse wheel goes: most of a row
 const GLIDE := 14.0 # how quickly it gets there
 const AT_ONCE := 3 # pictures taken a frame
 
 var tiles := {} ## Kind -> its RCPartTile.
 var section := ""
-var _tabs := {} # section -> its button
+var _rail := RCPartRail.new(SECTIONS.keys())
 var _pages := {} # section -> its rows
 var _icons: Callable
 var _scroll := ScrollContainer.new()
@@ -38,9 +36,8 @@ var _down_to := 0.0 # and where it's gliding to
 func _init(icons: Callable, shop := false) -> void:
 	_icons = icons
 	add_theme_constant_override("separation", 16)
-	var side := VBoxContainer.new()
-	side.add_theme_constant_override("separation", 8)
-	add_child(side)
+	add_child(_rail)
+	_rail.picked.connect(show_section)
 	var room := MarginContainer.new() # the same size whichever section's shown
 	room.size_flags_horizontal = SIZE_EXPAND_FILL
 	for edge: String in ["margin_left", "margin_right", "margin_bottom"]:
@@ -48,8 +45,6 @@ func _init(icons: Callable, shop := false) -> void:
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE # or the tiles change size from one section to another
 	_scroll.size_flags_horizontal = SIZE_EXPAND_FILL
-	if shop:
-		_scroll.custom_minimum_size.y = ROWS * (NAME + UNDER + TILE.y) + (ROWS - 1) * GAP + ROUND
 	var bar := _scroll.get_v_scroll_bar()
 	bar.custom_minimum_size.x = 12
 	bar.add_theme_stylebox_override("scroll", RCUi.box(RCUi.RECESS, RCUi.EDGE, 0, 0))
@@ -59,11 +54,6 @@ func _init(icons: Callable, shop := false) -> void:
 	add_child(_scroll)
 	_scroll.add_child(room)
 	for one: String in SECTIONS:
-		var tab := RCSettings._button(side, one, show_section.bind(one))
-		tab.custom_minimum_size = Vector2(134, 56)
-		tab.add_theme_font_override("font", RCUi.font(700, 92))
-		tab.add_theme_font_size_override("font_size", 17)
-		_tabs[one] = tab
 		var page := VBoxContainer.new()
 		page.add_theme_constant_override("separation", GAP)
 		page.hide()
@@ -75,26 +65,23 @@ func _init(icons: Callable, shop := false) -> void:
 	show_section(SECTIONS.keys()[0])
 
 func _row(part: int, shop: bool) -> Control:
-	var whole := VBoxContainer.new()
-	whole.add_theme_constant_override("separation", UNDER)
-	whole.add_child(_heading(RCGrid.NAMES[part].to_upper()))
-	var big := TILE if shop else WIDER
+	var whole := Rack.new(RCGrid.NAMES[part].to_upper())
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", GAP)
+	row.add_theme_constant_override("separation", int(RIM - RCPartTile.LEAN))
 	whole.add_child(row)
 	for tier in range(1, RCTiers.COUNT + 1):
 		var kind := RCTiers.at(part, tier)
 		if kind < 0:
-			var none := Panel.new()
-			none.custom_minimum_size = big
+			var none := Control.new()
+			none.custom_minimum_size = TILE
 			none.size_flags_horizontal = SIZE_EXPAND_FILL
 			none.mouse_filter = MOUSE_FILTER_IGNORE
-			none.add_theme_stylebox_override("panel", RCUi.box(Color(RCUi.RECESS, 0.35), Color(RCUi.EDGE, 0.25), 0, 14))
+			none.draw.connect(_draw_blank.bind(none))
 			row.add_child(none)
 			continue
 		var tile := RCPartTile.new(kind, null)
 		tile.shop = shop
-		tile.custom_minimum_size = big
+		tile.custom_minimum_size = TILE
 		tile.size_flags_horizontal = SIZE_EXPAND_FILL
 		tile.pressed.connect(func() -> void: picked.emit(kind))
 		tile.mouse_entered.connect(func() -> void: looked.emit(kind))
@@ -103,21 +90,41 @@ func _row(part: int, shop: bool) -> Control:
 		tiles[kind] = tile
 	return whole
 
-## A part's name, and a line that runs out from it.
-static func _heading(named: String) -> Control:
-	var row := HBoxContainer.new()
-	row.custom_minimum_size.y = NAME
-	row.add_theme_constant_override("separation", 12)
-	var label := RCUi.text(16, RCUi.CYAN, 700)
-	label.text = named
-	row.add_child(label)
-	var line := ColorRect.new()
-	line.color = RCUi.EDGE
-	line.custom_minimum_size.y = 2
-	line.size_flags_horizontal = SIZE_EXPAND_FILL
-	line.size_flags_vertical = SIZE_SHRINK_CENTER
-	row.add_child(line)
-	return row
+## Where there isn't that tier of it: a plate over the hole.
+static func _draw_blank(on: Control) -> void:
+	var lean := RCPartTile.LEAN
+	var wide := on.size.x - lean
+	var tall := on.size.y
+	for groove: Array in [[4.0, Color(0, 0, 0, 0.45), 2.0], [5.5, Color(1, 1, 1, 0.05), 1.0]]:
+		var off: float = groove[0]
+		on.draw_polyline(PackedVector2Array([Vector2(lean + off, off), Vector2(lean + wide - off, off), Vector2(wide - off, tall - off), Vector2(off, tall - off), Vector2(lean + off, off)]), groove[1], groove[2], true)
+	for at: Vector2 in [Vector2(lean + 16, 16), Vector2(lean + wide - 19, 16), Vector2(17, tall - 16), Vector2(wide - 16, tall - 16)]:
+		RCUi.bolt(on, at, 2.5)
+
+## One part's housing: its name on a tab that stands up from it, and its tiles cut in.
+class Rack extends MarginContainer:
+	var _named := ""
+	var beside := "": ## Said after its name, more quietly.
+		set(to):
+			beside = to
+			queue_redraw()
+
+	func _init(named: String) -> void:
+		_named = named
+		mouse_filter = MOUSE_FILTER_IGNORE
+		for edge: Array in [["left", RIM + 4.0], ["right", RIM + 4.0], ["top", NAME + RIM], ["bottom", RIM]]:
+			add_theme_constant_override("margin_" + edge[0], int(edge[1]))
+
+	func _draw() -> void:
+		var lean := RCPartTile.LEAN
+		var long := RCUi.spaced(700).get_string_size(_named, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+		var more := RCUi.font(600).get_string_size(beside, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 14.0 if beside else 0.0
+		var foot := lean + long + more + 60.0
+		RCUi.metal(self, PackedVector2Array([Vector2(lean + 14, 0), Vector2(foot, 0), Vector2(foot + NAME, NAME), Vector2(size.x, NAME), Vector2(size.x - lean - 3, size.y), Vector2(0, size.y), Vector2(lean + 3, NAME)]))
+		draw_rect(Rect2(lean + 22, 8, 4, 13), RCUi.AMBER)
+		draw_string(RCUi.spaced(700), Vector2(lean + 34, 20), _named, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
+		if beside:
+			draw_string(RCUi.font(600), Vector2(lean + 48 + long, 20), beside, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, RCInventory.QUIET)
 
 # In place of the container's own, which jumps.
 func _on_wheel(event: InputEvent) -> void:
@@ -171,8 +178,8 @@ func show_section(to: String) -> void:
 	_scroll.scroll_vertical = 0
 	_down = 0.0
 	_down_to = 0.0
-	for one: String in _tabs:
-		RCSettings._paint(_tabs[one], one == to)
+	_rail.here = to
+	for one: String in _pages:
 		_pages[one].visible = one == to
 	roll_up(0.0)
 

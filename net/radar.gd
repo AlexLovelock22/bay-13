@@ -135,7 +135,7 @@ func _place(camera: Camera3D, all: Array[Array]) -> void:
 
 func _draw_back() -> void:
 	var s := size.y / 1080.0
-	_back.draw_circle(_middle(), (ROUND + 5.0) * s, Color(RCUi.RECESS, 0.75), true, -1.0, true)
+	_back.draw_circle(_middle(), (ROUND + 11.0) * s, Color(RCUi.RECESS, 0.75), true, -1.0, true)
 
 # The map, turned. Its triangles are ready made, which draw_colored_polygon would work out again every time.
 func _draw() -> void:
@@ -152,7 +152,13 @@ func _draw_lines() -> void:
 	for side: float in [-1.0, 1.0]: # how much of it you're looking at
 		_lines.draw_line(middle, middle + Vector2.UP.rotated(half * side) * far, Color(1, 1, 1, 0.22), 1.5 * s, true)
 	_lines.draw_arc(middle, far / 2.0, 0, TAU, 48, Color(1, 1, 1, 0.12), 1.0 * s, true)
-	_lines.draw_arc(middle, far + 2.0 * s, 0, TAU, 64, RCUi.EDGE, 3.0 * s, true)
+	# Its rim: a ring of the same metal as everything else, lit from above.
+	_lines.draw_arc(middle, far + 5.0 * s, 0, TAU, 96, RCUi.FRAME.lightened(0.09), 9.0 * s, true)
+	_lines.draw_arc(middle, far + 0.5 * s, 0, TAU, 96, Color(0, 0, 0, 0.8), 2.0 * s, true)
+	_lines.draw_arc(middle, far + 10.0 * s, 0, TAU, 96, RCUi.EDGE, 2.0 * s, true)
+	_lines.draw_arc(middle, far + 8.0 * s, PI * 1.15, PI * 1.85, 48, Color(1, 1, 1, 0.16), 1.5 * s, true)
+	for i in 4:
+		RCUi.bolt(_lines, middle + Vector2.from_angle(PI / 4.0 + i * PI / 2.0) * (far + 5.0 * s), 3.0 * s)
 
 func _draw_dots() -> void:
 	for mark in _marks:

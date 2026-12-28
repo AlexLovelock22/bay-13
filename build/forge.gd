@@ -1,6 +1,6 @@
 class_name RCForge
 extends Control
-## Where parts come from: a shop on the left with everything there is, and the machines on the right. The printer makes as many as
+## Where parts come from, on the whole screen as the inventory is: a shop on the left with everything there is, and the machines on the right. The printer makes as many as
 ## you like of anything whose blueprint's been unlocked, for so many bolts each. The press scraps the ones no robot of yours needs,
 ## and gives half of that back.
 
@@ -11,11 +11,12 @@ const Part = RCGrid.Part
 const MOST := 99 # at once
 
 var _shade := ColorRect.new()
-var _shop := RCPlate.new()
-var _side := RCPlate.new()
+var _panel := MarginContainer.new() # everything but what's behind it
+var _side := RCInventory.Housing.new() # the machine, and what works it
+var _foot := HBoxContainer.new()
 var _shelf: RCPartShelf
 var _machine := RCMachine.new()
-var _modes := {} # "print" or "scrap" -> its button
+var _switch := Switch.new()
 var _mode := "print"
 var _amount := 1
 var _buying := HBoxContainer.new() # how many, and the button
@@ -25,9 +26,10 @@ var _many := RCUi.text(24, Color.WHITE, 700)
 var _own := RCUi.text(17, RCUi.CYAN, 700)
 var _again_in := 0.0
 var _held_step := false
-var _name := RCUi.text(28, Color.WHITE, 700)
+var _chip := RCInventory.Chip.new()
+var _name := RCUi.text(30, Color.WHITE, 700)
 var _about := RCUi.text(16, RCInventory.QUIET)
-var _stats := RCUi.text(16, Color.WHITE, 600)
+var _stats := RCUi.text(15, Color.WHITE, 600)
 var _hold := RCHold.new()
 var _other: Button
 var _note := RCUi.text(18, RCUi.CYAN, 700)
@@ -43,57 +45,61 @@ func _init(icons: Callable) -> void:
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	hide()
-	_shade.color = Color(0.008, 0.014, 0.020, 0.72)
 	_shade.mouse_filter = MOUSE_FILTER_IGNORE
+	_shade.material = ShaderMaterial.new()
+	_shade.material.shader = preload("res://build/backdrop.gdshader")
+	_shade.material.set_shader_parameter("light", 0.62)
 	add_child(_shade)
 	_shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	_make_shop()
-	_make_side()
-	make_test_row(self, _test)
-	resized.connect(_place)
-	for piece: Control in [_shop, _side]:
-		piece.resized.connect(_place)
-
-func _make_shop() -> void:
-	add_child(_shop)
+	add_child(_panel)
+	_panel.add_theme_constant_override("margin_top", 106)
 	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 16)
-	_shop.add_child(rows)
-	rows.add_child(RCUi.Title.new("FORGE"))
+	rows.add_theme_constant_override("separation", 10)
+	_panel.add_child(rows)
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override("separation", 22)
+	body.size_flags_vertical = SIZE_EXPAND_FILL
+	rows.add_child(body)
+	_make_shop(body)
+	_make_side(body)
+	rows.add_child(_foot)
+	_make_foot()
+	resized.connect(_place)
+
+func _make_shop(into: Control) -> void:
 	_shelf = RCPartShelf.new(_icons, true)
-	rows.add_child(_shelf)
+	_shelf.size_flags_horizontal = SIZE_EXPAND_FILL
+	into.add_child(_shelf)
 	_shelf.picked.connect(func(kind: int) -> void:
 		RCSound.menu("press")
 		_choose(kind))
 	_shelf.looked.connect(func(_kind: int) -> void: RCSound.menu("point"))
 
-func _make_side() -> void:
-	add_child(_side)
+func _make_side(into: Control) -> void:
+	into.add_child(_side)
 	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 9)
+	rows.add_theme_constant_override("separation", 10)
 	_side.add_child(rows)
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 7)
-	rows.add_child(top)
-	for one: Array in [["print", "PRINT"], ["scrap", "SALVAGE"]]:
-		_modes[one[0]] = RCSettings._button(top, one[1], _set_mode.bind(one[0]))
-		_modes[one[0]].custom_minimum_size = Vector2(116, 34)
-	_stats.size_flags_horizontal = SIZE_EXPAND_FILL
-	_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	top.add_child(_stats)
+	_switch.picked.connect(_set_mode)
+	rows.add_child(_switch)
 	rows.add_child(_machine)
 	_machine.finished.connect(_on_finished)
 	_machine.struck.connect(func() -> void: RCUi.shake(_side, 5.0))
 	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 14)
 	rows.add_child(line)
+	line.add_child(_chip)
 	_name.size_flags_horizontal = SIZE_EXPAND_FILL
 	line.add_child(_name)
 	line.add_child(_own)
 	_about.custom_minimum_size = Vector2(RCMachine.SHAPE.x, 46)
 	_about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_about.max_lines_visible = 2
+	_about.max_lines_visible = 4
 	_about.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_about.size_flags_vertical = SIZE_EXPAND_FILL
 	rows.add_child(_about)
+	_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rows.add_child(_stats)
 	var foot := MarginContainer.new() # one of these at a time
 	foot.custom_minimum_size = Vector2(RCMachine.SHAPE.x, 56)
 	rows.add_child(foot)
@@ -121,6 +127,28 @@ func _make_side() -> void:
 	_note.size_flags_vertical = SIZE_FILL
 	foot.add_child(_note)
 	RCUi.loosen(_note)
+
+## The bar along the bottom, as the inventory has.
+func _make_foot() -> void:
+	make_foot(_foot, _test, func() -> void: go.emit("garage", -1))
+
+## The same for the blueprints.
+static func make_foot(foot: HBoxContainer, test: HBoxContainer, leave: Callable) -> void:
+	foot.custom_minimum_size.y = RCInventory.Foot.TALL
+	foot.add_theme_constant_override("separation", 6)
+	var edge := MarginContainer.new() # clear of the edge of the screen
+	for side: Array in [["left", 18], ["right", 18], ["top", 8], ["bottom", 14]]:
+		edge.add_theme_constant_override("margin_" + side[0], side[1])
+	foot.add_child(edge)
+	var back := RCSettings._button(edge, "Back to garage", leave)
+	back.custom_minimum_size.x = 156
+	RCSettings._paint(back, false)
+	var housing := RCInventory.Foot.new()
+	housing.size_flags_horizontal = SIZE_EXPAND_FILL
+	foot.add_child(housing)
+	test.alignment = BoxContainer.ALIGNMENT_CENTER
+	test.size_flags_vertical = SIZE_SHRINK_CENTER
+	make_test_row(housing, test)
 
 func _step_button(says: String, by: int) -> Button:
 	var button := RCSettings._button(_buying, says, _add.bind(by))
@@ -164,8 +192,7 @@ func open(part := -1) -> void:
 	RCUi.move(self, Tween.TRANS_LINEAR).tween_property(self, "modulate:a", 1.0, 0.12)
 	_choose(part if RCTiers.part_of(part) in RCGrid.BUILD_ORDER else _chosen, true)
 	_shelf.roll_up(0.08)
-	_shop.arrive()
-	_side.arrive()
+	RCInventory.bring_in([[_shelf._rail, Vector2(-240, 0)], [_shelf._scroll, Vector2(0, 46)], [_side, Vector2(760, 0)], [_foot, Vector2(0, 110)]])
 
 func close() -> void:
 	_hold.let_go()
@@ -174,14 +201,9 @@ func close() -> void:
 func _place() -> void:
 	if size.x < 10.0:
 		return
-	var by := minf(minf(size.y / 1080.0, size.y / (_side.size.y + 146.0)), size.x / (_shop.size.x + _side.size.x + 66.0))
-	var wide := (_shop.size.x + _side.size.x + 22.0) * by
-	for piece: Control in [_shop, _side, _test]:
-		piece.scale = Vector2.ONE * by
-	var top := 122.0 * size.y / 1080.0
-	_shop.position = Vector2((size.x - wide) / 2.0, top)
-	_side.position = Vector2(_shop.position.x + (_shop.size.x + 22.0) * by, top)
-	_test.position = Vector2(_shop.position.x, _shop.position.y + (_shop.size.y + 14.0) * by)
+	var by := minf(size.y / 1080.0, size.x / 1600.0)
+	_panel.scale = Vector2.ONE * by
+	_panel.size = size / by
 
 # --- Using it ---
 
@@ -231,10 +253,11 @@ func _tell() -> void:
 	var running := _machine.is_running()
 	var known := RCStash.is_known(part)
 	var endless := RCStash.is_endless(part)
-	for one: String in _modes:
-		RCSettings._paint(_modes[one], one == _mode)
-	_name.text = RCTiers.named(part).to_upper()
-	_stats.text = "%d CPU    +%s ranking    %d health    %d kg" % [RCTiers.cpu(part), RCTiers.says_rank(RCTiers.rank(part)), roundi(RCTiers.health(part)), RCTiers.mass(part)]
+	_switch.here = _mode
+	_chip.tier = RCTiers.tier_of(part)
+	_chip.queue_redraw()
+	_name.text = RCGrid.NAMES[RCTiers.part_of(part)].to_upper()
+	_stats.text = "%d CPU     +%s RANKING     %d HEALTH     %d KG" % [RCTiers.cpu(part), RCTiers.says_rank(RCTiers.rank(part)), roundi(RCTiers.health(part)), RCTiers.mass(part)]
 	_own.text = "NO LIMIT" if endless and known else "%d OWNED" % RCStash.many(part) + ("   %d SPARE" % RCStash.spare(part) if _mode == "scrap" else "")
 	_about.text = RCInventory.about(part)
 	_amount = clampi(_amount, 1, _most())
@@ -321,3 +344,75 @@ func key(event: InputEventKey) -> bool:
 func _input(event: InputEvent) -> void: # a key that was holding the button's been let go
 	if event is InputEventKey and not event.pressed and event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
 		_hold.held = false
+
+## Print or salvage: a housing with the two cut into it, and a light under the one it's on.
+class Switch extends Control:
+	signal picked(mode: String)
+
+	const MODES := ["print", "scrap"]
+	const SAYS := { print = "PRINT", scrap = "SALVAGE" }
+	const LEAN := 20.0
+
+	var here := "print":
+		set(to):
+			here = to
+			queue_redraw()
+	var _over := ""
+	var _warm := { print = 0.0, scrap = 0.0 }
+	var _light := 0.0 # which it's under, or how far between
+
+	func _init() -> void:
+		custom_minimum_size.y = 46
+		mouse_exited.connect(func() -> void: _over = "")
+
+	func _at(x: float) -> String:
+		return MODES[int(x > size.x / 2.0)]
+
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseMotion:
+			var over := _at(event.position.x)
+			if over != _over:
+				_over = over
+				mouse_default_cursor_shape = CURSOR_ARROW if over == here else CURSOR_POINTING_HAND
+				if over != here:
+					RCSound.menu("point")
+		elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			if _at(event.position.x) != here:
+				RCSound.menu("press")
+				picked.emit(_at(event.position.x))
+			accept_event()
+
+	func _process(delta: float) -> void:
+		if not is_visible_in_tree():
+			return
+		var to := float(MODES.find(here))
+		if absf(_light - to) > 0.001:
+			_light = lerpf(_light, to, 1.0 - exp(-16.0 * delta)) if absf(_light - to) > 0.004 else to
+			queue_redraw()
+		for one: String in MODES:
+			var warm := float(one == _over)
+			if _warm[one] != warm:
+				_warm[one] = move_toward(_warm[one], warm, delta / 0.14)
+				queue_redraw()
+
+	func _draw() -> void:
+		var tall := size.y - 6.0
+		var middle := size.x / 2.0
+		RCUi.metal(self, PackedVector2Array([Vector2(LEAN, 0), Vector2(size.x, 0), Vector2(size.x - LEAN, tall), Vector2(0, tall)]), RCUi.FRAME.lightened(0.20), RCUi.FRAME.darkened(0.05), 6.0)
+		for i in 2:
+			var one: String = MODES[i]
+			var lit := maxf(_warm[one] * 0.55, float(one == here))
+			var color := _color(one)
+			var from := middle * i
+			draw_polygon(PackedVector2Array([Vector2(from + LEAN, 3), Vector2(from + middle + (0.0 if i else LEAN), 3), Vector2(from + middle - (LEAN if i else 0.0), tall - 1), Vector2(from, tall - 1)]), RCTopBar._shade(Color(color, 0.0), Color(color, 0.26 * lit)))
+			draw_string(RCUi.spaced(700), Vector2(from, tall / 2.0 + 6.0), SAYS[one], HORIZONTAL_ALIGNMENT_CENTER, middle, 16, Color(0.60, 0.65, 0.69).lerp(Color.WHITE, lit))
+		for groove: Array in [[0.0, RCUi.RECESS, 3.0], [2.0, Color(1, 1, 1, 0.11), 1.0]]:
+			draw_line(Vector2(middle + LEAN + groove[0] - 2.0, 5), Vector2(middle + groove[0] + 2.0, tall - 4), groove[1], groove[2], true)
+		var glow := _color("print").lerp(_color("scrap"), _light)
+		var start := lerpf(8.0, middle + 8.0, _light)
+		var end := lerpf(middle - 8.0, size.x - LEAN - 8.0, _light)
+		draw_line(Vector2(start, tall), Vector2(end, tall), Color(glow, 0.35), 7.0, true)
+		draw_line(Vector2(start, tall), Vector2(end, tall), glow.lightened(0.35), 2.5, true)
+
+	static func _color(mode: String) -> Color:
+		return RCUi.RED if mode == "scrap" else RCUi.CYAN

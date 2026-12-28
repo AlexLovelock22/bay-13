@@ -5,7 +5,6 @@ extends CanvasLayer
 ## Picking a robot brings it out onto the pad.
 
 const PICTURE := Vector2i(440, 280)
-const TILE := Vector2(172, 144)
 const LENS := 50.0 # how wide the camera sees, up and down
 const ROOM := AABB(Vector3(-8.0, 0.5, -15.0), Vector3(16.0, 11.5, 32.0)) # where the camera can be without going into a wall
 const ARRIVING := 0.55 # seconds
@@ -23,7 +22,7 @@ var _page := "garage" # or "forge" or "blueprints", over the bay
 var _info := RCPlate.new()
 var _low := VBoxContainer.new() # what's along the bottom
 var _strip := RCBayStrip.new()
-var _count := RCUi.text(15, Color.WHITE, 600)
+var _rack := RCPartShelf.Rack.new("YOUR ROBOTS") # the housing they're in
 var _name := LineEdit.new()
 var _cpu := RCGauge.new(30, 12.0)
 var _facts := {} # what it's about -> the label that says it
@@ -38,7 +37,7 @@ var _accents: RCAccentStrip
 var _shade := ColorRect.new()
 var _sure := RCConfirm.new()
 var _pictures := {} # key -> [what it was taken of, the picture]
-var _to_fill: Array[Button] = [] # tiles still to be given their picture, one a frame
+var _to_fill: Array[RCRobotTile] = [] # tiles still to be given their picture, one a frame
 var _version := -1
 var _stale := false # the robots along the bottom aren't what's in the garage any more
 
@@ -261,22 +260,9 @@ func _choose_accent() -> void:
 func _make_strip() -> void:
 	_root.add_child(_low)
 	_low.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_low.add_theme_constant_override("separation", 4)
-	var line := HBoxContainer.new()
-	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_low.add_child(line)
-	_count.add_theme_constant_override("outline_size", 5)
-	_count.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
-	line.add_child(_count)
-	var back := PanelContainer.new()
-	var plate := RCUi.box(Color(RCUi.FRAME, 0.86), RCUi.EDGE, 0, 0)
-	plate.border_width_left = 0
-	plate.border_width_right = 0
-	plate.border_width_bottom = 0
-	back.add_theme_stylebox_override("panel", plate)
-	_low.add_child(back)
-	_strip.custom_minimum_size.y = TILE.y + 36.0
-	back.add_child(_strip)
+	_rack.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_low.add_child(_rack)
+	_rack.add_child(_strip)
 
 # --- Coming and going ---
 
@@ -562,16 +548,17 @@ func _settle() -> void:
 	for bar: RCTopBar in [_bar, _over_parts]:
 		bar.size = Vector2(view.x / by, bar.custom_minimum_size.y)
 	_bar.coming = 1.0 if _bar_stays else _coming
-	_low.size.x = view.x / by
-	_low.position = Vector2(0, view.y - _low.size.y * by + 260.0 * by * out.call(0.25))
+	_strip.fit(view.x / by - 90.0)
+	_low.size = Vector2(view.x / by, 0.0) # and as tall as it has to be
+	_low.position = Vector2(0, view.y - (_low.size.y + 16.0) * by + 260.0 * by * out.call(0.25))
 	_info.position = Vector2(view.x - (_info.size.x + 22.0) * by + 460.0 * by * out.call(0.4), (78.0 if _bar.purse_fits() else 112.0) * by)
 	_message.position = Vector2((view.x - _message.size.x * by) / 2.0, 122.0 * by)
 
 # --- The robots ---
 
-func _tile_of(key: String) -> Button:
-	for tile: Button in _strip.row.get_children():
-		if tile.get_meta("key", "") == key:
+func _tile_of(key: String) -> RCRobotTile:
+	for tile: RCRobotTile in _strip.row.get_children():
+		if tile.key == key:
 			return tile
 	return null
 
@@ -584,16 +571,15 @@ func _fill() -> void:
 		_strip.row.add_child(tile)
 		_to_fill.append(tile)
 	if not RCGarage.is_full():
-		var more := _blank()
-		more.text = "+  New robot"
-		more.add_theme_font_size_override("font_size", 17)
+		var more := RCRobotTile.new("", 0, "")
 		more.pressed.connect(_on_new)
 		_strip.row.add_child(more)
-	_count.text = "     YOUR ROBOTS   %d / %d" % [robots.size(), RCGarage.SLOTS]
+	_rack.beside = "%d / %d" % [robots.size(), RCGarage.SLOTS]
 	_copy.disabled = RCGarage.is_full()
 	_copy.modulate.a = 0.35 if _copy.disabled else 1.0
 	_mark()
 	_tell()
+	_settle()
 	_find_tile.call_deferred(true)
 
 func _find_tile(at_once := false) -> void:
@@ -601,67 +587,21 @@ func _find_tile(at_once := false) -> void:
 	if tile:
 		_strip.show_tile(tile, at_once)
 
-func _tile(key: String, number: int) -> Button:
-	var tile := _blank()
-	tile.set_meta("key", key)
+func _tile(key: String, number: int) -> RCRobotTile:
+	var tile := RCRobotTile.new(key, number, RCGarage.name_of(key))
 	tile.pressed.connect(_pick.bind(key))
 	tile.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.double_click and event.button_index == MOUSE_BUTTON_LEFT:
 			_go_build.call_deferred())
-	var picture := TextureRect.new()
-	picture.name = "Picture"
-	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	picture.position = Vector2(5, 6)
-	picture.size = Vector2(TILE.x - 10, TILE.y - 38)
-	tile.add_child(picture)
-	var plate := RCUi.text(13, RCUi.INK, 700)
-	plate.text = "%02d" % number
-	var armour := RCUi.box(RCUi.ARMOUR, Color.TRANSPARENT, 3, 6)
-	armour.content_margin_left = 9
-	armour.content_margin_right = 9
-	plate.add_theme_stylebox_override("normal", armour)
-	tile.add_child(plate)
-	var kind := TextureRect.new()
-	kind.name = "Kind"
-	kind.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	kind.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	kind.modulate = RCInventory.ACCENT
-	kind.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	kind.position = Vector2(TILE.x - 28, 6)
-	kind.size = Vector2(20, 20)
-	tile.add_child(kind)
-	var named := RCUi.text(15, Color.WHITE, 600)
-	named.name = "Name"
-	named.text = RCGarage.name_of(key)
-	named.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	named.clip_text = true
-	named.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	named.position = Vector2(8, TILE.y - 29)
-	named.size = Vector2(TILE.x - 16, 22)
-	tile.add_child(named)
 	return tile
 
-func _fill_tile(tile: Button) -> void:
+func _fill_tile(tile: RCRobotTile) -> void:
 	if not is_instance_valid(tile):
 		return
-	var key: String = tile.get_meta("key")
-	var parts := RCGarage.parts_of(key)
+	var parts := RCGarage.parts_of(tile.key)
 	var design := RCDesign.new()
 	design.from_data(parts)
-	(tile.get_node("Picture") as TextureRect).texture = _picture(key, design, parts)
-	(tile.get_node("Kind") as TextureRect).texture = RCMatchHud.CLASSES.get(design.weapon_type())
-
-func _blank() -> Button:
-	var tile := Button.new()
-	tile.custom_minimum_size = TILE
-	tile.focus_mode = Control.FOCUS_NONE
-	tile.mouse_filter = Control.MOUSE_FILTER_PASS # the wheel's for the strip
-	tile.add_theme_font_override("font", RCUi.font(600))
-	RCUi.enliven(tile)
-	RCSettings._paint(tile, false)
-	return tile
+	tile.show_robot(_picture(tile.key, design, parts), design.tier(), RCMatchHud.CLASSES.get(design.weapon_type()), _coming < 1.0)
 
 ## Taken again only if the robot's changed.
 func _picture(key: String, design: RCDesign, parts: Array) -> Texture2D:
@@ -670,6 +610,7 @@ func _picture(key: String, design: RCDesign, parts: Array) -> Texture2D:
 	if design.blocks.is_empty():
 		return null
 	var studio := RCInventory.studio(PICTURE, _bounds(design), Vector3(-0.85, 0.6, 1.0), 1.75)
+	_frame(studio.get_child(-1), design)
 	var robot := Node3D.new()
 	studio.add_child(robot)
 	var models := RCModels.new(robot)
@@ -680,9 +621,32 @@ func _picture(key: String, design: RCDesign, parts: Array) -> Texture2D:
 	RCInventory.take(studio, picture)
 	return picture
 
+## Moves the camera so the robot fills its picture, whatever shape it is.
+static func _frame(camera: Camera3D, design: RCDesign) -> void:
+	var points := PackedVector3Array()
+	for block: RCGrid.Block in design.blocks.values():
+		var cells := RCGrid.box_of(block)
+		var box := RCRobot.in_metres(AABB(cells.position + Vector3(block.cell), cells.size))
+		for i in 8:
+			points.append(box.get_endpoint(i))
+		if RCGrid.WEAPON_REACH.has(block.type): # its barrel sticks out of its cells
+			points.append(box.get_center() + RCGrid.TO_GODOT * (RCGrid.rotation_basis(block.rot) * Vector3(1, 0, 0)) * RCTiers.gun(block.kind).muzzle.z)
+	var high := tan(deg_to_rad(camera.fov / 2.0)) * 0.94
+	var wide := high * PICTURE.x / PICTURE.y
+	for turn in 4: # moving it changes what looks biggest, a little
+		var seen := Rect2()
+		for i in points.size():
+			var at := camera.transform.affine_inverse() * points[i]
+			var spot := Vector2(at.x, at.y) / -at.z
+			seen = Rect2(spot, Vector2.ZERO) if i == 0 else seen.expand(spot)
+		var away := -(camera.transform.affine_inverse() * points[0]).z
+		var middle := seen.get_center() * away
+		camera.position += camera.basis * Vector3(middle.x, middle.y, away * (maxf(seen.size.x / 2.0 / wide, seen.size.y / 2.0 / high) - 1.0))
+
 func _mark() -> void:
-	for tile: Button in _strip.row.get_children():
-		RCSettings._paint(tile, tile.get_meta("key", "") == RCGarage.current())
+	for tile: RCRobotTile in _strip.row.get_children():
+		tile.held = tile.key == RCGarage.current()
+		tile.refresh()
 
 func _pick(key: String) -> void:
 	_name.release_focus()
@@ -782,7 +746,8 @@ func _rename() -> void:
 	_builder.refresh_name()
 	var tile := _tile_of(key)
 	if tile:
-		(tile.get_node("Name") as Label).text = _name.text
+		tile.named = _name.text
+		tile.refresh()
 
 func _on_new() -> void:
 	_rename()

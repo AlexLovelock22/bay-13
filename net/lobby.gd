@@ -21,7 +21,8 @@ var _back := ColorRect.new() # the chosen mode's picture, out of focus
 var _shown := "" # whose that is
 var _fade := 1.0
 var _page := Control.new() # everything, laid out as if the screen were 1080 high
-var _title := RCUi.Title.new("BATTLE")
+var _head := Head.new()
+var _foot := Foot.new() # what you're bringing, and PLAY
 var _cards := RCModeCards.new()
 var _play := RCPlayButton.new()
 var _leave: Button
@@ -100,7 +101,7 @@ func _make_back() -> void:
 func _make_page() -> void:
 	_root.add_child(_page)
 	_page.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_page.add_child(_title)
+	_page.add_child(_head)
 	_leave = RCSettings._button(_page, "Back  (Esc)", close)
 	RCSettings._paint(_leave, false)
 	_page.add_child(_cards)
@@ -108,18 +109,19 @@ func _make_page() -> void:
 	_cards.played.connect(_on_play)
 	_page.add_child(_board)
 	_board.picked.connect(_bring)
-	_page.add_child(_play)
+	_page.add_child(_foot)
+	_foot.add_child(_play)
 	_play.pressed.connect(_on_play)
 	_says.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_says.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_says.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_page.add_child(_says)
+	_foot.add_child(_says)
 	_robot_kind.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_robot_kind.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_robot_kind.modulate = RCUi.CYAN
 	for piece: Control in [_robot_kind, _robot, _robot_about]:
 		piece.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_page.add_child(piece)
+		_foot.add_child(piece)
 
 ## Joining any server, or starting one here.
 func _make_advanced() -> void:
@@ -202,7 +204,7 @@ func _place() -> void:
 	var tall := view.y / by
 	_page.scale = Vector2.ONE * by
 	_page.size = Vector2(wide, tall)
-	_title.position = Vector2(48, 34)
+	_head.size = Vector2(wide, Head.DEEP)
 	_leave.size = Vector2(170, 40)
 	_leave.position = Vector2(wide - 48 - 170, 40)
 	# The first card runs off the left of the screen, and the board off the right.
@@ -212,16 +214,19 @@ func _place() -> void:
 	_board.position = Vector2(wide - 48 - RCQueueBoard.WIDE, 112)
 	_board.size = Vector2(RCQueueBoard.WIDE + 48 + 8, tall - 112 - 196)
 	_play.size = _play.custom_minimum_size
-	_play.position = Vector2(wide - 48 - _play.size.x, tall - 154)
+	_foot.position = Vector2(0, tall - Foot.TALL)
+	_foot.size = Vector2(wide, Foot.TALL)
+	_play.position = Vector2(wide - 48 - _play.size.x, 0)
+	_foot.step = _play.position.x - 40.0
 	_says.size = Vector2(500, 100)
-	_says.position = Vector2(_play.position.x - 28 - _says.size.x, tall - 145)
+	_says.position = Vector2(_play.position.x - 64 - _says.size.x, 48)
 	_robot_kind.size = Vector2(46, 46)
-	_robot_kind.position = Vector2(52, tall - 120)
-	_robot.position = Vector2(116, tall - 128)
-	_robot_about.position = Vector2(116, tall - 92)
+	_robot_kind.position = Vector2(52, 76)
+	_robot.position.y = 66 # how far along they are is up to _tell()
+	_robot_about.position.y = 101
 	if _more:
-		_more.size = Vector2(190, 32)
-		_more.position = Vector2(wide - 48 - 170 - 200, 44)
+		_more.size = Vector2(190, 40)
+		_more.position = Vector2(wide - 48 - 170 - 200, 40)
 		_panel.position = Vector2(wide - 48 - _panel.size.x, 96)
 
 func is_open() -> bool:
@@ -234,7 +239,7 @@ func open() -> void:
 		_show_advanced(false)
 	_board.look()
 	_cards.arrive()
-	RCSound.menu("open")
+	RCInventory.bring_in([[_head, Vector2(0, -120)], [_board, Vector2(600, 0)], [_foot, Vector2(0, 190)]])
 	$"../Camera".held = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_tell()
@@ -457,3 +462,43 @@ func _on_ended(why: String) -> void:
 			_tell()
 	elif why:
 		$"../Builder".say(why)
+
+## Hung along the top, the same shape as the bar at home, with the screen's name on it.
+class Head extends Control:
+	const DEEP := 78.0
+	const RAIL := 12.0
+	const HALF := 250.0
+
+	func _init() -> void:
+		mouse_filter = MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var c := size.x / 2.0
+		RCUi.metal(self, PackedVector2Array([Vector2(-4, -4), Vector2(size.x + 4, -4), Vector2(size.x + 4, RAIL), Vector2(c + HALF + DEEP - RAIL, RAIL), Vector2(c + HALF, DEEP),
+			Vector2(c - HALF, DEEP), Vector2(c - HALF - DEEP + RAIL, RAIL), Vector2(-4, RAIL)]))
+		for side: float in [-1.0, 1.0]:
+			RCUi.hazard(self, Rect2(c + side * (HALF + DEEP + 60.0) - 50.0, 3, 100, 5), 0.0, RCUi.HAZARD.darkened(0.15))
+			RCUi.bolt(self, Vector2(c + side * (HALF + 8.0), 24), 3.5)
+		RCUi.lamp(self, Vector2(c - HALF + 6, DEEP), Vector2(c + HALF - 6, DEEP), RCUi.AMBER)
+		draw_string(RCUi.font(700, 88), Vector2(c - HALF, 57), "BATTLE", HORIZONTAL_ALIGNMENT_CENTER, HALF * 2.0, 50, Color.WHITE)
+
+## Standing along the bottom. It steps up under PLAY.
+class Foot extends Control:
+	const TALL := 160.0
+	const LOW := 48.0 # how far down it its top is, but for the step
+	const HIGH := 20.0
+
+	var step := 1000.0: # how far along that is
+		set(to):
+			step = to
+			queue_redraw()
+
+	func _init() -> void:
+		mouse_filter = MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		RCUi.metal(self, PackedVector2Array([Vector2(-4, LOW), Vector2(step - 28, LOW), Vector2(step, HIGH), Vector2(size.x + 4, HIGH), Vector2(size.x + 4, size.y + 4), Vector2(-4, size.y + 4)]))
+		RCUi.lamp(self, Vector2(0, LOW), Vector2(step - 32, LOW), RCUi.CYAN)
+		RCUi.hazard(self, Rect2(step + 40, size.y - 12, 100, 5), 0.0, RCUi.HAZARD.darkened(0.15))
+		RCUi.bolt(self, Vector2(size.x - 16, HIGH + 14), 3.5)
+		RCUi.bolt(self, Vector2(18, size.y - 14), 3.5)

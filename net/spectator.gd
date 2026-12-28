@@ -109,7 +109,9 @@ func _draw() -> void:
 		return
 	var s := size.y / 1080.0
 	draw_set_transform(Vector2(size.x / 2.0, size.y - (TALL + 14.0) * s), 0.0, Vector2.ONE * s)
-	RCUi.plate(self, Rect2(-WIDE / 2.0, 0, WIDE, TALL), Color(RCUi.RECESS, 0.8), RCUi.EDGE, 14)
+	var half := WIDE / 2.0 + 8.0 # it stands on the bottom of the screen
+	RCUi.metal(self, PackedVector2Array([Vector2(-half, 0), Vector2(half, 0), Vector2(half + 60, TALL + 18), Vector2(-half - 60, TALL + 18)]))
+	RCUi.lamp(self, Vector2(4 - half, 0), Vector2(half - 4, 0), RCUi.CYAN)
 	var number := _client.watched
 	if number < 0:
 		RCUi.say(self, "FLYING FREE", Vector2(0, 38), 26, RCUi.ARMOUR, HORIZONTAL_ALIGNMENT_CENTER, 700, 88)

@@ -66,6 +66,98 @@ class Title extends Label:
 		RCUi.bolt(self, Vector2(18, size.y / 2.0), 4.5)
 		RCUi.hazard(self, Rect2(size.x - 82, 9, 62, size.y - 18))
 
+## The same, with a little more room between the letters, as on the bar along the top.
+static func spaced(weight: int) -> FontVariation:
+	var key := -weight
+	if not _fonts.has(key):
+		var made: FontVariation = font(weight).duplicate()
+		made.spacing_glyph = 1
+		_fonts[key] = made
+	return _fonts[key]
+
+## A hollow in a housing for something to stand in: dark at the top, and lit from its floor. Two corners are cut off.
+static func hollow(on: CanvasItem, size: Vector2, light: Color, cut := 30.0) -> void:
+	var shape := PackedVector2Array([Vector2(cut, 0), Vector2(size.x, 0), Vector2(size.x, size.y - cut), Vector2(size.x - cut, size.y), Vector2(0, size.y), Vector2(0, cut)])
+	var paints := PackedColorArray()
+	for at in shape:
+		paints.append(RECESS.darkened(0.4).lerp(RECESS.lerp(light, 0.16), at.y / size.y))
+	on.draw_polygon(shape, paints)
+	var dark := Color(0, 0, 0, 0.75)
+	on.draw_polygon(PackedVector2Array([Vector2(cut, 0), Vector2(size.x, 0), Vector2(size.x, 26), Vector2(cut - 26, 26)]), PackedColorArray([dark, dark, Color(dark, 0), Color(dark, 0)]))
+	on.draw_line(Vector2(0, size.y + 2), Vector2(size.x - cut, size.y + 2), Color(1, 1, 1, 0.13), 1.5, true) # light on its lower lip
+
+## Its edge, to go over whatever's in it.
+static func hollow_edge(on: CanvasItem, size: Vector2, cut := 30.0) -> void:
+	on.draw_polyline(PackedVector2Array([Vector2(cut, 0), Vector2(size.x, 0), Vector2(size.x, size.y - cut), Vector2(size.x - cut, size.y), Vector2(0, size.y), Vector2(0, cut), Vector2(cut, 0)]), Color(0, 0, 0, 0.8), 2.5, true)
+
+static var _brushed: ImageTexture
+
+## Brushed metal: long faint scratches, all one way.
+static func _grain() -> ImageTexture:
+	if not _brushed:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 13
+		var image := Image.create(256, 128, false, Image.FORMAT_RGB8)
+		for y in 128:
+			var whole := rng.randf_range(0.90, 1.0)
+			var at := 0
+			while at < 256:
+				var long := rng.randi_range(30, 120)
+				var here := clampf(whole + rng.randf_range(-0.05, 0.03), 0.0, 1.0)
+				for x in range(at, mini(at + long, 256)):
+					image.set_pixel(x, y, Color(here, here, here))
+				at += long
+		_brushed = ImageTexture.create_from_image(image)
+	return _brushed
+
+## A piece of the bay's equipment: brushed metal, lit from above, with a shadow under it. The corners go clockwise. Seen is less than 1 for one that's fading.
+static func metal(on: CanvasItem, shape: PackedVector2Array, top := FRAME.lightened(0.13), bottom := FRAME.darkened(0.18), shadow := 14.0, seen := 1.0) -> void:
+	if on.texture_repeat != CanvasItem.TEXTURE_REPEAT_ENABLED:
+		on.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	var box := Rect2(shape[0], Vector2.ZERO)
+	for at in shape:
+		box = box.expand(at)
+	var colors := PackedColorArray()
+	var grain := PackedVector2Array()
+	for at in shape:
+		colors.append(top.lerp(bottom, (at.y - box.position.y) / maxf(box.size.y, 1.0)) * Color(1, 1, 1, seen))
+		grain.append(at / Vector2(512, 128))
+	var dark := Color(0, 0, 0, 0.45 * seen)
+	for i in shape.size(): # under every edge that faces down
+		var a := shape[i]
+		var b := shape[(i + 1) % shape.size()]
+		if a.x - b.x > 1.0 and shadow:
+			on.draw_polygon(PackedVector2Array([a, b, b + Vector2(0, shadow), a + Vector2(0, shadow)]), PackedColorArray([dark, dark, Color(dark, 0), Color(dark, 0)]))
+	on.draw_polygon(shape, colors, grain, _grain())
+	for i in shape.size(): # its edges: light catches the ones that face up
+		var a := shape[i]
+		var b := shape[(i + 1) % shape.size()]
+		var way := (b - a).normalized()
+		var into := Vector2(-way.y, way.x)
+		on.draw_line(a + into * 2.5, b + into * 2.5, Color(1, 1, 1, 0.16 * into.y * seen) if into.y > 0.05 else Color(0, 0, 0, (0.12 - 0.25 * minf(into.y, 0.0)) * seen), 1.5, true)
+	on.draw_polyline(shape + PackedVector2Array([shape[0]]), Color(EDGE, seen), 2.0, true)
+
+## A box with two corners cut off, top left and bottom right.
+static func cut(box_: Rect2, by := 16.0) -> PackedVector2Array:
+	var a := box_.position
+	var b := box_.end
+	return PackedVector2Array([Vector2(a.x + by, a.y), Vector2(b.x, a.y), Vector2(b.x, b.y - by), Vector2(b.x - by, b.y), Vector2(a.x, b.y), Vector2(a.x, a.y + by)])
+
+## Something hung from the top of the screen, as the bar at home is: this far out each side of the middle, and that much less at its foot.
+static func hung(half: float, deep: float, lean: float) -> PackedVector2Array:
+	return PackedVector2Array([Vector2(-half, -4), Vector2(half, -4), Vector2(half - lean, deep), Vector2(lean - half, deep)])
+
+## A thin lamp from here to there, and its glow.
+static func lamp(on: CanvasItem, from: Vector2, to: Vector2, color: Color) -> void:
+	on.draw_line(from, to, Color(color, 0.3 * color.a), 7.0, true)
+	on.draw_line(from, to, color.lightened(0.25), 2.5, true)
+
+## A piece of metal with a lamp along its top edge.
+static func panel(on: CanvasItem, box_: Rect2, light := Color.TRANSPARENT, by := 16.0, seen := 1.0) -> void:
+	metal(on, cut(box_, by), FRAME.lightened(0.11), FRAME.darkened(0.22), 12.0, seen)
+	if light.a > 0.0:
+		lamp(on, box_.position + Vector2(by + 3, 0), Vector2(box_.end.x - 3, box_.position.y), Color(light, light.a * seen))
+
 static func bolt(on: CanvasItem, at: Vector2, radius := 4.0) -> void:
 	on.draw_circle(at + Vector2(0, 1), radius + 1.0, Color(0, 0, 0, 0.45), true, -1.0, true)
 	on.draw_circle(at, radius, Color(0.42, 0.45, 0.48), true, -1.0, true)

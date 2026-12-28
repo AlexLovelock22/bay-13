@@ -5,6 +5,7 @@ extends Control
 const SHAPE := Vector2i(440, 390)
 const SPIN := 0.7 # radians a second, once it's settled
 
+var tint := RCUi.CYAN ## The light it stands in.
 var _studio: SubViewport
 var _camera: Camera3D
 var _stand := Node3D.new()
@@ -57,14 +58,17 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	draw_style_box(RCUi.box(RCUi.RECESS, RCUi.EDGE, 0, 18), Rect2(Vector2.ZERO, size))
+	RCUi.hollow(self, size, tint)
+	draw_texture_rect(RCPartTile.glow(), Rect2(size.x * 0.02, size.y * 0.58, size.x * 0.96, size.y * 0.42), false, Color(tint, 0.34))
+	draw_texture_rect(RCPartTile.glow(), Rect2(size.x * 0.12, size.y * 0.06, size.x * 0.76, size.y * 0.80), false, Color(tint, 0.10))
+	RCUi.hollow_edge(self, size)
 	# The stand: rings on the floor, with marks going round.
 	var middle := Vector2(size.x / 2.0, size.y * 0.80)
 	draw_set_transform(middle, 0.0, Vector2(1.0, 0.26) * size.x / SHAPE.x)
 	for ring: Array in [[150.0, 0.30, 2.0], [122.0, 0.16, 1.5]]:
-		draw_arc(Vector2.ZERO, ring[0], 0.0, TAU, 72, Color(RCUi.CYAN, ring[1]), ring[2], true)
+		draw_arc(Vector2.ZERO, ring[0], 0.0, TAU, 72, Color(tint, ring[1]), ring[2], true)
 	for i in 3:
-		draw_arc(Vector2.ZERO, 136.0, _time * 0.8 + i * TAU / 3.0, _time * 0.8 + i * TAU / 3.0 + 0.7, 16, Color(RCUi.CYAN, 0.75), 6.0, true)
+		draw_arc(Vector2.ZERO, 136.0, _time * 0.8 + i * TAU / 3.0, _time * 0.8 + i * TAU / 3.0 + 0.7, 16, Color(tint, 0.75), 6.0, true)
 	draw_set_transform(Vector2.ZERO)
 	draw_texture_rect(_studio.get_texture(), Rect2(Vector2.ZERO, size), false)
 	if _fresh > 0.0: # scanned in, top to bottom

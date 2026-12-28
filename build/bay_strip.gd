@@ -1,9 +1,10 @@
 class_name RCBayStrip
 extends Control
-## A row of tiles along the bottom that runs left and right: the wheel moves it, and so does the bar underneath.
+## A row of leaning tiles (build/robot_tile.gd) along the bottom that runs left and right: the wheel moves it, and so does the bar underneath,
+## which is only there if they don't all fit. Its ends lean as they do.
 
-const APART := 10
-const EDGE := 26.0 # room at each end, and for a tile to swell in
+const APART := RCPartShelf.RIM - RCPartTile.LEAN
+const ROOM := 14.0 # for the bar
 const BAR := 5.0
 
 var row := HBoxContainer.new()
@@ -13,10 +14,10 @@ var _drag := false
 
 func _init() -> void:
 	clip_contents = true
+	clip_children = CLIP_CHILDREN_AND_DRAW # to the shape it draws, as that leans
 	mouse_filter = MOUSE_FILTER_STOP
-	row.add_theme_constant_override("separation", APART)
+	row.add_theme_constant_override("separation", int(APART))
 	row.mouse_filter = MOUSE_FILTER_IGNORE
-	row.position.y = 14
 	add_child(row)
 	row.resized.connect(queue_redraw)
 
@@ -27,12 +28,18 @@ func clear() -> void:
 
 ## Runs along until this one's in the middle.
 func show_tile(tile: Control, at_once := false) -> void:
-	_at = _kept(tile.position.x + tile.size.x / 2.0 + EDGE - size.x / 2.0)
+	_at = _kept(tile.position.x + tile.size.x / 2.0 - size.x / 2.0)
 	if at_once:
 		_shown = _at
 
+## As big as it needs to be, but no wider than this.
+func fit(most: float) -> void:
+	var tall := row.get_combined_minimum_size().y
+	custom_minimum_size = Vector2(minf(_long(), most), tall + (ROOM if _long() > most else 0.0))
+	queue_redraw()
+
 func _long() -> float:
-	return row.get_combined_minimum_size().x + EDGE * 2.0
+	return row.get_combined_minimum_size().x
 
 func _kept(at: float) -> float:
 	return clampf(at, 0.0, maxf(_long() - size.x, 0.0))
@@ -46,7 +53,7 @@ func _process(delta: float) -> void:
 		queue_redraw()
 	else:
 		_shown = _at
-	row.position.x = EDGE - _shown if _long() > size.x else (size.x - _long()) / 2.0 + EDGE # in the middle if they all fit
+	row.position.x = -_shown
 
 func _gui_input(event: InputEvent) -> void:
 	var click := event as InputEventMouseButton
@@ -64,8 +71,11 @@ func _run_to(x: float) -> void:
 	_at = _kept(x / size.x * _long() - size.x / 2.0)
 
 func _draw() -> void:
+	var tall := row.get_combined_minimum_size().y
+	var lean := RCPartTile.LEAN
+	draw_colored_polygon(PackedVector2Array([Vector2(lean, 0), Vector2(size.x, 0), Vector2(size.x - lean, tall), Vector2(0, tall)]), RCUi.FRAME)
 	if _long() <= size.x:
 		return
-	var slot := Rect2(EDGE, size.y - BAR - 5.0, size.x - EDGE * 2.0, BAR)
+	var slot := Rect2(4.0, size.y - BAR - 2.0, size.x - lean - 12.0, BAR)
 	draw_rect(slot, RCUi.RECESS)
 	draw_rect(Rect2(slot.position.x + slot.size.x * _shown / _long(), slot.position.y, slot.size.x * size.x / _long(), BAR), RCUi.CYAN.darkened(0.25))

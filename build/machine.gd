@@ -539,7 +539,7 @@ func _finish() -> void:
 func _draw() -> void:
 	# A corner of the bay for it to stand in: a wall with a lamp behind, and the floor.
 	var floor_ := size.y * 0.80
-	draw_style_box(_back(), Rect2(Vector2.ZERO, size))
+	RCUi.hollow(self, size, Color(0.35, 0.55, 0.68), 26.0)
 	var dim := Color(0.055, 0.075, 0.092)
 	draw_polygon(PackedVector2Array([Vector2(3, 90), Vector2(size.x - 3, 90), Vector2(size.x - 3, floor_), Vector2(3, floor_)]), PackedColorArray([RCUi.RECESS, RCUi.RECESS, dim.lightened(0.05), dim.lightened(0.05)]))
 	draw_polygon(PackedVector2Array([Vector2(3, floor_), Vector2(size.x - 3, floor_), Vector2(size.x - 3, size.y - 24), Vector2(3, size.y - 24)]), PackedColorArray([dim.darkened(0.25), dim.darkened(0.25), RCUi.RECESS, RCUi.RECESS]))
@@ -557,9 +557,4 @@ func _draw() -> void:
 		for i in 32:
 			draw_polygon(PackedVector2Array([glow[0], glow[i + 1], glow[i + 2]]), PackedColorArray([shades[0], shades[1], shades[1]]))
 	draw_texture_rect(_studio.get_texture(), Rect2(Vector2.ZERO, size), false)
-
-static var _frame: StyleBoxFlat
-static func _back() -> StyleBoxFlat:
-	if not _frame:
-		_frame = RCUi.box(RCUi.RECESS, RCUi.EDGE, 0, 18)
-	return _frame
+	RCUi.hollow_edge(self, size, 26.0)

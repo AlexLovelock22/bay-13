@@ -50,7 +50,7 @@ func _slanted(grow: float) -> PackedVector2Array:
 func _draw() -> void:
 	var live := ready_ and not busy
 	draw_polygon(PackedVector2Array([Vector2(0, size.y), Vector2(size.x - LEAN, size.y), Vector2(size.x - LEAN - 12, size.y + 20), Vector2(12, size.y + 20)]), RCTopBar._down_to(Color(0, 0, 0, 0.5)))
-	draw_polygon(_slanted(0.0), RCTopBar._shade(RCUi.FRAME.lightened(0.16), RCUi.FRAME.darkened(0.1)))
+	RCUi.metal(self, _slanted(0.0), RCUi.FRAME.lightened(0.24), RCUi.FRAME.darkened(0.05), 0.0)
 	var frame := _slanted(0.0)
 	frame.append(frame[0])
 	draw_polyline(frame, RCUi.EDGE.lightened(0.12), 2.0, true)
@@ -58,6 +58,8 @@ func _draw() -> void:
 	var top := Color(1.0, 0.78, 0.26).lerp(Color(1.0, 0.86, 0.45), _warm) if live else Color(0.20, 0.23, 0.26).lightened(0.06 * _warm)
 	var bottom := Color(0.86, 0.52, 0.06).lerp(Color(1.0, 0.64, 0.12), _warm) if live else Color(0.12, 0.14, 0.16)
 	draw_polygon(inset, RCTopBar._shade(top, bottom))
+	draw_polyline(inset + PackedVector2Array([inset[0]]), Color(0.45, 0.25, 0.02) if live else RCUi.RECESS, 1.5, true)
+	draw_line(inset[0] + Vector2(4, 1.5), inset[1] + Vector2(-4, 1.5), Color(1, 0.96, 0.8, 0.75) if live else Color(1, 1, 1, 0.14), 1.5, true)
 	if busy:
 		RCUi.hazard(self, Rect2(24, size.y - 25, size.x - LEAN * 2.0, 10), _time * 46.0)
 	if live:

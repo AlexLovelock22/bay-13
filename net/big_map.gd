@@ -40,12 +40,14 @@ func _draw() -> void:
 	var box := Rect2(Vector2(-big.x / 2.0, TOP), big)
 	modulate.a = _shown
 	draw_set_transform(Vector2(size.x / 2.0, 0), 0.0, Vector2.ONE * s)
-	RCUi.plate(self, box.grow(10.0), Color(RCUi.RECESS, 0.85), RCUi.EDGE, 14)
+	RCUi.panel(self, box.grow(14.0), RCUi.CYAN, 14.0)
 	var over := -1.0 if RCRiver.start_of(_client.team, 0).origin.x > RCRiver.start_of(1 - _client.team, 0).origin.x else 1.0 # turned round, for the side that starts on the right
 	var picture := PART.size * Vector2(RCRadar.PICTURE.get_size())
 	draw_set_transform(Vector2(size.x / 2.0, box.get_center().y * s), 0.0 if over > 0.0 else PI, Vector2.ONE * s)
 	draw_texture_rect_region(RCRadar.PICTURE, Rect2(-big / 2.0, big), Rect2(PART.position * Vector2(RCRadar.PICTURE.get_size()), picture), Color(0.80, 0.86, 0.92, 0.94))
 	draw_set_transform(Vector2(size.x / 2.0, 0), 0.0, Vector2.ONE * s)
+	draw_rect(box, Color(0, 0, 0, 0.8), false, 3.0) # it's set into the metal
+	draw_line(Vector2(box.position.x, box.end.y + 3), box.end + Vector2(0, 3), Color(1, 1, 1, 0.13), 1.5, true)
 	var each := over * big.x / (PART.size.x * RCRadar.MAP * 2.0 * RCRiver.bigger()) # a metre
 	var spot := func(where: Vector3) -> Vector2:
 		var off := where - _client.arena.position

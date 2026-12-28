@@ -201,7 +201,7 @@ func _draw() -> void:
 	var housing := _shape(c - end, c + end, 0.0, DEEP)
 	housing[0] = Vector2(c - end - DEEP, 0)
 	housing[1] = Vector2(c + end + DEEP, 0)
-	draw_polygon(housing, _shade(RCUi.FRAME.lightened(0.09), RCUi.FRAME.darkened(0.22)))
+	RCUi.metal(self, housing, RCUi.FRAME.lightened(0.13), RCUi.FRAME.darkened(0.2), 0.0)
 	for tab: String in LEFT + RIGHT:
 		_draw_tab(tab)
 	for x: float in [c - HALF - WIDE, c - HALF - WIDE * 2.0, c + HALF + WIDE, c + HALF + WIDE * 2.0]: # a groove between two tabs: a dark side and a lit one
@@ -289,7 +289,7 @@ func _draw_purse() -> void:
 	var low := y + 45.0
 	var shape := PackedVector2Array([Vector2(x - 45, y), Vector2(size.x, y), Vector2(size.x, low), Vector2(x, low)])
 	draw_polygon(PackedVector2Array([Vector2(x, low), Vector2(size.x, low), Vector2(size.x, low + 13), Vector2(x + 12, low + 13)]), _down_to(Color(0, 0, 0, 0.5)))
-	draw_polygon(shape, _shade(RCUi.FRAME.lightened(0.09), RCUi.FRAME.darkened(0.22)))
+	RCUi.metal(self, shape, RCUi.FRAME.lightened(0.13), RCUi.FRAME.darkened(0.2), 0.0)
 	draw_polyline(PackedVector2Array([shape[0], shape[3], shape[2]]), RCUi.EDGE, 2.0, true)
 	for i in 2:
 		var at := Vector2(x + [10.0, 116.0][i], y + 23.0)
@@ -297,9 +297,11 @@ func _draw_purse() -> void:
 		draw_string(RCUi.font(700), at + Vector2(20, 2), RCCoin.spaced(roundi(_purse[i])), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)
 		draw_string(RCUi.font(600), at + Vector2(20, 14), ["T%d POINTS" % tier, "BOLTS"][i], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.62, 0.68, 0.72))
 
-## The game's name painted by one end of the rail, and how fast it's running.
+## The game's name painted by one end of the rail, and how fast it's running if they want to know.
 func _draw_ends() -> void:
 	for one: Array in [["BAY 13", 26.0, HORIZONTAL_ALIGNMENT_LEFT, Color(0.90, 0.92, 0.93), 17], ["%d FPS" % _fps, 104.0, HORIZONTAL_ALIGNMENT_LEFT, Color(0.70, 0.76, 0.80), 13]]:
+		if one[0].ends_with("FPS") and not RCSettings.value("fps"):
+			continue
 		var at := Vector2(one[1], RAIL + 24.0 if purse_fits() else DEEP + 28.0) # under the tabs if there's no room beside them
 		draw_string_outline(_wide_font, at, one[0], one[2], 200, one[4], 5, Color(0, 0, 0, 0.55))
 		draw_string(_wide_font, at, one[0], one[2], 200, one[4], one[3])
@@ -312,7 +314,7 @@ func _draw_battle(c: float) -> void:
 	draw_set_transform(Vector2(0, _drop - (WEDGE + 30.0) * (1.0 - landed)))
 	var frame := _shape(c - HALF, c + HALF, -30.0, WEDGE)
 	draw_polygon(PackedVector2Array([frame[3], frame[2], frame[2] + Vector2(-14, 16), frame[3] + Vector2(14, 16)]), _down_to(Color(0, 0, 0, 0.55)))
-	draw_polygon(frame, _shade(RCUi.FRAME.lightened(0.16), RCUi.FRAME.darkened(0.1)))
+	RCUi.metal(self, frame, RCUi.FRAME.lightened(0.24), RCUi.FRAME.darkened(0.05), 0.0)
 	draw_polyline(PackedVector2Array([frame[0], frame[3], frame[2], frame[1]]), RCUi.EDGE.lightened(0.12), 2.0, true)
 	# What's set into it.
 	var inset := _shape(c - HALF + 14.0, c + HALF - 14.0, 9.0, WEDGE - 10.0)

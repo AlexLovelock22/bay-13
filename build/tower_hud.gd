@@ -75,10 +75,15 @@ func _draw() -> void:
 			_mark(tower, camera, s)
 		for reactor in _arena.reactors:
 			_mark_base(reactor, camera, s)
+	if _match and RCMatchHud._in_settings():
+		return
 	var middle := APART * towers.size() + 24.0
 	var wide := middle + (BASE_WIDE * 2.0 if _arena.reactors else 0.0)
 	draw_set_transform(Vector2(size.x / 2.0, 0), 0.0, Vector2.ONE * s)
-	RCUi.plate(self, Rect2(-wide / 2.0, 12, wide, 96), Color(RCUi.RECESS, 0.72), RCUi.EDGE, 14)
+	RCUi.metal(self, RCUi.hung(wide / 2.0 + 46.0, 108.0, 46.0))
+	if _arena.reactors:
+		for side: Array in [[-1.0, OURS], [1.0, THEIRS]]:
+			RCUi.lamp(self, Vector2(side[0] * 84.0, 108), Vector2(side[0] * (wide / 2.0 - 4.0), 108), side[1])
 	for i in towers.size():
 		_badge(towers[i], Vector2((i - (towers.size() - 1) / 2.0) * APART, TOP), BIG, 1.0)
 	for reactor in _arena.reactors:

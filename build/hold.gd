@@ -100,7 +100,7 @@ func _shape(to: float) -> PackedVector2Array: # filled up to there, along a slan
 func _draw() -> void:
 	var color := RCUi.RED if gain else (RCUi.CYAN if kind == RCCoin.TECH else RCUi.HAZARD) if enough else Color(0.55, 0.32, 0.29)
 	var whole := _shape(1.0)
-	draw_colored_polygon(whole, RCUi.RECESS.lerp(color, 0.16 + 0.14 * _over))
+	RCUi.metal(self, whole, RCUi.RECESS.lerp(color, 0.40 + 0.16 * _over), RCUi.RECESS.lerp(color, 0.17 + 0.12 * _over), 9.0)
 	var fill := _shape(charge) if charge > 0.0 else PackedVector2Array()
 	if fill:
 		draw_colored_polygon(fill, Color(color, 0.85))

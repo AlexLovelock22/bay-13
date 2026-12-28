@@ -23,6 +23,7 @@ const ROWS := {
 		["fullscreen", "Fullscreen", OFF_ON, false, "Fills the whole screen, and runs a good deal faster than a window. {^fullscreen} does the same."],
 		["vsync", "VSync", OFF_ON, false, "Stops the picture tearing, but holds the frame rate to your monitor's."],
 		["fps_limit", "FPS limit", [["60", 60], ["120", 120], ["144", 144], ["240", 240], ["None", 0]], 0, "Keeps the graphics card cooler and quieter."],
+		["fps", "Show FPS", OFF_ON, false, "How many frames a second the game's drawing, in the top left corner."],
 		["scale", "Render resolution", [["50%", 0.5], ["67%", 0.67], ["75%", 0.75], ["85%", 0.85], ["100%", 1.0]], 1.0, "Draws the world smaller and enlarges it. Lower is much faster, and softer. Menus stay sharp."],
 		["ground", "Grass and stones", [["Low", 0], ["Medium", 1], ["High", 2]], 2, "How thick they are on the breaker's yard's ground, and how far off you see them."],
 		["effects", "Fight effects", [["Low", 0], ["Medium", 1], ["High", 2]], 2, "How many sparks, scorch marks, tyre tracks and ripples there are at once, and how much of the grass hoverblades blow about. Lower helps most in big fights."],

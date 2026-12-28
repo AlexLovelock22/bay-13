@@ -134,13 +134,9 @@ func _gui_input(event: InputEvent) -> void:
 func _strip(y: float, tall: float, inset: float) -> PackedVector2Array:
 	return PackedVector2Array([Vector2(_left(y) + inset, y), Vector2(size.x, y), Vector2(size.x, y + tall), Vector2(_left(y + tall) + inset, y + tall)])
 
-func _plate(shape: PackedVector2Array, back: Color, border: Color, thick := 2.0) -> void:
-	draw_colored_polygon(shape, back)
-	shape.append(shape[0])
-	draw_polyline(shape, border, thick, true)
-
 func _draw() -> void:
-	_plate(_strip(0.0, size.y, 0.0), Color(RCUi.RECESS, 0.82), RCUi.EDGE)
+	RCUi.metal(self, _strip(0.0, size.y, 0.0), RCUi.FRAME.lightened(0.11), RCUi.FRAME.darkened(0.25))
+	RCUi.lamp(self, Vector2(LEAN + 4, 0), Vector2(size.x, 0), RCUi.CYAN)
 	var x := _left(40.0) + 30.0
 	if news:
 		var many := str(news.online)
@@ -162,16 +158,23 @@ func _draw_tier(one: int) -> void:
 	var x := _left(y + ROW / 2.0)
 	var colour := RCTiers.colour(one)
 	var yours := one == tier
-	_plate(_strip(y, ROW, EDGE), Color(colour, 0.20 if yours else 0.11 if one == _over else 0.05), colour if yours else Color(colour, 0.6) if one == _shown else Color(RCUi.EDGE, 0.7))
-	var bar := _strip(y, ROW, EDGE)
-	bar[1] = bar[0] + Vector2(6, 0)
-	bar[2] = bar[3] + Vector2(6, 0)
-	draw_colored_polygon(bar, colour)
-	_write("T%d" % one, Vector2(x + 34, y + 44), 32, colour, 700)
+	var row := _strip(y, ROW, EDGE)
+	draw_polygon(row, RCTopBar._shade(RCUi.RECESS.darkened(0.35), RCUi.RECESS)) # set into the metal
+	var lit := Color(colour, 0.40 if yours else 0.22 if one == _over else 0.10)
+	draw_polygon(row, PackedColorArray([lit, Color(colour, 0.03), Color(colour, 0.03), lit]))
+	draw_line(row[0], row[1], Color(0, 0, 0, 0.7), 2.0, true)
+	draw_line(row[3], row[2], Color(1, 1, 1, 0.12), 1.5, true)
+	if yours or one == _shown:
+		draw_polyline(row + PackedVector2Array([row[0]]), Color(colour, 1.0 if yours else 0.55), 2.0, true)
+	var chip := _strip(y + 14, ROW - 28, 0.0) # as the inventory has
+	for i in 4:
+		chip[i].x = _left(chip[i].y) + (30.0 if i in [0, 3] else 78.0)
+	draw_polygon(chip, RCTopBar._shade(colour.lightened(0.2), colour.darkened(0.18)))
+	_middle("T%d" % one, x + 54, y + 41, 22, RCUi.INK)
 	if yours:
-		_write("YOUR ROBOT", Vector2(x + 88, y + 26), 12, colour, 700)
+		_write("YOUR ROBOT", Vector2(x + 96, y + 26), 12, colour, 700)
 	if news:
-		_write(news.says(one), Vector2(x + 88, y + (46 if yours else 39)), 16, Color(0.84, 0.88, 0.91), 600)
+		_write(news.says(one), Vector2(x + 96, y + (46 if yours else 39)), 16, Color(0.84, 0.88, 0.91), 600)
 	for column: Array in [[QUEUED, news.queued(one) if news else -1], [PLAYING, news.playing(one) if news else -1]]:
 		_middle(str(column[1]) if column[1] >= 0 else "-", x + column[0], y + 43, 28, Color.WHITE if column[1] > 0 else Color(RCInventory.QUIET, 0.6))
 
@@ -190,7 +193,11 @@ func _draw_robots() -> void:
 		var out: bool = robot[0] == RCGarage.current()
 		var over := _first + row == _over_robot
 		y = _robot_top(row)
-		_plate(_strip(y, ROBOT, EDGE), Color(RCUi.CYAN, 0.30) if out else Color(RCUi.FRAME.lightened(0.10 if over else 0.04), 0.9), RCUi.CYAN if out else RCUi.CYAN.darkened(0.3) if over else RCUi.EDGE)
+		var strip := _strip(y, ROBOT, EDGE)
+		var tint := 0.34 if out else 0.12 if over else 0.0
+		RCUi.metal(self, strip, RCUi.FRAME.lightened(0.15).lerp(RCUi.CYAN, tint), RCUi.FRAME.darkened(0.1).lerp(RCUi.CYAN, tint * 0.6), 0.0)
+		if out:
+			RCUi.lamp(self, strip[0], strip[3], RCUi.CYAN)
 		_write(robot[1], Vector2(_left(y + ROBOT / 2.0) + EDGE + 18, y + 26), 17, Color.WHITE if out or over else Color(0.80, 0.84, 0.87), 600)
 
 func _write(what: String, at: Vector2, big: int, colour: Color, weight: int) -> void:

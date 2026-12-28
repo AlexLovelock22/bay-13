@@ -1,21 +1,16 @@
 class_name RCPlate
 extends PanelContainer
-## The frame round a menu: gunmetal, bolted at the corners, with lamps running along the top.
+## The frame round a menu: brushed metal, bolted at the corners, with lamps running along the top.
 
 const LAMPS := 14
 
-var danger := false: # red lamps, and tape that runs
-	set(to):
-		danger = to
-		_back.border_color = RCUi.RED.darkened(0.2) if to else RCUi.EDGE
-var _back := RCUi.box(Color(RCUi.FRAME, 0.97), RCUi.EDGE, 30, 22)
+var danger := false # red lamps, and tape that runs
 var _time := 0.0
 
 func _init() -> void:
-	_back.set_border_width_all(3)
-	_back.shadow_color = Color(0, 0, 0, 0.45)
-	_back.shadow_size = 18
-	add_theme_stylebox_override("panel", _back)
+	var room := StyleBoxEmpty.new()
+	room.set_content_margin_all(30)
+	add_theme_stylebox_override("panel", room)
 	RCUi.loosen(self)
 
 func _process(delta: float) -> void:
@@ -24,6 +19,11 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 func _draw() -> void:
+	var shape := RCUi.cut(Rect2(Vector2.ZERO, size), 26.0)
+	RCUi.metal(self, shape, RCUi.FRAME.lightened(0.11), RCUi.FRAME.darkened(0.25), 18.0)
+	if danger:
+		shape.append(shape[0])
+		draw_polyline(shape, RCUi.RED.darkened(0.2), 3.0, true)
 	for at: Vector2 in [Vector2(size.x - 15, 15), Vector2(15, size.y - 15)]:
 		RCUi.bolt(self, at)
 	var color := RCUi.RED if danger else RCUi.CYAN

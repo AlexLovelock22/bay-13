@@ -29,8 +29,6 @@ const ABOUT := {
 const ACCENT := RCUi.CYAN
 const QUIET := Color(0.70, 0.74, 0.77)
 const ICON := 256
-const SOLID := Color(0.01, 0.015, 0.02, 0.97) # what's behind it: nothing of the bay to look at
-const SEE_THROUGH := Color(0.01, 0.015, 0.02, 0.55) # but the robot can be seen while it asks about deleting it
 
 signal picked(part: int)
 signal deleted # the whole robot, once they've said they're sure
@@ -39,14 +37,17 @@ signal closed
 static var _icons := {} # kind -> its picture. Tiers that look the same share one
 
 var _shelf: RCPartShelf
-var _panel := RCPlate.new()
+var _panel := MarginContainer.new() # everything but what's behind it
 var _shade := ColorRect.new()
 var _delete: Button
 var _sure := RCConfirm.new() # before deleting the robot
 var _parts := 0
 var _only_asking := false # the Delete key asks without the inventory
 var _view := RCTurntable.new()
-var _name := RCUi.text(30, Color.WHITE, 700)
+var _side := Housing.new() # the part being looked at
+var _foot := HBoxContainer.new()
+var _chip := Chip.new()
+var _name := RCUi.text(32, Color.WHITE, 700)
 var _about := _text(16, QUIET)
 var _bars: Array[RCGauge] = []
 var _amounts: Array[Label] = []
@@ -171,26 +172,18 @@ func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_STOP
 	hide()
 	_shade.mouse_filter = MOUSE_FILTER_IGNORE
+	_shade.material = ShaderMaterial.new()
+	_shade.material.shader = preload("res://build/backdrop.gdshader")
 	add_child(_shade)
 	_shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(_panel)
+	for edge: Array in [["top", 106], ["left", 0], ["right", 0], ["bottom", 0]]:
+		_panel.add_theme_constant_override("margin_" + edge[0], edge[1])
 	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 16)
+	rows.add_theme_constant_override("separation", 10)
 	_panel.add_child(rows)
-
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 24)
-	rows.add_child(top)
-	top.add_child(RCUi.Title.new("INVENTORY"))
-	var hint := _text(16, QUIET)
-	hint.text = "Click a part to build with it    Q: close"
-	top.add_child(hint)
-	_delete = RCSettings._button(top, "Delete robot", ask_delete.bind(false))
-	_delete.custom_minimum_size.x = 130
-	RCConfirm.redden(_delete, 0.45)
-
 	var body := HBoxContainer.new()
-	body.add_theme_constant_override("separation", 34)
+	body.add_theme_constant_override("separation", 22)
 	body.size_flags_vertical = SIZE_EXPAND_FILL
 	rows.add_child(body)
 	_shelf = RCPartShelf.new(icon)
@@ -203,12 +196,17 @@ func _ready() -> void:
 	_shelf.looked_away.connect(func() -> void: _back_in = 0.25)
 
 	# What's being looked at.
+	body.add_child(_side)
 	var side := VBoxContainer.new()
-	side.add_theme_constant_override("separation", 12)
-	body.add_child(side)
+	side.add_theme_constant_override("separation", 11)
+	_side.add_child(side)
 	_view.custom_minimum_size = RCTurntable.SHAPE * 1.25
 	side.add_child(_view)
-	side.add_child(_name)
+	var titled := HBoxContainer.new()
+	titled.add_theme_constant_override("separation", 14)
+	side.add_child(titled)
+	titled.add_child(_chip)
+	titled.add_child(_name)
 	_about.custom_minimum_size = Vector2(_view.custom_minimum_size.x, 100)
 	_about.size_flags_vertical = SIZE_EXPAND_FILL
 	_about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -243,9 +241,19 @@ func _ready() -> void:
 	ranked.add_child(_rank)
 
 	# The robot's CPU, and what this part would add to it.
+	rows.add_child(_foot)
+	_foot.custom_minimum_size.y = Foot.TALL
+	_foot.add_theme_constant_override("separation", 6)
+	var back := _foot_button("Back to building", func() -> void: closed.emit())
+	RCSettings._paint(back, false)
+	var housing := Foot.new()
+	housing.size_flags_horizontal = SIZE_EXPAND_FILL
+	_foot.add_child(housing)
+	_delete = _foot_button("Delete robot", ask_delete.bind(false))
+	RCConfirm.redden(_delete, 0.45)
 	var budget := HBoxContainer.new()
 	budget.add_theme_constant_override("separation", 16)
-	rows.add_child(budget)
+	housing.add_child(budget)
 	var label := RCUi.text(17, QUIET, 600)
 	label.text = "ROBOT CPU"
 	budget.add_child(label)
@@ -271,25 +279,22 @@ func _process(delta: float) -> void:
 func ask_delete(alone: bool) -> void:
 	_only_asking = alone
 	_panel.hide()
-	_shade.color = SEE_THROUGH
+	_see_robot(true)
 	_sure.ask("Delete the whole robot?", "%s will go. Only the pilot seat stays, ready for a new robot.\nIf you change your mind, %s brings it back." % ["1 part" if _parts == 1 else "All %d parts" % _parts, RCKeys.says("undo")],
 		func() -> void: deleted.emit(), func() -> void:
 			if _only_asking:
 				closed.emit()
 			else:
 				_panel.show()
-				_shade.color = SOLID
-				_panel.arrive())
+				_see_robot(false)
+				_arrive())
 
-# All of the screen under the bar along the top, and under the money too where that hangs below it. What's on it is the same share of the
-# screen at any resolution.
+# All of the screen, clear of BATTLE and the money along the top. What's on it is the same share of the screen at any resolution.
 func _centre() -> void:
 	var view := get_viewport_rect().size
 	var by := minf(view.y / 1080.0, view.x / 1500.0) # as the bar goes by
-	var top := 58.0 if RCTopBar.has_room(view.x / by) else 108.0
 	_panel.scale = Vector2.ONE * by
-	_panel.position = Vector2(0, top * by)
-	_panel.size = view / by - Vector2(0, top)
+	_panel.size = view / by
 
 ## Not the same as being visible: it takes a moment to go once it's closed.
 func is_open() -> bool:
@@ -325,11 +330,11 @@ func open(held: int, design: RCDesign, endless := false) -> void:
 	_parts = design.blocks.size() - (1 if design.seat else 0)
 	mouse_filter = MOUSE_FILTER_STOP
 	show()
-	_shade.color = SOLID
+	_see_robot(false)
 	_panel.show()
 	_describe(held)
 	_centre()
-	_panel.arrive()
+	_arrive()
 	_fade(1.0, 0.2)
 
 func _set_tiles() -> void:
@@ -349,12 +354,55 @@ func close() -> void:
 	_sure.hide()
 	_fade(0.0, 0.14)
 	if _panel.visible and is_visible_in_tree():
-		_panel.leave(hide)
+		_leave(hide)
 	else:
 		hide()
 
 func _fade(to: float, seconds: float) -> void:
 	RCUi.move(_shade, Tween.TRANS_LINEAR).tween_property(_shade, "modulate:a", to, seconds).from(1.0 - to)
+
+## The bay behind it is out of focus, except while it asks about deleting the robot that's there.
+func _see_robot(on: bool) -> void:
+	_shade.material.set_shader_parameter("blur", 0.0 if on else 4.0)
+	_shade.material.set_shader_parameter("light", 0.5 if on else 0.62)
+
+# Each piece comes in from its own edge of the screen, as home's do, and goes back to it.
+func _pieces() -> Array:
+	return [[_shelf._rail, Vector2(-240, 0)], [_shelf._scroll, Vector2(0, 46)], [_side, Vector2(660, 0)], [_foot, Vector2(0, 110)]]
+
+func _arrive() -> void:
+	bring_in(_pieces())
+
+## For the Forge as well: each is a piece, and how far off it starts.
+static func bring_in(pieces_: Array) -> void:
+	RCSound.menu("open")
+	var late := 0.0
+	for piece: Array in pieces_:
+		RCUi.loosen(piece[0])
+		piece[0].offset_transform_position = piece[1]
+		piece[0].modulate.a = 0.0
+		var coming := RCUi.move(piece[0], Tween.TRANS_CUBIC)
+		coming.tween_property(piece[0], "offset_transform_position", Vector2.ZERO, 0.30).set_delay(late)
+		coming.tween_property(piece[0], "modulate:a", 1.0, 0.14).set_delay(late)
+		late += 0.03
+
+func _leave(then: Callable) -> void:
+	RCSound.menu("close")
+	for piece: Array in _pieces():
+		var going := RCUi.move(piece[0], Tween.TRANS_CUBIC, Tween.EASE_IN)
+		going.tween_property(piece[0], "offset_transform_position", piece[1], 0.14)
+		going.tween_property(piece[0], "modulate:a", 0.0, 0.14)
+		if piece[0] == _foot:
+			going.chain().tween_callback(then)
+
+func _foot_button(named: String, pressed: Callable) -> Button:
+	var edge := MarginContainer.new() # clear of the edge of the screen
+	for side: Array in [["left", 18], ["right", 18], ["top", 8], ["bottom", 14]]:
+		edge.add_theme_constant_override("margin_" + side[0], side[1])
+	_foot.add_child(edge)
+	var button := RCSettings._button(edge, named, pressed)
+	button.custom_minimum_size.x = 156
+	return button
 
 ## How many more of it could go on.
 func _left(part: int) -> int:
@@ -370,7 +418,10 @@ func _describe(part: int) -> void:
 		return
 	_shown = part
 	_view.show_part(part, true)
-	_name.text = RCTiers.named(part).to_upper()
+	_name.text = RCGrid.NAMES[RCTiers.part_of(part)].to_upper()
+	_chip.tier = RCTiers.tier_of(part)
+	_chip.queue_redraw()
+	_view.tint = RCTiers.colour(RCTiers.tier_of(part))
 	_about.text = about(part)
 	_rank.text = "+" + RCTiers.says_rank(RCTiers.rank(part))
 	_rank.add_theme_color_override("font_color", RCTiers.colour(RCTiers.tier_of(part)).lightened(0.2))
@@ -405,3 +456,51 @@ func _describe(part: int) -> void:
 func _count(now: float, which: int) -> void:
 	_amounts_shown[which] = now
 	_amounts[which].text = "%d%s" % [roundi(now), " kg" if which == 2 else ""]
+
+## A piece of the bay's equipment that's come out of the right of the screen, with its corners cut off.
+class Housing extends PanelContainer:
+	const CUT := 34.0
+
+	func _init() -> void:
+		var room := StyleBoxEmpty.new()
+		room.content_margin_left = 26
+		room.content_margin_right = 24
+		room.content_margin_top = 24
+		room.content_margin_bottom = 20
+		add_theme_stylebox_override("panel", room)
+		size_flags_vertical = SIZE_FILL
+
+	func _draw() -> void:
+		RCUi.metal(self, PackedVector2Array([Vector2(CUT, 0), Vector2(size.x + 4, 0), Vector2(size.x + 4, size.y), Vector2(CUT, size.y), Vector2(0, size.y - CUT), Vector2(0, CUT)]), RCUi.FRAME.lightened(0.11), RCUi.FRAME.darkened(0.25))
+		RCUi.hazard(self, Rect2(CUT + 8, 9, 96, 5), 0.0, RCUi.HAZARD.darkened(0.15))
+		for at: Vector2 in [Vector2(size.x - 14, 12), Vector2(size.x - 14, size.y - 12), Vector2(CUT + 2, size.y - 11)]:
+			RCUi.bolt(self, at, 3.5)
+
+## The bar along the top, the other way up: it stands on the bottom of the screen.
+class Foot extends PanelContainer:
+	const TALL := 60.0
+
+	func _init() -> void:
+		var room := StyleBoxEmpty.new()
+		room.content_margin_left = TALL + 16.0
+		room.content_margin_right = TALL + 16.0
+		room.content_margin_top = 4
+		add_theme_stylebox_override("panel", room)
+
+	func _draw() -> void:
+		RCUi.metal(self, PackedVector2Array([Vector2(size.y, 0), Vector2(size.x - size.y, 0), Vector2(size.x, size.y), Vector2(0, size.y)]))
+		draw_line(Vector2(size.y + 6, 0), Vector2(size.x - size.y - 6, 0), Color(RCUi.CYAN, 0.25), 6.0, true)
+		draw_line(Vector2(size.y + 6, 0), Vector2(size.x - size.y - 6, 0), RCUi.CYAN.lightened(0.2), 2.0, true)
+
+## Which tier it is, in its colour.
+class Chip extends Control:
+	var tier := 1
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(66, 32)
+		size_flags_vertical = SIZE_SHRINK_CENTER
+
+	func _draw() -> void:
+		var paint := RCTiers.colour(tier)
+		draw_polygon(PackedVector2Array([Vector2(12, 0), Vector2(size.x, 0), Vector2(size.x - 12, size.y), Vector2(0, size.y)]), RCTopBar._shade(paint.lightened(0.2), paint.darkened(0.18)))
+		draw_string(RCUi.spaced(700), Vector2(0, 23), "T%d" % tier, HORIZONTAL_ALIGNMENT_CENTER, size.x, 20, RCUi.INK)

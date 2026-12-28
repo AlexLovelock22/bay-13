@@ -21,6 +21,8 @@ const GAIN := 0.9 # seconds the pay so far lights up for when a good bit more co
 const PAY_FROM := 1.0 # seconds after a round ends that what you're paid starts to show
 const PAY_EACH := 0.4 # between one part of it and the next
 const PAY_COUNT := 1.1 # and counting it in to what you have
+const BIG := 1.5 # how much bigger the result is than the scores on Tab
+const RESULT_TOP := 186.0 # how far down it starts, under the word
 const STREAK := 3 # destroying this many without being destroyed is worth a mention
 ## What each player brought, by the kind of weapon on their robot.
 const CLASSES := {
@@ -30,6 +32,7 @@ const CLASSES := {
 }
 
 var _client: RCClient
+var _behind := ColorRect.new() # the yard out of focus, behind the result
 var _size := 1.0 # everything's the same share of the screen at any resolution
 var _news: Array[Dictionary] = []
 var _boast := { left = 0.0, named = "", weapon = -1 }
@@ -53,6 +56,14 @@ func _init(client: RCClient) -> void:
 	_client = client
 	set_anchors_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
+	_behind.set_anchors_preset(PRESET_FULL_RECT)
+	_behind.mouse_filter = MOUSE_FILTER_IGNORE
+	_behind.show_behind_parent = true
+	_behind.material = ShaderMaterial.new()
+	_behind.material.shader = preload("res://build/backdrop.gdshader")
+	_behind.material.set_shader_parameter("light", 0.5)
+	_behind.hide()
+	add_child(_behind)
 	_marks = RCHitMarks.new(client)
 	_radar = RCRadar.new(client)
 	_tags = RCTags.new(client)
@@ -109,8 +120,10 @@ func _process(delta: float) -> void:
 	if earned >= _earned + 5: # not for the time, which is always going up a little
 		_gained = GAIN
 	_earned = earned
+	_behind.visible = _client.over
 	if _client.over:
 		_over_for += delta
+		_behind.modulate.a = clampf(_over_for / 0.5, 0.0, 1.0)
 		var out := clampi(floori((_over_for - PAY_FROM) / PAY_EACH) + 1, 0, 5)
 		if out > _paid_out and _client.pay and RCPay.bolts(_client.pay):
 			RCSound.play("menu_set", RCSound.BAY, 0.6, 1.0 + 0.06 * out)
@@ -136,7 +149,11 @@ func _is_moving() -> bool:
 # Everything else that _draw() shows.
 func _showing() -> Array:
 	return [_client.limit, _earned, _due(), _client.score, _client.table, ceili(_client.left), _client.left < 60.0, _news.size(), RCKeys.held("scores"),
-		Engine.get_frames_per_second(), _client.ping(), RCKeys.says("spot"), RCKeys.says("scores"), RCKeys.says("map"), _client.lineup()]
+		Engine.get_frames_per_second() if RCSettings.value("fps") else 0.0, _client.ping(), RCKeys.says("spot"), RCKeys.says("scores"), RCKeys.says("map"), _client.lineup(), _in_settings()]
+
+## Their tabs go where the score is. There's only a pointer in a match while they're open.
+static func _in_settings() -> bool:
+	return Input.mouse_mode == Input.MOUSE_MODE_VISIBLE
 
 func _count_down() -> void:
 	var left := ceili(_client.until_start())
@@ -170,13 +187,14 @@ func _draw() -> void:
 	if not _client.limit:
 		return
 	_size = size.y / 1080.0
-	draw_set_transform(Vector2(size.x / 2.0, 0), 0.0, Vector2.ONE * _size)
-	_draw_top()
 	if _client.over: # it has everyone in it
 		_draw_result()
 		return
-	if not _client.watching:
-		_draw_earned()
+	_look_from(Vector2.ZERO)
+	if not _in_settings():
+		_draw_top()
+		if not _client.watching:
+			_draw_earned()
 	_draw_lists()
 	_draw_news()
 	if RCKeys.held("scores"):
@@ -189,27 +207,26 @@ func _draw() -> void:
 		_draw_boast()
 
 func _draw_top() -> void:
-	if _client.bases: # build/tower_hud.gd has how each side's doing, so this is only the time, under it
-		if _client.over:
-			return
-		RCUi.plate(self, Rect2(-70, 112, 140, 32), Color(RCUi.RECESS, 0.72), RCUi.EDGE, 8)
-		var late := _client.left <= 0.0
-		var time := "NEXT LEAD WINS" if late else "%d:%02d" % [ceili(_client.left) / 60, ceili(_client.left) % 60]
-		RCUi.say(self, time, Vector2(0, 135), 16 if late else 22, RCUi.AMBER if _client.left < 60.0 else PALE, HORIZONTAL_ALIGNMENT_CENTER, 700)
+	var late := _client.left <= 0.0
+	var time := "%d:%02d" % [ceili(_client.left) / 60, ceili(_client.left) % 60]
+	var ink := RCUi.AMBER if _client.left < 60.0 else PALE
+	if _client.bases: # build/tower_hud.gd has how each side's doing, so this is only the time, hung under it
+		RCUi.metal(self, PackedVector2Array([Vector2(-84, 104), Vector2(84, 104), Vector2(68, 146), Vector2(-68, 146)]), RCUi.FRAME.lightened(0.2), RCUi.FRAME)
+		RCUi.say(self, "NEXT LEAD WINS" if late else time, Vector2(0, 133), 16 if late else 24, ink, HORIZONTAL_ALIGNMENT_CENTER, 700)
 		return
-	RCUi.plate(self, Rect2(-206, 12, 412, 70), Color(RCUi.RECESS, 0.72), RCUi.EDGE, 14)
+	RCUi.metal(self, RCUi.hung(238.0, 82.0, 46.0))
 	for side: Array in [[_ours(), -1, OURS], [_theirs(), 1, THEIRS]]:
-		RCUi.say(self, str(side[0]), Vector2(side[1] * 134, 56), 42, side[2], HORIZONTAL_ALIGNMENT_CENTER, 700, 88)
+		RCUi.say(self, str(side[0]), Vector2(side[1] * 138, 49), 42, side[2], HORIZONTAL_ALIGNMENT_CENTER, 700, 88)
 		# How near each is to winning.
-		RCUi.lamps(self, Rect2(-194 if side[1] < 0 else 72, 65, 122, 8), 15, minf(side[0] / float(_client.limit), 1.0), side[2], side[1] > 0)
-	if _client.over:
-		RCUi.say(self, "OVER", Vector2(0, 55), 26, PALE, HORIZONTAL_ALIGNMENT_CENTER, 700)
-	elif _client.left <= 0.0:
+		RCUi.lamps(self, Rect2(-190 if side[1] < 0 else 86, 60, 104, 8), 13, minf(side[0] / float(_client.limit), 1.0), side[2], side[1] > 0)
+		RCUi.lamp(self, Vector2(side[1] * 76, 82), Vector2(side[1] * 188, 82), side[2])
+	RCUi.metal(self, RCUi.hung(88.0, 92.0, 16.0), RCUi.FRAME.lightened(0.24), RCUi.FRAME.darkened(0.05))
+	if late:
 		RCUi.say(self, "NEXT KILL", Vector2(0, 42), 18, RCUi.AMBER, HORIZONTAL_ALIGNMENT_CENTER, 700)
 		RCUi.say(self, "WINS", Vector2(0, 63), 18, RCUi.AMBER, HORIZONTAL_ALIGNMENT_CENTER, 700)
 	else:
-		RCUi.say(self, "%d:%02d" % [ceili(_client.left) / 60, ceili(_client.left) % 60], Vector2(0, 48), 28, RCUi.AMBER if _client.left < 60.0 else PALE)
-		RCUi.say(self, "FIRST TO %d" % _client.limit, Vector2(0, 70), 12, Color(PALE, 0.6))
+		RCUi.say(self, time, Vector2(0, 48), 32, ink, HORIZONTAL_ALIGNMENT_CENTER, 700)
+		RCUi.say(self, "FIRST TO %d" % _client.limit, Vector2(0, 72), 12, Color(PALE, 0.7))
 
 func _due() -> int:
 	return _client.pay[RCPay.DUE] if _client.pay else 0
@@ -219,8 +236,8 @@ func _draw_earned() -> void:
 	var big := 17
 	var bolts := RCCoin.price_width(_earned, big)
 	var wide := bolts + 22.0 + RCCoin.price_width(_due(), big)
-	var y := 162.0 if _client.bases else 101.0
-	RCUi.plate(self, Rect2(-wide / 2.0 - 14, y - 14, wide + 28, 28), Color(RCUi.RECESS, 0.6), Color(RCUi.EDGE, 0.4), 8)
+	var y := 170.0 if _client.bases else 118.0
+	RCUi.panel(self, Rect2(-wide / 2.0 - 16, y - 15, wide + 32, 30), Color.TRANSPARENT, 9.0, 0.88)
 	var lit := _gained / GAIN
 	RCCoin.price(self, RCCoin.BOLTS, _earned, Vector2(-wide / 2.0, y), big, PALE.lerp(RCUi.AMBER, lit), 1.0 + 0.5 * lit)
 	RCCoin.price(self, RCCoin.TECH, _due(), Vector2(-wide / 2.0 + bolts + 22.0, y), big, Color(PALE, 1.0 if _due() else 0.5), 1.0 if _due() else 0.2, _client.pay[RCPay.TIER] if _client.pay else 0)
@@ -232,20 +249,25 @@ func _draw_lists() -> void:
 		var left := -size.x / 2.0 / _size + LIST.x if side == 0 else size.x / 2.0 / _size - LIST.x - LIST_WIDE
 		var color := OURS if side == 0 else THEIRS
 		var team := _client.team if side == 0 else 1 - _client.team
-		RCUi.plate(self, Rect2(left, LIST.y, LIST_WIDE, _list_tall()), Color(RCUi.RECESS, 0.5), Color(RCUi.EDGE, 0.35))
-		draw_rect(Rect2(left if side == 0 else left + LIST_WIDE - 3, LIST.y + 10, 3, _list_tall() - 20), color)
+		var foot := LIST.y + _list_tall()
+		var shape := PackedVector2Array([Vector2(left - 20, LIST.y), Vector2(left + LIST_WIDE - 12, LIST.y), Vector2(left + LIST_WIDE + 4, LIST.y + 16), Vector2(left + LIST_WIDE + 4, foot - 16), Vector2(left + LIST_WIDE - 12, foot), Vector2(left - 20, foot)])
+		if side == 1: # out of the other edge of the screen
+			shape = PackedVector2Array([Vector2(left + 12, LIST.y), Vector2(left + LIST_WIDE + 20, LIST.y), Vector2(left + LIST_WIDE + 20, foot), Vector2(left + 12, foot), Vector2(left - 4, foot - 16), Vector2(left - 4, LIST.y + 16)])
+		RCUi.metal(self, shape, RCUi.FRAME.lightened(0.11), RCUi.FRAME.darkened(0.22), 10.0, 0.86)
+		var inner := left + LIST_WIDE + 4 if side == 0 else left - 4
+		RCUi.lamp(self, Vector2(inner, LIST.y + 19), Vector2(inner, foot - 19), color)
 		var y := LIST.y + 1.0
 		for row: Array in rows.filter(func(r: Array) -> bool: return r[2] == team):
 			y += ROW
 			if row[0] == _client.watched if _client.watching else _client.is_me(row[0]):
-				draw_rect(Rect2(left + 6, y - 17, LIST_WIDE - 12, ROW - 2), Color(color, 0.22))
+				_strip(Rect2(left + 4, y - 18, LIST_WIDE - 8, ROW - 1), color)
 			var seen := 1.0 if _client.is_alive(row[0]) else 0.35
 			_icon(_client.weapon_of(row[0]), Vector2(left + 20, y - 6), 17, Color(color.lightened(0.35), seen))
 			RCUi.say(self, fitted(row[1], 15, LIST_WIDE - 78), Vector2(left + 36, y), 15, Color(1, 1, 1, seen), HORIZONTAL_ALIGNMENT_LEFT)
 			RCUi.say(self, str(row[3]), Vector2(left + LIST_WIDE - 14, y), 16, Color(1, 1, 1, seen), HORIZONTAL_ALIGNMENT_RIGHT, 700)
 
 	var corner := Vector2(-size.x / 2.0 / _size + LIST.x + 2, LIST.y + _list_tall() + 20.0)
-	RCUi.say(self, "%d FPS    %d ms    %s spot    %s scores    %s map    ESC settings" % [Engine.get_frames_per_second(), _client.ping(), RCKeys.says("spot"), RCKeys.says("scores"), RCKeys.says("map")], corner, 14, Color(PALE, 0.95), HORIZONTAL_ALIGNMENT_LEFT)
+	RCUi.say(self, ("%d FPS    " % Engine.get_frames_per_second() if RCSettings.value("fps") else "") + "%d ms    %s spot    %s scores    %s map    ESC settings" % [_client.ping(), RCKeys.says("spot"), RCKeys.says("scores"), RCKeys.says("map")], corner, 14, Color(PALE, 0.95), HORIZONTAL_ALIGNMENT_LEFT)
 
 ## Who destroyed whom, newest first, under the enemies.
 func _draw_news() -> void:
@@ -261,7 +283,9 @@ func _draw_news() -> void:
 		var by_wide := font.get_string_size(by, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x if by else 0.0
 		var wide := whom_wide + by_wide + 58.0
 		var x := edge - wide + slide
-		RCUi.plate(self, Rect2(x, y - 18, wide, 25), Color(RCUi.RECESS, 0.86 if item.mine else 0.5) * Color(1, 1, 1, snappedf(seen, 0.1)), Color(RCUi.AMBER if item.mine else RCUi.EDGE, snappedf(seen, 0.1) * (0.9 if item.mine else 0.3)), 6)
+		var tint := 0.30 if item.mine else 0.0
+		RCUi.metal(self, PackedVector2Array([Vector2(x + 5, y - 18), Vector2(x + wide + 5, y - 18), Vector2(x + wide - 5, y + 8), Vector2(x - 5, y + 8)]),
+			RCUi.FRAME.lightened(0.11).lerp(RCUi.AMBER, tint), RCUi.FRAME.darkened(0.2).lerp(RCUi.AMBER, tint * 0.5), 0.0, seen * (1.0 if item.mine else 0.82))
 		if by:
 			RCUi.say(self, by, Vector2(x + 11, y), 16, Color(OURS if item.team == _client.team else THEIRS, seen), HORIZONTAL_ALIGNMENT_LEFT)
 			_icon(item.weapon, Vector2(x + by_wide + 29, y - 6), 18, Color(PALE, seen))
@@ -275,7 +299,7 @@ func _draw_start() -> void:
 	var seen := clampf(maxf(_joined, left) * 2.0, 0.0, 1.0)
 	if seen > 0.0:
 		var mode: Dictionary = _client.mode()
-		RCUi.plate(self, Rect2(-300, 196, 600, 92), Color(RCUi.RECESS, 0.8 * snappedf(seen, 0.1)), Color(RCUi.EDGE, snappedf(seen, 0.1)), 16)
+		RCUi.panel(self, Rect2(-310, 196, 620, 94), RCUi.AMBER, 20.0, seen)
 		RCUi.say(self, mode.name, Vector2(0, 244), 42, Color(PALE, seen), HORIZONTAL_ALIGNMENT_CENTER, 700, 88)
 		RCUi.say(self, "%s    %s" % ["TAKE ALL THREE TOWERS, THEN THEIR REACTOR" if _client.bases else "FIRST TO %d" % _client.limit, mode.facts.back()], Vector2(0, 272), 17, Color(RCUi.AMBER, seen))
 	if left > 0.0:
@@ -298,8 +322,8 @@ func _draw_boast() -> void:
 		RCUi.say(self, "%d IN A ROW" % _streak, Vector2(0, 762), 17, Color(RCUi.CYAN, seen), HORIZONTAL_ALIGNMENT_CENTER, 700)
 
 func _draw_fallen() -> void:
-	RCUi.plate(self, Rect2(-250, 392, 500, 190), Color(RCUi.RECESS, 0.93), RCUi.EDGE, 18)
-	RCUi.hazard(self, Rect2(-232, 404, 464, 9), 0.0, RCUi.RED.darkened(0.15))
+	RCUi.metal(self, RCUi.cut(Rect2(-260, 388, 520, 200), 24.0), RCUi.FRAME.lerp(RCUi.RED, 0.26), RCUi.FRAME.darkened(0.25))
+	RCUi.hazard(self, Rect2(-226, 400, 470, 8), 0.0, RCUi.RED.darkened(0.15))
 	RCUi.say(self, "DESTROYED", Vector2(0, 466), 50, RCUi.RED, HORIZONTAL_ALIGNMENT_CENTER, 700, 88)
 	if _fallen.named:
 		var by := fitted(_fallen.named, 24, 300)
@@ -313,32 +337,64 @@ func _draw_fallen() -> void:
 	RCUi.lamps(self, Rect2(-120, 541, 240, 10), 24, 1.0 - _fallen.left / RCArena.RESPAWN, RCUi.CYAN)
 	RCUi.say(self, "Back in %d" % maxi(ceili(_fallen.left), 1), Vector2(0, 572), 15, PALE)
 
+# How far a piece of the result still has to come, 1 to 0. Late is how long after the round ends it sets off.
+func _to_come(late: float) -> float:
+	return pow(1.0 - clampf((_over_for - late) / 0.4, 0.0, 1.0), 3.0)
+
+## The whole screen, in the same pieces as the menus at home. Each comes in from its own edge.
 func _draw_result() -> void:
-	var won := _ours() > _theirs()
-	var color := OURS if won else THEIRS
-	var land := 1.0 - pow(1.0 - clampf(_over_for / 0.25, 0.0, 1.0), 3.0) # the word drops in
-	RCUi.say(self, "VICTORY" if won else "DEFEAT", Vector2(0, 196), roundi(lerpf(150, 96, land)), Color(color, land), HORIZONTAL_ALIGNMENT_CENTER, 700, 88)
-	var score := "%d - %d" % [_ours(), _theirs()]
-	if _client.bases:
-		score = "REACTORS  %d%% - %d%%    TOWERS  %d - %d" % [_ours() / RCMatch.BASE, _theirs() / RCMatch.BASE, _ours() % RCMatch.BASE, _theirs() % RCMatch.BASE]
-	RCUi.say(self, score, Vector2(0, 240), 30, PALE, HORIZONTAL_ALIGNMENT_CENTER, 700)
+	_look_from(Vector2(0, -170.0 * _to_come(0.0)))
+	_draw_word()
+	var big := minf(BIG, size.x / _size / (WIDE * 2.0 + 50.0))
+	_look_from(Vector2(0, RESULT_TOP), big)
+	var out := size.x / _size * 0.6 * _to_come(0.15)
 	var rows := _client.standings()
 	var place := rows.find_custom(func(row: Array) -> bool: return _client.is_me(row[0]))
 	if rows:
-		_card(Rect2(-WIDE - 8, 268, WIDE, 104), "BEST PLAYER", rows[0], OURS if rows[0][2] == _client.team else THEIRS, [["KILLS", rows[0][3]], ["DEATHS", rows[0][4]], ["HEALED", rows[0][5]]])
+		_card(Rect2(-WIDE - 8 - out, 0, WIDE, 104), "BEST PLAYER", rows[0], OURS if rows[0][2] == _client.team else THEIRS, [["KILLS", rows[0][3]], ["DEATHS", rows[0][4]], ["HEALED", rows[0][5]]])
 	if place >= 0:
-		_card(Rect2(8, 268, WIDE, 104), "YOU CAME %s OF %d" % [_nth(place + 1), rows.size()], rows[place], RCUi.CYAN, [["KILLS", rows[place][3]], ["DEATHS", rows[place][4]], ["IN A ROW", _best_streak]])
-	_draw_table(386.0)
-	RCUi.lamps(self, Rect2(-180, 668, 360, 10), 36, _client.left / RCServer.RESULT, RCUi.CYAN)
-	RCUi.say(self, "Next round in %d" % ceili(_client.left), Vector2(0, 702), 18, PALE)
-	_draw_pay(722.0)
+		_card(Rect2(8 + out, 0, WIDE, 104), "YOU CAME %s OF %d" % [_nth(place + 1), rows.size()], rows[place], RCUi.CYAN, [["KILLS", rows[place][3]], ["DEATHS", rows[place][4]], ["IN A ROW", _best_streak]])
+	_draw_table(118.0, size.x / _size * 0.6 * _to_come(0.25))
+	_look_from(Vector2(0, RESULT_TOP + 500.0 * _to_come(0.4)), big)
+	_draw_pay(388.0)
+	_look_from(Vector2(0, 1016.0 + 80.0 * _to_come(0.4)))
+	RCUi.metal(self, PackedVector2Array([Vector2(-400, 0), Vector2(400, 0), Vector2(464, 68), Vector2(-464, 68)]))
+	RCUi.lamp(self, Vector2(-396, 0), Vector2(396, 0), RCUi.CYAN)
+	RCUi.say(self, "NEXT ROUND IN %d" % ceili(_client.left), Vector2(0, 28), 19, PALE, HORIZONTAL_ALIGNMENT_CENTER, 700)
+	RCUi.lamps(self, Rect2(-180, 40, 360, 10), 36, _client.left / RCServer.RESULT, RCUi.CYAN)
+
+## Who won, where BATTLE is at home, with the score either side.
+func _draw_word() -> void:
+	var won := _ours() > _theirs()
+	var color := OURS if won else THEIRS
+	RCUi.metal(self, RCUi.hung(660.0, 80.0, 72.0))
+	for side: Array in [[_ours(), -1, OURS, "YOUR TEAM"], [_theirs(), 1, THEIRS, "ENEMIES"]]:
+		var says := str(side[0])
+		var under: String = side[3]
+		var share := minf(side[0] / float(_client.limit), 1.0)
+		if _client.bases:
+			@warning_ignore("integer_division")
+			var whole: int = side[0] / RCMatch.BASE
+			var towers: int = side[0] % RCMatch.BASE
+			says = "%d%%" % whole
+			under = "%d TOWER%s" % [towers, "" if towers == 1 else "S"]
+			share = whole / 100.0
+		RCUi.say(self, says, Vector2(side[1] * 382, 47), 42, side[2], HORIZONTAL_ALIGNMENT_CENTER, 700, 88)
+		RCUi.say(self, under, Vector2(side[1] * 520, 42), 17, Color(PALE, 0.85), HORIZONTAL_ALIGNMENT_CENTER, 700)
+		RCUi.lamps(self, Rect2(-572 if side[1] < 0 else 332, 58, 240, 9), 30, share, side[2], side[1] > 0)
+		RCUi.lamp(self, Vector2(side[1] * 300, 80), Vector2(side[1] * 584, 80), side[2])
+	RCUi.metal(self, RCUi.hung(330.0, 132.0, 72.0), RCUi.FRAME.lightened(0.24), RCUi.FRAME.darkened(0.05), 16.0)
+	var inset := PackedVector2Array([Vector2(-308, 9), Vector2(308, 9), Vector2(248, 122), Vector2(-248, 122)])
+	draw_polygon(inset, RCTopBar._shade(color.lightened(0.18), color.darkened(0.32)))
+	draw_line(inset[0] + Vector2(4, 1.5), inset[1] + Vector2(-4, 1.5), Color(1, 1, 1, 0.7), 1.5, true)
+	draw_string(RCUi.font(700, 88), Vector2(-300, 95), "VICTORY" if won else "DEFEAT", HORIZONTAL_ALIGNMENT_CENTER, 600, 82, RCUi.INK)
 
 ## What you earned, one thing at a time, and then all of it going in with what you had.
 func _draw_pay(top: float) -> void:
 	var pay := _client.pay
 	if not pay and not _client.stopped:
 		return
-	RCUi.plate(self, Rect2(-WIDE - 8, top, WIDE * 2.0 + 16, 104), Color(RCUi.FRAME, 0.94), Color(RCUi.AMBER, 0.7), 14)
+	RCUi.panel(self, Rect2(-WIDE - 8, top, WIDE * 2.0 + 16, 104), RCUi.AMBER)
 	var whole := RCPay.bolts(pay) if pay else 0
 	if not whole:
 		RCUi.say(self, "NO PAY THIS TIME", Vector2(0, top + 48), 26, PALE, HORIZONTAL_ALIGNMENT_CENTER, 700)
@@ -358,7 +414,7 @@ func _draw_pay(top: float) -> void:
 		if parts[i][2]: # and the tech points for the same thing
 			RCCoin.price(self, RCCoin.TECH, parts[i][2], Vector2(x - RCCoin.price_width(parts[i][2], 17) / 2.0, top + 62), 17, Color(Color.WHITE, seen), seen, tier)
 		RCUi.say(self, parts[i][0], Vector2(x, top + 90), 12, Color(PALE, 0.7 * seen))
-	draw_rect(Rect2(122, top + 18, 2, 68), Color(RCUi.EDGE, 0.8))
+	draw_colored_polygon(RCUi.cut(Rect2(126, top + 7, WIDE - 128, 91), 12.0), Color(RCUi.RECESS, 0.75)) # what you have, in a recess
 	var counted := clampf((_over_for - PAY_FROM - parts.size() * PAY_EACH) / PAY_COUNT, 0.0, 1.0)
 	var y := top + 36.0
 	for one: Array in [[RCCoin.BOLTS, RCStash.bolts, whole, 0], [RCCoin.TECH, RCStash.points(tier), pay[RCPay.POINTS], tier]]:
@@ -374,7 +430,7 @@ func _draw_pay(top: float) -> void:
 		y += 36.0
 
 func _card(box: Rect2, title: String, row: Array, color: Color, numbers: Array) -> void:
-	RCUi.plate(self, box, Color(RCUi.FRAME, 0.94), Color(color, 0.7), 14)
+	RCUi.panel(self, box, color)
 	RCUi.say(self, title, box.position + Vector2(20, 28), 15, color, HORIZONTAL_ALIGNMENT_LEFT, 700)
 	_icon(_client.weapon_of(row[0]), box.position + Vector2(36, 66), 34, color.lightened(0.3))
 	RCUi.say(self, fitted(row[1], 28, 190, 700), box.position + Vector2(62, 76), 28, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 700)
@@ -386,14 +442,16 @@ func _card(box: Rect2, title: String, row: Array, color: Color, numbers: Array) 
 static func _nth(number: int) -> String:
 	return str(number) + ("TH" if number / 10 % 10 == 1 else { 1: "ST", 2: "ND", 3: "RD" }.get(number % 10, "TH"))
 
-func _draw_table(top: float) -> void:
+## Out is how far off to the sides its halves still are, as they come in.
+func _draw_table(top: float, out := 0.0) -> void:
 	var rows := _client.standings()
 	for side in 2:
-		var left := -WIDE - 8.0 if side == 0 else 8.0
+		var left := -WIDE - 8.0 - out if side == 0 else 8.0 + out
 		var color := OURS if side == 0 else THEIRS
 		var team := _client.team if side == 0 else 1 - _client.team
-		RCUi.plate(self, Rect2(left, top, WIDE, 52.0 + 34.0 * RCServer.TEAM), Color(RCUi.RECESS, 0.86), RCUi.EDGE, 14)
-		draw_rect(Rect2(left + 14, top, WIDE - 28, 3), color)
+		RCUi.panel(self, Rect2(left, top, WIDE, 52.0 + 34.0 * RCServer.TEAM), color)
+		for i in range(0, RCServer.TEAM, 2): # every other row's a shade darker
+			draw_rect(Rect2(left + 8, top + 41.0 + 34.0 * i, WIDE - 16, 33), Color(RCUi.RECESS, 0.5))
 		var y := top + 30.0
 		RCUi.say(self, "YOUR TEAM" if side == 0 else "ENEMIES", Vector2(left + 18, y), 17, color, HORIZONTAL_ALIGNMENT_LEFT, 700)
 		for column: Array in [["KILLS", 290], ["DEATHS", 362], ["HEALED", 436]]:
@@ -401,11 +459,21 @@ func _draw_table(top: float) -> void:
 		for row: Array in rows.filter(func(r: Array) -> bool: return r[2] == team):
 			y += 34.0
 			if _client.is_me(row[0]):
-				draw_rect(Rect2(left + 8, y - 23, WIDE - 16, 32), Color(color, 0.22))
+				_strip(Rect2(left + 8, y - 23, WIDE - 16, 33), color)
 			_icon(_client.weapon_of(row[0]), Vector2(left + 30, y - 7), 22, color.lightened(0.35))
 			RCUi.say(self, fitted(row[1], 19, 200), Vector2(left + 52, y), 19, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
 			for column: Array in [[str(row[3]), 290], [str(row[4]), 362], [str(row[5]) if row[5] else "-", 436]]:
 				RCUi.say(self, column[0], Vector2(left + column[1], y), 19, Color.WHITE)
+
+## A row that's lit: yours.
+func _strip(box: Rect2, color: Color) -> void:
+	var a := box.position
+	var b := box.end
+	draw_polygon(PackedVector2Array([a + Vector2(6, 0), Vector2(b.x, a.y), b - Vector2(6, 0), Vector2(a.x, b.y)]), PackedColorArray([Color(color, 0.42), Color(color, 0.12), Color(color, 0.12), Color(color, 0.42)]))
+
+## Draws from here on as if the screen were 1080 high, with this for its middle at the top.
+func _look_from(where: Vector2, big := 1.0) -> void:
+	draw_set_transform(Vector2(size.x / 2.0, 0) + where * _size, 0.0, Vector2.ONE * _size * big)
 
 func _icon(weapon: int, middle: Vector2, big: float, color: Color) -> void:
 	var icon: Texture2D = CLASSES.get(weapon)

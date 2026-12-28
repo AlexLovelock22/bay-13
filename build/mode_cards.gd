@@ -166,7 +166,12 @@ class Card extends Control:
 	func _draw() -> void:
 		var edge := RCUi.EDGE.lerp(RCUi.CYAN, warm * 0.8).lerp(RCUi.AMBER if mode.ready else RCUi.HAZARD.darkened(0.2), open)
 		var shape := PackedVector2Array([Vector2(LEAN, 0), Vector2(size.x, 0), Vector2(size.x - LEAN, size.y), Vector2(0, size.y), Vector2(LEAN, 0)])
-		draw_polyline(shape, edge, 2.0 + 1.5 * open, true)
+		# A metal frame, with the picture set into it.
+		draw_polyline(shape, RCUi.FRAME.lightened(0.10 + 0.06 * open), 15.0, true)
+		var inner := PackedVector2Array([Vector2(LEAN + 6.5, 7.5), Vector2(size.x - 9.5, 7.5), Vector2(size.x - LEAN - 6.5, size.y - 7.5), Vector2(9.5, size.y - 7.5)])
+		draw_polyline(inner + PackedVector2Array([inner[0]]), Color(0, 0, 0, 0.8), 2.5, true)
+		draw_line(inner[3] + Vector2(0, 2.5), inner[2] + Vector2(0, 2.5), Color(1, 1, 1, 0.16), 1.5, true)
+		draw_polyline(shape, edge, 2.0 + open, true)
 		if open > 0.0: # a light along its foot
 			var long := (size.x - LEAN) * open
 			draw_line(Vector2(0, size.y), Vector2(long, size.y), Color(edge, 0.35), 12.0, true)
@@ -207,6 +212,6 @@ class Card extends Control:
 			if x + wide > size.x - LEAN:
 				break
 			var chip := Rect2(x, size.y - 62.0, wide, 32)
-			draw_style_box(RCUi.box(Color(0.03, 0.04, 0.05, 0.75 * _said), Color(RCUi.CYAN, 0.45 * _said), 0, 7), chip)
+			RCUi.metal(self, PackedVector2Array([chip.position + Vector2(4, 0), Vector2(chip.end.x + 4, chip.position.y), chip.end - Vector2(4, 0), Vector2(x - 4, chip.end.y)]), RCUi.FRAME.lightened(0.16), RCUi.FRAME.darkened(0.1), 0.0, _said)
 			draw_string(RCUi.font(700), chip.position + Vector2(13, 21.5), fact, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ink)
 			x += wide + 8.0
