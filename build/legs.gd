@@ -7,7 +7,7 @@ extends RefCounted
 ## ground's slope. The numbers to tune are in build/tuning.gd.
 
 const UP_REACH := 0.9    # metres above its mount a leg looks for ground from
-const DOWN_REACH := 1.6  # and below where its sole stands
+const DOWN_REACH := 1.6  # and below where its sole stands, for tier 4's, as are all these: others go by how long they are
 const SPLAY := 30.0      # degrees the first and last legs of a side point away from the middle ones
 const STEEPEST := 0.4    # how much of a surface has to face the robot's up for a foot to stand on it
 const CROUCH := 0.16      # seconds it winds up before it jumps
@@ -17,24 +17,18 @@ const FOOTING := 0.5     # metres past the area between its feet its weight can 
 const TIPPING := 0.6     # and how much further before nothing holds it level
 const BRACE := 55.0      # degrees a leg can turn from straight out to get its foot nearer the robot's weight
 const TUCKS: Array[float] = [1.0, 0.75, 0.5] # how far out a foot can stand, as shares of its usual place
-const REACH := 3.5       # metres from its mount a foot stays on the ground as the body leaps away: nearly straight
 const TWIST := 1.3       # radians the body turns over a planted foot before it has to step
 const SWIM_FROM := 0.12  # how much of the robot has to be under water for it to swim rather than walk on the bottom
 const SWIM_UNTIL := 0.06 # and how little for it to stand again
 const STROKE := Vector2(1.3, 0.6) # metres a swimming foot goes, back and forth and up and down
 const STRETCH := 1.8     # metres from where it stands at rest that a foot is dragged before it steps out of turn
 
-# The leg's joints, in metres out from the middle of its own cell, and up (tools/leg_rig.py)
-const YAW_OUT := -0.03
-const HIP := 0.713       # from joint 0
-const THIGH := 1.444
-const SHIN := 1.49
-const ANKLE := 0.57      # above the sole
-const STRUT_BACK := Vector2(0.561, 0.551) # from joint 0
-const STRUT_FRONT := Vector2(0.0, 0.475)  # from joint 2, turning with the shin
+const YAW_OUT := RCLegSize.YAW_OUT
+const ONE: Array[float] = [0.0]
 
 class Leg:
 	var block: RCGrid.Block
+	var size: RCLegSize
 	var root: Transform3D
 	var walking: Vector3   # the middle of its stride: nearer its pivot, so it swings well past it both ways
 	var home: Vector3      # where its sole stands at rest, on the robot
@@ -74,6 +68,8 @@ var landings: Array[float] = [] # how hard each foot came down since they were l
 var balance := 1.0         # 1 standing level, 0 nothing to keep it from tipping over
 
 var _robot: RCRobot
+var _sole := 0.0          # how far below their mounts its legs stand. With different ones it's in between, so that it's level
+var _share := 1.0         # how long the shortest is, next to tier 4's
 var _ray := PhysicsRayQueryParameters3D.new()
 var _slope := Vector3.UP
 var _able := 1.0
@@ -103,6 +99,7 @@ func _init(robot: RCRobot) -> void:
 func add(block: RCGrid.Block) -> void:
 	var leg := Leg.new()
 	leg.block = block
+	leg.size = RCLegSize.of(block.kind)
 	leg.root = RCGrid.model_transform(block)
 	legs.append(leg)
 
@@ -113,7 +110,11 @@ func arrange() -> void:
 	var sides := {}
 	var middle := Vector3.ZERO
 	var lowest := INF
+	_sole = 0.0
+	_share = INF
 	for leg in legs:
+		_sole += leg.size.sole / legs.size()
+		_share = minf(_share, leg.size.share)
 		lowest = minf(lowest, leg.root.origin.y)
 		sides.get_or_add(Vector3i(leg.root.basis.z.round()), []).append(leg)
 		middle += leg.root.origin / legs.size()
@@ -133,7 +134,7 @@ func arrange() -> void:
 		if off < 0.1:
 			break
 	_spread(sides.values(), centre, best_turn)
-	_dip = clampf(_robot._solid_low - (lowest + RCGrid.LEG_SOLE) - 0.1, 0.05, 0.75)
+	_dip = clampf(_robot._solid_low - (lowest + _sole) - 0.1, 0.05, 0.75)
 	# Going round the robot, every other leg steps together: six legs make two tripods, four step in diagonal pairs.
 	var round := legs.duplicate()
 	round.sort_custom(func(a: Leg, b: Leg) -> bool: return atan2(a.home.x - middle.x, a.home.z - middle.z) < atan2(b.home.x - middle.x, b.home.z - middle.z))
@@ -146,8 +147,8 @@ func arrange() -> void:
 
 ## Where the feet stand at rest. turn is how far each side's legs turn towards the robot's weight, 0 to 1.
 func _spread(sides: Array, centre: Vector3, turn: float) -> void:
-	var out := RCGrid.LEG_ANKLE.x - YAW_OUT
 	for side: Array in sides:
+		var out: float = side.map(func(leg: Leg) -> float: return leg.size.ankle_at.x - YAW_OUT).min()
 		var offset := 0.0
 		for leg: Leg in side:
 			offset += (centre - leg.root.origin).dot(leg.root.basis.x) / side.size()
@@ -160,9 +161,10 @@ func _spread(sides: Array, centre: Vector3, turn: float) -> void:
 			var leg: Leg = side[i]
 			var angle := deg_to_rad(SPLAY) * (2.0 * i / (side.size() - 1) - 1.0) if side.size() > 1 else 0.0
 			var swing := clampf(asin(spread / out) * signf(angle) * (absf(angle) / deg_to_rad(SPLAY)) + towards, -deg_to_rad(BRACE), deg_to_rad(BRACE))
-			leg.walking = leg.root * Vector3(sin(swing) * out, RCGrid.LEG_SOLE, YAW_OUT + cos(swing) * out)
+			var far := leg.size.ankle_at.x - YAW_OUT
+			leg.walking = leg.root * Vector3(sin(swing) * far, _sole, YAW_OUT + cos(swing) * far)
 			angle = clampf(angle + towards, -deg_to_rad(BRACE), deg_to_rad(BRACE))
-			leg.home = leg.root * Vector3(sin(angle) * out, RCGrid.LEG_SOLE, YAW_OUT + cos(angle) * out)
+			leg.home = leg.root * Vector3(sin(angle) * far, _sole, YAW_OUT + cos(angle) * far)
 			leg.stand = _tucked(leg, leg.tuck)
 
 ## From its weight, at zero, to the nearest of the area between its feet. Zero if it's over that.
@@ -326,7 +328,7 @@ func step(delta: float, throttle: float, climb: float, state: PhysicsDirectBodyS
 		var share := body.mass * (0.75 if leg.stepping else 1.0) / weights
 		var height := (mount - leg.ground).dot(_slope)
 		var rising := (velocity + turning.cross(mount - centre)).dot(_slope)
-		if height > 0.3 - RCGrid.LEG_SOLE: # out of reach: it carries nothing until it's come down
+		if height > 0.3 - _sole: # out of reach: it carries nothing until it's come down
 			body.apply_force(-_slope * hold * share, mount - at.origin)
 			continue
 		carrying += share / body.mass
@@ -336,7 +338,7 @@ func step(delta: float, throttle: float, climb: float, state: PhysicsDirectBodyS
 			_slam = minf(_falling / 10.0, 1.0)
 			_robot.fx.shake(_robot, 0.9 * _slam, 0.3)
 			_falling = 0.0
-		var lift := clampf(stiffness * (_ride - RCGrid.LEG_SOLE - height) - damping * rising, -pull, most)
+		var lift := clampf(stiffness * (_ride - _sole - height) - damping * rising, -pull, most)
 		body.apply_force(_slope * lift * share, mount - at.origin)
 	# Its weight, and what drives it. On anything too steep to stand on, its weight slides it back down.
 	var held := Vector3.UP * hold if _slope.y > 0.55 else _slope * hold * maxf(_slope.y, 0.0)
@@ -388,7 +390,7 @@ func _scrabble(delta: float, throttle: float, climb: float, at: Transform3D, sta
 	_space_was = climb > 0.5
 
 func _tucked(leg: Leg, tuck: float) -> Vector3:
-	return (leg.root * Vector3(0, RCGrid.LEG_SOLE, YAW_OUT)).lerp(leg.home.lerp(leg.walking, _walk), tuck)
+	return (leg.root * Vector3(0, _sole, YAW_OUT)).lerp(leg.home.lerp(leg.walking, _walk), tuck)
 
 ## Where a leg should stand. Usually its usual place, but further in if the ground there is higher or there's none further
 ## out: so it steps up onto things narrower than the robot, instead of straddling them.
@@ -412,8 +414,8 @@ func _find_ground(leg: Leg, space: PhysicsDirectSpaceState3D, at: Transform3D, u
 
 ## What a foot over that spot would stand on.
 func _look(space: PhysicsDirectSpaceState3D, sole: Vector3, up: Vector3) -> Dictionary:
-	_ray.from = sole + up * (UP_REACH - RCGrid.LEG_SOLE)
-	_ray.to = sole - up * DOWN_REACH
+	_ray.from = sole + up * (UP_REACH - _sole)
+	_ray.to = sole - up * DOWN_REACH * _share
 	var hit := space.intersect_ray(_ray)
 	return hit if hit and hit.normal.dot(up) > STEEPEST else {}
 
@@ -431,7 +433,7 @@ func _move_feet(delta: float, space: PhysicsDirectSpaceState3D, at: Transform3D,
 	var moving := fastest > (0.15 if _driven else 0.6)
 	var quick := clampf(fastest / _robot.tune.leg_run_speed, 0.0, 1.0)
 	var standing := lerpf(0.66, 0.5, minf(quick * 1.6, 1.0)) # share of the stride a foot is on the ground
-	var length := minf(_robot.tune.leg_stride + fastest * 0.09, 2.5)   # metres it's carried back meanwhile
+	var length := minf(_robot.tune.leg_stride + fastest * 0.09, 2.5) * _share # metres it's carried back meanwhile
 	var rate := clampf(fastest * standing / length, 0.9, 4.0) # strides a second
 	var swing := (1.0 - standing) / rate # seconds a foot is in the air
 	var spin := absf(turning.dot(_slope))
@@ -471,17 +473,17 @@ func _move_feet(delta: float, space: PhysicsDirectSpaceState3D, at: Transform3D,
 		var behind_it := (at * leg.stand - leg.foot).dot(drift.normalized())
 		var ready := leg.fresh or leg.overdue or not moving or behind_it > 0.6 * drift.length() * (cycle - swing) * 0.5
 		# Stretched too far, it steps anyway, unless its foot is ahead and the body is on its way to it.
-		var strained := away > (STRETCH + 0.6 if moving and behind_it < -0.7 * away else STRETCH)
+		var strained := away > (STRETCH + 0.6 if moving and behind_it < -0.7 * away else STRETCH) * leg.size.share
 		if not leg.planted and not leg.stepping: # coming down to land
 			_lift(leg, 0.13)
-		elif leg.planted and ((leg.waiting and ready or strained) and not _beside_is_up(leg) or away > STRETCH + 1.0):
+		elif leg.planted and ((leg.waiting and ready or strained) and not _beside_is_up(leg) or away > (STRETCH + 1.0) * leg.size.share):
 			_lift(leg, swing)
 		leg.due = due
 		if not leg.stepping:
 			continue
 		# It aims ahead of where it stands at rest, by half of how far the body will carry it back.
 		var home := at * leg.stand + drift * (1.0 - leg.along) * leg.step_time
-		var hit := _look(space, home + (drift * (cycle - swing) * 0.5).limit_length(1.4), at.basis.y)
+		var hit := _look(space, home + (drift * (cycle - swing) * 0.5).limit_length(1.4 * leg.size.share), at.basis.y)
 		var target: Vector3 = hit.position if hit else leg.ground
 		var normal: Vector3 = hit.normal if hit else leg.normal
 		var facing := (at.basis * leg.root.basis.z).rotated(_slope, turning.dot(_slope) * (cycle - swing) * 0.5)
@@ -584,8 +586,8 @@ func _swim_legs(delta: float, throttle: float, at: Transform3D) -> void:
 		var side := signf(leg.root.origin.x - middle.x) # -x is the robot's right
 		var stroke := lerpf(0.4, 1.0, effort) * clampf(1.0 + _robot.steer * side * 0.6, 0.4, 1.4)
 		var phase := _swim + leg.turn * TAU
-		var place := _tucked(leg, 0.8) + Vector3.UP * 0.55
-		place += Vector3.BACK * cos(phase) * STROKE.x * stroke - Vector3.UP * sin(phase) * STROKE.y * stroke # forward (+z), down, back, up: back while low
+		var place := _tucked(leg, 0.8) + Vector3.UP * 0.55 * leg.size.share
+		place += (Vector3.BACK * cos(phase) * STROKE.x * stroke - Vector3.UP * sin(phase) * STROKE.y * stroke) * leg.size.share # forward (+z), down, back, up: back while low
 		var quick := 10.0 + 4.0 * fposmod(leg.turn * 3.7, 1.0)
 		leg.foot = leg.foot.lerp(at * place, 1.0 - exp(-quick * delta))
 		var pulling := maxf(sin(phase), 0.0) * way # low and going back: its sole faces back, pushing the water
@@ -597,22 +599,24 @@ func _swim_legs(delta: float, throttle: float, at: Transform3D) -> void:
 func _hang(leg: Leg, delta: float, at: Transform3D, velocity: Vector3) -> void:
 	if leg.pushing and (_push > 0.0 or _leap > 0.0):
 		var far := leg.foot.distance_to(at * leg.root.origin)
-		if far < REACH:
+		var reach := leg.size.reach
+		if far < reach:
 			var above := maxf((leg.foot - leg.ground).dot(_slope), 0.0)
 			leg.foot -= _slope * above * (1.0 - exp(-40.0 * delta))
-			leg.sole = _towards(leg.sole, (_slope + leg.heading * 0.45 * smoothstep(REACH - 0.9, REACH, far)).normalized(), 1.0 - exp(-25.0 * delta))
+			leg.sole = _towards(leg.sole, (_slope + leg.heading * 0.45 * smoothstep(reach - 0.9, reach, far)).normalized(), 1.0 - exp(-25.0 * delta))
 			return
 	leg.pushing = false
 	leg.planted = false
 	leg.stepping = false
 	var rising := clampf(velocity.dot(at.basis.y) / _robot.tune.leg_jump, -1.0, 1.0)
 	var out := leg.root.basis.z
+	var long := leg.size.share
 	var place: Vector3
 	if rising > 0.0:
-		place = _tucked(leg, lerpf(1.0, 0.62, rising)) + Vector3.UP * lerpf(0.25, 0.75, rising) + Vector3.BACK * -0.35 * rising # trailing behind
-		place = place.lerp(_tucked(leg, 0.85) + Vector3.DOWN * 1.1, smoothstep(0.65, 0.95, rising)) # still straight from the push
+		place = _tucked(leg, lerpf(1.0, 0.62, rising)) + (Vector3.UP * lerpf(0.25, 0.75, rising) + Vector3.BACK * -0.35 * rising) * long # trailing behind
+		place = place.lerp(_tucked(leg, 0.85) + Vector3.DOWN * 1.1 * long, smoothstep(0.65, 0.95, rising)) # still straight from the push
 	else:
-		place = _tucked(leg, lerpf(1.0, 0.88, -rising)) + Vector3.UP * lerpf(0.25, -0.75, -rising)
+		place = _tucked(leg, lerpf(1.0, 0.88, -rising)) + Vector3.UP * lerpf(0.25, -0.75, -rising) * long
 	# Not all at once, or it looks stiff.
 	var quick := 9.0 + 5.0 * fposmod(leg.turn * 3.7, 1.0)
 	leg.foot = (leg.foot + velocity * delta).lerp(at * place, 1.0 - exp(-quick * delta))
@@ -621,48 +625,41 @@ func _hang(leg: Leg, delta: float, at: Transform3D, velocity: Vector3) -> void:
 
 # --- Drawing: the joints are bent so the ankle reaches its foot ---
 
-const PARTS: Array[String] = ["LegMount", "LegShoulder", "LegThigh", "LegShin", "LegAnkle", "LegFoot", "LegStrutBody", "LegStrutRod"]
-
 func draw(models: RCModels, at: Transform3D, fraction: float) -> void:
-	if not legs:
-		return
-	var drawn: Array[RID] = []
-	for part in PARTS:
-		drawn.append(models.multi(part).get_rid())
-	for i in legs.size():
-		var leg := legs[i]
-		_bend(drawn, i, leg.root, (at * leg.root).affine_inverse(), leg.was.lerp(leg.foot, fraction), leg.sole, leg.heading)
+	var done := {} # a piece -> how many there have been of it: they're in the order their legs are
+	for leg in legs:
+		var places := bend(leg.size, (at * leg.root).affine_inverse(), leg.was.lerp(leg.foot, fraction), leg.sole, leg.heading)
+		for i in places.size():
+			var piece := leg.size.pieces[i]
+			var drawn := models.multi(piece).get_rid()
+			for side: float in leg.size.struts if leg.size.many(piece) > 1 else ONE:
+				var which: int = done.get(piece, 0)
+				RenderingServer.multimesh_instance_set_transform(drawn, which, leg.root * places[i].translated_local(Vector3(side, 0, 0)))
+				done[piece] = which + 1
 
-# Puts each of a leg's pieces where it goes for its sole to be at a point in the world.
-static func _bend(drawn: Array[RID], i: int, root: Transform3D, to_leg: Transform3D, foot: Vector3, sole: Vector3, heading: Vector3) -> void:
-	var ankle := to_leg * (foot + sole * ANKLE)
+## Where each of a leg's pieces goes, from its mount, for its sole to be at a point in the world. In the order they're in RCLegSize.pieces.
+static func bend(size: RCLegSize, to_leg: Transform3D, foot: Vector3, sole: Vector3, heading: Vector3) -> Array[Transform3D]:
+	var ankle := to_leg * (foot + sole * size.ankle)
 	# Joint 0 swings it round to face the ankle.
 	var swing := clampf(atan2(ankle.x, ankle.z - YAW_OUT), -1.2, 1.2)
 	var yaw := Transform3D(Basis(Vector3.UP, swing), Vector3(0, 0, YAW_OUT))
 	# Joints 1 and 2 are then a triangle: the thigh, the shin, and the line from hip to ankle, with the knee on top.
 	var flat := yaw.affine_inverse() * ankle
-	var reach := Vector2(flat.z - HIP, flat.y)
-	var far := clampf(reach.length(), 0.5, THIGH + SHIN - 0.01)
-	var thigh := reach.angle() + acos(clampf((THIGH * THIGH + far * far - SHIN * SHIN) / (2.0 * THIGH * far), -1.0, 1.0))
-	var hip := Vector2(HIP, 0)
-	var knee := hip + Vector2.from_angle(thigh) * THIGH
+	var reach := Vector2(flat.z - size.hip, flat.y)
+	var far := clampf(reach.length(), 0.5, size.thigh + size.shin - 0.01)
+	var thigh := reach.angle() + acos(clampf((size.thigh * size.thigh + far * far - size.shin * size.shin) / (2.0 * size.thigh * far), -1.0, 1.0))
+	var hip := Vector2(size.hip, 0)
+	var knee := hip + Vector2.from_angle(thigh) * size.thigh
 	var end := hip + reach.normalized() * far
 	var shin := (end - knee).angle() + PI / 2.0 # 0 is straight down
-	var front := knee + STRUT_FRONT.rotated(shin)
-	var lean := (front - STRUT_BACK).angle()
+	var front := knee + size.strut_front.rotated(shin)
+	var lean := (front - size.strut_back).angle()
 	# Joint 3 keeps the foot flat on the ground, and the foot stays facing the way it landed as the leg turns over it.
 	var inward := to_leg.basis.orthonormalized()
 	var ankle_at := yaw * Vector3(0, end.y, end.x)
 	var flat_up := (inward * sole).normalized()
-	var shoulder := root * yaw
-	RenderingServer.multimesh_instance_set_transform(drawn[0], i, root)
-	RenderingServer.multimesh_instance_set_transform(drawn[1], i, shoulder)
-	RenderingServer.multimesh_instance_set_transform(drawn[2], i, shoulder * _pitched(hip, thigh))
-	RenderingServer.multimesh_instance_set_transform(drawn[3], i, shoulder * _pitched(knee, shin))
-	RenderingServer.multimesh_instance_set_transform(drawn[4], i, root * Transform3D(_facing(flat_up, yaw.basis.z), ankle_at))
-	RenderingServer.multimesh_instance_set_transform(drawn[5], i, root * Transform3D(_facing(flat_up, inward * heading), ankle_at))
-	RenderingServer.multimesh_instance_set_transform(drawn[6], i, shoulder * _pitched(STRUT_BACK, lean))
-	RenderingServer.multimesh_instance_set_transform(drawn[7], i, shoulder * _pitched(front, lean))
+	return [Transform3D(), yaw, yaw * _pitched(hip, thigh), yaw * _pitched(knee, shin), Transform3D(_facing(flat_up, yaw.basis.z), ankle_at),
+		Transform3D(_facing(flat_up, inward * heading), ankle_at), yaw * _pitched(size.strut_back, lean), yaw * _pitched(front, lean)]
 
 ## Part of the way from one direction to another.
 static func _towards(from: Vector3, to: Vector3, share: float) -> Vector3:

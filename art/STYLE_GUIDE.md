@@ -169,6 +169,17 @@ After that run `tools/bake_shapes.gd`, for the room they take up. `tools/make_th
 - The exhaust is the bright end: the mouth's lit slots are dimmer, so you can tell which way it pushes. The flame is `build/thruster_flame.gdshader`, on a mesh made in `build/models.gd`.
 - 7,000 to 11,300 triangles before slimming. The PC-08 wedge and baby thrusters they replaced are still in `art/`, but the game doesn't use them.
 
+### The walker legs (WL-03, WL-04 and WL-05)
+
+`tools/make_leg.py` (give it the tier) and `tools/leg_markings.py` make them, then `bake_part.py -- leg3`, `leg`, which is tier 4's, or `leg5`, and
+`make_parts.py`. How long each is and where its joints are is in `tools/leg_rig.py`, and again in `RCLegSize`, for the game: they have to agree.
+
+- They all share tier 4's mount, which fits one cell. From there on they're thicker as well as longer: 1.5, 1.9 and 2.2 times as thick as they're drawn.
+- The WL-03 is weaker, not plainer: three toes, and its shin's bare below the knee's guard, with two rods beside it.
+- The WL-05 reaches a block further out than the WL-04, and stands planted: two struts side by side, a second layer of armour, a kneecap with an amber
+  light, a lit ring at the ankle and a collar over longer, broader toes. Longer, rather than fatter, is what keeps it from looking chunky.
+- About 18,700, 19,600 and 24,000 triangles. 4K textures, 3K for tier 3.
+
 ### The aerorods (PC-08)
 
 `tools/make_rod.py` and `tools/rod_markings.py` make them, then `bake_part.py -- rod` and `make_parts.py`.

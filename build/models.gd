@@ -17,7 +17,6 @@ const PIECES := {
 	Part.TESLA: ["TeslaBlade", "TeslaArcs"],
 }
 ## The walker leg's, each with its origin on the joint it turns on (tools/leg_rig.py). build/legs.gd moves them.
-const DRIVE_LEG := ["LegMount", "LegShoulder", "LegThigh", "LegShin", "LegAnkle", "LegFoot", "LegStrutBody", "LegStrutRod"]
 ## How far a thruster's nozzle and its fins' hinges are from its own cell, how big its flame is, how hard it pushes next to the big one, and the boxes
 ## it bumps into things with and is hit by, all in metres (tools/make_thrusters.py). hinge is how far out from the thrust line a fin's is, and how far
 ## behind the cell. Size is for its sparks and what it blows about. These are tier 5's and tier 4's: RCTiers.OWN has the others.
@@ -46,7 +45,7 @@ const HOVER_PIVOT := Vector3(0, 0, 0.06)
 ## Too small for anyone to miss their shadows, on a robot that moves.
 ## So are all the pieces of a wheel's suspension.
 const NO_SHADOW := [
-	"PlasmaMount", "PlasmaBase", "Smg1Mount", "Smg1Base", "Smg2Mount", "Smg2Base", "Smg3Mount", "Smg3Base", "HoverRotor", "Hover1Rotor", "Hover2Rotor", "Hover3Rotor", "Hover5Rotor", "Hover5Under", "LegStrutRod", "LegAnkle", "ThrusterFlame", "NanoFan", "Nano3Fan", "Nano4Fan", "TeslaArcs"]
+	"PlasmaMount", "PlasmaBase", "Smg1Mount", "Smg1Base", "Smg2Mount", "Smg2Base", "Smg3Mount", "Smg3Base", "HoverRotor", "Hover1Rotor", "Hover2Rotor", "Hover3Rotor", "Hover5Rotor", "Hover5Under", "LegStrutRod", "LegAnkle", "Leg3StrutRod", "Leg3Ankle", "Leg5StrutRod", "Leg5Ankle", "ThrusterFlame", "NanoFan", "Nano3Fan", "Nano4Fan", "TeslaArcs"]
 const BEVEL := 0.05 # metres: corners nearer than this are the two sides of one bevel (_with_far)
 const FAR_BLOCK := 0.1 # how wrong Godot should think the simpler blocks are, in metres: on others' robots they take over at about 35 m
 const BLOCKS := ["Cube", "Wedge", "Corner", "InnerCorner"] # these wear by where they are
@@ -198,6 +197,8 @@ static func _load_meshes() -> void:
 		GUNSKIN = _skin(preload("res://parts/buildgun_color.png"), preload("res://parts/buildgun_orm.png"), preload("res://parts/buildgun_normal.png")),
 		SEATSKIN = _skin(preload("res://parts/seat_color.png"), preload("res://parts/seat_orm.png"), preload("res://parts/seat_normal.png")),
 		LEGSKIN = _skin(preload("res://parts/leg_color.png"), preload("res://parts/leg_orm.png"), preload("res://parts/leg_normal.png")),
+		LEGTHREESKIN = _skin(preload("res://parts/leg3_color.png"), preload("res://parts/leg3_orm.png"), preload("res://parts/leg3_normal.png")),
+		LEGFIVESKIN = _skin(preload("res://parts/leg5_color.png"), preload("res://parts/leg5_orm.png"), preload("res://parts/leg5_normal.png")),
 		THRUSTERONESKIN = _skin(preload("res://parts/thruster1_color.png"), preload("res://parts/thruster1_orm.png"), preload("res://parts/thruster1_normal.png")),
 		THRUSTERTWOSKIN = _skin(preload("res://parts/thruster2_color.png"), preload("res://parts/thruster2_orm.png"), preload("res://parts/thruster2_normal.png")),
 		THRUSTERTHREESKIN = _skin(preload("res://parts/thruster3_color.png"), preload("res://parts/thruster3_orm.png"), preload("res://parts/thruster3_normal.png")),
@@ -225,8 +226,10 @@ static func _load_meshes() -> void:
 	for tier in range(1, RCTiers.COUNT + 1):
 		for piece: String in RCWheelSize.of(RCTiers.kind(Part.WHEEL, tier)).pieces + RCTiers.pieces(RCTiers.kind(Part.WHEEL, tier)):
 			glows[piece] = wheel_glow
-	for piece: String in ["PilotSeat", "Leg"] + DRIVE_LEG:
-		glows[piece] = glows["WheelTyre"]
+	glows["PilotSeat"] = wheel_glow
+	for tier in range(RCTiers.STARTS[Part.LEG], RCTiers.COUNT + 1):
+		for piece: String in RCLegSize.of(RCTiers.kind(Part.LEG, tier)).pieces + RCTiers.pieces(RCTiers.kind(Part.LEG, tier)):
+			glows[piece] = wheel_glow
 	var slots := glowing(Color(0.0, 0.50, 0.72), 1.8) # dimmer: thrusters have a whole mouth of lit slots
 	for piece: String in ["Thruster1", "Thruster2", "Thruster3", "Thruster4", "Thruster5"]:
 		glows[piece] = slots
@@ -579,7 +582,13 @@ static func _pieces(kind: int, driving: bool) -> Array:
 		var stand := RCTiers.pieces(kind)
 		var gun := RCTiers.gun(kind)
 		return [stand[0], gun.body, gun.fan, stand[2]]
-	return DRIVE_LEG if driving and type == Part.LEG else RCTiers.pieces(kind)
+	return RCLegSize.of(kind).pieces if driving and type == Part.LEG else RCTiers.pieces(kind)
+
+## How many there are of one of those on each part: a thruster's fins, and a big leg's struts.
+static func _many(kind: int, model: String) -> int:
+	if RCTiers.part_of(kind) == Part.LEG:
+		return RCLegSize.of(kind).many(model)
+	return FINS if model.begins_with("Thruster") and model.ends_with("Fin") else 1
 
 ## One of a thruster's fins, from the thruster's own place: which, and how far open it is, from 0 to 1.
 static func fin(info: Dictionary, which: int, open: float) -> Transform3D:
@@ -669,7 +678,7 @@ func _draw_parts(design: RCDesign, driving: bool, parts: Array, but_blocks := fa
 				transforms[model] = [] as Array[Transform3D]
 				colors[model] = [] as Array[Color]
 				places[model] = [] as Array[Color]
-			for copy in FINS if model.begins_with("Thruster") and model.ends_with("Fin") else 1:
+			for copy in _many(block.kind, model):
 				transforms[model].append(at.translated_local(rest(block.kind, model)))
 				colors[model].append(color)
 				if not model in BLOCKS:

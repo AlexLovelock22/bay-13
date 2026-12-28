@@ -38,13 +38,6 @@ const WEAPON_MAX_PITCH := 90.0
 const WEAPON_REACH := { Part.LASER: 2.2, Part.PLASMA: 1.9, Part.RAIL: 4.0, Part.NANO: 2.2 }
 ## The ring drawn round a gun, where that isn't the same. The nano healer's shows how far it really swings, but parts can go as near as to an SMG.
 const WEAPON_RING := { Part.NANO: 2.5 }
-## A walker leg's joints as it stands: how far out from the middle of its cell and how far up, in metres (tools/leg_rig.py).
-const LEG_HIP := Vector2(0.683, 0.0)
-const LEG_KNEE := Vector2(1.8512, 0.8488)
-const LEG_ANKLE := Vector2(2.3608, -0.5514)
-## The cells it needs, for each one out from its mount: from how low to how high.
-const LEG_ROOM := { 1: Vector2i(-1, 1), 2: Vector2i(-1, 2), 3: Vector2i(-2, 3), 4: Vector2i(-2, 3), 5: Vector2i(-2, 1), 6: Vector2i(-2, 1) }
-const LEG_SOLE := -1.1214
 ## How many blocks have to be left between two legs on the same side, for them to step. Saved robots keep legs that are closer. The arc one steps
 ## along (RCMotion) goes by this too, so the arcs of two that are as close as can be just meet.
 const LEG_GAP := 4
@@ -251,9 +244,10 @@ static func footprint(block: Block) -> Array[Vector3i]:
 			var across := Vector3i(out.y, out.x, 0)
 			cells.append(block.cell)
 			cells.append(block.cell + Vector3i(0, 0, 1))
-			for along in LEG_ROOM:
+			var swings := RCLegSize.of(block.kind).room
+			for along: int in swings:
 				for side in [-1, 0, 1]:
-					for z in range(LEG_ROOM[along].x, LEG_ROOM[along].y + 1):
+					for z in range(swings[along].x, swings[along].y + 1):
 						cells.append(block.cell + out * along + across * side + Vector3i(0, 0, z))
 		Part.WHEEL:
 			for layer in RCWheelSize.of(block.kind).layers: # all three across for small ones too: they're in half of the outer ones
@@ -448,8 +442,9 @@ static func box_of(block: Block) -> AABB:
 			middle = model_offset(block)
 			size = Vector3(RCTiers.pad(block.kind), RCTiers.pad(block.kind), 1)
 		Part.LEG:
-			middle = Vector3(rotation_up(block.rot)) * 3.0 + Vector3(0, 0, 0.5)
-			size = Vector3(3, 3, 6) + Vector3(rotation_up(block.rot)).abs() * 4.0
+			var leg := RCLegSize.of(block.kind)
+			middle = Vector3(rotation_up(block.rot)) * leg.layers / 2.0 + Vector3(0, 0, (leg.low + leg.high) / 2.0)
+			size = Vector3(3, 3, leg.high - leg.low + 1) + Vector3(rotation_up(block.rot)).abs() * (leg.layers - 2)
 		Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO:
 			middle = Vector3(rotation_up(block.rot)) / 2.0
 			size = Vector3.ONE + Vector3(rotation_up(block.rot)).abs()
@@ -552,13 +547,16 @@ static func hulls(kind: int, rot: int) -> Array:
 			list.append(pad)
 		Part.LEG:
 			var out := Vector3(rotation_up(rot))
+			var leg := RCLegSize.of(kind)
+			var thick := leg.thick()
 			list.append(_bar(out, Vector2(-0.25, 0), Vector2(-0.19, 0), 0.245, 0.245))
 			list.append(_bar(out, Vector2(-0.19, 0), Vector2(0.3, 0), 0.17, 0.245)) # joint 0
-			list.append(_bar(out, Vector2(0.15, 0), Vector2(0.885, 0), 0.35, 0.2))
-			list.append(_bar(out, LEG_HIP, LEG_KNEE + (LEG_KNEE - LEG_HIP) * 0.17, 0.35, 0.28))
-			list.append(_bar(out, Vector2(0.45, 0.5), Vector2(1.76, 1.34), 0.3, 0.12)) # the strut
-			list.append(_bar(out, LEG_KNEE + (LEG_KNEE - LEG_ANKLE) * 0.36, LEG_ANKLE, 0.27, 0.25))
-			list.append(_bar(out, LEG_ANKLE, Vector2(LEG_ANKLE.x, LEG_SOLE), 0.5, 0.5))
+			list.append(_bar(out, Vector2(0.15, 0), leg.hip_at + Vector2(0.202, 0) * thick, 0.35 * thick, 0.2 * thick))
+			list.append(_bar(out, leg.hip_at, leg.knee_at + (leg.knee_at - leg.hip_at) * 0.17, 0.35 * thick, 0.28 * thick))
+			var pinned := leg.knee_at + leg.strut_front.rotated(deg_to_rad(leg.stand.y))
+			list.append(_bar(out, Vector2(RCLegSize.YAW_OUT, 0) + leg.strut_back - Vector2(0.081, 0.051) * thick, pinned + Vector2(0.071, 0.045) * thick, 0.3 * thick, 0.12 * thick)) # the strut, or both
+			list.append(_bar(out, leg.knee_at + (leg.knee_at - leg.ankle_at) * 0.36, leg.ankle_at, 0.27 * thick, 0.25 * thick))
+			list.append(_bar(out, leg.ankle_at, Vector2(leg.ankle_at.x, leg.sole), leg.foot, leg.foot))
 		Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW: # a plate at each end, and the beam between them
 			var far: float = RODS[type] - 1
 			var solids := [_box(Vector3(0, 0, -0.375), Vector3(0.5, 0.5, 0.125))]

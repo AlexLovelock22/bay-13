@@ -17,7 +17,7 @@ const ABOUT := {
 	Part.ROD_ELBOW: "Curves through a full 90 degrees, three blocks each way. Turn it with {turn} before you place it. " + ROD,
 	Part.WHEEL: "Fixes to the left or right side of a block. Front wheels steer, back ones help.",
 	Part.HOVER: "Fixes to the side of a block and holds the robot off the ground. {^higher} and {lower_down} change the height.",
-	Part.LEG: "Fixes to the side of a block and stands two cells below it. Walks over rough ground, faster the longer it keeps going. {^higher} jumps, {lower_down} crouches.",
+	Part.LEG: "Fixes to the side of a block and stands two or three cells below it. Walks over rough ground, faster the longer it keeps going. {^higher} jumps, {lower_down} crouches.",
 	Part.THRUSTER: "The big one: 5 cells by 3 by 3. " + THRUSTER,
 	Part.MINI_THRUSTER: THRUSTER,
 	Part.LASER: "Hits at once, hurting the part it hits most and those round it a little, and swivels as fast as you can aim. Up to six take turns, so more of them fire faster. Low tiers fire quickest; high ones hit harder. Hold {second} to zoom.",

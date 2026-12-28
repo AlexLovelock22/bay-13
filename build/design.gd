@@ -260,12 +260,14 @@ func _legs_beside(leg: Block) -> Array[Block]:
 	if leg.type != Part.LEG:
 		return list
 	var out := RCGrid.rotation_up(leg.rot)
+	var size := RCLegSize.of(leg.kind)
 	for other: Block in blocks.values():
 		if other.type == Part.LEG and RCGrid.rotation_up(other.rot) == out:
 			var apart := (other.cell - leg.cell).abs()
 			var ahead := apart.x if out.x == 0 else apart.y
 			var outward := apart.y if out.x == 0 else apart.x
-			if ahead <= RCGrid.LEG_GAP and outward < 6 and apart.z < 6: # as big as the room in RCGrid.LEG_ROOM
+			var its := RCLegSize.of(other.kind) # the bigger of the two is what matters
+			if ahead <= RCGrid.LEG_GAP and outward < maxi(size.layers, its.layers) and apart.z < maxi(size.high - size.low, its.high - its.low) + 1:
 				list.append(other)
 	return list
 

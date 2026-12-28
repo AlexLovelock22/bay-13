@@ -65,6 +65,12 @@ static var OWN := {
 	RCGrid.Part.HOVER + STEP: { pieces = ["Hover2Frame", "Hover2Rotor"], pad = 2, pivot = Vector3(0, 0, 0.060) }, # the HB-02
 	RCGrid.Part.HOVER + STEP * 2: { pieces = ["Hover3Frame", "Hover3Rotor"], pad = 2, pivot = Vector3(0, 0, 0.046) }, # the HB-03
 	RCGrid.Part.HOVER + STEP * 4: { pieces = ["Hover5Frame", "Hover5Rotor", "Hover5Under"] }, # the HB-05: as big as tier 4's HB-04, with two rotors
+	RCGrid.Part.LEG + STEP * 2: { pieces = ["Leg3"], # the WL-03 (tools/make_leg.py)
+		leg = { name = "Leg3", girth = 1.5, thigh = 1.17, shin = 1.30, foot = 0.4,
+			room = { 1: Vector2i(-1, 1), 2: Vector2i(-1, 2), 3: Vector2i(-2, 2), 4: Vector2i(-2, 2), 5: Vector2i(-2, 1) } } },
+	RCGrid.Part.LEG + STEP * 4: { pieces = ["Leg5"], # the WL-05, a block bigger than tier 4's, with two struts
+		leg = { name = "Leg5", girth = 2.2, thigh = 1.80, shin = 1.84, stand = Vector2(35, 16), apart = 0.115, foot = 0.67,
+			room = { 1: Vector2i(-1, 1), 2: Vector2i(-1, 2), 3: Vector2i(-1, 3), 4: Vector2i(-3, 3), 5: Vector2i(-3, 3), 6: Vector2i(-3, 1), 7: Vector2i(-3, 1) } } },
 	RCGrid.Part.PLASMA: { pieces = ["Smg1Base", "Plasma1Turret", "Smg1Mount"], tall = 1.4, reach = 0.9, # the PC-01, on its tier's SMG's stand as they all are (tools/make_plasmas.py)
 		gun = { hinge = Vector3(0, 0.408, -0.123), muzzle = Vector3(0, 0.141, 0.516), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 },
 		strength = 1.35, splash = 1.6 }, # tier 1 robots can't have many blocks, and a blast that spreads out does less to a thin one. At 1.4 one shell would be enough for a pilot seat

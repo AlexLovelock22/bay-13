@@ -10,8 +10,7 @@ const ROLL_EACH_WAY := 50.0 # degrees
 const ROLL_OUT := 0.076 # and how far in from the tyre's outer edge: by the rim
 const STEER := 0.05 # and from the tyre to the one it steers along, just outside the rim
 
-const STEP := 2.32 # and from a leg's mount out to the arc it steps along: just past its knee
-const STEP_UP := 0.85 # and how far above its mount that is
+const STEP := 0.469 # and from a leg's knee out to the arc it steps along
 const PUSH := 0.6 # how far the arrow for a thruster's push comes out of its back, next to how long it is
 
 static var _meshes := {}
@@ -28,7 +27,9 @@ static func of(kind: int, steer_angle: float) -> Mesh:
 		points.begin(Mesh.PRIMITIVE_TRIANGLES)
 		if type == RCGrid.Part.LEG:
 			var each_way := (RCGrid.LEG_GAP + 1) / 2.0 * RCGrid.CELL
-			_arc(points, Vector3.UP * STEP_UP, Vector3.BACK, Vector3.RIGHT, STEP, asin(each_way / STEP))
+			var leg := RCLegSize.of(kind)
+			var out := leg.knee_at.x + STEP * leg.thick()
+			_arc(points, Vector3.UP * leg.knee_at.y, Vector3.BACK, Vector3.RIGHT, out, asin(each_way / out))
 		elif RCGrid.is_thruster(type):
 			var box: AABB = RCModels.meshes[RCTiers.pieces(kind)[0]].get_aabb()
 			var hole: Vector3 = RCTiers.own(kind, "thruster", RCModels.THRUSTERS[type]).nozzle

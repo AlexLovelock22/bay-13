@@ -370,10 +370,10 @@ func _build_body() -> void:
 	for leg in legs.legs:
 		if _other_shapes.has(leg.block):
 			continue
-		var hip := Vector3(0, RCGrid.LEG_HIP.y, RCGrid.LEG_HIP.x)
-		var knee := Vector3(0, RCGrid.LEG_KNEE.y, RCGrid.LEG_KNEE.x)
+		var hip := Vector3(0, leg.size.hip_at.y, leg.size.hip_at.x)
+		var knee := Vector3(0, leg.size.knee_at.y, leg.size.knee_at.x)
 		var thigh := BoxShape3D.new()
-		thigh.size = Vector3(0.46, 0.46, hip.distance_to(knee))
+		thigh.size = Vector3(0.46 * leg.size.thick(), 0.46 * leg.size.thick(), hip.distance_to(knee))
 		add_shape(body, thigh, leg.root * Transform3D(Basis.looking_at(knee - hip, Vector3.RIGHT), (hip + knee) / 2.0))
 		_other_shapes[leg.block] = [body.get_child(-1)]
 	_clearance = 0.0

@@ -57,6 +57,8 @@ Just finished, and the newest things to break:
   3 across and 3 out, and 4 and 5 are 3 across and 4 out. They all drive the same; small ones only sit the robot 26 cm lower. `tools/wheel_tiers.py` has the same sizes.
 - **Hoverblades**: every tier has its own model, HB-01 to HB-05. Tiers 1 to 3 are 2x2 blocks (`pad` in `RCTiers.OWN`) and the other two 3x3. All five are in
   line with the block they're on, so a 2x2 one only half fills the cells each side of it.
+- **Walker legs** start at tier 3, and every tier has its own model, WL-03 to WL-05, and size (`build/leg_size.gd`, and `leg` in `RCTiers.OWN`; `tools/leg_rig.py` has the
+  same numbers): 5, 6 and 7 cells out. They walk, jump and carry the same, but bigger ones stand taller and take longer strides. With different ones on a robot it stands in between.
 - **Moving things about the yard**: containers, drums, scrap, boulders and rock ledges are in `maps/yard_layout.json`, not in code (`RCYard.things`), and the player moves them in
   the test area with E (`build/mover.gd`), and gets more from the prop case, Q (`build/prop_case.gd`). L has sliders for the ground, grass, stones and bushes (`build/yard_look.gd`),
   kept in `maps/yard_look.json`: that's the player's own work too. Moving a base takes more: `base` in `RCRiver.SITES`,
@@ -87,7 +89,7 @@ Just finished, and the newest things to break:
 
 Agreed, but not started. Ask before starting one:
 
-1. Models for each tier: legs and tesla blades are left. Tesla blades could have more arcs with each tier.
+1. Models for each tier: tesla blades are left. Tesla blades could have more arcs with each tier.
 2. Balance: nobody's played much with T4 and T5 thrusters, teslas and rails since tiers came in, and they're a good deal stronger.
 3. Speed. The processor is what holds matches back, not the graphics card. In order: drawing on its own thread (`--render-thread separate`
    saved 0.5 to 1.4 ms a frame, but `build/report.gd`'s timing calls stall it, and it needs a long test); the robots' driving and aiming code
