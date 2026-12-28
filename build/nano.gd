@@ -12,7 +12,7 @@ const JOIN := deg_to_rad(6.0) # how near its line a gun has to be turned for its
 const STAY := 1.4 # how much worse off another ally has to be before a beam leaves the one it's on
 const ROOM := 0.06 # metres a beam has to miss the robot's other guns by to take hold; after that it only has to miss them
 const BODY: Array[AABB] = [AABB(Vector3(-0.21, -0.01, -0.46), Vector3(0.42, 0.40, 1.56)), AABB(Vector3(-0.20, 0.39, -0.38), Vector3(0.40, 0.34, 0.50))] # what stops another gun's beam, from the hinge: the gun, and the tank on it
-const STACK := Vector3(0.174, 0.469, -0.397) # the end of an exhaust
+const STACK := Vector3(0.174, 0.469, -0.397) # the end of an exhaust, on tier 5's
 const WAVE := 0.80 # seconds between waves of light over the blocks being healed
 const WAVE_REACH := 1.7 # metres
 const RED := Color(1.0, 0.10, 0.07)
@@ -472,7 +472,7 @@ func _show(beam: Beam, delta: float) -> void:
 	beam.look.set_instance_shader_parameter("power", beam.power * randf_range(0.82, 1.0))
 	beam.look.custom_aabb = AABB(from, Vector3.ZERO).expand(beam.to).grow(0.5)
 	if wanted == 1.0 and randf() < delta * 22.0: # the exhausts puff
-		var stack := STACK * Vector3(1.0 if randf() < 0.5 else -1.0, 1, 1)
+		var stack: Vector3 = STACK * beam.gun.info.size * Vector3(1.0 if randf() < 0.5 else -1.0, 1, 1)
 		fx.vapour(gun * stack, gun.basis * Vector3(signf(stack.x) * 0.30, 0.86, -0.40) * 0.9, fx.hostile(_robot))
 
 func _give() -> void:

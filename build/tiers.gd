@@ -40,7 +40,7 @@ const NEXT := { RCGrid.Part.MINI_THRUSTER: RCGrid.Part.THRUSTER }
 ##   wheel: how big it is and where its suspension hinges, as in RCWheelSize
 ##   room: the space it takes up if that's different, as an Array of AABBs in cells, from its own cell and before it's turned.
 ##   tall: how many cells high a gun really is, for being hit and bumping into things, if it isn't 2. It still needs the room of one that is.
-##   reach: how much room its gun needs to swing, if that isn't what's in RCGrid.WEAPON_REACH
+##   reach: how much room its gun needs to swing, if that isn't what's in RCGrid.WEAPON_REACH, and ring: the same for WEAPON_RING
 ##   cells: how many a thruster takes up, forward, across and up, as in RCGrid.THRUSTERS
 ##   pad: how many blocks across a hoverblade is, if it isn't 3, pivot: the middle of its disc, as RCModels.HOVER_PIVOT, and pieces: what
 ##     stays still, then its rotors, each turning the other way to the last
@@ -78,6 +78,10 @@ static var OWN := {
 	RCGrid.Part.RAIL + STEP * 2: { pieces = ["Smg3Base", "Rail3Turret", "Smg3Mount"], tall = 1.6, reach = 3.2, # the RG-03
 		gun = { hinge = Vector3(0, 0.392, -0.112), muzzle = Vector3(0, 0.191, 1.640), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 } },
 	RCGrid.Part.RAIL + STEP * 4: { pieces = ["PlasmaBase", "Rail5Turret", "PlasmaMount"] }, # the RG-20: tier 4's RG-16 with a second row of capacitors (tools/make_rail.py)
+	RCGrid.Part.NANO + STEP * 2: { pieces = ["Smg3Base", "Nano3Turret", "Smg3Mount"], tall = 1.6, reach = 1.65, ring = 1.9, # the NH-03, with two vanes and two canisters (tools/make_nano.py)
+		gun = { hinge = Vector3(0, 0.392, -0.112), muzzle = Vector3(0, 0.157, 0.823), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 0.85, body = "Nano3Body", fan = "Nano3Fan", size = 0.85 } },
+	RCGrid.Part.NANO + STEP * 3: { pieces = ["PlasmaBase", "Nano4Turret", "PlasmaMount"], reach = 2.05, ring = 2.35, # the NH-04: tier 5's NH-05 without its feeds
+		gun = { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0, 0.174, 1.034), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 0.85, body = "Nano4Body", fan = "Nano4Fan", size = 0.94 } },
 	RCGrid.Part.MINI_THRUSTER: { pieces = ["Thruster1"], cells = Vector3i(2, 1, 1), # the VT-01 (tools/make_thrusters.py). They push as hard as the T4 one, but for their tier
 		thruster = { nozzle = Vector3(0.000, -0.039, -0.450), hinge = Vector2(0.162, 0.457), flame = Vector3(0.360, 0.360, 0.420), power = 0.36, size = 0.5, model = "Thruster1Nozzle", fin = "Thruster1Fin",
 			solid = [AABB(Vector3(-0.170, -0.180, -0.445), Vector3(0.340, 0.200, 0.620)), AABB(Vector3(-0.090, 0.020, -0.445), Vector3(0.180, 0.125, 0.580)),

@@ -205,7 +205,7 @@ func _make_ring() -> MeshInstance3D:
 
 ## Where a weapon's ring goes, from its model: round the gun, however low that is.
 static func _ring_place(kind: int) -> Transform3D:
-	var wide: float = RCGrid.WEAPON_RING.get(RCTiers.part_of(kind), RCTiers.reach(kind))
+	var wide: float = RCTiers.own(kind, "ring", RCGrid.WEAPON_RING.get(RCTiers.part_of(kind), RCTiers.reach(kind)))
 	return Transform3D(Basis.from_scale(Vector3.ONE * wide), Vector3(0, RCGrid.CELL * RCTiers.tall(kind) / 2.0, 0))
 
 func _show_ghost(ghost: Node3D, block: Block, material: Material) -> void:

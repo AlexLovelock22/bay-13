@@ -23,7 +23,7 @@ TARGETS = {
     "HoverFrame": 11020, "HoverRotor": 3600, "Hover1Frame": 4200, "Hover1Rotor": 2400, "Hover2Frame": 6800, "Hover2Rotor": 3000, "Hover3Frame": 8800, "Hover3Rotor": 3600, "Hover5Frame": 14000, "Hover5Rotor": 4400, "Hover5Under": 2400, "Leg": 10160, "LegMount": 800, "LegShoulder": 1880, "LegThigh": 2800,
     "LegShin": 2220, "LegAnkle": 440, "LegFoot": 1120, "LegStrutBody": 720, "LegStrutRod": 200,
     "PlasmaBase": 3460, "PlasmaMount": 1240, "SmgTurret": 6000, "Smg5Turret": 6900, "Smg1Base": 2400, "Smg1Turret": 6000, "Smg1Mount": 1240, "Smg2Base": 2500, "Smg2Turret": 6000, "Smg2Mount": 1240, "Smg3Base": 2600, "Smg3Turret": 6000, "Smg3Mount": 1240, "PlasmaTurret": 11500, "Plasma1Turret": 6000, "Plasma2Turret": 7200, "Plasma3Turret": 8800, "Plasma5Turret": 14000, "RailTurret": 18000, "Rail2Turret": 9400, "Rail3Turret": 13200, "Rail5Turret": 20200,
-    "NanoTurret": 18000, "NanoBody": 17600, "NanoFan": 748, "TeslaBlade": 18000,
+    "NanoTurret": 18000, "NanoBody": 17600, "NanoFan": 748, "Nano3Turret": 15400, "Nano3Body": 14800, "Nano3Fan": 748, "Nano4Turret": 17000, "Nano4Body": 16600, "Nano4Fan": 748, "TeslaBlade": 18000,
     "Thruster1": 4860, "Thruster1Body": 2100, "Thruster1Nozzle": 1500, "Thruster1Fin": 420,
     "Thruster2": 5640, "Thruster2Body": 2700, "Thruster2Nozzle": 1500, "Thruster2Fin": 480,
     "Thruster3": 7100, "Thruster3Body": 3800, "Thruster3Nozzle": 1500, "Thruster3Fin": 600,
@@ -31,7 +31,7 @@ TARGETS = {
     "Thruster5": 7920, "Thruster5Body": 4500, "Thruster5Nozzle": 1500, "Thruster5Fin": 640,
 }
 LIT = ("GLOW", "AMBER", "PLASMA")
-BARRED = ("SmgTurret", "Smg5Turret", "Smg1Turret", "Smg2Turret", "Smg3Turret", "PlasmaTurret", "Plasma1Turret", "Plasma2Turret", "Plasma3Turret", "Plasma5Turret", "RailTurret", "Rail2Turret", "Rail3Turret", "Rail5Turret", "NanoTurret", "NanoBody", "TeslaBlade") # thin bars cross their amber lights: they stay too
+BARRED = ("SmgTurret", "Smg5Turret", "Smg1Turret", "Smg2Turret", "Smg3Turret", "PlasmaTurret", "Plasma1Turret", "Plasma2Turret", "Plasma3Turret", "Plasma5Turret", "RailTurret", "Rail2Turret", "Rail3Turret", "Rail5Turret", "NanoTurret", "NanoBody", "Nano3Turret", "Nano3Body", "Nano4Turret", "Nano4Body", "TeslaBlade") # thin bars cross their amber lights: they stay too
 RAYS = 48
 random.seed(13)
 

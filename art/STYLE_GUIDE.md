@@ -178,17 +178,19 @@ After that run `tools/bake_shapes.gd`, for the room they take up. `tools/make_th
 - Robots can carry dozens, so the light strip is thin and much dimmer than a gun's.
 - About 1,700 triangles, the elbow 2,500. One 2K texture for all four, 2.2 mm per pixel.
 
-### The nano healer (NH-04)
+### The nano healers (NH-03, NH-04 and NH-05)
 
-Worn like the other guns. `tools/make_nano.py` and `tools/nano_markings.py` make it, then `bake_part.py -- nano` and
-`make_parts.py`. `tools/make_nano_sounds.py` makes its sounds.
+Worn like the other guns. `tools/make_nano.py` (give it the tier) and `tools/nano_markings.py` make them, then `bake_part.py -- nano3`, `nano4` or
+`nano`, which is tier 5's, and `make_parts.py`. `tools/make_nano_sounds.py` makes their sounds.
 
-- The three flared vanes round the emitter and the tank on its back are what you know it by. It stands on the plasma's stand.
+- The flared vanes round the emitter and what it heals with on its back are what you know it by. Tiers 4 and 5 stand on the plasma's stand, tier 3 on its SMG's.
+- Lower tiers are weaker, not plainer: they keep every panel and grille. The NH-04 is the NH-05 without its feeds, 6% smaller. The NH-03 is 15% smaller, with two
+  vanes, top and bottom, one row of lit coils and two canisters for a tank.
 - Its barrel cage, toothed collar, grilles and flared rear blades are the plasma cannon's, so they look like one maker's.
 - The tank's light shows through slits at the back only, the side you see driving. Never a pair of windows in front.
 - Two pieces: the body, and the turbine at the back, which spins up as it heals. `FAN` in `build/models.gd` is where it goes.
 - Its lights brighten as it heals (`build/nano.gd`). BRONZE is dark heat-stained metal: coils and exhausts only.
-- About 30,500 triangles without the stand, 3K texture, 1.6 mm per pixel.
+- About 30,500 triangles without the stand, 26,700 and 24,200 for tiers 4 and 3. 3K textures, 2.5K for tier 3.
 
 **What made the first version look like a cartoon:** two windows in front that read as eyes, big flat glowing areas, large bright
 orange parts, smooth fat pipes, blank panels, and clean paint. Check a new gun for all six next to the others.

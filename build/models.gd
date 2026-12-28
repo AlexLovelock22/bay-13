@@ -32,8 +32,7 @@ const THRUSTERS := {
 const FINS := 3 # round each thruster's nozzle, one of them on top
 const FINS_SHUT := deg_to_rad(-12.0) # how far they lean out, at rest and at full speed
 const FINS_OPEN := deg_to_rad(26.0)
-## The nano healer's turbine spins, so it's a piece of its own. FAN is its middle, from the hinge (tools/make_nano.py).
-const DRIVE_NANO := ["PlasmaBase", "NanoBody", "NanoFan", "PlasmaMount"]
+## A nano healer's turbine spins, so it's a piece of its own. FAN is the middle of tier 5's, from the hinge (tools/make_nano.py).
 const FAN := Vector3(0, 0.185, -0.385)
 ## The arcs between a tesla blade's arms, made here (build/tesla_arc.gdshader): how far to each side they end, how far out from the
 ## block, and how thick they are, in metres (tools/make_tesla.py). They all bend through the same angle.
@@ -47,19 +46,19 @@ const HOVER_PIVOT := Vector3(0, 0, 0.06)
 ## Too small for anyone to miss their shadows, on a robot that moves.
 ## So are all the pieces of a wheel's suspension.
 const NO_SHADOW := [
-	"PlasmaMount", "PlasmaBase", "Smg1Mount", "Smg1Base", "Smg2Mount", "Smg2Base", "Smg3Mount", "Smg3Base", "HoverRotor", "Hover1Rotor", "Hover2Rotor", "Hover3Rotor", "Hover5Rotor", "Hover5Under", "LegStrutRod", "LegAnkle", "ThrusterFlame", "NanoFan", "TeslaArcs"]
+	"PlasmaMount", "PlasmaBase", "Smg1Mount", "Smg1Base", "Smg2Mount", "Smg2Base", "Smg3Mount", "Smg3Base", "HoverRotor", "Hover1Rotor", "Hover2Rotor", "Hover3Rotor", "Hover5Rotor", "Hover5Under", "LegStrutRod", "LegAnkle", "ThrusterFlame", "NanoFan", "Nano3Fan", "Nano4Fan", "TeslaArcs"]
 const BEVEL := 0.05 # metres: corners nearer than this are the two sides of one bevel (_with_far)
 const FAR_BLOCK := 0.1 # how wrong Godot should think the simpler blocks are, in metres: on others' robots they take over at about 35 m
 const BLOCKS := ["Cube", "Wedge", "Corner", "InnerCorner"] # these wear by where they are
 
 ## A twin gun's other muzzle is the mirror image of the one given.
 ## Where a weapon's gun hinges above the floor its base stands on, where the barrel ends from there, and whether the
-## base turns with it (RCVisuals::GetModelPart).
+## base turns with it (RCVisuals::GetModelPart). A nano healer's size is next to tier 5's, and body and fan are its pieces.
 const WEAPONS := {
 	Part.PLASMA: { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0, 0.205, 1.0), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 },
 	Part.LASER: { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0.128, 0.185, 1.323), twin = true, base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 },
 	Part.RAIL: { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0, 0.205, 2.085), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 },
-	Part.NANO: { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0, 0.185, 1.10), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 0.85 }, # brighter as it heals
+	Part.NANO: { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0, 0.185, 1.10), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 0.85, body = "NanoBody", fan = "NanoFan", size = 1.0 }, # brighter as it heals
 }
 const BLUE := Color(0.0, 0.50, 0.72) # the lights on every part
 const RED := Color(0.90, 0.055, 0.025) # and on enemies'
@@ -205,6 +204,8 @@ static func _load_meshes() -> void:
 		THRUSTERFOURSKIN = _skin(preload("res://parts/thruster4_color.png"), preload("res://parts/thruster4_orm.png"), preload("res://parts/thruster4_normal.png")),
 		THRUSTERFIVESKIN = _skin(preload("res://parts/thruster5_color.png"), preload("res://parts/thruster5_orm.png"), preload("res://parts/thruster5_normal.png")),
 		RODSKIN = _skin(preload("res://parts/rod_color.png"), preload("res://parts/rod_orm.png"), preload("res://parts/rod_normal.png")),
+		NANOTHREESKIN = _skin(preload("res://parts/nano3_color.png"), preload("res://parts/nano3_orm.png"), preload("res://parts/nano3_normal.png")),
+		NANOFOURSKIN = _skin(preload("res://parts/nano4_color.png"), preload("res://parts/nano4_orm.png"), preload("res://parts/nano4_normal.png")),
 		NANOSKIN = _skin(preload("res://parts/nano_color.png"), preload("res://parts/nano_orm.png"), preload("res://parts/nano_normal.png")),
 		TESLASKIN = _skin(preload("res://parts/tesla_color.png"), preload("res://parts/tesla_orm.png"), preload("res://parts/tesla_normal.png")),
 		PLASMA = _hover_plasma,
@@ -252,8 +253,8 @@ static func _load_meshes() -> void:
 	for piece: String in ["Rail2Turret", "Rail3Turret", "Rail5Turret"]:
 		glows[piece] = glows["RailTurret"]
 	_nano_glow = glows["NanoTurret"]
-	glows["NanoBody"] = _nano_glow
-	glows["NanoFan"] = _nano_glow
+	for piece: String in ["NanoBody", "NanoFan", "Nano3Turret", "Nano3Body", "Nano3Fan", "Nano4Turret", "Nano4Body", "Nano4Fan"]:
+		glows[piece] = _nano_glow
 	_tesla_glow = glowing(BLUE, TESLA_GLOW * LIGHTS)
 	glows["TeslaBlade"] = _tesla_glow
 	full = _dressed(preload("res://parts/parts.glb"), by_slot, glows)
@@ -464,7 +465,7 @@ static func _color_glow(glow: StandardMaterial3D, color: Color) -> void:
 
 # Whether the lights of a model are ones each robot has to itself.
 static func _has_own(model: String) -> bool:
-	return model.begins_with("Hover") or _is_nozzle(model) or model in ["NanoBody", "NanoFan", "TeslaBlade"]
+	return model.begins_with("Hover") or model.begins_with("Nano") or _is_nozzle(model) or model == "TeslaBlade"
 
 static func _is_nozzle(model: String) -> bool:
 	return model.ends_with("Nozzle") # only thrusters have one
@@ -501,7 +502,7 @@ func _own_mesh(model: String) -> Mesh:
 		own = { _hover_glow: hover_glow, _hover_plasma: hover_plasma }
 	elif _is_nozzle(model) and nozzle_glow != _nozzle_glow:
 		own = { _nozzle_glow: nozzle_glow }
-	elif model in ["NanoBody", "NanoFan"] and nano_glow != _nano_glow:
+	elif model.begins_with("Nano") and nano_glow != _nano_glow:
 		own = { _nano_glow: nano_glow }
 	elif model == "TeslaBlade" and tesla_glow != _tesla_glow:
 		own = { _tesla_glow: tesla_glow }
@@ -562,9 +563,10 @@ static func rest(kind: int, model: String) -> Vector3:
 		return RCTiers.own(kind, "pivot", HOVER_PIVOT)
 	if not WEAPONS.has(type):
 		return Vector3.ZERO
-	if model == "NanoFan":
-		return FLOOR + RCTiers.gun(kind).hinge + FAN
-	return FLOOR + RCTiers.gun(kind).hinge if model in [RCTiers.pieces(kind)[1], "NanoBody"] else FLOOR
+	var gun := RCTiers.gun(kind)
+	if model == gun.get("fan", ""):
+		return FLOOR + gun.hinge + FAN * gun.size
+	return FLOOR + gun.hinge if model in [RCTiers.pieces(kind)[1], gun.get("body", "")] else FLOOR
 
 static func _pieces(kind: int, driving: bool) -> Array:
 	var type := RCTiers.part_of(kind)
@@ -574,7 +576,9 @@ static func _pieces(kind: int, driving: bool) -> Array:
 		var whole: String = RCTiers.pieces(kind)[0]
 		return [whole + "Body", whole + "Nozzle", whole + "Fin", "ThrusterFlame"] # the nozzle swings and the fins open
 	if driving and type == Part.NANO:
-		return DRIVE_NANO
+		var stand := RCTiers.pieces(kind)
+		var gun := RCTiers.gun(kind)
+		return [stand[0], gun.body, gun.fan, stand[2]]
 	return DRIVE_LEG if driving and type == Part.LEG else RCTiers.pieces(kind)
 
 ## One of a thruster's fins, from the thruster's own place: which, and how far open it is, from 0 to 1.

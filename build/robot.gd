@@ -1547,9 +1547,9 @@ func _draw_weapons() -> void:
 	if not RCDesign.MIX_WEAPONS and weapons.all(func(w: Weapon) -> bool: return is_same(w.info, weapons[0].info)): # they all look the same, so there's nothing to look up for each
 		var pieces: Array = RCTiers.pieces(weapons[0].block.kind)
 		var healing := type == Part.NANO
-		var guns_drawn := models.multi("NanoBody" if healing else pieces[1]).get_rid()
-		var fans := models.multi("NanoFan").get_rid() if healing else RID()
-		var fan := Transform3D(Basis(Vector3.BACK, turbine), RCModels.FAN)
+		var guns_drawn := models.multi(weapons[0].info.body if healing else pieces[1]).get_rid()
+		var fans := models.multi(weapons[0].info.fan).get_rid() if healing else RID()
+		var fan := Transform3D(Basis(Vector3.BACK, turbine), RCModels.FAN * weapons[0].info.get("size", 1.0))
 		var bases := models.multi(pieces[0]).get_rid()
 		var hinge: Vector3 = weapons[0].info.hinge
 		for i in weapons.size():
@@ -1565,12 +1565,12 @@ func _draw_weapons() -> void:
 	for weapon in weapons:
 		var pieces: Array = RCTiers.pieces(weapon.block.kind)
 		var healing := weapon.block.type == Part.NANO
-		var model: String = "NanoBody" if healing else pieces[1]
+		var model: String = weapon.info.body if healing else pieces[1]
 		var i: int = drawn.get(model, 0)
 		drawn[model] = i + 1
 		models.multi(model).set_instance_transform(i, gun(weapon))
 		if healing:
-			models.multi("NanoFan").set_instance_transform(i, gun(weapon) * Transform3D(Basis(Vector3.BACK, turbine), RCModels.FAN))
+			models.multi(weapon.info.fan).set_instance_transform(i, gun(weapon) * Transform3D(Basis(Vector3.BACK, turbine), RCModels.FAN * weapon.info.size))
 		var base: int = drawn.get(pieces[0], 0)
 		drawn[pieces[0]] = base + 1
 		if weapon.info.base_turns:
