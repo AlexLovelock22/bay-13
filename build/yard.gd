@@ -82,6 +82,14 @@ const WORN := [
 	[Vector2(146, -212), Vector2(172, -210), 27.0, 0.85], [Vector2(194, -206), Vector2(194, -206), 13.0, 0.85], [Vector2(150, -152), Vector2(150, -152), 13.0, 0.6],
 ]
 
+## How far from the nearest tower's or reactor's foot that is, in the drawing's metres: less than 0 under it.
+static func stands_by(spot: Vector2) -> float:
+	var off := Vector2(absf(spot.x), spot.y).distance_to(RCArena.REACTOR) - RCReactor.FOOT * RCReactor.TIMES / RCRiver.SITES.yard.bigger
+	for tower: Array in RCArena.TOWERS:
+		if tower[2] is Vector2: # not one on the ship
+			off = minf(off, spot.distance_to(tower[2]) - RCTower.FOOT * tower[3] / RCRiver.SITES.yard.bigger)
+	return off
+
 ## How bare the ground is there, and how strewn with rubble: 0 to 1. `uneven`: metres its edge is out by.
 static func worn(spot: Vector2, uneven := 0.0) -> Vector2:
 	var at := Vector2(absf(spot.x), spot.y)
@@ -89,6 +97,7 @@ static func worn(spot: Vector2, uneven := 0.0) -> Vector2:
 	for one: Array in WORN:
 		var off := at.distance_to(Geometry2D.get_closest_point_to_segment(at, one[0], one[1])) + uneven
 		bare = maxf(bare, one[3] * (1.0 - smoothstep(one[2] * 0.6, one[2] * 1.2, off)))
+	bare = maxf(bare, 0.9 * (1.0 - smoothstep(4.0, 12.0, stands_by(spot) + uneven * 0.4)))
 	var stony := 0.0
 	for one: Array in blocks():
 		if one[0].what == "Heap" and one[0].side != ("right" if spot.x < 0.0 else "left"):
@@ -212,6 +221,8 @@ const TREES := [
 
 ## Whether any of the bigger things is that near.
 static func in_the_way(spot: Vector2, near: float) -> bool:
+	if stands_by(spot) < near:
+		return true
 	var at := Vector2(absf(spot.x), spot.y)
 	for one: Array in blocks():
 		var off := (at - (one[0].at as Vector2)).rotated(one[0].turn).abs() - (one[1] as Vector2)
@@ -227,7 +238,7 @@ static func room_for(spot: Vector2, size: float) -> bool:
 			return false
 	if size > 0.7 and worn(spot).x > 0.4: # nor where people work
 		return false
-	if in_the_way(spot, 1.0 + size * 1.2):
+	if in_the_way(spot, 1.0 + size * 1.2) or size > 0.7 and stands_by(spot) < 14.0 + size * 1.2: # with room to fight round a tower
 		return false
 	for one: Array in blocks(): # with a way round each heap, for robots
 		if size > 0.9 and one[0].what == "Heap" and Vector2(absf(spot.x), spot.y).distance_to(one[0].at) < one[2] + 9.0 + size * 1.2:

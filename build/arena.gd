@@ -15,8 +15,9 @@ const TARGETS: Array[Vector2] = [Vector2(-217, 14), Vector2(-205, 14), Vector2(-
 ## And a block of each tier's cubes, tier 1 first, in a row off to your left as you start. The last is nearer, off the bank beside it.
 const TIER_TARGETS: Array[Vector2] = [Vector2(-177, -35.6), Vector2(-177, -30.3), Vector2(-177, -25), Vector2(-177, -19.7), Vector2(-180, -13)]
 
-## The towers, one in the middle of each way across: its letter, what it's called, and where it stands. Halfway for both sides.
-const TOWERS := [["A", "NORTH BRIDGE", Vector3(0, 77, -191)], ["B", "THE WRECK", Vector3(0, 29.5, 0)], ["C", "SOUTH BRIDGE", Vector3(0, 28.3, 141)]]
+## The towers: its letter, what it's called, where it stands, or on the ground there, and how many times bigger than it's modelled (the ship's can't be more: a slab hangs from the crane over it). One's nearer each side and one's halfway, and none are on the
+## bridges, which are too thin to fight on. The ground's kept clear round them (RCYard.stands_by): "Update yard.bat" after moving one.
+const TOWERS := [["A", "NORTH CLIFF", Vector2(127, -160), 3.0], ["B", "THE WRECK", Vector3(0, 29.5, 0), 2.0], ["C", "SOUTH BANK", Vector2(-84, 173), 3.0]]
 
 ## Each team's reactor stands behind where they start (RCRiver.SITES). The right side's: the left's is mirrored.
 const REACTOR := Vector2(198, 38)
@@ -271,12 +272,21 @@ func put_targets(yours: RCDesign) -> void:
 ## Puts the towers out, as strong as this tier's guns need. Whose each one is to start with, if they aren't all nobody's.
 func put_towers(tier: int, whose: Array[int] = []) -> void:
 	for i in TOWERS.size():
-		var tower := RCTower.new(fx, TOWERS[i][0], TOWERS[i][1], tier, whose[i] if whose else RCTower.NOBODY)
-		tower.position = RCRiver.real(TOWERS[i][2])
+		var tower := RCTower.new(fx, TOWERS[i][0], TOWERS[i][1], tier, TOWERS[i][3], whose[i] if whose else RCTower.NOBODY)
+		tower.position = RCRiver.real(TOWERS[i][2]) if TOWERS[i][2] is Vector3 else _footing(TOWERS[i][2], RCTower.FOOT * TOWERS[i][3])
 		tower.led = not hurts
 		add_child(tower)
 		towers.append(tower)
 		cells.append(tower)
+
+# The ground there, as low as it is anywhere round a foot that wide, so none of its edge hangs over a dip.
+static func _footing(at: Vector2, wide: float) -> Vector3:
+	at *= RCRiver.bigger()
+	var low := RCRiver.ground_here(at.x, at.y)
+	for i in 16:
+		var edge := at + Vector2.from_angle(i * TAU / 16.0) * wide
+		low = minf(low, RCRiver.ground_here(edge.x, edge.y))
+	return Vector3(at.x, low, at.y)
 
 ## And each side's base: its reactor, and the shield over that. A team's shield is up until the other one has every tower.
 ## Again is whether it all starts again by itself once somebody's won: a match does that itself.
@@ -508,11 +518,15 @@ func trace(from: Vector3, dir: Vector3, reach: float, shooter: RCRobot) -> Dicti
 func laser_damage(away: float) -> float:
 	return tune.laser_damage * lerpf(1.0, tune.laser_least, clampf((away - tune.laser_near) / (tune.laser_far - tune.laser_near), 0.0, 1.0))
 
-## Whether nothing but robots is in the way from one point to another.
-func clear(from: Vector3, to: Vector3) -> bool:
+## Whether nothing but robots is in the way from one point to another. Past: solid things that don't count.
+func clear(from: Vector3, to: Vector3, past: Array[RID] = []) -> bool:
 	_ray.from = from
 	_ray.to = to
-	return get_world_3d().direct_space_state.intersect_ray(_ray).is_empty()
+	_ray.exclude = past
+	var fine := get_world_3d().direct_space_state.intersect_ray(_ray).is_empty()
+	if past:
+		_ray.exclude = []
+	return fine
 
 ## Whether a robot's there to be seen, and within so many radians of the middle of a view.
 func in_view(view: Transform3D, robot: RCRobot, within: float) -> bool:

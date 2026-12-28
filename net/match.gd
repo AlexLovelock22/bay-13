@@ -560,12 +560,14 @@ func _strike(type: int, from: Vector3, dir: Vector3, number: int, seen: float, b
 # The cell of a tower or reactor it hits, if there's nothing solid or a shield in the way. Robots are never in it: whoever fired saw them elsewhere.
 func _strike_tower(from: Vector3, dir: Vector3, reach: float, by: RCRobot) -> Dictionary:
 	var best := {}
+	var floating: Array[RID] = [] # what turns round them isn't in the way: it's not quite the same way round for whoever fired
 	for one in arena.cells:
+		floating.append_array(one.floating())
 		var struck := one.raycast(from, dir, reach)
 		if struck:
 			best = struck
 			reach = struck.distance
-	if not best or not arena.clear(from, best.position - dir * minf(0.3, best.distance)):
+	if not best or not arena.clear(from, best.position - dir * minf(0.3, best.distance), floating):
 		return {}
 	return {} if arena.shields.any(func(shield: RCShield) -> bool: return not shield.raycast(from, dir, reach, by).is_empty()) else best
 

@@ -25,6 +25,18 @@ const BURSTS := 6 # crystals gone at once that get sparks and bits: more than th
 const DROPS := 64 # that can be falling at once
 const DROP_LIFE := 1.6 # seconds
 
+## Pieces that float round it, turning together: what's drawn, and what's solid.
+class Spin:
+	var drawn := Node3D.new()
+	var solid := AnimatableBody3D.new()
+	var still: Transform3D # how it is before it's turned about its own up
+	var wide := 1.0 # how much wider its pieces are than they're modelled, for room inside
+	var turn: float # seconds it takes to go round. Less than 0: the other way
+
+	## By the time of day, so that it's the same way round on every computer, or near enough.
+	func now() -> Transform3D:
+		return still * Transform3D(Basis(Vector3.UP, fposmod(Time.get_unix_time_from_system() / turn, 1.0) * TAU), Vector3.ZERO)
+
 signal hurt_by(who: RCRobot, amount: float, where: Vector3)
 
 var led := false # a server decides what happens to it, and says (hear)
@@ -36,11 +48,13 @@ var high := 1.0 # metres up to the core
 var out := 1.0 # from there to the middle of an outer crystal
 var size := 1.0 # of a crystal, from its middle to about its corners
 var top := 1.0 # metres up to the highest of what holds them
+var times := 1.0 # how many times bigger than it's modelled all of it is
 var places: PackedVector3Array # where each crystal is from the core, the inner ones first
 var _holders: Array[PackedInt32Array] = [] # the inner ones each one holds on to. None: it's an inner one
 var _fx: RCStage
 var _quiet := 1e6 # seconds since it was last hurt
 var _solid := StaticBody3D.new()
+var _spins: Array[Spin] = []
 var _whole := -1.0 # how much of it there is, or -1 if that has to be added up again
 var _core: ShaderMaterial
 var _lamp: ShaderMaterial # the lights on what holds them
@@ -57,12 +71,13 @@ static var _mesh: ArrayMesh
 static var _pieces := {}
 static var _hulls := {}
 
-func _init(stage: RCStage, whose: int, each: float, tier: int, round_: float, deep: float, apart: float) -> void:
+func _init(stage: RCStage, whose: int, each: float, tier: int, round_: float, deep: float, apart: float, times_: float) -> void:
 	_fx = stage
+	times = times_
 	team = whose
 	_whose = whose
-	out = round_
-	_lay_out(deep, apart)
+	out = round_ * times
+	_lay_out(deep * times, apart * times)
 	most = roundf(each * pow(STRONGER, tier - 1))
 	health.resize(places.size())
 	health.fill(most)
@@ -98,18 +113,42 @@ func _lay_out(deep: float, apart: float) -> void:
 
 # --- What it looks like, and what robots bump into ---
 
-## A piece of what holds them up, there (from its foot). Painted is which textures it has.
-func _piece(called: String, at: Transform3D, painted: String) -> void:
-	at = Transform3D(ALONG) * at
+## Somewhere to put pieces that float round the core, leaning this much, and go round once in so many seconds.
+func _spin(lean: float, up: float, turn: float) -> Spin:
+	var spin := Spin.new()
+	spin.still = Transform3D(ALONG * Basis(Vector3.RIGHT, lean), Vector3(0, up * times, 0))
+	spin.turn = turn
+	spin.solid.sync_to_physics = false
+	spin.solid.collision_layer = RCRobot.WORLD_LAYER
+	spin.solid.collision_mask = 0
+	spin.solid.transform = spin.now()
+	add_child(spin.solid)
+	add_child(spin.drawn)
+	_spins.append(spin)
+	return spin
+
+## What's solid of the pieces that turn, for looking past.
+func floating() -> Array[RID]:
+	var all: Array[RID] = []
+	for spin in _spins:
+		all.append(spin.solid.get_rid())
+	return all
+
+## A piece of what holds them up, there (from its foot, as it's modelled), or of what turns, from the middle of that. Painted is which textures it has.
+func _piece(called: String, at: Transform3D, painted: String, on: Spin = null) -> void:
+	var big := times * (on.wide if on else 1.0)
+	if not on:
+		at = Transform3D(ALONG) * at
+	at.origin *= big
 	if _hulls.is_empty():
 		_hulls = JSON.parse_string(FileAccess.get_file_as_string(SOLID))
 	for numbers: Array in _hulls[called]:
 		var points := PackedVector3Array()
 		for k in range(0, numbers.size(), 3):
-			points.append(Vector3(numbers[k], numbers[k + 1], numbers[k + 2]))
+			points.append(Vector3(numbers[k], numbers[k + 1], numbers[k + 2]) * big) # not by its transform: shapes mustn't be scaled
 		var shape := ConvexPolygonShape3D.new()
 		shape.points = points
-		RCRobot.add_shape(_solid, shape, at)
+		RCRobot.add_shape(on.solid if on else _solid, shape, at)
 	if not _fx.draws:
 		return
 	if _pieces.is_empty():
@@ -121,14 +160,15 @@ func _piece(called: String, at: Transform3D, painted: String) -> void:
 		_lamp = _light(2.2)
 	var node := MeshInstance3D.new()
 	node.mesh = _pieces[called]
-	node.transform = at
+	node.transform = at.scaled_local(Vector3.ONE * big)
 	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	for i in node.mesh.get_surface_count():
 		node.set_surface_override_material(i, _lamp if node.mesh.surface_get_material(i).resource_name == "GLOW" else RCProps.look(painted, RCProps.PALE))
-	add_child(node)
+	(on.drawn if on else self).add_child(node)
 
-## The core, this big, and the crystals round it.
+## The core, this big as it's modelled, and the crystals round it.
 func _ball(big: float) -> void:
+	big *= times
 	var ball := SphereShape3D.new()
 	ball.radius = big
 	RCRobot.add_shape(_solid, ball, Transform3D(Basis(), Vector3(0, high, 0)))
@@ -395,12 +435,13 @@ func _heard(_from: int, _gone: int) -> void:
 func _lost(_gone: int, _by: int) -> void:
 	pass
 
-## A plasma shell going off near it.
+## A plasma shell going off near it. One that strikes it reaches as many crystals however big it's made.
 func blast(where: Vector3, radius: float, amount: float, by: RCRobot, struck := -1, direct := 0.0) -> int:
 	if not is_by(where, radius):
 		return -1
 	var hits := {}
 	if struck >= 0:
+		radius *= times
 		hits[struck] = direct * DIRECT
 	for i in health.size():
 		var off := maxf(where.distance_to(cell_at(i)) - size, 0.0)
@@ -439,11 +480,15 @@ func _grow(i: int) -> void:
 ## Every physics step.
 func step(delta: float) -> void:
 	_quiet += delta
+	for spin in _spins:
+		spin.solid.transform = spin.now()
 
 ## Every frame.
 func draw(delta: float) -> void:
 	if not _drawn:
 		return
+	for spin in _spins:
+		spin.drawn.transform = spin.now()
 	var tint := colour()
 	var power := _brightness()
 	_look.set_shader_parameter("tint", tint)

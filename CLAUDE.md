@@ -62,7 +62,8 @@ Just finished, and the newest things to break:
 - **Moving things about the yard**: containers, drums, scrap, boulders and rock ledges are in `maps/yard_layout.json`, not in code (`RCYard.things`), and the player moves them in
   the test area with E (`build/mover.gd`), and gets more from the prop case, Q (`build/prop_case.gd`). L has sliders for the ground, grass, stones and bushes (`build/yard_look.gd`),
   kept in `maps/yard_look.json`: that's the player's own work too. Moving a base takes more: `base` in `RCRiver.SITES`,
-  `RCArena.REACTOR`, and `ROADS`, `WORN` and `PATHS` in `build/yard.gd`, then `Update yard.bat`. Don't overwrite that file: it's the player's work. `Update yard.bat` afterwards makes the grass, stones and shadows go by it.
+  `RCArena.REACTOR`, and `ROADS`, `WORN` and `PATHS` in `build/yard.gd`, then `Update yard.bat`. The towers, and how big each
+  is, are in `RCArena.TOWERS`, and how big the reactors are is `TIMES` in `build/reactor.gd`: those want `Update yard.bat` too. Don't overwrite that file: it's the player's work. `Update yard.bat` afterwards makes the grass, stones and shadows go by it.
 - **Bots** (`net/wanderer.gd`): `STYLES` says how far off each gun likes to fight and whether it hides to reload. They find their way by a map of
   everywhere robots can drive (`net/ways.gd`), worked out from what's solid when it's first needed, so moving things about needs nothing more. Its `ROOM`
   can't be more than 6, or there's no way through the ship. After any change, `tools/watch_bots.gd` has them fight 6 a side without a picture, and says how often

@@ -1,6 +1,6 @@
 class_name RCTower
 extends RCCells
-## A tower to fight over, held up in a wide dish. Get rid of every crystal and they grow back in your team's colour. One that's left alone for a
+## A tower to fight over, under a wide dish that floats round it, turning. Get rid of every crystal and they grow back in your team's colour. One that's left alone for a
 ## while mends itself. WORK IN PROGRESS: see build/cells.gd.
 
 const HEALTH := 110.0 # each crystal's in a tier 1 match
@@ -10,6 +10,8 @@ const MEND := 1.5 # between one lot of crystals growing back and the next
 const LOTS := 12 # that it takes for all of them
 
 const PAINT := "FUSIONTOWER"
+const TURN := 18.0 # seconds the dish takes to go round
+const FOOT := 2.7 # metres from its middle to its foot's edge, before that
 const DISH := 12.1 # metres up to the middle of it, as in tools/make_arena.py
 
 signal taken(from: int) # which team had it
@@ -20,19 +22,19 @@ var _growing := 0.0 # seconds left of it
 var _mend_in := 0.0
 var _broken := [0, 0] # how many crystals each team has shot out, while nobody has it
 
-func _init(stage: RCStage, letter_: String, called_: String, tier: int, whose := NOBODY) -> void:
-	super(stage, whose, HEALTH, tier, 2.7, 0.86, 0.96)
+func _init(stage: RCStage, letter_: String, called_: String, tier: int, big: float, whose := NOBODY) -> void:
+	super(stage, whose, HEALTH, tier, 2.7, 0.86, 0.96, big)
 	letter = letter_
 	called = called_
-	high = 8.2
-	size = 0.5
-	top = 15.1
+	high = 8.2 * big
+	size = 0.5 * big
+	top = 15.1 * big
 
 func _ready() -> void:
 	_piece("TowerFoot", Transform3D(), PAINT)
+	var dish := _spin(0.0, DISH, TURN)
 	for half: Basis in [Basis(), ROUND_]:
-		_piece("TowerArm", Transform3D(half), PAINT)
-		_piece("TowerDish", Transform3D(half, Vector3(0, DISH, 0)), PAINT)
+		_piece("TowerDish", Transform3D(half), PAINT, dish)
 	_ball(1.25)
 
 func is_safe() -> bool:
@@ -54,7 +56,7 @@ func _heard(from: int, _gone: int) -> void:
 
 func _change_hands(from: int) -> void:
 	_growing = GROW
-	_fx.explosion(middle(), 5.0, colour())
+	_fx.explosion(middle(), 5.0 * times, colour())
 	_fx.sound("rail_reload", 0, middle(), 1.0, 40.0, 260.0, 0.0, 0, null, 0.7)
 	taken.emit(from)
 
