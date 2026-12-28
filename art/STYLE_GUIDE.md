@@ -58,7 +58,7 @@ Model it if it changes the outline or is bigger than about 1 cm. Otherwise put i
 3. 5-9 main forms and one signature feature.
 4. The moving parts visible, with the pivots marked.
 5. Materials easy to tell apart: paint, dark metal, glow.
-6. Scale. One block is 0.5 m. Weapons stand on one block and the gun must stay inside a 1.25 m radius (1.5 m for the rail gun).
+6. Scale. One block is 0.5 m. Weapons stand on one block and the gun must stay inside a 1.25 m radius (2 m for the rail gun).
 
 **Not needed:** exact bolts, readable small print, backgrounds, effects, matching views down to the last detail.
 
@@ -96,7 +96,7 @@ shared modelling tools. Both guns stand on the plasma's stand: new guns should t
 
 SG-20, the tier 5 SMG: the SG-12 with wide breathers on its sides, made by the same script (`-- smg5`). About 12,700, 2.5K texture, 1.4 mm per pixel.
 SG-12, the tier 4 SMG, for comparison: about 11,000 triangles without the stand, 2K texture, 1.5 mm per pixel.
-RG-16: about 27,500 without the stand, 3K texture, 1.2 mm per pixel.
+RG-16: about 32,000 without the stand, 3K texture, 1.2 mm per pixel.
 SG-01, the tier 1 SMG: about 21,300 with a small stand of its own, 2K texture, 1.3 mm per pixel. `FINE` in `bake_part.py` scales its wear down.
 SG-02, the tier 2 SMG: halfway between the SG-01 and SG-03. About 23,800 with its own stand, 2K texture, 1.3 mm per pixel.
 SG-03, the tier 3 SMG: halfway between the SG-01 and SG-12 in every direction. About 22,500 with its own stand, 2K texture, 1.5 mm per pixel.
@@ -153,27 +153,21 @@ It's tier 4's. The others are made by `tools/make_hovers.py` and `tools/hovers_m
   About 38,000, 2.5K texture.
 - Their sizes and the middles of their discs are in `RCTiers.OWN` (`pad` and `pivot`). A disc's middle is also in `make_hovers.py`, `hovers_markings.py` and `make_parts.py`.
 
-### The thruster (PC-08 wedge thruster)
+### The thrusters (VT-01 to VT-05)
 
-Finished like the wheel and hoverblade. `tools/make_thruster.py` and `tools/thruster_markings.py` make it, then
-`bake_part.py -- thruster` and `make_parts.py`. `tools/make_thruster_sounds.py` makes its roar.
+`tools/make_thrusters.py` makes them all (give it the tier), then `tools/thrusters_markings.py`, `bake_part.py -- thruster1` and so on, and `make_parts.py`.
+After that run `tools/bake_shapes.gd`, for the room they take up. `tools/make_thruster_sounds.py` makes their roar.
 
-- 5 blocks long, 2.6 wide and tall, on a one-block foot that looks right on any side of a robot. It keeps 5 x 3 x 3 cells to itself.
-- The exhaust is the bright end. The intake only has a faint light deep behind its vanes, so you can tell which way it pushes.
-- Three pieces: the body, the nozzle that swings, and one petal drawn eight times. The pivots are in `make_thruster.py`,
-  `make_parts.py` and `THRUSTERS` and `PETAL` in `build/models.gd`.
-- The flame is `build/thruster_flame.gdshader`, on a mesh made in `build/models.gd`.
-- About 13,200 triangles with its petals, 4K texture, 2 mm per pixel.
-
-### The mini thruster (PC-08 baby thruster)
-
-The big one's small sister, not a shrunk copy. `tools/make_minithruster.py` and `tools/minithruster_markings.py` make it, then
-`bake_part.py -- minithruster` and `make_parts.py`.
-
-- 3.5 blocks long, 1.8 wide and tall, on the same one-block foot. It sits inside 4 whole cells from end to end, 2 across and 2 up.
-- The intake is two bright slots, dimmer than the exhaust. The nozzle swings but is all one piece: its plates don't move.
-- It shares the big one's flame, scaled down in `THRUSTERS` in `build/models.gd`.
-- About 8,500 triangles, 3K texture, 2 mm per pixel.
+- A wedge with its corners cut off, corner up: neither square nor round. Its mouth sweeps back, and the lower lip's out in front.
+- Every tier has the same proportions, near enough twice as long as it's wide and high with its fins open: 1.8 blocks long, then 2.5, 3.1, 3.7 and 4.6.
+- Each tier's made differently, not just bigger. VT-01 is a closed pod. VT-02 is in two halves with the works showing between them. VT-03 has scoops along its lower
+  corners and a crest. VT-04 has armour standing off its sides and an air intake on its back. VT-05 is the VT-04 again, with its fins stacked in two layers and lit between.
+- The mount's the same size on all of them, as it goes on one block.
+- Three triangular fins round the nozzle, one of them on top. They're nearly shut at rest and open with speed (`FINS_SHUT` and `FINS_OPEN` in `build/models.gd`).
+- Three pieces: the body, the nozzle, which swings, and one fin, drawn three times. Where they go is in `make_parts.py`, and in `THRUSTERS` in `build/models.gd` (tiers 4 and 5)
+  or `RCTiers.OWN` (the rest). `make_thrusters.py` says what the numbers are.
+- The exhaust is the bright end: the mouth's lit slots are dimmer, so you can tell which way it pushes. The flame is `build/thruster_flame.gdshader`, on a mesh made in `build/models.gd`.
+- 7,000 to 11,300 triangles before slimming. The PC-08 wedge and baby thrusters they replaced are still in `art/`, but the game doesn't use them.
 
 ### The aerorods (PC-08)
 
@@ -270,6 +264,16 @@ the tier, and `bake_part.py -- plasma1` and so on.
 - What says "plasma" at every tier: lit coils in a dark cage, a round drum with its name on, and four flared vents. Lower tiers have fewer and smaller of everything else.
 - Only the gun is each tier's own. It stands on its tier's SMG's stand, so they swing in the same room and share its textures.
 - The PC-12 is the PC-08 with a glowing cell strapped to each side. A gun's tier 5 is its tier 4 with one thing bolted on, and its barrel left alone: the SG-20's is its breathers.
+
+### The other tiers' rail guns (RG-02, RG-03 and RG-20)
+
+The RG-16 is tier 4's, and there's no tier 1. `tools/make_rails.py` makes tiers 2 and 3 (give it the tier) and `tools/make_rail.py -- rail5` tier 5's. Then
+`tools/rails_markings.py`, or `tools/rail_markings.py 5`, and `bake_part.py -- rail2` and so on.
+
+- `LONGER` in both scripts is how much was added to the barrels, one block. They got more coils, teeth and ribs along them at the same spacing: nothing's stretched.
+- What says "rail gun" at every tier: four long rails round a lit coil, a sight on top, and capacitors hanging off its sides: two, three, then four of them.
+- The RG-02 has no fins and the RG-03 one short pair. Both stand on their tier's SMG's stand.
+- The RG-20 is the RG-16 with a second row of capacitors over the first.
 
 ## The tesla blade (TB-20)
 

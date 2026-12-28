@@ -2,13 +2,16 @@
 
     python tools/rail_markings.py      (needs Pillow; then run tools/bake_part.py -- rail)
 
+With 5 after it, the tier 5 one's -> art/rail5_marks.png, rail5_dents.png. Tiers 2 and 3 have rails_markings.py.
+
 Three bands, bottom to top: what's seen from the gun's +side, from its other side, and from above.
 """
-import os
+import os, sys
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
+FIVE = "5" in sys.argv[1:]
 ART = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "art")
-LONG, WIDE = (-0.55, 1.64), 0.60                                         # as in bake_part.py: along the gun, and each band's height
+LONG, WIDE = (-0.55, 2.14), 0.60                                         # as in bake_part.py: along the gun, and each band's height
 MM = 2.5                                                                 # pixels
 W, H = int((LONG[1] - LONG[0]) * 1000 * MM), int(WIDE * 1000 * MM)
 BLACK, CLEAR = (20, 20, 22, 235), (20, 20, 22, 0)
@@ -57,27 +60,30 @@ sides = []
 for flip in (True, False):
     turn = -1 if flip else 1                                             # what comes first as it's read
     ink, dent = band(
-        [[(.600, .30), (.600, .018)], [(.590, -.30), (.590, -.018)], [(1.405, .30), (1.405, .040)], [(1.405, -.30), (1.405, -.040)], [(.850, .30), (.850, .078), (1.295, .078), (1.315, .30)],
+        [[(.600, .30), (.600, .018)], [(.590, -.30), (.590, -.018)], [(1.905, .30), (1.905, .040)], [(1.905, -.30), (1.905, -.040)], [(.850, .30), (.850, .078), (1.795, .078), (1.815, .30)],
          [(.470, .046), (.200, .046)], [(.185, -.05), (.480, -.05)], [(.012, -.30), (.012, -.072)], [(.034, -.072), (.034, .035), (.150, .035)],
          [(-.222, -.06), (-.222, .30)], [(.290, .186), (.385, .186)]],
-        [(1.470, .052, .024, 0), (1.493, .052, .024, 0), (1.470, -.076, .024, 0), (1.493, -.076, .024, 0), (.560, -.050, .014, .012)],
-        [(1.540, .070), (1.540, -.070), (.620, .070), (.515, .048), (.190, .048), (.160, -.065), (.480, -.065), (-.245, .030), (-.245, -.030), (.110, -.070)])
-    place(ink, warning(27, YELLOW), .355 - turn * .115, .080, flip)
-    letter(ink, "HIGH VOLTAGE", 17, .355 + turn * .025, .081, flip)
-    letter(ink, "RG-16", 29, .079, .083, flip, .95)
+        [(1.970, .052, .024, 0), (1.993, .052, .024, 0), (1.970, -.076, .024, 0), (1.993, -.076, .024, 0), (.560, -.050, .014, .012)],
+        [(2.040, .070), (2.040, -.070), (.620, .070), (.515, .048), (.190, .048), (.160, -.065), (.480, -.065), (-.245, .030), (-.245, -.030), (.110, -.070)])
+    if FIVE:                                                             # its second row of capacitors is where the others have a warning
+        letter(ink, "RG-20", 27, .050, .083, flip, .95)
+    else:
+        place(ink, warning(27, YELLOW), .355 - turn * .115, .080, flip)
+        letter(ink, "HIGH VOLTAGE", 17, .355 + turn * .025, .081, flip)
+        letter(ink, "RG-16", 29, .079, .083, flip, .95)
     place(ink, warning(34, ORANGE), -.101 - turn * .040, -.015, flip)
     letter(ink, "DANGER", 13, -.101 + turn * .016, -.015, flip, 1.3)
-    letter(ink, "LINEAR ACCELERATOR", 12, 1.09, .070, flip)
-    letter(ink, "RG-16", 15, .325, .236, flip)
+    letter(ink, "LINEAR ACCELERATOR", 12, 1.34, .070, flip)
+    letter(ink, "RG-20" if FIVE else "RG-16", 15, .325, .236, flip)
     sides.append((ink, dent))
-above = band([[(.600, k * a) for a in (.0, .30)] for k in (1, -1)] + [[(1.405, k * a) for a in (.0, .30)] for k in (1, -1)]
+above = band([[(.600, k * a) for a in (.0, .30)] for k in (1, -1)] + [[(1.905, k * a) for a in (.0, .30)] for k in (1, -1)]
              + [[(.034, k * a) for a in (.0, .075)] for k in (1, -1)] + [[(-.02, k * .155), (-.222, k * .155)] for k in (1, -1)]
              + [[(.290, k * a) for a in (0, .05)] for k in (1, -1)] + [[(-.222, k * a) for a in (.0, .30)] for k in (1, -1)],
-             [(f, k * .034, k * .026, 0) for k in (1, -1) for f in (1.420, 1.397)] + [(f, k * .118, k * .016, 0) for k in (1, -1) for f in (.060, .036)],
+             [(f, k * .034, k * .026, 0) for k in (1, -1) for f in (1.920, 1.897)] + [(f, k * .118, k * .016, 0) for k in (1, -1) for f in (.060, .036)],
              [(f, k * s) for k in (1, -1) for f, s in ((.625, .055), (.515, .060), (.190, .060), (.105, .075), (-.205, .062), (-.205, .105), (.395, .036))])
 sheet_parts = (above, sides[1], sides[0])                                # images start at the top
 for name, n, mode in (("marks", 0, "RGBA"), ("dents", 1, "L")):
     sheet = Image.new(mode, (W, H * 3))
     for i, b in enumerate(sheet_parts):
         sheet.paste(b[n], (0, H * i))
-    sheet.save(os.path.join(ART, "rail_%s.png" % name))
+    sheet.save(os.path.join(ART, "rail%s_%s.png" % ("5" if FIVE else "", name)))

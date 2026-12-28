@@ -6,14 +6,20 @@
     blender -b --python tools/make_parts.py -- "<RC26>/SourceArt"   into parts/parts.glb
 
 To change the model by hand, edit the .blend and run only the last two.
+
+With `-- rail5` it makes the tier 5 one instead, the RG-20: the same gun with a second row of capacitors over the first -> art/rail5.blend.
+Tiers 2 and 3 are in make_rails.py.
 """
 import math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import part_kit
 from part_kit import *
 
+CELLS = "rail5" in sys.argv                                                # the tier 5 one
+
 HINGE = (-0.10, 0.375)  # the stand's, as in make_plasma.py
 AXIS = 0.205            # the barrel's height above the hinge
+LONGER = .50            # how much longer the barrel is than it first was: a block. It has more of everything along it, so nothing's stretched
 part_kit.lift = AXIS
 
 
@@ -23,6 +29,11 @@ def prism(f0, f1, ring, mat, bevel=.004, side=True, f0_low=None, f1_low=None):
     hull([(g if g is not None and u < low + .001 else f, s, u) for f, g in ((f0, f0_low), (f1, f1_low)) for s, u in ring], mat, bevel, side)
 
 
+def ahead(profile):
+    """What's at the muzzle, moved along with it."""
+    return [(f + LONGER, r) for f, r in profile]
+
+
 def octagon(half_s, half_u, corner):
     return [(a * s, b * u) for a in (-1, 1) for b in (-1, 1) for s, u in ((half_s, half_u - corner), (half_s - corner, half_u))]
 
@@ -30,30 +41,30 @@ def octagon(half_s, half_u, corner):
 # ---------------------------------------------------------------- barrel: four armoured rails with the lit core between them
 for a in (1, -1):
     for b in (1, -1):
-        hull([(f, a * s, b * u) for f in (.505, 1.5600) for s, u in ((.020, .092), (.068, .092), (.099, .061), (.099, .013), (.066, .013), (.020, .062))], "SHELL", .004)
+        hull([(f, a * s, b * u) for f in (.505, 1.5600 + LONGER) for s, u in ((.020, .092), (.068, .092), (.099, .061), (.099, .013), (.066, .013), (.020, .062))], "SHELL", .004)
         rail = part_kit.pieces[-1]
-        cut(rail, lambda: hull([(f, a * s, u) for s in (.03, .13) for f, u in ((.800, -.016), (.800, .016), (.830, .035), (1.4100, .035), (1.4450, .016), (1.4450, -.016), (1.4100, -.035), (.830, -.035))], "TRIM", 0))
-        hull([(f, a * s, b * u) for f, d in ((1.5530, 0), (1.5810, .0), (1.5870, .006)) for s, u in ((.032, .086 - d), (.064, .086 - d), (.093 - d, .058), (.093 - d, .032), (.066, .032), (.032, .062))], "FRAME", .003)
-lathe([(.815, .0125), (1.4350, .0125)], 12, "GLOW")                        # a thin hot line inside a coil cage
-for i in range(26):
-    f = .834 + i * .0234
+        cut(rail, lambda: hull([(f, a * s, u) for s in (.03, .13) for f, u in ((.800, -.016), (.800, .016), (.830, .035), (1.4100 + LONGER, .035), (1.4450 + LONGER, .016), (1.4450 + LONGER, -.016), (1.4100 + LONGER, -.035), (.830, -.035))], "TRIM", 0))
+        hull([(f + LONGER, a * s, b * u) for f, d in ((1.5530, 0), (1.5810, .0), (1.5870, .006)) for s, u in ((.032, .086 - d), (.064, .086 - d), (.093 - d, .058), (.093 - d, .032), (.066, .032), (.032, .062))], "FRAME", .003)
+lathe([(.815, .0125), (1.4350 + LONGER, .0125)], 12, "GLOW")                        # a thin hot line inside a coil cage
+for i in range(47):
+    f = .834 + i * .0236
     lathe([(f - .0045, .016), (f - .0045, .029), (f - .002, .033), (f + .002, .033), (f + .0045, .029), (f + .0045, .016)], 16, "GLOW" if i % 2 else "FRAME")
 for k in (1, -1):                                                        # toothed bars along the window's edges
-    hull([(f, s, k * u) for f in (.82, 1.4350) for s in (-.062, .062) for u in (.029, .060)], "FRAME", .003)
-    for i in range(10):
-        f = .868 + i * .057
+    hull([(f, s, k * u) for f in (.82, 1.4350 + LONGER) for s in (-.062, .062) for u in (.029, .060)], "FRAME", .003)
+    for i in range(19):
+        f = .868 + i * .0563
         box(f, 0, k * .029, (.020, .118, .009), "STEEL", .002)
-lathe([(1.4300, .03), (1.4300, .052), (1.4550, .058), (1.5200, .058), (1.5270, .052), (1.5270, .03)], 32, "FRAME")    # the muzzle
-lathe([(1.5200, .038), (1.5200, .060), (1.5430, .060), (1.5470, .055), (1.5470, .046), (1.5330, .042), (1.5330, 0)], 32, "STEEL")
-lathe([(1.5340, .0455), (1.5415, .0445), (1.5415, .0360), (1.5340, .0350)], 32, "GLOW")
-lathe([(1.5340, .0350), (1.5395, .0340), (1.5395, .0270), (1.5340, .0250), (1.5340, 0)], 32, "TRIM")
-lathe([(1.5345, .0150), (1.5390, .0120), (1.5400, 0)], 20, "GLOW")
+lathe(ahead([(1.4300, .03), (1.4300, .052), (1.4550, .058), (1.5200, .058), (1.5270, .052), (1.5270, .03)]), 32, "FRAME")    # the muzzle
+lathe(ahead([(1.5200, .038), (1.5200, .060), (1.5430, .060), (1.5470, .055), (1.5470, .046), (1.5330, .042), (1.5330, 0)]), 32, "STEEL")
+lathe(ahead([(1.5340, .0455), (1.5415, .0445), (1.5415, .0360), (1.5340, .0350)]), 32, "GLOW")
+lathe(ahead([(1.5340, .0350), (1.5395, .0340), (1.5395, .0270), (1.5340, .0250), (1.5340, 0)]), 32, "TRIM")
+lathe(ahead([(1.5345, .0150), (1.5390, .0120), (1.5400, 0)]), 20, "GLOW")
 for k in (1, -1):                                                        # brackets over and under it
-    hull([(f, s, k * u) for f, u in ((1.4350, .080), (1.4530, .114), (1.5390, .114), (1.5610, .080)) for s in (-.056, .056)], "FRAME", .005)
-    hull([(f, s, k * u) for f, u in ((1.4670, .10), (1.4710, .118), (1.5250, .118), (1.5290, .10)) for s in (-.030, .030)], "TRIM", .002)
-hull([(f, s, u) for f in (.50, 1.4450) for s in (-.026, .026) for u in (.040, .066)], "TRIM", 0)   # the ribbed bar showing through the top slot
-for i in range(21):
-    f = .715 + i * .0345
+    hull([(f + LONGER, s, k * u) for f, u in ((1.4350, .080), (1.4530, .114), (1.5390, .114), (1.5610, .080)) for s in (-.056, .056)], "FRAME", .005)
+    hull([(f + LONGER, s, k * u) for f, u in ((1.4670, .10), (1.4710, .118), (1.5250, .118), (1.5290, .10)) for s in (-.030, .030)], "TRIM", .002)
+hull([(f, s, u) for f in (.50, 1.4450 + LONGER) for s in (-.026, .026) for u in (.040, .066)], "TRIM", 0)   # the ribbed bar showing through the top slot
+for i in range(36):
+    f = .715 + i * .034
     hull([(f + a + s * .5, s, u) for a in (-.0055, .0055) for s in (-.0195, .0195) for u in (.06, .078)], "STEEL", .0015)
 # Behind the window: collars, then a strap round everything.
 lathe([(.690, .03), (.690, .060), (.712, .060), (.716, .052), (.742, .052), (.746, .058), (.764, .058), (.768, .050), (.786, .050), (.790, .056), (.806, .056), (.822, .044), (.822, .03)], 32, "FRAME")
@@ -195,5 +206,19 @@ for k in (1, -1):
     tube(curve([(-.205, k * .120, -.105), (-.218, k * .130, -.170), (-.170, k * .138, -.222), (-.098, k * .132, -.232), (-.040, k * .120, -.205)], 4), .0115, 8, "RUBBER")
     tube(curve([(-.150, k * .100, -.105), (-.158, k * .108, -.150), (-.125, k * .112, -.185), (-.080, k * .112, -.190), (-.035, k * .110, -.170)], 4), .0085, 8, "RUBBER")
     tube(curve([(.180, k * .060, -.112), (.172, k * .066, -.165), (.130, k * .080, -.205), (.080, k * .095, -.212), (.030, k * .100, -.190)], 4), .0085, 8, "RUBBER")
-finish("RailTurret", at((HINGE[0], 0, HINGE[1])) - Vector((0, 0, AXIS)))
-save("rail.blend")
+if CELLS:                                                                # a second row of capacitors, over the first
+    UP = Vector((0, .80, .60)).normalized()
+    for f in (.215, .305, .395):
+        top = Vector((f, .070, .046))
+        for k in (1, -1):
+            def place(a, x, y):
+                p = top + UP * a + Vector((1, 0, 0)) * x + Vector((0, -UP.z, UP.y)) * y
+                return (p.x, p.y * k, p.z)
+            lathe([(0, .030), (.012, .036), (.030, .036), (.032, .0335), (.040, .0335), (.042, .036), (.108, .036), (.110, .0335), (.118, .0335), (.120, .036), (.128, .036), (.134, .031), (.134, .0235), (.130, .0225), (.130, 0)], 18, "FRAME", place=place)
+            for a in (.0625, .1105):
+                lathe([(a, .0355), (a, .0372), (a + .007, .0372), (a + .007, .0355)], 18, "GLOW", place=place)
+            lathe([(.128, .0225), (.1325, .0222), (.1325, .0145), (.128, .014)], 18, "GLOW", place=place)
+            lathe([(.128, .0135), (.1335, .0120), (.1335, 0)], 10, "STEEL", place=place)
+    hull([(f, s, u) for f in (.172, .438) for s, u in ((.090, .098), (.118, .098), (.140, .070), (.140, .044), (.105, .044))], "FRAME", .004, True)
+finish("Rail5Turret" if CELLS else "RailTurret", at((HINGE[0], 0, HINGE[1])) - Vector((0, 0, AXIS)))
+save("rail5.blend" if CELLS else "rail.blend")

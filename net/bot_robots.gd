@@ -10,8 +10,10 @@ const TOP := Vector3i(0, 0, 1)
 const GUNS := { "smg": Part.LASER, "plasma": Part.PLASMA, "rail": Part.RAIL, "healer": Part.NANO, "tesla": Part.LASER }
 const MOVERS := { "wheels": Part.WHEEL, "hover": Part.HOVER, "legs": Part.LEG }
 const ACCENTS := { "smg": 5, "plasma": 2, "rail": 8, "healer": 4, "tesla": 6 }
-## Where its guns stand. Rail guns need the most room to swing, and this is as near as they can be to each other and to the seat.
+## Where its guns stand.
 const PLACES: Array[Vector3i] = [Vector3i(4, -3, 1), Vector3i(4, 3, 1), Vector3i(-4, -3, 1), Vector3i(-4, 3, 1), Vector3i(-7, 0, 4), Vector3i(0, -4, 1), Vector3i(0, 4, 1)]
+## And rail guns, which need the most room to swing: tier 4's and 5's can't be any nearer to each other than this.
+const RAIL_PLACES: Array[Vector3i] = [Vector3i(5, -3, 1), Vector3i(5, 3, 1), Vector3i(-5, -3, 1), Vector3i(-5, 3, 1), Vector3i(-9, 0, 4), Vector3i(0, -5, 1), Vector3i(0, 5, 1)]
 ## A team of six, in the order they're wanted: whichever a team's short of first joins it next, so with players in it there are fewer of the last.
 ## Rail guns start at tier 2, nano healers and legs at 3 and tesla blades at 4.
 const TEAMS := [
@@ -46,7 +48,8 @@ static func plan(named: String, tier: int) -> RCDesign:
 	var does := named.get_slice("_", 0)
 	var d := RCDesign.new()
 	d.paint(ACCENTS[does])
-	_chassis(d, tier > 1)
+	var places := RAIL_PLACES if does == "rail" else PLACES
+	_chassis(d, tier > 1, places[4].x, places[6].y)
 	for x: int in [-4, 4]:
 		for y: int in [-1, 1]:
 			_put(d, Vector3i(x, y * 3, -2), MOVERS[named.get_slice("_", 1)], Vector3i(0, y, 0))
@@ -56,24 +59,24 @@ static func plan(named: String, tier: int) -> RCDesign:
 			_put(d, Vector3i(6, 0, z), Part.TESLA, FORWARD)
 	else:
 		_fill(d, Vector3i(6, -2, 0), Vector3i(6, 2, 0), Part.WEDGE)
-	for place in PLACES.slice(0, 4) if does == "tesla" else PLACES:
+	for place in places.slice(0, 4) if does == "tesla" else places:
 		_put(d, place, GUNS[does])
 	return d
 
 # Long and flat, with a pad at each corner over what moves it, so that it's no wider than it has to be, an arm out at each side and a fin at the
 # back, for a gun each. Three decks, but a tier 1 robot with this many guns can only have so many blocks, so all it has of the lower two is what
-# holds the wheels.
-static func _chassis(d: RCDesign, whole: bool) -> void:
+# holds the wheels. The fin's at x = back, and the arms reach out to y = wide.
+static func _chassis(d: RCDesign, whole: bool, back: int, wide: int) -> void:
 	_fill(d, Vector3i(-5, -2, -2 if whole else 0), Vector3i(5, 2, 0))
 	for y: int in [-3, 3]:
 		for x: int in [-4, 4]:
 			_fill(d, Vector3i(x - 1, y, 0), Vector3i(x + 1, y, 0))
 			if not whole:
 				_fill(d, Vector3i(x, y - signi(y), -2), Vector3i(x, y - signi(y), -1))
-		_put(d, Vector3i(0, y, 0), Part.CUBE)
-		_put(d, Vector3i(0, y + signi(y), 0), Part.CUBE)
-	_fill(d, Vector3i(-7, 0, 0), Vector3i(-6, 0, 0))
-	_fill(d, Vector3i(-7, 0, 1), Vector3i(-7, 0, 3))
+		for out in range(3, wide + 1):
+			_put(d, Vector3i(0, signi(y) * out, 0), Part.CUBE)
+	_fill(d, Vector3i(back, 0, 0), Vector3i(-6, 0, 0))
+	_fill(d, Vector3i(back, 0, 1), Vector3i(back, 0, 3))
 
 static func _fill(d: RCDesign, from: Vector3i, to: Vector3i, part := Part.CUBE) -> void:
 	for x in range(from.x, to.x + 1):

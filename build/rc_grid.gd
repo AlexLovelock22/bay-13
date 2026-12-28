@@ -35,7 +35,7 @@ const WEAPON_MAX_PITCH := 90.0
 ## How big that ball is, from its middle, in cells: the one number to change to let parts nearer a gun or keep them further off. Nothing that
 ## touches it can be placed, and nothing else about the gun matters. A gun with a small one can still clip parts higher than its base, as it only
 ## lifts over lower ones (RCAimLimits). A tier can have its own (reach in RCTiers.OWN). F4 shows it. Saved robots keep parts that are in the way.
-const WEAPON_REACH := { Part.LASER: 2.2, Part.PLASMA: 1.9, Part.RAIL: 3.0, Part.NANO: 2.2 }
+const WEAPON_REACH := { Part.LASER: 2.2, Part.PLASMA: 1.9, Part.RAIL: 4.0, Part.NANO: 2.2 }
 ## The ring drawn round a gun, where that isn't the same. The nano healer's shows how far it really swings, but parts can go as near as to an SMG.
 const WEAPON_RING := { Part.NANO: 2.5 }
 ## A walker leg's joints as it stands: how far out from the middle of its cell and how far up, in metres (tools/leg_rig.py).
@@ -49,7 +49,7 @@ const LEG_SOLE := -1.1214
 ## along (RCMotion) goes by this too, so the arcs of two that are as close as can be just meet.
 const LEG_GAP := 4
 ## A thruster's cells: forward, across, and up from the block it's on. Its own cell is the middle of its underside, where its
-## foot is, one cell square. The big one only fills 2.6 across and up; the mini one 1.8, so two fit side by side in four cells.
+## foot is, one cell square. Those two cells high are as wide, in the middle of three, so they only half fill the outer ones.
 const THRUSTERS := { Part.THRUSTER: Vector3i(5, 3, 3), Part.MINI_THRUSTER: Vector3i(4, 3, 2) }
 ## Aerorods: how many cells each reaches away from what it's on, counting its own. The elbow curves through as many again,
 ## towards its forward. Only their two ends take other parts (rod_ends).
@@ -262,7 +262,7 @@ static func footprint(block: Block) -> Array[Vector3i]:
 						cells.append(block.cell + Vector3i(x, wheel_side(block) * layer, z))
 		Part.THRUSTER, Part.MINI_THRUSTER:
 			var turned := rotation_basis(block.rot)
-			var room: Vector3i = THRUSTERS[block.type]
+			var room := RCTiers.cells(block.kind)
 			for x in room.x:
 				for y in room.y:
 					for z in room.z:
@@ -316,7 +316,7 @@ static func build_mask(block: Block, cell: Vector3i) -> int:
 	var room := RCTiers.room(block.kind)
 	if room:
 		return _room_mask(block, cell - block.cell, room)
-	if block.type == Part.PILOT or block.type == Part.CUBE or block.type == Part.LEG or is_weapon(block.type):
+	if block.type == Part.PILOT or block.type == Part.CUBE or block.type == Part.LEG or is_weapon(block.type) or is_thruster(block.type): # thrusters go by their models (RCShapes)
 		return -1 # all 64 bits (cells outside the footprint are never asked for)
 	var offset := cell - block.cell
 	var size := RCWheelSize.of(block.kind) if block.type == Part.WHEEL else null
@@ -341,12 +341,8 @@ static func build_mask(block: Block, cell: Vector3i) -> int:
 					var across := absf(q.x * out.y - q.y * out.x)
 					var half := pad / 2.0
 					inside = absf(q.x) < half and absf(q.y) < half and across - along < half + 0.499 and across + along < half + 0.749
-				elif block.type == Part.THRUSTER:
-					inside = _in_thruster(inverse * (Vector3(offset) + p))
 				elif is_rod(block.type):
 					inside = _in_rod(block.type, inverse * (Vector3(offset) + p))
-				elif block.type == Part.MINI_THRUSTER:
-					inside = _in_mini_thruster(inverse * (Vector3(offset) + p))
 				else:
 					var l := inverse * p
 					match block.type:
@@ -371,14 +367,6 @@ static func _room_mask(block: Block, offset: Vector3i, room: Array) -> int:
 		_masks[key] = mask
 	return _masks[key]
 
-## Whether a thruster fills a point, in cells from its own: x the way it pushes, z away from the block it's on.
-static func _in_thruster(p: Vector3) -> bool:
-	if p.z < 0.0:
-		return absf(p.x) < 0.5 and absf(p.y) < 0.5 # its foot
-	if p.x < -1.7: # the nozzle, with room to swing
-		return absf(p.y) < 1.2 and absf(p.z - 1.0) < 1.2 and absf(p.y) + absf(p.z - 1.0) < 1.7
-	return absf(p.y) < 1.3 and p.z < 2.1 and 0.755 * absf(p.y) + 0.656 * p.z < 1.95 and 0.349 * p.x + 0.937 * p.z < 2.32
-
 ## Whether a rod fills a point, in cells from its own: a plate at each end, and a beam half a cell across.
 static func _in_rod(type: int, p: Vector3) -> bool:
 	if absf(p.y) > 0.5:
@@ -390,15 +378,6 @@ static func _in_rod(type: int, p: Vector3) -> bool:
 	if p.x > 2.25:
 		return absf(p.z - 2.0) < 0.5
 	return absf(p.y) < 0.25 and absf(ELBOW_MIDDLE.distance_to(Vector2(p.x, p.z)) - ELBOW_RADIUS) < 0.25
-
-static func _in_mini_thruster(p: Vector3) -> bool:
-	if p.z < 0.0:
-		return absf(p.x) < 0.5 and absf(p.y) < 0.5 # its foot
-	if p.x < -1.3: # the nozzle
-		return absf(p.y) < 0.72 and absf(p.z - 0.66) < 0.72
-	if absf(p.y) > 0.75: # the strakes
-		return absf(p.y) < 0.9 and p.x < -0.2 and p.z > 0.2 and p.z < 0.5
-	return p.x < 1.2 + 0.33 * p.z and 0.861 * absf(p.y) + 0.509 * p.z < 1.07 and 0.24 * p.x + 0.971 * p.z < 1.31
 
 ## Whether a wheel ever reaches a point, in cells: x along the robot from the axle, y out from the block it's on, z up.
 ## Counts the tyre steered as far as it goes, and the suspension arms swinging down. Swinging up on a hard bump, the top one can go 10 cm
@@ -422,11 +401,12 @@ static func _in_wheel(p: Vector3, size: RCWheelSize) -> bool:
 			return true
 	return false
 
-## Whether a gun can swing through a point, in cells from the middle of what it sweeps.
+## Whether a gun can swing through a point, in cells from the middle of what it sweeps. Never below the deck it stands on, 1.5 down: long
+## ones would reach a flat deck, but they lift over it (RCAimLimits).
 static func in_sweep(d: Vector3, up: Vector3, slope: float, reach: float) -> bool:
 	var height := d.dot(up)
 	var across := sqrt(maxf(d.length_squared() - height * height, 0.0))
-	return d.length_squared() <= reach * reach and height >= slope * across
+	return d.length_squared() <= reach * reach and height >= maxf(slope * across, -1.5)
 
 ## The middle of a part's model from its own cell, in cells: a wheel's tyre, a hoverblade's pad.
 static func model_offset(block: Block) -> Vector3:
@@ -480,7 +460,7 @@ static func box_of(block: Block) -> AABB:
 			size = Vector3(SEAT)
 			middle = (size - Vector3.ONE) / 2.0
 		Part.THRUSTER, Part.MINI_THRUSTER:
-			var room: Vector3i = THRUSTERS[block.type]
+			var room := RCTiers.cells(block.kind)
 			middle = rotation_basis(block.rot) * Vector3(-0.5 if room.x % 2 == 0 else 0.0, 0, (room.z - 1) / 2.0)
 			size = (rotation_basis(block.rot) * Vector3(room)).abs().round()
 		Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW:
@@ -579,13 +559,6 @@ static func hulls(kind: int, rot: int) -> Array:
 			list.append(_bar(out, Vector2(0.45, 0.5), Vector2(1.76, 1.34), 0.3, 0.12)) # the strut
 			list.append(_bar(out, LEG_KNEE + (LEG_KNEE - LEG_ANKLE) * 0.36, LEG_ANKLE, 0.27, 0.25))
 			list.append(_bar(out, LEG_ANKLE, Vector2(LEG_ANKLE.x, LEG_SOLE), 0.5, 0.5))
-		Part.THRUSTER: # its foot, body and nozzle, facing forward and then turned (tools/make_thruster.py)
-			var main := _box(Vector3(0.35, 0, 1.005), Vector3(2.05, 1.19, 1.065))
-			for side: float in [-1.0, 1.0]:
-				main.append(Plane(Vector3(0, 0.755 * side, 0.656), 1.894))
-			main.append(Plane(Vector3(0.349, 0, 0.937), 2.26))
-			for planes: Array in [_box(Vector3(0, 0, -0.25), Vector3(0.48, 0.48, 0.25)), main, _box(Vector3(-2.09, 0, 1.008), Vector3(0.4, 0.91, 0.91))]:
-				list.append(planes.map(func(plane: Plane) -> Plane: return Plane(b * plane.normal, plane.d)))
 		Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW: # a plate at each end, and the beam between them
 			var far: float = RODS[type] - 1
 			var solids := [_box(Vector3(0, 0, -0.375), Vector3(0.5, 0.5, 0.125))]
@@ -598,16 +571,10 @@ static func hulls(kind: int, rot: int) -> Array:
 				solids.append(_box(Vector3(0, 0, far / 2.0), Vector3(0.19, 0.17, far / 2.0 + 0.3)))
 			for planes: Array in solids:
 				list.append(planes.map(func(plane: Plane) -> Plane: return Plane(b * plane.normal, plane.d)))
-		Part.MINI_THRUSTER: # the same, and its strakes (tools/make_minithruster.py)
-			var main := _box(Vector3(0.07, 0, 0.6), Vector3(1.43, 0.65, 0.7))
-			var strakes := _box(Vector3(-0.65, 0, 0.38), Vector3(0.57, 0.9, 0.06))
-			for side: float in [-1.0, 1.0]:
-				main.append(Plane(Vector3(0, 0.861 * side, 0.509), 1.069))
-				strakes.append(Plane(Vector3(0.336, 0.942 * side, 0), 0.56))
-			main.append(Plane(Vector3(0.24, 0, 0.971), 1.303))
-			main.append(Plane(Vector3(0.95, 0, -0.313), 1.13))
-			for planes: Array in [_box(Vector3(0, 0, -0.28), Vector3(0.48, 0.48, 0.22)), main, strakes, _box(Vector3(-1.66, 0, 0.66), Vector3(0.32, 0.56, 0.56))]:
-				list.append(planes.map(func(plane: Plane) -> Plane: return Plane(b * plane.normal, plane.d)))
+		Part.THRUSTER, Part.MINI_THRUSTER: # as near as makes no odds to the boxes they bump into things with
+			for metres: AABB in RCTiers.own(kind, "thruster", RCModels.THRUSTERS[type]).solid:
+				var box := Transform3D(TO_GODOT.transposed()) * metres
+				list.append(_box(box.get_center() / CELL, box.size / CELL / 2.0).map(func(plane: Plane) -> Plane: return Plane(b * plane.normal, plane.d)))
 		Part.TESLA: # its base, housing and links, and two arms (tools/make_tesla.py)
 			var solids := [_box(Vector3(0, 0, -0.1), Vector3(0.46, 0.46, 0.4)), _box(Vector3(0, 0, 0.8), Vector3(0.46, 1.05, 0.7)), _box(Vector3(0, 0, 1.0), Vector3(0.2, 2.0, 0.22))]
 			for side: float in [-1.0, 1.0]:

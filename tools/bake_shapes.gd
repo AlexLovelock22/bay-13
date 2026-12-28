@@ -51,7 +51,7 @@ func _row(kind: int) -> String:
 	return "\t%d: [Vector3i%s, Vector3i%s, \"%s\"]," % [kind, low, size, Marshalls.raw_to_base64(bits)]
 
 ## The part's triangles as it stands in the bay, three corners each, in cells from the middle of its own cell. A thruster's nozzle
-## is there every way it swings, and a wheel's suspension however far it drops, but its tyre's only as it stands.
+## is there every way it swings, its fins however far they're open, and a wheel's suspension however far it drops, but its tyre's only as it stands.
 func _faces(kind: int) -> Array[PackedVector3Array]:
 	var type := RCTiers.part_of(kind)
 	var offset := Vector3.ZERO # some are beside their cell (RCGrid.model_offset)
@@ -78,9 +78,9 @@ func _faces(kind: int) -> Array[PackedVector3Array]:
 			for swing: float in [-1.0, -0.5, 0.5, 1.0]:
 				var nozzle := Transform3D(Basis(axis, swing * RCRobot.NOZZLE_SWING), info.nozzle)
 				list.append(_turned(RCModels.full[info.model], nozzle))
-				if type == Part.THRUSTER: # open, as they are at rest
-					for k in RCModels.PETALS:
-						list.append(_turned(RCModels.full["ThrusterPetal"], nozzle * Transform3D(Basis(Vector3.BACK, k * TAU / RCModels.PETALS), Vector3.ZERO) * Transform3D(Basis(Vector3.RIGHT, 0.12), RCModels.PETAL)))
+		for open: float in [0.0, 0.25, 0.5, 0.75, 1.0]:
+			for k in RCModels.FINS:
+				list.append(_turned(RCModels.full[info.fin], RCModels.fin(info, k, open)))
 	return list
 
 func _turned(mesh: Mesh, by: Transform3D) -> PackedVector3Array:

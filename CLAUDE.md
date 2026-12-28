@@ -49,6 +49,10 @@ Just finished, and the newest things to break:
   Legs on one side need `LEG_GAP` blocks between them.
 - **SMGs**: tier 1 is quickest and weakest a shot, with the least shake, and each tier's slower and harder. Tier 5 is as slow as they should get.
   Every tier has its own model: SG-01, SG-02, SG-03, SG-12 and SG-20. So do plasma cannons, on the same stands: PC-01, PC-02, PC-03, PC-08 and PC-12.
+  And rail guns, which start at tier 2: RG-02, RG-03, RG-16 and RG-20.
+- **Thrusters**: every tier has its own model, VT-01 to VT-05, and size (`cells` in `RCTiers.OWN`): 2x1x1 blocks, 3x2x2, 4x2x2, 4x2x2 and 5x3x3. The ones 2 across are in
+  line with the block they're on, so they only half fill the cells each side. Tiers 1 to 4 push equally hard but for their tier. Their three fins open with speed
+  (`RCModels.fin`). Run `tools/bake_shapes.gd` after changing one's model.
 - **Wheels** are a different size in every tier (`build/wheel_size.gd`, and `wheel` in `RCTiers.OWN`): tiers 1 and 2 are 2 blocks across and 3 out, tier 3 is
   3 across and 3 out, and 4 and 5 are 3 across and 4 out. They all drive the same; small ones only sit the robot 26 cm lower. `tools/wheel_tiers.py` has the same sizes.
 - **Hoverblades**: every tier has its own model, HB-01 to HB-05. Tiers 1 to 3 are 2x2 blocks (`pad` in `RCTiers.OWN`) and the other two 3x3. All five are in
@@ -79,7 +83,7 @@ Just finished, and the newest things to break:
 
 Agreed, but not started. Ask before starting one:
 
-1. Models for each tier: smaller thrusters for T1 to T3 first, then the other SMGs. Tesla blades could have more arcs with each tier.
+1. Models for each tier: legs, nano healers and tesla blades are left. Tesla blades could have more arcs with each tier.
 2. Balance: nobody's played much with T4 and T5 thrusters, teslas and rails since tiers came in, and they're a good deal stronger.
 3. Speed. The processor is what holds matches back, not the graphics card. In order: drawing on its own thread (`--render-thread separate`
    saved 0.5 to 1.4 ms a frame, but `build/report.gd`'s timing calls stall it, and it needs a long test); the robots' driving and aiming code

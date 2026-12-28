@@ -10,7 +10,7 @@ const Block = RCGrid.Block
 const PIECES := {
 	Part.PILOT: ["PilotSeat"], Part.CUBE: ["Cube"], Part.WEDGE: ["Wedge"], Part.CORNER: ["Corner"], Part.INNER_CORNER: ["InnerCorner"],
 	Part.WHEEL: ["WheelTyre", "WheelSuspension"], Part.HOVER: ["HoverFrame", "HoverRotor"],
-	Part.LEG: ["Leg"], Part.THRUSTER: ["Thruster"], Part.MINI_THRUSTER: ["MiniThruster"],
+	Part.LEG: ["Leg"], Part.THRUSTER: ["Thruster5"], Part.MINI_THRUSTER: ["Thruster4"],
 	Part.ROD_2: ["Rod2"], Part.ROD_3: ["Rod3"], Part.ROD_4: ["Rod4"], Part.ROD_ELBOW: ["RodElbow"],
 	Part.LASER: ["PlasmaBase", "SmgTurret", "PlasmaMount"], Part.PLASMA: ["PlasmaBase", "PlasmaTurret", "PlasmaMount"],
 	Part.RAIL: ["PlasmaBase", "RailTurret", "PlasmaMount"], Part.NANO: ["PlasmaBase", "NanoTurret", "PlasmaMount"],
@@ -18,17 +18,20 @@ const PIECES := {
 }
 ## The walker leg's, each with its origin on the joint it turns on (tools/leg_rig.py). build/legs.gd moves them.
 const DRIVE_LEG := ["LegMount", "LegShoulder", "LegThigh", "LegShin", "LegAnkle", "LegFoot", "LegStrutBody", "LegStrutRod"]
-## The thruster's: the nozzle swings, its eight petals open and close, and the flame is made here (build/thruster_flame.gdshader).
-const DRIVE_THRUSTER := ["ThrusterBody", "ThrusterNozzle", "ThrusterPetal", "ThrusterFlame"]
-const DRIVE_MINI_THRUSTER := ["MiniThrusterBody", "MiniThrusterNozzle", "ThrusterFlame"] # its petals don't move
-## What a thruster's nozzle swings about, how big its flame is, how hard it pushes next to the big one, and the boxes it bumps
-## into things with, all in metres from its own cell (tools/make_thruster.py, make_minithruster.py).
+## How far a thruster's nozzle and its fins' hinges are from its own cell, how big its flame is, how hard it pushes next to the big one, and the boxes
+## it bumps into things with and is hit by, all in metres (tools/make_thrusters.py). hinge is how far out from the thrust line a fin's is, and how far
+## behind the cell. Size is for its sparks and what it blows about. These are tier 5's and tier 4's: RCTiers.OWN has the others.
 const THRUSTERS := {
-	Part.THRUSTER: { nozzle = Vector3(0, 0.504, -0.86), flame = Vector3.ONE, power = 1.0, model = "ThrusterNozzle",
-		solid = [AABB(Vector3(-0.6, -0.03, -1.22), Vector3(1.2, 1.06, 2.4)), AABB(Vector3(-0.24, -0.24, -0.24), Vector3(0.48, 0.24, 0.48))] },
-	Part.MINI_THRUSTER: { nozzle = Vector3(0, 0.33, -0.66), flame = Vector3(0.48, 0.48, 0.60), power = 0.36, model = "MiniThrusterNozzle",
-		solid = [AABB(Vector3(-0.32, -0.04, -0.98), Vector3(0.64, 0.68, 1.68)), AABB(Vector3(-0.24, -0.24, -0.24), Vector3(0.48, 0.20, 0.48))] },
+	Part.THRUSTER: { nozzle = Vector3(0.000, 0.287, -0.699), hinge = Vector2(0.411, 0.718), flame = Vector3(0.914, 0.914, 1.000), power = 1.0, size = 1.0, model = "Thruster5Nozzle", fin = "Thruster5Fin",
+		solid = [AABB(Vector3(-0.432, -0.072, -0.686), Vector3(0.864, 0.508, 1.575)), AABB(Vector3(-0.229, 0.436, -0.686), Vector3(0.457, 0.318, 1.473)),
+			AABB(Vector3(-0.356, -0.072, -1.092), Vector3(0.711, 0.737, 0.406)), AABB(Vector3(-0.24, -0.25, -0.24), Vector3(0.48, 0.12, 0.48))] },
+	Part.MINI_THRUSTER: { nozzle = Vector3(0.000, 0.194, -0.714), hinge = Vector2(0.340, 0.730), flame = Vector3(0.756, 0.756, 0.780), power = 0.36, size = 0.75, model = "Thruster4Nozzle", fin = "Thruster4Fin",
+		solid = [AABB(Vector3(-0.357, -0.103, -0.704), Vector3(0.714, 0.420, 1.302)), AABB(Vector3(-0.189, 0.317, -0.704), Vector3(0.378, 0.263, 1.218)),
+			AABB(Vector3(-0.294, -0.103, -1.040), Vector3(0.588, 0.609, 0.336)), AABB(Vector3(-0.24, -0.25, -0.24), Vector3(0.48, 0.12, 0.48))] },
 }
+const FINS := 3 # round each thruster's nozzle, one of them on top
+const FINS_SHUT := deg_to_rad(-12.0) # how far they lean out, at rest and at full speed
+const FINS_OPEN := deg_to_rad(26.0)
 ## The nano healer's turbine spins, so it's a piece of its own. FAN is its middle, from the hinge (tools/make_nano.py).
 const DRIVE_NANO := ["PlasmaBase", "NanoBody", "NanoFan", "PlasmaMount"]
 const FAN := Vector3(0, 0.185, -0.385)
@@ -37,8 +40,6 @@ const FAN := Vector3(0, 0.185, -0.385)
 const ARCS: Array[Vector3] = [Vector3(1.142, 1.376, 0.054), Vector3(1.498, 1.808, 0.064), Vector3(1.860, 2.334, 0.080)]
 const ARC_HALF := deg_to_rad(34.02)
 const TESLA_GLOW := 1.0 # its lights brighten as it bites (build/blades.gd)
-const PETALS := 8
-const PETAL := Vector3(0, 0.4333, -0.115) # the top petal's hinge, from there
 const LIGHTS := 3.0 # how brightly the lights on guns, wheels and hoverblades shine: 1 is flat, 3 has a soft halo
 const HOVER_GLOW := 1.1 * LIGHTS
 ## The middle of a hoverblade's disc, from the middle of its space: the bracket takes the room behind it (tools/make_hover.py).
@@ -46,7 +47,7 @@ const HOVER_PIVOT := Vector3(0, 0, 0.06)
 ## Too small for anyone to miss their shadows, on a robot that moves.
 ## So are all the pieces of a wheel's suspension.
 const NO_SHADOW := [
-	"PlasmaMount", "PlasmaBase", "Smg1Mount", "Smg1Base", "Smg2Mount", "Smg2Base", "Smg3Mount", "Smg3Base", "HoverRotor", "Hover1Rotor", "Hover2Rotor", "Hover3Rotor", "Hover5Rotor", "Hover5Under", "LegStrutRod", "LegAnkle", "ThrusterPetal", "ThrusterFlame", "NanoFan", "TeslaArcs"]
+	"PlasmaMount", "PlasmaBase", "Smg1Mount", "Smg1Base", "Smg2Mount", "Smg2Base", "Smg3Mount", "Smg3Base", "HoverRotor", "Hover1Rotor", "Hover2Rotor", "Hover3Rotor", "Hover5Rotor", "Hover5Under", "LegStrutRod", "LegAnkle", "ThrusterFlame", "NanoFan", "TeslaArcs"]
 const BEVEL := 0.05 # metres: corners nearer than this are the two sides of one bevel (_with_far)
 const FAR_BLOCK := 0.1 # how wrong Godot should think the simpler blocks are, in metres: on others' robots they take over at about 35 m
 const BLOCKS := ["Cube", "Wedge", "Corner", "InnerCorner"] # these wear by where they are
@@ -57,7 +58,7 @@ const BLOCKS := ["Cube", "Wedge", "Corner", "InnerCorner"] # these wear by where
 const WEAPONS := {
 	Part.PLASMA: { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0, 0.205, 1.0), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 },
 	Part.LASER: { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0.128, 0.185, 1.323), twin = true, base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 },
-	Part.RAIL: { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0, 0.205, 1.585), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 },
+	Part.RAIL: { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0, 0.205, 2.085), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 },
 	Part.NANO: { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0, 0.185, 1.10), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 0.85 }, # brighter as it heals
 }
 const BLUE := Color(0.0, 0.50, 0.72) # the lights on every part
@@ -182,6 +183,9 @@ static func _load_meshes() -> void:
 		SMGTHREESKIN = _skin(preload("res://parts/smg3_color.png"), preload("res://parts/smg3_orm.png"), preload("res://parts/smg3_normal.png")),
 		SMGFIVESKIN = _skin(preload("res://parts/smg5_color.png"), preload("res://parts/smg5_orm.png"), preload("res://parts/smg5_normal.png")),
 		RAILSKIN = _skin(preload("res://parts/rail_color.png"), preload("res://parts/rail_orm.png"), preload("res://parts/rail_normal.png")),
+		RAILTWOSKIN = _skin(preload("res://parts/rail2_color.png"), preload("res://parts/rail2_orm.png"), preload("res://parts/rail2_normal.png")),
+		RAILTHREESKIN = _skin(preload("res://parts/rail3_color.png"), preload("res://parts/rail3_orm.png"), preload("res://parts/rail3_normal.png")),
+		RAILFIVESKIN = _skin(preload("res://parts/rail5_color.png"), preload("res://parts/rail5_orm.png"), preload("res://parts/rail5_normal.png")),
 		WHEELSKIN = _skin(preload("res://parts/wheel_color.png"), preload("res://parts/wheel_orm.png"), preload("res://parts/wheel_normal.png")),
 		WHEELONESKIN = _skin(preload("res://parts/wheel1_color.png"), preload("res://parts/wheel1_orm.png"), preload("res://parts/wheel1_normal.png")),
 		WHEELTWOSKIN = _skin(preload("res://parts/wheel2_color.png"), preload("res://parts/wheel2_orm.png"), preload("res://parts/wheel2_normal.png")),
@@ -195,8 +199,11 @@ static func _load_meshes() -> void:
 		GUNSKIN = _skin(preload("res://parts/buildgun_color.png"), preload("res://parts/buildgun_orm.png"), preload("res://parts/buildgun_normal.png")),
 		SEATSKIN = _skin(preload("res://parts/seat_color.png"), preload("res://parts/seat_orm.png"), preload("res://parts/seat_normal.png")),
 		LEGSKIN = _skin(preload("res://parts/leg_color.png"), preload("res://parts/leg_orm.png"), preload("res://parts/leg_normal.png")),
-		THRUSTERSKIN = _skin(preload("res://parts/thruster_color.png"), preload("res://parts/thruster_orm.png"), preload("res://parts/thruster_normal.png")),
-		MINITHRUSTERSKIN = _skin(preload("res://parts/minithruster_color.png"), preload("res://parts/minithruster_orm.png"), preload("res://parts/minithruster_normal.png")),
+		THRUSTERONESKIN = _skin(preload("res://parts/thruster1_color.png"), preload("res://parts/thruster1_orm.png"), preload("res://parts/thruster1_normal.png")),
+		THRUSTERTWOSKIN = _skin(preload("res://parts/thruster2_color.png"), preload("res://parts/thruster2_orm.png"), preload("res://parts/thruster2_normal.png")),
+		THRUSTERTHREESKIN = _skin(preload("res://parts/thruster3_color.png"), preload("res://parts/thruster3_orm.png"), preload("res://parts/thruster3_normal.png")),
+		THRUSTERFOURSKIN = _skin(preload("res://parts/thruster4_color.png"), preload("res://parts/thruster4_orm.png"), preload("res://parts/thruster4_normal.png")),
+		THRUSTERFIVESKIN = _skin(preload("res://parts/thruster5_color.png"), preload("res://parts/thruster5_orm.png"), preload("res://parts/thruster5_normal.png")),
 		RODSKIN = _skin(preload("res://parts/rod_color.png"), preload("res://parts/rod_orm.png"), preload("res://parts/rod_normal.png")),
 		NANOSKIN = _skin(preload("res://parts/nano_color.png"), preload("res://parts/nano_orm.png"), preload("res://parts/nano_normal.png")),
 		TESLASKIN = _skin(preload("res://parts/tesla_color.png"), preload("res://parts/tesla_orm.png"), preload("res://parts/tesla_normal.png")),
@@ -217,12 +224,14 @@ static func _load_meshes() -> void:
 	for tier in range(1, RCTiers.COUNT + 1):
 		for piece: String in RCWheelSize.of(RCTiers.kind(Part.WHEEL, tier)).pieces + RCTiers.pieces(RCTiers.kind(Part.WHEEL, tier)):
 			glows[piece] = wheel_glow
-	for piece: String in ["PilotSeat", "Leg", "Thruster", "ThrusterBody"] + DRIVE_LEG:
+	for piece: String in ["PilotSeat", "Leg"] + DRIVE_LEG:
 		glows[piece] = glows["WheelTyre"]
-	glows["ThrusterNozzle"] = _nozzle_glow
-	glows["MiniThrusterNozzle"] = _nozzle_glow
-	glows["MiniThruster"] = glowing(Color(0.0, 0.50, 0.72), 1.8) # dimmer: its intake is two whole lit slots
-	glows["MiniThrusterBody"] = glows["MiniThruster"]
+	var slots := glowing(Color(0.0, 0.50, 0.72), 1.8) # dimmer: thrusters have a whole mouth of lit slots
+	for piece: String in ["Thruster1", "Thruster2", "Thruster3", "Thruster4", "Thruster5"]:
+		glows[piece] = slots
+		glows[piece + "Body"] = slots
+		glows[piece + "Fin"] = slots
+		glows[piece + "Nozzle"] = _nozzle_glow
 	var faint := glowing(Color(0.0, 0.50, 0.72), 0.9) # a robot can have dozens
 	for piece: String in ["Rod2", "Rod3", "Rod4", "RodElbow"]:
 		glows[piece] = faint
@@ -240,6 +249,8 @@ static func _load_meshes() -> void:
 	glows["Plasma2Turret"] = glows["PlasmaTurret"]
 	glows["Plasma3Turret"] = glows["PlasmaTurret"]
 	glows["Plasma5Turret"] = glows["PlasmaTurret"]
+	for piece: String in ["Rail2Turret", "Rail3Turret", "Rail5Turret"]:
+		glows[piece] = glows["RailTurret"]
 	_nano_glow = glows["NanoTurret"]
 	glows["NanoBody"] = _nano_glow
 	glows["NanoFan"] = _nano_glow
@@ -453,7 +464,10 @@ static func _color_glow(glow: StandardMaterial3D, color: Color) -> void:
 
 # Whether the lights of a model are ones each robot has to itself.
 static func _has_own(model: String) -> bool:
-	return model.begins_with("Hover") or model in ["ThrusterNozzle", "MiniThrusterNozzle", "NanoBody", "NanoFan", "TeslaBlade"]
+	return model.begins_with("Hover") or _is_nozzle(model) or model in ["NanoBody", "NanoFan", "TeslaBlade"]
+
+static func _is_nozzle(model: String) -> bool:
+	return model.ends_with("Nozzle") # only thrusters have one
 
 func _mesh(model: String) -> Mesh:
 	if not hostile or _has_own(model):
@@ -485,7 +499,7 @@ func _own_mesh(model: String) -> Mesh:
 	var own := {}
 	if model.begins_with("Hover") and hover_glow != _hover_glow:
 		own = { _hover_glow: hover_glow, _hover_plasma: hover_plasma }
-	elif model in ["ThrusterNozzle", "MiniThrusterNozzle"] and nozzle_glow != _nozzle_glow:
+	elif _is_nozzle(model) and nozzle_glow != _nozzle_glow:
 		own = { _nozzle_glow: nozzle_glow }
 	elif model in ["NanoBody", "NanoFan"] and nano_glow != _nano_glow:
 		own = { _nano_glow: nano_glow }
@@ -556,13 +570,17 @@ static func _pieces(kind: int, driving: bool) -> Array:
 	var type := RCTiers.part_of(kind)
 	if driving and type == Part.WHEEL:
 		return RCWheelSize.of(kind).pieces # driving moves the suspension's, so it needs them separate
-	if driving and type == Part.THRUSTER:
-		return DRIVE_THRUSTER
-	if driving and type == Part.MINI_THRUSTER:
-		return DRIVE_MINI_THRUSTER
+	if driving and RCGrid.is_thruster(type):
+		var whole: String = RCTiers.pieces(kind)[0]
+		return [whole + "Body", whole + "Nozzle", whole + "Fin", "ThrusterFlame"] # the nozzle swings and the fins open
 	if driving and type == Part.NANO:
 		return DRIVE_NANO
 	return DRIVE_LEG if driving and type == Part.LEG else RCTiers.pieces(kind)
+
+## One of a thruster's fins, from the thruster's own place: which, and how far open it is, from 0 to 1.
+static func fin(info: Dictionary, which: int, open: float) -> Transform3D:
+	var hinge := Transform3D(Basis(Vector3.RIGHT, lerpf(FINS_SHUT, FINS_OPEN, open)), Vector3(0, info.hinge.x, 0))
+	return Transform3D(Basis(Vector3.BACK, which * TAU / FINS), Vector3(0, info.nozzle.y, -info.hinge.y)) * hinge
 
 ## Shows a robot. Each part is drawn in the order it's in the design, so whatever moves them can find them.
 func draw(design: RCDesign, driving: bool) -> void:
@@ -647,7 +665,7 @@ func _draw_parts(design: RCDesign, driving: bool, parts: Array, but_blocks := fa
 				transforms[model] = [] as Array[Transform3D]
 				colors[model] = [] as Array[Color]
 				places[model] = [] as Array[Color]
-			for copy in PETALS if model == "ThrusterPetal" else 1:
+			for copy in FINS if model.begins_with("Thruster") and model.ends_with("Fin") else 1:
 				transforms[model].append(at.translated_local(rest(block.kind, model)))
 				colors[model].append(color)
 				if not model in BLOCKS:

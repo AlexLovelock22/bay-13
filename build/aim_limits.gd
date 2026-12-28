@@ -5,8 +5,8 @@ class_name RCAimLimits
 const BINS := 72 # ways it can turn: every 5 degrees
 const STEP := TAU / BINS
 const FINE := 0.04 # metres: how finely the gun's underside is measured
-const ALONG := 48
-const FAR := 3 # cells from a gun that it can touch parts in, however much room it's given: none is longer
+const ALONG := 54
+const FAR := 4 # cells from a gun that it can touch parts in, however much room it's given: none is longer
 const ACROSS := 10
 const SAMPLES := 7 # per cell, each way
 const SPARE := 0.01 # radians, so they don't quite touch

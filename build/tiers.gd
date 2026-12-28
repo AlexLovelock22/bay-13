@@ -41,6 +41,7 @@ const NEXT := { RCGrid.Part.MINI_THRUSTER: RCGrid.Part.THRUSTER }
 ##   room: the space it takes up if that's different, as an Array of AABBs in cells, from its own cell and before it's turned.
 ##   tall: how many cells high a gun really is, for being hit and bumping into things, if it isn't 2. It still needs the room of one that is.
 ##   reach: how much room its gun needs to swing, if that isn't what's in RCGrid.WEAPON_REACH
+##   cells: how many a thruster takes up, forward, across and up, as in RCGrid.THRUSTERS
 ##   pad: how many blocks across a hoverblade is, if it isn't 3, pivot: the middle of its disc, as RCModels.HOVER_PIVOT, and pieces: what
 ##     stays still, then its rotors, each turning the other way to the last
 ## Settle a tier's room before anyone builds with it: parts of saved robots that no longer fit are dropped.
@@ -72,6 +73,23 @@ static var OWN := {
 	RCGrid.Part.PLASMA + STEP * 2: { pieces = ["Smg3Base", "Plasma3Turret", "Smg3Mount"], tall = 1.6, reach = 1.55, # the PC-03
 		gun = { hinge = Vector3(0, 0.392, -0.112), muzzle = Vector3(0, 0.191, 0.85), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 } },
 	RCGrid.Part.PLASMA + STEP * 4: { pieces = ["PlasmaBase", "Plasma5Turret", "PlasmaMount"] }, # the PC-12: tier 4's PC-08 with a glowing cell strapped to each side (tools/make_plasma.py)
+	RCGrid.Part.RAIL + STEP: { pieces = ["Smg2Base", "Rail2Turret", "Smg2Mount"], tall = 1.45, reach = 2.6, # the RG-02, on its tier's SMG's stand (tools/make_rails.py)
+		gun = { hinge = Vector3(0, 0.400, -0.1175), muzzle = Vector3(0, 0.166, 1.344), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 } },
+	RCGrid.Part.RAIL + STEP * 2: { pieces = ["Smg3Base", "Rail3Turret", "Smg3Mount"], tall = 1.6, reach = 3.2, # the RG-03
+		gun = { hinge = Vector3(0, 0.392, -0.112), muzzle = Vector3(0, 0.191, 1.640), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 } },
+	RCGrid.Part.RAIL + STEP * 4: { pieces = ["PlasmaBase", "Rail5Turret", "PlasmaMount"] }, # the RG-20: tier 4's RG-16 with a second row of capacitors (tools/make_rail.py)
+	RCGrid.Part.MINI_THRUSTER: { pieces = ["Thruster1"], cells = Vector3i(2, 1, 1), # the VT-01 (tools/make_thrusters.py). They push as hard as the T4 one, but for their tier
+		thruster = { nozzle = Vector3(0.000, -0.039, -0.450), hinge = Vector2(0.162, 0.457), flame = Vector3(0.360, 0.360, 0.420), power = 0.36, size = 0.5, model = "Thruster1Nozzle", fin = "Thruster1Fin",
+			solid = [AABB(Vector3(-0.170, -0.180, -0.445), Vector3(0.340, 0.200, 0.620)), AABB(Vector3(-0.090, 0.020, -0.445), Vector3(0.180, 0.125, 0.580)),
+				AABB(Vector3(-0.140, -0.180, -0.605), Vector3(0.280, 0.290, 0.160)), AABB(Vector3(-0.24, -0.25, -0.24), Vector3(0.48, 0.12, 0.48))] } },
+	RCGrid.Part.MINI_THRUSTER + STEP: { pieces = ["Thruster2"], cells = Vector3i(3, 3, 2), # the VT-02
+		thruster = { nozzle = Vector3(0.000, 0.046, -0.385), hinge = Vector2(0.226, 0.395), flame = Vector3(0.504, 0.504, 0.500), power = 0.36, size = 0.55, model = "Thruster2Nozzle", fin = "Thruster2Fin",
+			solid = [AABB(Vector3(-0.238, -0.152, -0.378), Vector3(0.476, 0.280, 0.868)), AABB(Vector3(-0.126, 0.128, -0.378), Vector3(0.252, 0.175, 0.812)),
+				AABB(Vector3(-0.196, -0.152, -0.602), Vector3(0.392, 0.406, 0.224)), AABB(Vector3(-0.24, -0.25, -0.24), Vector3(0.48, 0.12, 0.48))] } },
+	RCGrid.Part.MINI_THRUSTER + STEP * 2: { pieces = ["Thruster3"], cells = Vector3i(4, 3, 2), # the VT-03
+		thruster = { nozzle = Vector3(0.000, 0.122, -0.484), hinge = Vector2(0.285, 0.497), flame = Vector3(0.634, 0.634, 0.620), power = 0.36, size = 0.65, model = "Thruster3Nozzle", fin = "Thruster3Fin",
+			solid = [AABB(Vector3(-0.299, -0.127, -0.475), Vector3(0.598, 0.352, 1.091)), AABB(Vector3(-0.158, 0.225, -0.475), Vector3(0.317, 0.220, 1.021)),
+				AABB(Vector3(-0.246, -0.127, -0.757), Vector3(0.493, 0.510, 0.282)), AABB(Vector3(-0.24, -0.25, -0.24), Vector3(0.48, 0.12, 0.48))] } },
 }
 
 static func kind(part: int, tier: int) -> int:
@@ -229,6 +247,10 @@ static func _has_shape(of_kind: int) -> bool:
 
 static func tall(of_kind: int) -> float:
 	return own(of_kind, "tall", 2.0)
+
+## How many cells a thruster takes up: forward, across and up.
+static func cells(of_kind: int) -> Vector3i:
+	return own(of_kind, "cells", RCGrid.THRUSTERS[part_of(of_kind)])
 
 ## How many blocks across a hoverblade is, each way.
 static func pad(of_kind: int) -> int:

@@ -67,7 +67,18 @@ def weapon(scale, facing, pivot):
     return Matrix.Scale(scale, 4) @ Matrix.Rotation(math.radians(facing), 4, "Z") @ Matrix.Translation(-Vector(pivot) / 100)
 
 
-NOZZLE = Matrix.Translation((0, .86, .504))                                  # tools/make_thruster.py
+# How far up and back each tier's nozzle is, and how far out and back its fins hinge (tools/make_thrusters.py)
+THRUSTERS = {1: (-.039, .450, .162, .458), 2: (.046, .385, .226, .396), 3: (.122, .484, .285, .497), 4: (.194, .714, .340, .730), 5: (.287, .699, .411, .718)}
+
+
+def thruster(tier):
+    """In one piece, for building: its nozzle straight and its three fins shut."""
+    up, back, out, hinge = THRUSTERS[tier]
+    own = "thruster%d.blend:Thruster%d" % (tier, tier)
+    return [(own + "Body", None), (own + "Nozzle", Matrix.Translation((0, back, up)))] + [
+        (own + "Fin", Matrix.Translation((0, hinge, up)) @ Matrix.Rotation(i * math.tau / 3, 4, "Y") @ Matrix.Translation((0, 0, out)) @ Matrix.Rotation(math.radians(-12), 4, "X")) for i in range(3)]
+
+
 # The tesla blade points away from the block it's on, which is up as parts go, and has the same arm on both sides (tools/make_tesla.py).
 OUTWARD = Matrix.Rotation(-math.pi / 2, 4, "X")
 ARM = Matrix.Translation((1.000, -.800, 0)) @ Matrix.Rotation(math.radians(40.5), 4, "Z")
@@ -92,13 +103,9 @@ PARTS = {
     # The walker leg, standing, for building. And its pieces for driving, each on its own joint (tools/leg_rig.py).
     "Leg": [("leg.blend:" + n, Matrix.Translation((0, -out, up)) @ Matrix.Rotation(math.radians(-angle), 4, "X")) for n, ((out, up), angle) in leg_rig.pose(*leg_rig.STAND)[0].items()],
     **{n: [("leg.blend", None)] for n in leg_rig.pose(*leg_rig.STAND)[0]},
-    # The thruster, for building, and its pieces for driving: the nozzle swings about its pivot and each petal about its hinge.
-    "Thruster": [("thruster.blend:ThrusterBody", None), ("thruster.blend:ThrusterNozzle", NOZZLE)]
-                + [("thruster.blend:ThrusterPetal", NOZZLE @ Matrix.Rotation(i * math.tau / 8, 4, "Y") @ Matrix.Translation((0, .115, .4333))) for i in range(8)],
-    **{n: [("thruster.blend", None)] for n in ("ThrusterBody", "ThrusterNozzle", "ThrusterPetal")},
-    # The mini thruster: the same, but its nozzle is all one piece (tools/make_minithruster.py).
-    "MiniThruster": [("minithruster.blend:MiniThrusterBody", None), ("minithruster.blend:MiniThrusterNozzle", Matrix.Translation((0, .66, .33)))],
-    **{n: [("minithruster.blend", None)] for n in ("MiniThrusterBody", "MiniThrusterNozzle")},
+    # Thrusters, for building, and their pieces for driving: the nozzle swings about its pivot and each fin about its hinge.
+    **{"Thruster%d" % t: thruster(t) for t in THRUSTERS},
+    **{"Thruster%d%s" % (t, n): [("thruster%d.blend" % t, None)] for t in THRUSTERS for n in ("Body", "Nozzle", "Fin")},
     # Aerorods: the same end plate at both ends of a beam (tools/make_rod.py).
     **{"Rod%d" % n: [("rod.blend:RodEnd", None), ("rod.blend:RodEnd", Matrix.Translation((0, 0, (n - 1) * .5)) @ Matrix.Rotation(math.pi, 4, "X")), ("rod.blend:RodBeam%d" % n, None)] for n in (2, 3, 4)},
     "RodElbow": [("rod.blend:RodEnd", None), ("rod.blend:RodEnd", Matrix.Translation((0, -1, 1)) @ Matrix.Rotation(-math.pi / 2, 4, "X")), ("rod.blend:RodBend", None)],
@@ -111,6 +118,7 @@ PARTS = {
     "Smg2Base": [("smg2.blend", None)], "Smg2Turret": [("smg2.blend", None)], "Smg2Mount": [("smg2.blend", None)],  # and so do tier 2's
     "Smg3Base": [("smg3.blend", None)], "Smg3Turret": [("smg3.blend", None)], "Smg3Mount": [("smg3.blend", None)],  # and tier 3's
     **{"Plasma%dTurret" % t: [("plasma%d.blend" % t, None)] for t in (1, 2, 3, 5)},   # the other tiers' plasma cannons stand on what their SMGs do
+    **{"Rail%dTurret" % t: [("rail%d.blend" % t, None)] for t in (2, 3, 5)},   # and so do their rail guns
     "NanoTurret": [("nano.blend:NanoBody", None), ("nano.blend:NanoFan", Matrix.Translation((0, .385, .185)))],  # the nano healer in one, for building
     "NanoFan": [("nano.blend", None)],                                         # and its turbine, which spins (tools/make_nano.py)
     "TeslaBlade": [("tesla.blend:TeslaBody", OUTWARD), ("tesla.blend:TeslaArm", OUTWARD @ ARM), ("tesla.blend:TeslaArm", OUTWARD @ Matrix.Rotation(math.pi, 4, "Y") @ ARM)],
@@ -141,7 +149,7 @@ for name, pieces in PARTS.items():
                 base = bpy.data.materials.get(slot.material.name.split(".")[0])
                 o.data.materials[i] = base or slot.material
             if own:                                                            # all but what glows is in its textures
-                skin = {"plasma.blend": "SKIN", "plasma1.blend": "PLASMAONESKIN", "plasma2.blend": "PLASMATWOSKIN", "plasma3.blend": "PLASMATHREESKIN", "plasma5.blend": "PLASMAFIVESKIN", "smg.blend": "SMGSKIN", "smg1.blend": "SMGONESKIN", "smg2.blend": "SMGTWOSKIN", "smg3.blend": "SMGTHREESKIN", "smg5.blend": "SMGFIVESKIN", "rail.blend": "RAILSKIN", "wheel.blend": "WHEELSKIN", "wheel1.blend": "WHEELONESKIN", "wheel2.blend": "WHEELTWOSKIN", "wheel3.blend": "WHEELTHREESKIN", "wheel5.blend": "WHEELFIVESKIN", "hover.blend": "HOVERSKIN", "hover1.blend": "HOVERONESKIN", "hover2.blend": "HOVERTWOSKIN", "hover3.blend": "HOVERTHREESKIN", "hover5.blend": "HOVERFIVESKIN", "buildgun.blend": "GUNSKIN", "seat.blend": "SEATSKIN", "leg.blend": "LEGSKIN", "thruster.blend": "THRUSTERSKIN", "minithruster.blend": "MINITHRUSTERSKIN", "rod.blend": "RODSKIN", "nano.blend": "NANOSKIN", "tesla.blend": "TESLASKIN"}[path]
+                skin = {"plasma.blend": "SKIN", "plasma1.blend": "PLASMAONESKIN", "plasma2.blend": "PLASMATWOSKIN", "plasma3.blend": "PLASMATHREESKIN", "plasma5.blend": "PLASMAFIVESKIN", "smg.blend": "SMGSKIN", "smg1.blend": "SMGONESKIN", "smg2.blend": "SMGTWOSKIN", "smg3.blend": "SMGTHREESKIN", "smg5.blend": "SMGFIVESKIN", "rail.blend": "RAILSKIN", "rail2.blend": "RAILTWOSKIN", "rail3.blend": "RAILTHREESKIN", "rail5.blend": "RAILFIVESKIN", "wheel.blend": "WHEELSKIN", "wheel1.blend": "WHEELONESKIN", "wheel2.blend": "WHEELTWOSKIN", "wheel3.blend": "WHEELTHREESKIN", "wheel5.blend": "WHEELFIVESKIN", "hover.blend": "HOVERSKIN", "hover1.blend": "HOVERONESKIN", "hover2.blend": "HOVERTWOSKIN", "hover3.blend": "HOVERTHREESKIN", "hover5.blend": "HOVERFIVESKIN", "buildgun.blend": "GUNSKIN", "seat.blend": "SEATSKIN", "leg.blend": "LEGSKIN", "thruster1.blend": "THRUSTERONESKIN", "thruster2.blend": "THRUSTERTWOSKIN", "thruster3.blend": "THRUSTERTHREESKIN", "thruster4.blend": "THRUSTERFOURSKIN", "thruster5.blend": "THRUSTERFIVESKIN", "rod.blend": "RODSKIN", "nano.blend": "NANOSKIN", "tesla.blend": "TESLASKIN"}[path]
                 bpy.data.materials.get(skin) or bpy.data.materials.new(skin)
                 glows = [s.material.name if s.material.name in ("GLOW", "AMBER", "PLASMA") else skin for s in o.material_slots]
                 names = sorted(set(glows))

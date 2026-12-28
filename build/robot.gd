@@ -68,6 +68,7 @@ class Thruster:
 	var burst := 0.0   # 1 as it lights, then fading
 	var shown := 0.0   # what's drawn, which eases after those
 	var shown_swing := 0.0
+	var open := 0.0    # how far its fins are, 0 to 1
 
 class Weapon:
 	var block: RCGrid.Block
@@ -139,7 +140,6 @@ var _solid := {} # cell -> how many parts fill it
 var _mass := 0.0
 var _boxes := {} # box of cells (AABB) -> its CollisionShape3D
 var _other_shapes := {} # those of rods, weapons and so on: Block -> its CollisionShape3Ds
-static var _petals: Array[Transform3D] = [] # how far round each of a thruster's petals is
 var _nano := 0.0 # healing it has had but not used yet
 var _new_legs := false
 var mended: Array[Vector3] = [] # on the robot: the damaged parts that the last heal() made good
@@ -214,7 +214,7 @@ func _init(for_design: RCDesign, tuning: RCTuning, effects: RCStage) -> void:
 				thruster.block = block
 				thruster.info = RCTiers.own(block.kind, "thruster", RCModels.THRUSTERS[block.type])
 				thruster.power = thruster.info.power * RCTiers.thrust(block.kind)
-				thruster.size = 1.0 if block.type == Part.THRUSTER else 0.75
+				thruster.size = thruster.info.size
 				thruster.root = RCGrid.model_transform(block)
 				thruster.push = thruster.root.basis.z
 				thruster.mount = thruster.root * Vector3(0, thruster.info.nozzle.y, 0)
@@ -952,6 +952,8 @@ func _blow_on_land(spot: Vector3, height: float, hard: float, wide: float, delta
 		fx.clipping(Vector3(spot.x, height + 0.15, spot.z) + out * wide, out * randf_range(2.0, 5.0) * hard + Vector3.UP * randf_range(0.5, 2.2))
 
 const NOZZLE_SWING := 0.21 # radians
+const FIN_KICK := 0.25 # how far open a thruster's fins go just for being lit, and how quickly they move
+const FIN_SPEED := 5.0
 
 ## Thrusters really push: the same force whatever the robot weighs, from where they are. Each fires when that helps with
 ## what's being asked for, and swings its nozzle to steer.
@@ -1664,11 +1666,9 @@ func _draw_thrusters(delta: float) -> void:
 		return
 	var drawn := {} # how many of each kind so far: they're drawn kind by kind, but their flames all together
 	var flames := models.multi("ThrusterFlame").get_rid()
-	var petals := RID()
-	if not _petals:
-		for k in RCModels.PETALS:
-			_petals.append(Transform3D(Basis(Vector3.BACK, k * TAU / RCModels.PETALS), Vector3.ZERO))
 	var ease_by := 1.0 - exp(-18.0 * delta)
+	var open_by := 1.0 - exp(-FIN_SPEED * delta)
+	var moving := at.basis.inverse() * body.linear_velocity
 	var hottest := 0.0
 	var middle := Vector3.ZERO
 	var all := 0.0
@@ -1681,19 +1681,16 @@ func _draw_thrusters(delta: float) -> void:
 		middle += (thruster.mount - thruster.push * 1.9 * thruster.size) * thruster.shown * thruster.power
 		all += thruster.shown * thruster.power
 		var nozzle := thruster.root * Transform3D(Basis(thruster.root.basis.inverse() * Vector3.UP, thruster.shown_swing), thruster.info.nozzle)
-		var place: int = drawn.get(thruster.block.type, 0)
-		drawn[thruster.block.type] = place + 1
+		var place: int = drawn.get(thruster.info.model, 0)
+		drawn[thruster.info.model] = place + 1
 		models.multi(thruster.info.model).set_instance_transform(place, nozzle)
 		RenderingServer.multimesh_instance_set_transform(flames, i, nozzle.translated_local(Vector3(0, 0, -0.03)).scaled_local(thruster.info.flame))
 		RenderingServer.multimesh_instance_set_custom_data(flames, i, Color(thruster.shown, fposmod(i * 0.618, 1.0), thruster.burst * thruster.burst, 0))
-		if thruster.block.type != Part.THRUSTER:
-			continue
-		# The petals stand open at rest and squeeze the exhaust as it builds up.
-		var petal := Transform3D(Basis(Vector3.RIGHT, lerpf(0.12, -0.13, thruster.shown)), RCModels.PETAL)
-		if not petals.is_valid():
-			petals = models.multi("ThrusterPetal").get_rid()
-		for k in RCModels.PETALS:
-			RenderingServer.multimesh_instance_set_transform(petals, place * RCModels.PETALS + k, nozzle * _petals[k] * petal)
+		# Its fins open as the robot speeds up the way it pushes, and crack open a little as it lights.
+		thruster.open = lerpf(thruster.open, clampf(moving.dot(thruster.push) / tune.thruster_max_speed + FIN_KICK * thruster.fire, 0.0, 1.0), open_by)
+		var fins := models.multi(thruster.info.fin).get_rid()
+		for k in RCModels.FINS:
+			RenderingServer.multimesh_instance_set_transform(fins, place * RCModels.FINS + k, thruster.root * RCModels.fin(thruster.info, k, thruster.open))
 	models.nozzle_glow.emission_energy_multiplier = lerpf(0.5, 1.5, hottest) * RCModels.LIGHTS
 	if not _fire_light:
 		_fire_light = OmniLight3D.new()

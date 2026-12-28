@@ -1,7 +1,7 @@
 """Paints a weapon: unwraps art/<name>.blend and bakes worn paint, grime, edge wear, panel lines and markings
 -> parts/<name>_color.png (alpha: how much the robot's paint colour shows), <name>_orm.png, <name>_normal.png.
 
-    blender -b art/smg.blend --python tools/bake_part.py -- smg          (or smg1, smg2, smg3, smg5, plasma, plasma1, plasma2, plasma3, plasma5, rail, wheel, wheel1, wheel2, wheel3, wheel5, hover, hover1, hover2, hover3, hover5, buildgun, seat, leg, thruster, minithruster, rod, nano, tesla)
+    blender -b art/smg.blend --python tools/bake_part.py -- smg          (or smg1, smg2, smg3, smg5, plasma, plasma1, plasma2, plasma3, plasma5, rail, rail2, rail3, rail5, wheel, wheel1, wheel2, wheel3, wheel5, hover, hover1, hover2, hover3, hover5, buildgun, seat, leg, thruster1, thruster2, thruster3, thruster4, thruster5, rod, nano, tesla)
 
 The look of each material is in paint(), the same for every weapon. The markings come from tools/<name>_markings.py.
 Saves the .blend with its new UVs.
@@ -12,7 +12,7 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT, ART = os.path.join(ROOT, "parts"), os.path.join(ROOT, "art")
 NAME = sys.argv[sys.argv.index("--") + 1]
-SIZE = {"plasma": 4096, "plasma1": 1536, "plasma2": 2048, "plasma3": 2560, "plasma5": 3072, "smg": 2048, "smg1": 2048, "smg2": 2048, "smg3": 2048, "smg5": 2560, "rail": 3072, "wheel": 3072, "wheel1": 2048, "wheel2": 2048, "wheel3": 3072, "wheel5": 3584, "hover": 2048, "hover1": 1024, "hover2": 1536, "hover3": 1536, "hover5": 2560, "buildgun": 2048, "seat": 3072, "leg": 4096, "thruster": 4096, "minithruster": 3072, "rod": 2048, "nano": 3072, "tesla": 4096}[NAME]
+SIZE = {"plasma": 4096, "plasma1": 1536, "plasma2": 2048, "plasma3": 2560, "plasma5": 3072, "smg": 2048, "smg1": 2048, "smg2": 2048, "smg3": 2048, "smg5": 2560, "rail": 3072, "rail2": 2048, "rail3": 2560, "rail5": 3072, "wheel": 3072, "wheel1": 2048, "wheel2": 2048, "wheel3": 3072, "wheel5": 3584, "hover": 2048, "hover1": 1024, "hover2": 1536, "hover3": 1536, "hover5": 2560, "buildgun": 2048, "seat": 3072, "leg": 4096, "thruster1": 1536, "thruster2": 2048, "thruster3": 2560, "thruster4": 3072, "thruster5": 3584, "rod": 2048, "nano": 3072, "tesla": 4096}[NAME]
 objs = [o for o in bpy.data.objects if o.type == "MESH" and not o.name.startswith("OTHER")]   # those are only there to shade the rest
 # Where the markings go on SHELL: rolled round the plasma's drum (axis height, from, to), or laid on the others from
 # the sides and above (axis height, from, to, height of each band).
@@ -21,10 +21,10 @@ DRUM = {"plasma1": (0.141, -0.084, 0.216), "plasma2": (0.166, -0.1008, 0.2592), 
 IS_WHEEL = NAME.startswith("wheel")
 IS_HOVER = NAME.startswith("hover")
 CLEAN = IS_WHEEL or IS_HOVER
-WORN = 0.0 if CLEAN or NAME in ("buildgun", "seat", "leg", "thruster", "minithruster", "rod") else 1.0                                    # how much paint is chipped off
-FINE = {"smg1": 0.75, "smg2": 0.81, "smg3": 0.87, "plasma1": 0.75, "plasma2": 0.81, "plasma3": 0.87, "wheel1": 0.81, "wheel2": 0.81, "hover1": 0.75, "hover2": 0.8, "hover3": 0.85}.get(NAME, 1.0)                                        # how big its wear is: small parts get finer chips and grime
+WORN = 0.0 if CLEAN or NAME in ("buildgun", "seat", "leg", "rod") or NAME.startswith("thruster") else 1.0                                    # how much paint is chipped off
+FINE = {"smg1": 0.75, "smg2": 0.81, "smg3": 0.87, "plasma1": 0.75, "plasma2": 0.81, "plasma3": 0.87, "rail2": 0.81, "rail3": 0.90, "thruster1": 0.8, "thruster2": 0.85, "thruster3": 0.9, "wheel1": 0.81, "wheel2": 0.81, "hover1": 0.75, "hover2": 0.8, "hover3": 0.85}.get(NAME, 1.0)                                        # how big its wear is: small parts get finer chips and grime
 WHEEL = 1.50                                                              # seen along its axle: the width of its markings
-FLAT = {"smg": (0.185, -0.50, 1.10, 0.50), "smg1": (0.132, -0.225, 0.375, 0.375), "smg2": (0.145, -0.35, 0.80, 0.40), "smg3": (0.158, -0.40, 1.00, 0.45), "smg5": (0.185, -0.50, 1.10, 1.00), "rail": (0.205, -0.55, 1.64, 0.60), "buildgun": (0.0, -0.45, 0.45, 0.50), "seat": (0.5, -0.25, 0.75, 1.50), "leg": (-0.665, -0.38, 1.52, 2.47), "thruster": (0.40, -1.25, 1.25, 1.30), "minithruster": (0.20, -1.05, 0.80, 0.90), "rod": (-0.170, -0.25, 0.25, 0.60), "nano": (0.30, -0.50, 1.30, 1.00), "tesla": (0.0, 0.0, 2.0, 0.50)}
+FLAT = {"smg": (0.185, -0.50, 1.10, 0.50), "smg1": (0.132, -0.225, 0.375, 0.375), "smg2": (0.145, -0.35, 0.80, 0.40), "smg3": (0.158, -0.40, 1.00, 0.45), "smg5": (0.185, -0.50, 1.10, 1.00), "rail": (0.205, -0.55, 2.14, 0.60), "rail2": (0.166, -0.42, 1.75, 0.456), "rail3": (0.191, -0.48, 1.93, 0.522), "rail5": (0.205, -0.55, 2.14, 0.60), "buildgun": (0.0, -0.45, 0.45, 0.50), "seat": (0.5, -0.25, 0.75, 1.50), "leg": (-0.665, -0.38, 1.52, 2.47), "thruster1": (0.0, -0.475, 0.275, 0.50), "thruster2": (0.10, -0.42, 0.63, 0.70), "thruster3": (0.19, -0.528, 0.792, 0.88), "thruster4": (0.275, -0.7665, 0.8085, 1.05), "thruster5": (0.385, -0.762, 1.143, 1.27), "rod": (-0.170, -0.25, 0.25, 0.60), "nano": (0.30, -0.50, 1.30, 1.00), "tesla": (0.0, 0.0, 2.0, 0.50)}
 
 
 def image(name, size=SIZE):
