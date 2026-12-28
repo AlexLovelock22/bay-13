@@ -199,7 +199,8 @@ func stop() -> void:
 	_set_running(false)
 	_crosshair.hide()
 	_numbers.clear()
-	if _tower_hud:
+	if _tower_hud: # out of the way at once, as the towers it's about are gone before this frame's over
+		sights.remove_child(_tower_hud)
 		_tower_hud.queue_free()
 		_tower_hud = null
 	arena.leave(_mine)
