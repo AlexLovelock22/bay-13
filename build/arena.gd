@@ -521,7 +521,7 @@ func land(kind: int, shooter: RCRobot, from: Vector3, dir: Vector3, struck: Dict
 	var tower: RCCells = struck.get("tower")
 	if tower:
 		var amount := tune.rail_damage if type == Part.RAIL else tune.tesla_damage if type == Part.TESLA else laser_damage(from.distance_to(struck.position)) * (1.0 + tune.laser_shared)
-		return tower.damage({ struck.cell: amount * strength }, shooter)
+		return tower.strike({ struck.cell: amount * strength }, shooter)
 	var shove := dir * (RCWeapons.RAIL_PUSH if type == Part.RAIL else RCWeapons.TESLA_PUSH if type == Part.TESLA else RCWeapons.LASER_PUSH * RCTiers.pace(kind))
 	var target: RCRobot = struck.get("robot")
 	if not target:

@@ -1,13 +1,16 @@
 class_name RCTower
 extends RCCells
-## A tower to fight over, on top of a mast. Shoot out every cell and they grow back in your team's colour. One that's left alone for a while
-## mends itself.
+## A tower to fight over, held up in a wide dish. Get rid of every crystal and they grow back in your team's colour. One that's left alone for a
+## while mends itself. WORK IN PROGRESS: see build/cells.gd.
 
-const COUNT := 12 # cells
-const HEALTH := 1100.0 # each one's in a tier 1 match
+const HEALTH := 110.0 # each crystal's in a tier 1 match
 const GROW := 3.0 # seconds they take to grow back once it's taken. Nothing hurts it until they have
 const QUIET := 10.0 # and how long it has to be left alone before it starts mending
-const MEND := 1.5 # between one cell and the next
+const MEND := 1.5 # between one lot of crystals growing back and the next
+const LOTS := 12 # that it takes for all of them
+
+const PAINT := "FUSIONTOWER"
+const DISH := 12.1 # metres up to the middle of it, as in tools/make_arena.py
 
 signal taken(from: int) # which team had it
 
@@ -15,20 +18,22 @@ var letter := ""
 var called := ""
 var _growing := 0.0 # seconds left of it
 var _mend_in := 0.0
-var _broken := [0, 0] # how many cells each team has shot out, while nobody has it
+var _broken := [0, 0] # how many crystals each team has shot out, while nobody has it
 
 func _init(stage: RCStage, letter_: String, called_: String, tier: int, whose := NOBODY) -> void:
-	super(stage, whose, HEALTH, tier, twelve())
+	super(stage, whose, HEALTH, tier, 2.7, 0.86, 0.96)
 	letter = letter_
 	called = called_
-	high = 9.0
-	out = 3.4
-	size = 1.25
+	high = 8.2
+	size = 0.5
+	top = 15.1
 
 func _ready() -> void:
-	_drum(0.3, 1.6, 2.2, 1.7)
-	_drum(high / 2.0, high, 0.95, 0.35)
-	_round_core(0.6, 0.2)
+	_piece("TowerFoot", Transform3D(), PAINT)
+	for half: Basis in [Basis(), ROUND_]:
+		_piece("TowerArm", Transform3D(half), PAINT)
+		_piece("TowerDish", Transform3D(half, Vector3(0, DISH, 0)), PAINT)
+	_ball(1.25)
 
 func is_safe() -> bool:
 	return _growing > 0.0
@@ -67,7 +72,7 @@ func step(delta: float) -> void:
 		return
 	if _growing > 0.0:
 		_growing = maxf(_growing - delta, 0.0)
-		var due := ceili((1.0 - _growing / GROW) * COUNT)
+		var due := ceili((1.0 - _growing / GROW) * health.size())
 		for i in due:
 			if health[i] <= 0.0:
 				_grow(i)
@@ -78,11 +83,13 @@ func step(delta: float) -> void:
 	if _mend_in > 0.0:
 		return
 	_mend_in = MEND
-	for i in COUNT: # what's hurt first, then one that's gone
+	var room := ceili(health.size() / float(LOTS))
+	for i in health.size(): # what's hurt, and some of what's gone, from the inside out
 		if health[i] > 0.0:
 			health[i] = most
-	var gap := health.find(0.0)
-	if gap >= 0:
-		_grow(gap)
-	else:
+		elif room:
+			room -= 1
+			_grow(i)
+	if room:
 		_broken = [0, 0]
+	_changed()

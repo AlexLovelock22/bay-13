@@ -1,13 +1,14 @@
 class_name RCTowerHud
 extends Control
-## The towers and bases on screen. Along the top there's a badge for each tower, with a lamp round it for every cell, and either side of them
-## how much of each reactor's left and whether its shield's up, yours on the left. There are marks over the real ones with how far off they
+## The towers and bases on screen. Along the top there's a badge for each tower, with lamps round it for how much of it's left, and either side
+## of them how much of each reactor's left and whether its shield's up, yours on the left. There are marks over the real ones with how far off they
 ## are, and a line when a tower changes hands, a shield goes up or down, or it's all over.
 
 const TOP := 60.0 # how far down the badges are, on a screen 1080 tall
 const APART := 104.0
 const BIG := 25.0
 const SMALL := 15.0
+const LAMPS := 12 # round each badge
 const NEWS := 3.0 # seconds it stays up
 const FADE := 0.5
 const BASE_WIDE := 214.0 # each side's part of the plate
@@ -87,7 +88,7 @@ func _draw() -> void:
 
 # Over the tower itself. It fades where you're aiming, so it's never in the way of a shot.
 func _mark(tower: RCTower, camera: Camera3D, s: float) -> void:
-	var top := tower.middle() + Vector3.UP * (tower.out + tower.size + 1.5)
+	var top := tower.global_position + Vector3.UP * (tower.top + 1.5)
 	if camera.is_position_behind(top):
 		return
 	var at := camera.unproject_position(top) - Vector2(0, 30.0 * s)
@@ -114,7 +115,7 @@ func _base(reactor: RCReactor, from: float) -> void:
 	RCUi.say(self, "SHIELD UP" if up else "SHIELD DOWN", Vector2(far, 84), 15, tint if up else RCUi.AMBER, outer, 700)
 
 func _mark_base(reactor: RCReactor, camera: Camera3D, s: float) -> void:
-	var top := reactor.middle() + Vector3.UP * (reactor.out + reactor.size + 1.5)
+	var top := reactor.global_position + Vector3.UP * (reactor.top + 1.5)
 	if camera.is_position_behind(top):
 		return
 	var at := camera.unproject_position(top) - Vector2(0, 30.0 * s)
@@ -143,9 +144,10 @@ func _badge(tower: RCTower, at: Vector2, big: float, shown: float) -> void:
 	shape.append(shape[0])
 	draw_polyline(shape, Color(tint, shown), big * 0.09, true)
 	RCUi.say(self, tower.letter, at + Vector2(0, big * 0.36), roundi(big), Color(1, 1, 1, shown), HORIZONTAL_ALIGNMENT_CENTER, 700)
-	var each := TAU / RCTower.COUNT
-	for i in RCTower.COUNT:
-		var whole := tower.health[i] / tower.most
+	var each := TAU / LAMPS
+	var left := tower.wholeness() * LAMPS
+	for i in LAMPS:
+		var whole := clampf(left - i, 0.0, 1.0)
 		var from := i * each - PI / 2.0 + each * 0.12
 		draw_arc(at, big * 1.45, from, from + each * 0.76, 5, Color(RCUi.RECESS, 0.8 * shown), big * 0.24, true)
 		if whole > 0.0:

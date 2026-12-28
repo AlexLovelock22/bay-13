@@ -13,7 +13,8 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "maps", "props")
 os.makedirs(OUT, exist_ok=True)
-SIZES = {"Container": 3072, "ContainerOpen": 3072, "Tank": 3072, "Drums": 2048}
+SIZES = {"Container": 3072, "ContainerOpen": 3072, "Tank": 3072, "Drums": 2048,
+         "FusionTower": 3072, "Reactor": 3072}                              # these are in art/arena.blend, by make_arena.py
 WORN, GRIME, RUSTY = 1.25, 1.0, 1.0                                       # more is more
 LOOKS = {                                                                 # colour, colour where it's blotchy, roughness, metalness
     "HULL": ((.60, .585, .54), (.47, .455, .415), .52, 0), "CREAM": ((.60, .585, .54), (.47, .455, .415), .52, 0),
@@ -21,7 +22,7 @@ LOOKS = {                                                                 # colo
     "FRAME": ((.105, .108, .114), (.070, .072, .077), .47, .45), "STEEL": ((.29, .287, .278), (.19, .188, .18), .40, .7),
     "TRIM": ((.036, .037, .040), (.024, .025, .027), .55, .25), "INK": ((.055, .055, .058), (.08, .08, .08), .6, 0),
     "HAZARD": ((.72, .40, .025), (.60, .32, .02), .55, 0), "LINE": ((.72, .40, .025), (.60, .32, .02), .55, 0)}
-names = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else list(SIZES)
+names = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [n for n in SIZES if n in bpy.data.objects]
 
 
 def paint(m):

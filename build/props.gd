@@ -60,7 +60,7 @@ static func show_one(what: String, where: Transform3D, paint := PALE) -> MeshIns
 	node.transform = where
 	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	for i in node.mesh.get_surface_count():
-		node.set_surface_override_material(i, _look(node.mesh.surface_get_material(i).resource_name, paint))
+		node.set_surface_override_material(i, look(node.mesh.surface_get_material(i).resource_name, paint))
 	return node
 
 ## Only what's bumped into.
@@ -93,8 +93,8 @@ static func _mesh(what: String) -> Mesh:
 		kit.free()
 	return _meshes[what]
 
-# Each colour of each is one material, shared by all that have it.
-static func _look(skin: String, paint: Color) -> Material:
+## Each colour of each is one material, shared by all that have it.
+static func look(skin: String, paint: Color) -> Material:
 	var key := [skin, paint]
 	if not _looks.has(key):
 		if skin == "VOID":
@@ -102,11 +102,11 @@ static func _look(skin: String, paint: Color) -> Material:
 		elif skin == "GLOW":
 			_looks[key] = RCModels.glowing(RCModels.BLUE, 1.6)
 		else:
-			var look := ShaderMaterial.new()
-			look.shader = preload("res://maps/props/prop.gdshader")
+			var made := ShaderMaterial.new()
+			made.shader = preload("res://maps/props/prop.gdshader")
 			for map: String in ["color", "orm", "normal"]:
-				look.set_shader_parameter(map + "_map", load("res://maps/props/%s_%s.png" % [skin.to_lower(), map]))
-			look.set_shader_parameter("detail_map", preload("res://hangar/detail.png"))
-			look.set_shader_parameter("paint", paint)
-			_looks[key] = look
+				made.set_shader_parameter(map + "_map", load("res://maps/props/%s_%s.png" % [skin.to_lower(), map]))
+			made.set_shader_parameter("detail_map", preload("res://hangar/detail.png"))
+			made.set_shader_parameter("paint", paint)
+			_looks[key] = made
 	return _looks[key]

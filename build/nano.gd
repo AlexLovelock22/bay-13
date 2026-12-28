@@ -441,7 +441,7 @@ func _hurt() -> void:
 	_harm.clear()
 	for tower: Variant in _tower_harm:
 		if is_instance_valid(tower):
-			_guns.report(tower.damage(_tower_harm[tower], _robot))
+			_guns.report(tower.strike(_tower_harm[tower], _robot))
 	_tower_harm.clear()
 
 func _lined_up(beam: Beam) -> bool:

@@ -247,7 +247,7 @@ func _on_yards(tier: int, fresh: bool, numbers: PackedInt32Array) -> void:
 func _stand_up(fresh: bool) -> void:
 	var at := 0
 	for one in arena.cells:
-		var long := one.health.size() + 1
+		var long := one.told_long()
 		one.hear(_stand.slice(at, at + long), fresh)
 		at += long
 
