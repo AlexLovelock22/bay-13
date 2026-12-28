@@ -8,6 +8,7 @@ uniform sampler2D stone : source_color, repeat_enable, filter_linear_mipmap_anis
 uniform sampler2D bumps : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform sampler2D baked : repeat_disable, filter_linear_mipmap;
+#include "res://maps/yard_look.gdshaderinc"
 uniform vec2 middle;
 uniform float size = 1024.0;
 uniform bool hewn = false; // a ledge (tools/make_ledges.py): modelled as it is, without a `shape`
@@ -56,7 +57,7 @@ void fragment() {
 	vec3 color = mix(vec3(0.11, 0.11, 0.108), vec3(0.42, 0.40, 0.365), clamp(near * 1.9 + stains.a * 0.25 - 0.1, 0.0, 1.0));
 	color = mix(color, color * vec3(1.3, 0.85, 0.6), smoothstep(0.75, 0.95, stains.r) * (hewn ? 0.22 : 0.5)); // rust
 	color = mix(color * 0.85, color * 1.18, smoothstep(0.25, 0.9, up)); // paler where the weather gets at it
-	color = mix(color, vec3(0.085, 0.082, 0.032) * (0.6 + near), smoothstep(0.62, 0.95, up + (stains.g - 0.5) * 0.7) * 0.55); // moss
+	color = mix(color, vec3(0.085, 0.082, 0.032) * (0.6 + near), min(smoothstep(0.62, 0.95, up + (stains.g - 0.5) * 0.7) * 0.55 * moss_lots, 1.0)); // moss
 	color = mix(color, vec3(0.19, 0.14, 0.095) * (0.5 + near), (1.0 - smoothstep(0.0, 0.7, at.y - foot + (stains.a - 0.5) * 0.8)) * 0.6); // soil
 	if (hewn) { // it lies in fine layers
 		float level = grain.y * 1.7 + (stains.r - 0.5) * 0.35 + (near - 0.2) * 1.6;
@@ -64,7 +65,7 @@ void fragment() {
 		color *= mix(1.0, mix(0.74, 1.0, smoothstep(0.0, 0.12, min(layer, 1.0 - layer))) * mix(0.86, 1.08, fract(sin(floor(level) * 12.99) * 437.58)), 1.0 - smoothstep(0.45, 0.8, up));
 		color *= vec3(1.02, 0.99, 0.94);
 	}
-	ALBEDO = color * tone * mix(0.35, 1.0, smoothstep(0.15, 0.85, open)) * mix(0.6, 1.0, ground.y);
+	ALBEDO = color * tone * rock_light * mix(0.35, 1.0, smoothstep(0.15, 0.85, open)) * mix(0.6, 1.0, ground.y);
 	AO = open * ground.y;
 	ROUGHNESS = 0.94;
 	SPECULAR = 0.15;

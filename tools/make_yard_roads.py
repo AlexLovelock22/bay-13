@@ -2,11 +2,11 @@
 
     "<Blender>/5.0/python/bin/python.exe" tools/make_yard_roads.py        (needs numpy, which Blender's python has)
 
-The roads are build/yard.gd's ROADS, with their corners rounded off as tools/build_canyon.gd does it, so run this again when they
-change. One picture for the whole yard, 640 m across. Red and green: which way the dirt faces, east and south. Blue: how light it is,
-dark down in the ruts and pale on the ridges. Alpha: how wet it is, half for damp, and 1 for a puddle.
+The roads are where tools/build_canyon.gd says, in builds/yard_tracks.json, so run it after that: "Update yard.bat" does
+both. One picture for the whole yard, 640 m across. Red and green: which way the
+dirt faces, east and south. Blue: how light it is, dark down in the ruts and pale on the ridges. Alpha: how wet it is, half for damp, and 1 for a puddle.
 """
-import os, re, struct, zlib
+import json, os, struct, zlib
 import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ACROSS, WIDE = 4096, 640.0
@@ -15,20 +15,8 @@ rng = np.random.default_rng(12)
 
 
 def roads():
-    text = open(os.path.join(ROOT, "build", "yard.gd"), encoding="utf8").read()
-    points = lambda s: [(float(a), float(b)) for a, b in re.findall(r"Vector2\((-?[\d.]+), (-?[\d.]+)\)", s)]
-    first = points(re.search(r"const ROAD := \[(.*?)\]\r?\n", text, re.S)[1])
-    rest = re.search(r"const ROADS := \[(.*?)\n\]", text, re.S)[1]
-    every = [first] + [points(line) for line in rest.split("\n") if "Vector2" in line]
-    for side in (1, -1):
-        for road in every:
-            p = np.array([(x * side, y) for x, y in road])
-            for _ in range(3):
-                q = [p[0]]
-                for a, b in zip(p, p[1:]):
-                    q += [a * .75 + b * .25, a * .25 + b * .75]
-                p = np.array(q + [p[-1]])
-            yield p
+    with open(os.path.join(ROOT, "builds", "yard_tracks.json"), encoding="utf8") as f:
+        return [np.array(road) for road in json.load(f)]
 
 
 def smooth(a, b, x):

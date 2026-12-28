@@ -47,6 +47,9 @@ const DOORS := [[1.22, 112.0], [-1.22, 97.0]]
 static var _meshes := {}
 static var _looks := {}
 
+static func is_one(what: String) -> bool:
+	return BOXES.has(what) or CYLINDERS.has(what)
+
 ## Stands one there. `paint` is for all but the drums on DrumPallet and DrumSpill, which have colours of their own: leave those PALE.
 static func put(arena: RCArena, what: String, where: Transform3D, paint := PALE) -> void:
 	if arena.fx.draws:

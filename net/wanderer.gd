@@ -187,7 +187,7 @@ func _pick_lane() -> void:
 	if _via and absf(here.x - theirs.x) < absf(_via[0].x - theirs.x): # it's over already
 		_via.clear()
 	elif _entry.lane == "middle" and here.distance_to(RCRiver.start_of(_entry.team, 0).origin) < 50.0 * RCRiver.bigger(): # two ways out of the base to there: whichever's on its side
-		var out := ("" if _entry.team == RCArena.YOURS else "+") + ("pass_n" if here.z < _arena.position.z else "pass_s")
+		var out := ("" if _entry.team == RCArena.YOURS else "+") + ("pass_n" if here.z < RCRiver.start_of(_entry.team, 0).origin.z else "pass_s")
 		if _places.has(out):
 			_via.insert(0, _place(out))
 	_via.append(theirs + Vector3(randf_range(-20.0, 20.0), 0, randf_range(-35.0, 35.0)))

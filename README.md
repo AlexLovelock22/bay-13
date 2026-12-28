@@ -42,6 +42,7 @@ Volumes, mouse sensitivity and field of view are on Esc too.
 | F2 | swap to the test robot and back |
 | F4 | show hitboxes: the room each part really takes up. Parts can go anywhere these don't overlap, guns also need their yellow kept clear, and legs 4 blocks between them. With F1, they're all that's shown |
 | T | drive it in the test area, and back: the breaker's yard, with a wall, a big cube and a copy of your own robot to shoot at, and a block of each tier's cubes off to the left |
+| E | in the test area, when the game's run from its project: move containers, scrap and rocks about the map, or get more from the prop case with Q, and change how the ground and plants look with L. Its keys are along the bottom of the screen |
 | V | while driving on your own: look from the sky, fly round with WASD, Space and Shift, the wheel for how fast, V again to go back |
 | G | the garage: up to 40 saved robots, and where the game starts |
 | E | in the garage: build on the robot that's out |

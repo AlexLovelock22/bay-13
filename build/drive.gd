@@ -79,6 +79,8 @@ func _ready() -> void:
 	sights.add_child(_crosshair)
 	_status.drive = self
 	sights.add_child(_status)
+	if RCMover.can():
+		sights.add_child(RCMover.new(self))
 	# Several guns and hits at once add up to more than full volume.
 	if AudioServer.get_bus_effect_count(0) == 0:
 		AudioServer.add_bus_effect(0, AudioEffectHardLimiter.new())

@@ -13,7 +13,7 @@ extends RefCounted
 ## capitals here are the current one's.
 const SITES := {
 	"river": { "place": Vector3(0, 0, 2560), "file": "canyon", "extent": 424.0, "base": Vector2(280, -5), "bigger": 1.0 },
-	"yard": { "place": Vector3(0, 0, -2560), "file": "yard", "extent": 286.0, "base": Vector2(212, 0), "bigger": 1.1 }, # the wreck: build/yard.gd
+	"yard": { "place": Vector3(0, 0, -2560), "file": "yard", "extent": 286.0, "base": Vector2(178, 31), "bigger": 1.21 }, # the wreck: build/yard.gd
 }
 ## How many times bigger each is made than it's drawn. Everything in here, build/yard.gd and what they use is as drawn, and so are the ground, the
 ## shade and the notes kept in maps/. It all goes into RCArena.scene, which is that much bigger, and what's solid is made to match. The river's
@@ -556,9 +556,8 @@ static func _rocks(arena: RCArena, solid: StaticBody3D, ground_look: ShaderMater
 	arena.add_child(body)
 	if not ground_look:
 		return
-	var meshes: Array[Mesh] = []
 	for kind in 6 + (LEDGES.size() if site == "yard" else 0):
-		meshes.append(arena.boulder(kind).duplicate())
+		arena.stones.append(arena.boulder(kind).duplicate())
 		var look := ShaderMaterial.new()
 		look.shader = load("res://maps/canyon_rock.gdshader")
 		if kind < 6:
@@ -568,13 +567,13 @@ static func _rocks(arena: RCArena, solid: StaticBody3D, ground_look: ShaderMater
 		look.set_shader_parameter("bumps", load("res://rocks/rock_normal.png"))
 		for same: String in ["noise", "baked", "middle", "size"]:
 			look.set_shader_parameter(same, ground_look.get_shader_parameter(same))
-		meshes[kind].surface_set_material(0, look)
+		arena.stones[kind].surface_set_material(0, look)
 	for batch: Vector4i in batches:
 		var all: Array = batches[batch]
 		var middle := Vector3((batch.x + 0.5) * ROCK_AREA, 0, (batch.y + 0.5) * ROCK_AREA)
 		var many := MultiMesh.new()
 		many.transform_format = MultiMesh.TRANSFORM_3D
-		many.mesh = meshes[batch.z]
+		many.mesh = arena.stones[batch.z]
 		many.instance_count = all.size()
 		many.buffer = _placed(all, middle)
 		var node := MultiMeshInstance3D.new()
@@ -586,6 +585,24 @@ static func _rocks(arena: RCArena, solid: StaticBody3D, ground_look: ShaderMater
 		if batch.w == 0:
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		arena.scene.add_child(node)
+
+const CRAG := 9 # kinds of stone from here on are RCArena.crag()'s
+## One more stone, by itself: a boulder, or from 6 on a ledge.
+static func stone(arena: RCArena, kind: int, at: Transform3D, size: float) -> void:
+	if arena.fx.draws:
+		var node := MeshInstance3D.new()
+		node.mesh = arena.crag(kind - CRAG)[0] if kind >= CRAG else arena.stones[kind]
+		node.transform = at.scaled_local(Vector3.ONE * size)
+		node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		if kind < 6 and size < 1.5: # as those strewn about: too small to see from far off
+			node.visibility_range_end = 150.0 if size < 0.5 else 420.0
+			if size < 0.5:
+				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		arena.scene.add_child(node)
+	if size >= SOLID_ROCK or kind >= CRAG:
+		var shape := ConvexPolygonShape3D.new()
+		shape.points = Transform3D(Basis().scaled(Vector3.ONE * size), Vector3.ZERO) * (arena.crag(kind - CRAG)[1] as PackedVector3Array if kind >= CRAG else arena.boulder_points(kind))
+		RCRobot.add_shape(arena._solid, shape, at)
 
 # Where they all are, from the middle, as a MultiMesh keeps it. Handing it over all at once is far quicker than one at a time.
 static func _placed(all: Array, middle: Vector3) -> PackedFloat32Array:
@@ -622,6 +639,7 @@ static func _plants(arena: RCArena, ground_look: ShaderMaterial) -> void:
 			look.set_shader_parameter("dries", 0.35)
 			look.set_shader_parameter("shut", 0.7)
 		else:
+			look.set_shader_parameter("low", true)
 			arena.grows.append(look)
 		mesh.surface_set_material(0, look)
 		meshes.append(mesh)
@@ -648,6 +666,7 @@ static func _plants(arena: RCArena, ground_look: ShaderMaterial) -> void:
 		node.position = middle
 		node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		if batch.z < 5: # too small to see from far off
+			node.extra_cull_margin = 3.0 # a slider can make them bigger
 			node.visibility_range_end = (340.0 if batch.z < 3 else 150.0) + area * 0.5
 		if batch.z in [3, 4]:
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

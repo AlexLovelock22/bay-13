@@ -79,6 +79,18 @@ static func use(arena: RCArena, map: String) -> void:
 				arena.sunlit.append(look)
 				light(look, arena)
 
+## Goes back to live shadows, as things there are being moved about.
+static func stop(arena: RCArena) -> void:
+	if arena.sunlight.is_empty():
+		return
+	for node in standing(arena):
+		if node.get_meta("sun_cast", false):
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for look in arena.sunlit:
+		look.set_shader_parameter("sun_size", Vector2.ZERO)
+	arena.sunlight = {}
+	RCModels.light(arena)
+
 static func looks_of(node: GeometryInstance3D) -> Array[ShaderMaterial]:
 	var looks: Array[ShaderMaterial] = []
 	var mesh: Mesh = (node as MeshInstance3D).mesh if node is MeshInstance3D else (node as MultiMeshInstance3D).multimesh.mesh if (node as MultiMeshInstance3D).multimesh else null

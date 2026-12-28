@@ -1,6 +1,7 @@
 // Where each of the yard's loose stones is and how big, for the stones (maps/stones.gdshader) and the shade under them
 // (maps/stones_shade.gdshader). tools/scatter.gd worked out where they lie, and their size is in how they're scaled.
 #include "res://maps/place.gdshaderinc"
+#include "res://maps/yard_look.gdshaderinc"
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform sampler2D heights : repeat_disable, filter_linear;
 uniform sampler2D baked : repeat_disable, filter_linear_mipmap; // the ground's own
@@ -22,5 +23,5 @@ float stone_at(mat4 where, float from, out mat3 turn, out vec2 uv, out vec3 lie,
 	float across = length(where[0].xyz);
 	turn = mat3(where) / across;
 	float away = from + number(on_map + 5.1) * 12.0;
-	return smoothstep(comes.x, comes.y, away) * (1.0 - smoothstep(goes.x, goes.y, away)) * across;
+	return smoothstep(comes.x, comes.y, away) * (1.0 - smoothstep(goes.x, goes.y, away)) * across * stone_size;
 }

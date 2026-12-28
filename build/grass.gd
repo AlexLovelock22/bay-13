@@ -129,10 +129,16 @@ static func set_detail(arena: RCArena, level: int) -> void:
 			for i in mesh.get_surface_count():
 				(mesh.surface_get_material(i) as ShaderMaterial).set_shader_parameter("comes", comes)
 				(mesh.surface_get_material(i) as ShaderMaterial).set_shader_parameter("goes", goes[i] * share.y)
-		many.visible_instance_count = ceili(many.instance_count * share.x)
+		many.visible_instance_count = ceili(many.instance_count * share.x * RCYardLook.share(mesh.get_meta("lots")))
 		var reach: float = node.get_meta("reach")
 		node.visibility_range_end = goes[0].y * share.y + reach
 		node.visibility_range_begin = maxf(comes.x - 12.0 - reach, 0.0)
+
+## Only how much of it there is, after a slider's moved (build/yard_look.gd): far quicker than all of that.
+static func thin(arena: RCArena, lots: String, level: int) -> void:
+	var share: float = DETAIL[level].x * RCYardLook.share(lots)
+	for many: MultiMesh in arena.get_meta(lots, []):
+		many.visible_instance_count = ceili(many.instance_count * share)
 
 static func _look(shader: String, ground_look: ShaderMaterial, tops: Texture2D) -> ShaderMaterial:
 	var look := ShaderMaterial.new()
@@ -146,6 +152,7 @@ static func _look(shader: String, ground_look: ShaderMaterial, tops: Texture2D) 
 static func _lay(arena: RCArena, kept: Array, looks: Array, mesh: ArrayMesh, wide: float, comes: Vector2, goes: Array) -> void:
 	mesh.set_meta("comes", comes)
 	mesh.set_meta("goes", goes)
+	mesh.set_meta("lots", "grass_lots" if looks[0].shader.resource_path.ends_with("grass.gdshader") else "stone_lots") # the slider for how many
 	for i in looks.size():
 		looks[i].set_shader_parameter("comes", comes)
 		looks[i].set_shader_parameter("goes", goes[i])
@@ -158,6 +165,7 @@ static func _lay(arena: RCArena, kept: Array, looks: Array, mesh: ArrayMesh, wid
 		many.instance_count = list.size() / FLOATS
 		many.buffer = list
 		lists.append(many)
+	arena.set_meta(mesh.get_meta("lots"), arena.get_meta(mesh.get_meta("lots"), []) + lists)
 	for square: Array in kept[1]: # which list, how it's turned, the middle of its tile, what part of that it's on, and the lowest and highest ground there
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = lists[square[0]]

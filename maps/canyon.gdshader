@@ -23,6 +23,7 @@ uniform sampler2D baked : repeat_disable, filter_linear_mipmap; // which way it 
 uniform sampler2D kinds : repeat_disable, filter_linear_mipmap; // rock, sand, nothing, and how level it is
 uniform sampler2D patterns : repeat_disable, filter_linear_mipmap; // blobs 100 m apart, how dry, clouds of about 30 m, and of 6 m
 uniform sampler2D whole : source_color, repeat_disable, filter_linear_mipmap; // the ground from far off, and how much of it is rock
+#include "res://maps/yard_look.gdshaderinc"
 uniform vec2 middle; // of the map, in the world
 uniform float size = 1024.0;
 uniform float pale = 0.0; // more: the dust's paler, and the roads palest
@@ -121,6 +122,11 @@ void fragment() {
 	float away = -VERTEX.z;
 	float far = smoothstep(FAR - 60.0, FAR, away); // 1: only the picture of the whole ground
 	vec4 distantly = far > 0.0 ? textureGrad(whole, on_map, map_dx, map_dy) : vec4(0.0);
+	if (far > 0.0 && (grass_green != 0.0 || grass_light != 1.0 || dirt_warm != 0.0 || dirt_light != 1.0)) { // that picture knows nothing of the sliders
+		vec4 used = textureGrad(cover, on_map, map_dx, map_dy);
+		float open = smoothstep(0.22, 0.82, max(used.r * bare_lots, (1.0 - smoothstep(3.0, 7.5, used.b * 12.0)) * used.a));
+		distantly.rgb = mix(grass_tint(distantly.rgb), dirt_tint(distantly.rgb), open);
+	}
 
 	vec4 grass = vec4(0.344, 0.320, 0.117, 0.52); // what it comes to from far off
 	float light = 0.26;
@@ -134,6 +140,7 @@ void fragment() {
 	if (far < 1.0 || much > 0.02) {
 		kind = textureGrad(kinds, on_map, map_dx, map_dy);
 		worn = textureGrad(cover, on_map, map_dx, map_dy);
+		worn.r = min(worn.r * bare_lots, 1.0);
 		pattern = textureGrad(patterns, on_map, map_dx, map_dy);
 		pattern.a = mix(pattern.a, 0.5, smoothstep(70.0, 260.0, away)); // or it would show it repeats, from the sky
 		tufts = (pattern.b - 0.5) * 0.55 + (pattern.a - 0.5) * 0.25;
@@ -150,6 +157,7 @@ void fragment() {
 		float rut = (1.0 - smoothstep(0.3, 1.5, abs(off - 2.3))) * track * (1.0 - lush);
 		if (lush > 0.0) {
 			wheels = textureGrad(roads, (at.xz - middle) / bigger / 640.0 + 0.5, dx.xz / bigger / 640.0, dy.xz / bigger / 640.0);
+			wheels = vec4(mix(vec3(0.502, 0.502, 0.5), wheels.rgb, ruts_deep), min(wheels.a * puddles_lots, 1.0));
 		}
 		float bare = max(worn.r, track * (0.80 + 0.35 * max(smoothstep(0.0, 1.8, off), lush))); // some grass left between the ruts
 		bare = clamp(bare + tufts * (1.6 - track) * bare * (1.5 - bare), 0.0, 1.0); // tufts and gaps
@@ -166,7 +174,7 @@ void fragment() {
 		light = dot(grass.rgb, vec3(0.33));
 		float dry = smoothstep(0.10, 1.0, 0.02 + pattern.g * 0.84 + (0.52 - grass.a) * 1.3);
 		grass.rgb = mix(grass.rgb, vec3(light), mix(0.3, 0.5, lush)) * mix(mix(vec3(0.225, 0.262, 0.23), vec3(0.250, 0.270, 0.205), lush), mix(vec3(0.325, 0.268, 0.25), vec3(0.355, 0.330, 0.270), lush), dry);
-		grass.rgb *= 0.87 + pattern.b * 0.14 + pattern.a * 0.12;
+		grass.rgb = grass_tint(grass.rgb * (0.87 + pattern.b * 0.14 + pattern.a * 0.12));
 
 		if (bare > 0.02) {
 			vec4 dust;
@@ -175,6 +183,7 @@ void fragment() {
 			dust.rgb = mix(dust.rgb, vec3(dot(dust.rgb, vec3(0.33))), 0.4) * mix(vec3(0.80, 0.62, 0.45), vec3(0.96, 0.68, 0.45), pattern.b) * (0.84 + pattern.a * 0.20 + pattern.b * 0.10) * mix(1.0, 0.78, rut);
 			dust.rgb = mix(dust.rgb, vec3(dot(dust.rgb, vec3(0.33))) * vec3(1.22, 0.97, 0.70), pale * 0.6) * (1.0 + pale * (0.10 + 0.16 * track));
 			dust.rgb *= mix(1.0, clamp(wheels.b * 1.7 + 0.15, 0.45, 1.5), lush) * mix(1.0, 0.52, smoothstep(0.05, 0.5, wheels.a));
+			dust.rgb = dirt_tint(dust.rgb);
 			float is_bare = smoothstep(0.22, 0.82, bare + (dust.a - grass.a) * 2.2 * bare * (1.0 - bare));
 			grass.rgb = mix(grass.rgb, dust.rgb, is_bare);
 			grass.a = mix(grass.a, dust.a, is_bare);
@@ -246,9 +255,10 @@ void fragment() {
 		rock.rgb = mix(rock.rgb, rock.rgb * vec3(1.35, 0.82, 0.55), smoothstep(0.60, 0.95, run.a) * smoothstep(0.45, 0.8, spots.r) * 0.7);
 		rock.rgb = mix(rock.rgb, vec3(0.27, 0.275, 0.19) * (0.5 + rock.a), smoothstep(0.72, 0.95, spots.a) * smoothstep(0.35, 0.75, pattern.b) * 0.5);
 		rock.rgb = mix(rock.rgb, vec3(0.19, 0.14, 0.095) * (0.4 + rock.a), smoothstep(0.30, 0.80, kind.a + (0.6 - rock.a) * 0.7 + tufts * 0.5) * max(worn.g, 0.35) * 0.8); // soil washed over it
-		rock.rgb = mix(rock.rgb, vec3(0.085, 0.08, 0.032) * (0.5 + rock.a), smoothstep(0.45, 0.85, kind.a + tufts * 0.6) * 0.6);
+		rock.rgb = mix(rock.rgb, vec3(0.085, 0.08, 0.032) * (0.5 + rock.a), min(smoothstep(0.45, 0.85, kind.a + tufts * 0.6) * 0.6 * moss_lots, 1.0));
 		float hangs = smoothstep(0.50, 0.86, run.r * 0.24 + spots.r * 0.50 + kind.a * 0.55 + (rock.a - 0.5) * 0.7);
-		rock.rgb = mix(rock.rgb, mix(vec3(0.062, 0.065, 0.036), vec3(0.098, 0.096, 0.055), run.a) * (0.5 + rock.a), hangs * lush * 0.6);
+		rock.rgb = mix(rock.rgb, mix(vec3(0.062, 0.065, 0.036), vec3(0.098, 0.096, 0.055), run.a) * (0.5 + rock.a), min(hangs * lush * 0.6 * moss_lots, 1.0));
+		rock.rgb *= rock_light;
 	}
 	bumps += vec3(wheels.r - 0.502, 0.0, wheels.g - 0.502) * 3.0 * (1.0 - is_rock) * (1.0 - far);
 	float pool = smoothstep(0.70, 0.92, wheels.a) * (1.0 - is_rock) * (1.0 - far); // a puddle: flat, dark, and the sky in it

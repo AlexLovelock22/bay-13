@@ -199,7 +199,7 @@ def level(land, d, y):
     return land + (y - land) * (1 - smooth(0, 12, d))
 
 
-land = level(land, np.hypot(np.maximum(np.abs(ax - 212) - 20, 0), np.maximum(np.abs(z) - 30, 0)), YARD)       # the bases
+land = level(land, np.hypot(np.maximum(np.abs(ax - 199) - 33, 0), np.maximum(np.abs(z - 11) - 41, 0)), YARD)       # the bases
 land = level(land, np.hypot(np.maximum(np.abs(ax - 154) - 28, 0), np.maximum(np.abs(z + 210) - 18, 0)), TOP)       # under the bow, and what matches it
 wreck = np.hypot(np.maximum(np.abs(ax - 93) - 34, 0), np.maximum(np.abs(z) - 34, 0))                          # under the wreck's ends
 land = np.where(bank > 0.97, level(land, wreck, YARD), land)

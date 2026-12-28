@@ -12,6 +12,7 @@ uniform sampler2D cover : repeat_disable, filter_linear_mipmap; // these four ar
 uniform sampler2D baked : repeat_disable, filter_linear_mipmap;
 uniform sampler2D kinds : repeat_disable, filter_linear_mipmap;
 uniform sampler2D patterns : repeat_disable, filter_linear_mipmap;
+#include "res://maps/yard_look.gdshaderinc"
 uniform vec2 middle;
 uniform float size = 1024.0;
 uniform vec2 comes = vec2(-2.0, -1.0); // how far off it starts to show, and all of it does
@@ -34,6 +35,7 @@ void vertex() {
 	float own = number(on_map);
 	vec2 uv = (on_map + size * 0.5 + 0.5) / size;
 	vec4 worn = textureLod(cover, uv, 0.0);
+	worn.r = min(worn.r * bare_lots, 1.0);
 	vec4 kind = textureLod(kinds, uv, 0.0);
 	vec4 pattern = textureLod(patterns, uv, 0.0);
 	vec4 bake = textureLod(baked, uv, 0.0);
@@ -51,7 +53,7 @@ void vertex() {
 	float shown = smoothstep(comes.x, comes.y, away) * (1.0 - smoothstep(goes.x, goes.y, away));
 	float whole = clamp(min(grows, shown) * 1.7 - own * 0.7, 0.0, 1.0); // they go one by one, not all at once
 	float meadow = smoothstep(0.30, 0.72, pattern.b * 0.65 + pattern.a * 0.35);
-	float tall = mix(0.34, 0.66, meadow) * mix(0.65, 1.30, number(on_map + 3.7)) * mix(0.45, 1.0, grows) * whole;
+	float tall = mix(0.34, 0.66, meadow) * mix(0.65, 1.30, number(on_map + 3.7)) * mix(0.45, 1.0, grows) * whole * grass_height;
 
 	high = UV.y;
 	vec3 offset = mat3(MODEL_MATRIX) * VERTEX * vec3(whole, tall, whole);
@@ -74,11 +76,11 @@ void vertex() {
 
 	float dry = smoothstep(0.10, 1.0, 0.02 + pattern.g * 0.84); // as the ground's, with `lush`
 	colour = vec3(0.302, 0.290, 0.189) * mix(vec3(0.250, 0.270, 0.205), vec3(0.355, 0.330, 0.270), dry);
-	colour *= (0.87 + pattern.b * 0.14 + pattern.a * 0.12) * mix(0.55, 1.0, bake.a);
+	colour = grass_tint(colour) * (0.87 + pattern.b * 0.14 + pattern.a * 0.12) * mix(0.55, 1.0, bake.a);
 	colour *= mix(0.78, 1.24, fract(own * 9.1 + UV.x * 3.3));
 	colour *= 1.0 + 0.30 * min(hard, 1.0); // its pale side shows
 	colour = mix(colour, colour * vec3(1.50, 1.32, 1.10), step(0.70, fract(own * 5.3 + UV.x * 7.7))); // a dead blade among them
-	float flowers = smoothstep(0.64, 0.76, textureLod(noise, on_map * 0.017 + 0.41, 0.0).r) * step(0.88, fract(own * 3.1 + UV.x * 5.9));
+	float flowers = smoothstep(0.64, 0.76, textureLod(noise, on_map * 0.017 + 0.41, 0.0).r) * step(1.0 - 0.12 * flowers_lots, fract(own * 3.1 + UV.x * 5.9));
 	head = mix(colour * 1.5, own > 0.4 ? vec3(0.30, 0.285, 0.22) : vec3(0.27, 0.20, 0.075), flowers);
 	ground = vec2(high_up(bake.b), bake.a);
 }

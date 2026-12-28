@@ -14,6 +14,7 @@ var _patterns: Image
 var _heights: PackedFloat32Array
 var _spots: Array[Transform3D] = [] # this carpet's
 var _rows: Array = []
+var _bare := RCYardLook.value("bare_lots")
 
 func _init() -> void:
 	RCRiver.use("yard")
@@ -31,12 +32,13 @@ func _init() -> void:
 	var laid := []
 	for k in RCGrass.CARPETS.size():
 		var carpet: Array = RCGrass.CARPETS[k]
-		laid.append(_carpet("grass", carpet[0], carpet[1], 8 + k, 2 if k < 1 else 1, Vector2.ZERO))
+		laid.append(_carpet("grass", carpet[0], roundi(carpet[1] * RCYardLook.to_build("grass_lots")), 8 + k, 2 if k < 1 else 1, Vector2.ZERO))
 	for carpet: Array in RCGrass.STONES:
-		laid.append(_carpet("stones", carpet[0], carpet[1], carpet[7], 1, carpet[6]))
+		laid.append(_carpet("stones", carpet[0], roundi(carpet[1] * RCYardLook.to_build("stone_lots")), carpet[7], 1, carpet[6]))
 	var file := FileAccess.open(RCGrass.KEPT, FileAccess.WRITE)
 	file.store_buffer(var_to_bytes(laid).compress(FileAccess.COMPRESSION_GZIP))
 	file.close()
+	RCYardLook.note_built(["grass_lots", "stone_lots", "bare_lots"])
 	print("SCATTER OK ", FileAccess.get_file_as_bytes(RCGrass.KEPT).size() / 1048576, " MB")
 	quit()
 
@@ -185,6 +187,6 @@ func _grows(at: Vector2) -> float:
 	var pattern := _see(_patterns, at)
 	var tufts := (pattern.b - 0.5) * 0.55 + (pattern.a - 0.5) * 0.25
 	var track := (1.0 - smoothstep(3.0, 7.5, worn.b * 12.0 + tufts * 3.6)) * worn.a
-	var bare := maxf(worn.r, track)
+	var bare := maxf(minf(worn.r * _bare, 1.0), track)
 	bare = clampf(bare + tufts * (1.6 - track) * bare * (1.5 - bare), 0.0, 1.0)
 	return grows * (1.0 - smoothstep(0.30, 1.0, bare))

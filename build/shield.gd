@@ -3,7 +3,7 @@ extends Node3D
 ## The dome over a base. While it's up the other team's shots stop at it, but anyone can drive in and out. Its own team shoots through it as if
 ## it weren't there, and is healed inside it. The arena says when it's up (build/arena.gd).
 
-const ROUND := 46.0 # metres from its middle, on the ground
+const ROUND := 66.8 # metres from its middle, on the ground: round the starting places and the fuel, and up over the cliff behind
 const HITS := 8 # as in build/shield.gdshader
 const LIFE := 0.6 # seconds a hit shows
 const FADE := 1.2 # and it takes to go up or down

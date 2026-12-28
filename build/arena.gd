@@ -11,15 +11,15 @@ const RESPAWN := 4.0 # seconds
 ## Where you start in the test area, and where the targets are: the wall, the cube and a copy of your own robot. In metres from the
 ## middle of the map as it's drawn (RCRiver.bigger), all on the flat ground of the left base, and turned to face each other.
 const TEST_START := Vector2(-212, -24)
-const TARGETS: Array[Vector2] = [Vector2(-217, 25), Vector2(-205, 25), Vector2(-212, 9)]
+const TARGETS: Array[Vector2] = [Vector2(-217, 14), Vector2(-205, 14), Vector2(-212, -2)] # beside the base, where there's room
 ## And a block of each tier's cubes, tier 1 first, in a row off to your left as you start. The last is nearer, off the bank beside it.
 const TIER_TARGETS: Array[Vector2] = [Vector2(-177, -35.6), Vector2(-177, -30.3), Vector2(-177, -25), Vector2(-177, -19.7), Vector2(-180, -13)]
 
 ## The towers, one in the middle of each way across: its letter, what it's called, and where it stands. Halfway for both sides.
 const TOWERS := [["A", "NORTH BRIDGE", Vector3(0, 77, -191)], ["B", "THE WRECK", Vector3(0, 29.5, 0)], ["C", "SOUTH BRIDGE", Vector3(0, 28.3, 141)]]
 
-## Each team's reactor stands at the foot of the cliff behind where they start. The right side's: the left's is mirrored.
-const REACTOR := Vector2(232, 0)
+## Each team's reactor stands behind where they start (RCRiver.SITES). The right side's: the left's is mirrored.
+const REACTOR := Vector2(198, 38)
 const AGAIN := 8.0 # seconds
 
 const FOES := 0 # teams
@@ -57,6 +57,9 @@ var cells: Array[RCCells] = [] # the towers and the reactors: all there is to sh
 var _again := 0.0 # seconds until it's all put back, once a reactor's gone
 var hurts := true # whether what shots do is decided here. In a match on a server, the server does that
 var _boulders: Array[Mesh] = []
+var stones: Array[Mesh] = [] # the same, looking as they do on a map with real ground
+var _crags := {} # the big rocks that have been needed: which -> [how it looks, the corners of what's bumped into]
+var stood := {} # which of RCYard.things, and which side's -> the nodes it's drawn with, and what's solid of it
 var _boulder_points := {} # mesh -> the corners of what things bump into
 var _ray := PhysicsRayQueryParameters3D.new()
 var _solid := StaticBody3D.new()
@@ -122,6 +125,8 @@ func _ready() -> void:
 	if RCRiver.water_look: # the river works out its own light
 		var round_about: Color = (DAY[map][2] as Color).srgb_to_linear() * DAY[map][3]
 		RCRiver.water_look.set_shader_parameter("ambient", Vector3(round_about.r, round_about.g, round_about.b))
+	if fx.draws and map == "yard":
+		RCYardLook.show(self)
 	if fx.draws and not baking:
 		RCSun.use(self, map)
 	if fx is RCEffects:
@@ -180,6 +185,19 @@ func boulder(kind: int) -> Mesh:
 ## The corners of what things bump into, for the same one.
 func boulder_points(kind: int) -> PackedVector3Array:
 	return _boulder_points[_boulders[kind]]
+
+## One of the rocks as big as a house, rocks/cliff_*.glb, looking like the stones on this map. Only loaded if there are any.
+func crag(kind: int) -> Array:
+	if not _crags.has(kind):
+		var scene: Node = load("res://rocks/cliff_%d.glb" % kind).instantiate()
+		var mesh: Mesh = scene.find_children("*", "MeshInstance3D", true, false)[0].mesh
+		scene.free()
+		if stones:
+			var look: ShaderMaterial = stones[0].surface_get_material(0).duplicate()
+			look.set_shader_parameter("shape", load("res://rocks/cliff_%d_shape.png" % kind))
+			mesh.surface_set_material(0, look)
+		_crags[kind] = [mesh, mesh.create_convex_shape().points]
+	return _crags[kind]
 
 ## One of the stones tools/make_rocks.py made.
 static func _stone(named: String) -> Mesh:

@@ -6,6 +6,7 @@ render_mode unshaded, fog_disabled, depth_test_disabled, depth_draw_never, shado
 uniform sampler2D depths : hint_depth_texture, repeat_disable, filter_nearest;
 uniform sampler2D land : repeat_disable, filter_linear;
 uniform bool under = false; // looking up from below, for how close over the ground things are
+uniform bool buried = false; // looking down from above, for where they're all under it, like the ends of ramps: they can't shade it
 uniform vec2 half_way;
 uniform float bottom;
 uniform float tall;
@@ -20,6 +21,10 @@ void fragment() {
 		vec2 at = (vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) * 2.0 - 1.0) * half_way; // x and z
 		float over = bottom + (1.0 - z) * tall - texture(land, (at + land_size * 0.5 + 0.5) / land_size).r;
 		ALBEDO = vec3(z <= 0.0 ? 0.0 : exp(-max(over, 0.0) / 0.9));
+	} else if (buried) {
+		vec2 at = (SCREEN_UV * 2.0 - 1.0) * half_way;
+		float over = bottom + z * tall - texture(land, (at + land_size * 0.5 + 0.5) / land_size).r;
+		ALBEDO = vec3(step(0.0, over));
 	} else { // in two halves, low one first
 		float n = floor(z * 65535.0 + 0.5);
 		ALBEDO = vec3(mod(n, 256.0), floor(n / 256.0), 0.0) / 255.0;
@@ -106,6 +111,17 @@ func _bake(map: String) -> void:
 	var near := await _picture(view)
 	near.convert(Image.FORMAT_R8)
 	near.flip_y()
+	look.set_shader_parameter("under", false)
+	look.set_shader_parameter("buried", true)
+	camera.global_transform = Transform3D(Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP), arena.position + Vector3(0, TALL - 50.0 + 0.05, 0))
+	var shows := await _picture(view)
+	shows.convert(Image.FORMAT_R8)
+	var shades := near.get_data()
+	var seen := shows.get_data()
+	for i in shades.size():
+		if seen[i] == 0:
+			shades[i] = 0
+	near.set_data(near.get_width(), near.get_height(), false, Image.FORMAT_R8, shades)
 	for i in 2: # soft
 		near.resize(near.get_width() / 2, near.get_height() / 2, Image.INTERPOLATE_BILINEAR)
 		if i == 0:
