@@ -189,7 +189,7 @@ static func _apply(change: Dictionary) -> void:
 			for i in tech.size():
 				tech[i] += change.points[i]
 			bolts += change.bolts
-		"bring", "reset":
+		"reset":
 			_take(change.points, change.bolts, change.known, change.own)
 
 static func _take(points_: Array, bolts_: int, known: Array, own: Dictionary) -> void:
@@ -213,12 +213,6 @@ static func _all(what: String) -> Dictionary:
 	return { what = what, points = Array(tech).map(func(many_: int) -> int: return clampi(many_, 0, 1000000)), bolts = clampi(bolts, 0, 1000000000),
 		known = _known.keys().filter(RCTiers.exists), own = own }
 
-## Their account's new, so it's to have what they have here. Anything pending is in that already.
-static func bring() -> void:
-	load_it()
-	pending.clear()
-	_do(_all("bring"))
-
 ## That one's been dealt with, or "" for none of them. Now is what the server says they have, or empty if it hasn't said.
 static func answered(request: String, now: Dictionary) -> void:
 	load_it()
@@ -230,16 +224,6 @@ static func answered(request: String, now: Dictionary) -> void:
 			_apply(change)
 	_save(was != [tech, bolts, _known, _own])
 
-## Whether anything of theirs has been saved here.
-static func is_kept() -> bool:
-	return FileAccess.file_exists(_file())
-
-## Saves it even if they've never done anything, so it can be copied.
-static func keep() -> void:
-	load_it()
-	if not is_kept():
-		_save()
-
 # One from the file, with its numbers whole again. Empty if it makes no sense.
 static func _read_change(from: Variant) -> Dictionary:
 	if not from is Dictionary or not from.get("request") is String:
@@ -250,7 +234,7 @@ static func _read_change(from: Variant) -> Dictionary:
 		if made.what != "unlock":
 			made.many = int(from.get("many", 0))
 		return made
-	if not made.what in ["give", "bring", "reset"] or not from.get("points") is Array or from.points.size() != tech.size():
+	if not made.what in ["give", "reset"] or not from.get("points") is Array or from.points.size() != tech.size():
 		return {}
 	made.points = from.points.map(func(many_: Variant) -> int: return int(many_))
 	made.bolts = int(from.get("bolts", 0))
@@ -293,6 +277,8 @@ static func load_it() -> void:
 		return
 	_loaded = true
 	version += 1
+	if RCPlayer.is_nobody():
+		return
 	if not FileAccess.file_exists(_file()):
 		_first_parts()
 		return
@@ -328,6 +314,8 @@ static func load_it() -> void:
 ## The file is only replaced once the new one is safely written.
 static func _save(shows := true) -> void:
 	version += int(shows)
+	if RCPlayer.is_nobody():
+		return
 	DirAccess.make_dir_recursive_absolute(RCPlayer.folder())
 	var file := FileAccess.open(_file() + ".new", FileAccess.WRITE)
 	if not file or not file.store_string(JSON.stringify({ version = 3, points = Array(tech), bolts = bolts, known = _known.keys(), own = _own, pending = pending })):

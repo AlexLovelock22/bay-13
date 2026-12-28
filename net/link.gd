@@ -33,6 +33,9 @@ signal paid(pay: PackedInt32Array, final: bool)
 signal wounds_told(number: int, amount: float, place: Vector3)
 signal watch_heard(peer: int, version: int)
 signal news_heard(news: PackedInt32Array)
+signal pass_heard(peer: int, pass_: String)
+signal rest_heard(peer: int, on: bool)
+signal account_told(is_paid: bool)
 signal yards_heard(tier: int, fresh: bool, numbers: PackedInt32Array)
 
 func _init() -> void:
@@ -174,6 +177,23 @@ func yard_news(news: PackedInt32Array) -> void:
 @rpc("authority", "call_remote", "reliable")
 func yards_held(tier: int, fresh: bool, numbers: PackedInt32Array) -> void:
 	yards_heard.emit(tier, fresh, numbers)
+
+## You're playing as your account, so what you earn goes into it by itself. Paid is when some just has.
+@rpc("authority", "call_remote", "reliable")
+func your_account(is_paid: bool) -> void:
+	account_told.emit(is_paid)
+
+## The other way, before the first hello: what shows whose account I'm playing as (build/account.gd). It works once.
+@rpc("any_peer", "call_remote", "reliable")
+func your_pass(pass_: String) -> void:
+	if multiplayer.is_server():
+		pass_heard.emit(multiplayer.get_remote_sender_id(), pass_)
+
+## The other way: a bot has my robot now, or I've got it back. That round pays no more.
+@rpc("any_peer", "call_remote", "reliable")
+func your_rest(on: bool) -> void:
+	if multiplayer.is_server():
+		rest_heard.emit(multiplayer.get_remote_sender_id(), on)
 
 # --- Robots, as plain numbers ---
 

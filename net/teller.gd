@@ -1,0 +1,128 @@
+class_name RCTeller
+extends Node
+## The match server's line to the accounts service (accounts/): it asks who's joining and what they have, and has them paid. Only a server that's
+## been told where that is, and has its key, has one of these working. Then everyone has to be signed in to play on it.
+## Each game brings a pass, which works once, so what signs a player in never comes here.
+## Pay that can't be sent is kept in a file and tried again. Each has a number of its own, so asking twice pays once.
+
+signal paid(account: int) ## It's in their account now.
+
+const OWED := "user://owed.json"
+const TIMEOUT := 4.0 # seconds
+const AGAIN := 15.0 # seconds before trying again, when it couldn't
+
+var owed: Array[Dictionary] = [] ## What hasn't been paid yet, oldest first.
+var _at := ""
+var _key := ""
+var _busy := false
+var _wait := 0.0
+
+## Why it can't be used, or "".
+func use(address: String, key: String) -> String:
+	address = address.strip_edges().rstrip("/")
+	if not address and not key:
+		return ""
+	if not address.begins_with("https://") and not address.begins_with("http://localhost:"):
+		return "accounts has to start with https://" # or the key could be read on the way
+	if key.length() < 32:
+		return "match_key has to be the accounts service's, at least 32 letters long"
+	_at = address
+	_key = key
+	var kept: Variant = JSON.parse_string(FileAccess.get_file_as_string(OWED)) if FileAccess.file_exists(OWED) else null
+	if kept is Array:
+		for one: Variant in kept:
+			if one is Dictionary and one.get("request") is String and one.get("points") is Array:
+				owed.append({ request = one.request, account = int(one.account), points = one.points.map(func(many: Variant) -> int: return int(many)), bolts = int(one.bolts) })
+	return ""
+
+func is_on() -> bool:
+	return _at != ""
+
+## Whose pass that is and what they have, as { id, name, known, own }, or { why } if they can't come in.
+func enter(pass_: String) -> Dictionary:
+	return _read(await _ask("/match/enter", { "pass": pass_ }))
+
+## The same for somebody who's shown theirs already, as they may have printed something since.
+func look(account: int) -> Dictionary:
+	return _read(await _ask("/match/look", { account = account }))
+
+static func _read(got: Array) -> Dictionary:
+	if got[0] == 410:
+		return { why = "Your sign-in ran out on the way here. Try again." }
+	var said: Dictionary = got[1]
+	if got[0] != 200 or not said.get("known") is Array or not said.get("own") is Dictionary:
+		if got[0] == 401:
+			printerr("The accounts service won't take this server's match_key")
+		return { why = "The server can't reach your account. Try again in a while." }
+	var who := { id = int(said.id), name = str(said.name), known = {}, own = {} }
+	for kind: Variant in said.known:
+		who.known[int(kind)] = true
+	for kind: String in said.own:
+		who.own[int(kind)] = int(said.own[kind])
+	return who
+
+## What a robot has that they don't, to tell them, or "" if it's all theirs.
+static func lacks(who: Dictionary, design: RCDesign) -> String:
+	var fitted := {}
+	for block: RCGrid.Block in design.blocks.values():
+		fitted[block.kind] = fitted.get(block.kind, 0) + 1
+	for kind: int in fitted:
+		if RCStash.is_endless(kind):
+			if RCStash.tech_cost(kind) and not who.known.has(kind):
+				return "You haven't unlocked %s, and it's on that robot." % RCTiers.named(kind)
+		elif who.own.get(kind, 0) < fitted[kind]:
+			return "That robot has %d of %s, and you own %d." % [fitted[kind], RCTiers.named(kind), who.own.get(kind, 0)]
+	return ""
+
+## What a match earned them (RCPay).
+func pay(account: int, pay_: PackedInt32Array) -> void:
+	if not pay_ or not RCPay.bolts(pay_) and not pay_[RCPay.POINTS]:
+		return
+	var id := Crypto.new().generate_random_bytes(16).hex_encode()
+	owed.append({ request = "-".join([id.substr(0, 8), id.substr(8, 4), id.substr(12, 4), id.substr(16, 4), id.substr(20)]), account = account,
+		points = Array(RCPay.tech(pay_)), bolts = RCPay.bolts(pay_) })
+	_keep()
+
+func _keep() -> void:
+	var file := FileAccess.open(OWED, FileAccess.WRITE)
+	if not file or not file.store_string(JSON.stringify(owed)):
+		printerr("Couldn't write down who's owed what")
+
+func _process(delta: float) -> void:
+	_wait -= delta
+	if owed and not _busy and _wait <= 0.0 and is_on():
+		_send()
+
+func _send() -> void:
+	_busy = true
+	var one := owed[0]
+	var got := await _ask("/match/pay", one)
+	_busy = false
+	if got[0] in [204, 400, 409]:
+		if got[0] != 204: # it never will
+			printerr("Somebody can't be paid %d bolts: %s" % [one.bolts, got[1].get("error", "the accounts service wouldn't")])
+		owed.erase(one)
+		_keep()
+		if got[0] == 204:
+			paid.emit(one.account)
+	else:
+		_wait = AGAIN
+		printerr("The accounts service can't be asked (%d), so %d are waiting to be paid" % [got[0], owed.size()])
+
+# The status, or 0 if it can't be reached, and what came with it.
+func _ask(path: String, body: Dictionary) -> Array:
+	var http := HTTPRequest.new()
+	http.use_threads = true
+	http.timeout = TIMEOUT
+	http.max_redirects = 0
+	http.body_size_limit = 1 << 20
+	add_child(http)
+	if http.request(_at + path, PackedStringArray(["Content-Type: application/json", "Authorization: Bearer " + _key]), HTTPClient.METHOD_POST, JSON.stringify(body)) != OK:
+		http.queue_free()
+		return [0, {}]
+	var got: Array = await http.request_completed
+	http.queue_free()
+	if got[0] != HTTPRequest.RESULT_SUCCESS:
+		return [0, {}]
+	var said: Variant = JSON.parse_string(got[3].get_string_from_utf8()) if got[3] else {}
+	return [got[1], said if said is Dictionary else {}]

@@ -8,6 +8,8 @@ extends Node
 ## straight in. If not they wait in their tier's queue, and the first one there starts a countdown to a new match. A queue that's short of
 ## people when it's done goes in with the tier next to it, if there's anyone there.
 ## Bots are most of the work, so it times them, and with several matches going it makes the sides up to fewer if it couldn't keep up.
+## If it's been told where the accounts service is, only people who are signed in can play, with parts they own, and what they earn goes into their
+## accounts (net/teller.gd). accounts and match_key say so, best as BAY13_ACCOUNTS and BAY13_MATCH_KEY. Without them anyone can play, and nobody's checked.
 ## Games that aren't playing keep a line open too (net/watch.gd), to show how many are in each tier's queue and matches.
 
 const TEAM := 6 # the most on each side, bots included
@@ -44,6 +46,10 @@ var _queue: Array[Guest] = [] # first come first served
 var _until := {} # tier -> seconds until its queue's match starts, while there's one to start
 var _called := {} # peer -> [the match there's room in, seconds since they were told]
 var _playing := {} # peer -> their match
+var _teller := RCTeller.new()
+var _passes := {} # peer -> what they've shown to say who they are, till it's been used
+var _who := {} # peer -> whose account they're playing as (RCTeller.enter)
+var _checking := {} # peers the accounts service is being asked about
 var _wait := 30.0
 var _fill := TEAM # what the sides are made up to with bots, if there's time for that many
 var _bot_cost := 0.02 # how much of its time each bot takes: a guess, until it's seen some
@@ -58,7 +64,7 @@ var _told := PackedInt32Array() # the last news
 func _ready() -> void:
 	Engine.physics_ticks_per_second = 120
 	Engine.max_fps = 120 # the guns are worked out every frame
-	var options := { "port": str(RCLink.PORT), "mode": "deathmatch", "matches": str(RCTiers.COUNT), "players": str(MOST_PLAYERS), "fill": str(TEAM), "wait": "30", "kills": "15", "minutes": "15" }
+	var options := { "port": str(RCLink.PORT), "mode": "deathmatch", "matches": str(RCTiers.COUNT), "players": str(MOST_PLAYERS), "fill": str(TEAM), "wait": "30", "kills": "15", "minutes": "15", "accounts": "", "match_key": "" }
 	var file := RCLink.config()
 	var names := options.keys()
 	for option: String in names:
@@ -77,6 +83,18 @@ func _ready() -> void:
 	_fill = clampi(int(options.fill), 0, TEAM)
 	var limit := clampi(int(options.kills), 1, 9999)
 	var mode: Dictionary = RCModes.called(options.mode)
+	var wrong := _teller.use(options.accounts, options.match_key)
+	if wrong: # or it'd let anyone in
+		printerr("Can't use the accounts service: %s" % wrong)
+		set_process(false)
+		set_physics_process(false)
+		get_tree().quit(1)
+		return
+	add_child(_teller)
+	_teller.paid.connect(func(account: int) -> void:
+		for peer: int in _who:
+			if _who[peer].id == account and _playing.has(peer):
+				_link.your_account.rpc_id(peer, true))
 	var failed := _peer.create_server(int(options.port), MOST_ONLINE)
 	if failed:
 		printerr("Couldn't open UDP port %s: %s. Is there a server running already?" % [options.port, error_string(failed)])
@@ -99,19 +117,31 @@ func _ready() -> void:
 	_link.claim_heard.connect(func(peer: int, kind: int, from: Vector3, dir: Vector3, number: int, seen: float) -> void:
 		if _playing.has(peer):
 			_playing[peer].on_claim(peer, kind, from, dir, number, seen))
+	_link.pass_heard.connect(func(peer: int, pass_: String) -> void:
+		if _strangers.has(peer) and not _checking.has(peer) and pass_.length() <= 128:
+			_passes[peer] = pass_)
+	_link.rest_heard.connect(func(peer: int, on: bool) -> void:
+		if _playing.has(peer):
+			_playing[peer].on_rest(peer, on))
 	_link.spot_heard.connect(func(peer: int, number: int) -> void:
 		if _playing.has(peer):
 			_playing[peer].on_spot(peer, number))
 	for i in clampi(int(options.matches), 1, MOST_MATCHES): # all of them now, as making one holds the others up
 		var one := RCMatch.new(_link, _peer, most, _fill, limit, clampf(float(options.minutes), 0.2, 600.0), mode.key)
+		one.earned.connect(func(peer: int, pay: PackedInt32Array) -> void:
+			if _who.has(peer):
+				_teller.pay(_who[peer].id, pay))
 		matches.append(one)
 		add_child(one)
 	print("Bay 13 server: %s, listening on UDP port %s. Up to %d matches at once, %dv%d with %s, %s or %s minutes, room for %d people in each" % [
 		mode.name.to_lower(), options.port, matches.size(), TEAM, TEAM, "bots up to %d a side" % _fill if _fill else "no bots", "first to %d" % limit if mode.key == "deathmatch" else "until a reactor goes", options.minutes, most])
+	print("Everyone has to be signed in" if _teller.is_on() else "No accounts: anyone can play, and nothing's checked")
 
 # --- Who's here ---
 
 func _on_hello(peer: int, version: int, named: String, numbers: PackedInt32Array) -> void:
+	if _checking.has(peer):
+		return
 	var waiting := _queue.find_custom(func(g: Guest) -> bool: return g.peer == peer)
 	if waiting >= 0 and _queue[waiting].waited < AGAIN or waiting < 0 and not _called.has(peer) and not _strangers.has(peer):
 		return
@@ -125,6 +155,19 @@ func _on_hello(peer: int, version: int, named: String, numbers: PackedInt32Array
 		design = RCLink.unpack(numbers)
 		if not design:
 			why = "The server can't use that robot."
+	if not why and _teller.is_on():
+		_checking[peer] = true
+		var who := await _find_out(peer)
+		if not _checking.erase(peer): # they've gone
+			return
+		why = who.why if who.has("why") else RCTeller.lacks(who, design)
+		if not why:
+			named = who.name
+			for other: int in _who.keys():
+				if other != peer and _who[other].id == who.id:
+					_refuse(other, "You've joined from somewhere else.")
+			_who[peer] = who
+			_link.your_account.rpc_id(peer, false)
 	var called: RCMatch = _called[peer][0] if _called.has(peer) else null
 	_forget(peer)
 	if why:
@@ -144,6 +187,16 @@ func _on_hello(peer: int, version: int, named: String, numbers: PackedInt32Array
 		print("Someone is waiting for T%d: %d in its queue" % [tier, _in_queue(tier).size()])
 	_tell_places()
 	_until_news = 0.0
+
+# Whose account they're playing as, and what's theirs now, or { why } they can't.
+func _find_out(peer: int) -> Dictionary:
+	if _who.has(peer):
+		return await _teller.look(_who[peer].id)
+	if not _passes.has(peer):
+		return { why = "You have to be signed in with Steam to play here." }
+	var pass_: String = _passes[peer]
+	_passes.erase(peer)
+	return await _teller.enter(pass_)
 
 func _on_watch(peer: int, version: int) -> void:
 	if not _strangers.has(peer):
@@ -165,7 +218,10 @@ func _on_gone(peer: int) -> void:
 	var from: RCMatch = _playing.get(peer)
 	_forget(peer)
 	if from:
-		from.leave(peer)
+		from.leave(peer) # which pays them, so it has to know who they were
+	_who.erase(peer)
+	_passes.erase(peer)
+	_checking.erase(peer)
 	_tell_places()
 
 # They're not waiting for anything, or playing.
@@ -330,11 +386,15 @@ func _tell_news(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	for peer: int in _strangers.keys():
+		if _checking.has(peer): # it's not them we're waiting for
+			continue
 		_strangers[peer] += delta
 		if _strangers[peer] > SHY:
 			_strangers.erase(peer)
 			_peer.disconnect_peer(peer)
 	for peer: int in _called.keys():
+		if _checking.has(peer):
+			continue
 		_called[peer][1] += delta
 		if _called[peer][1] > SHY:
 			_forget(peer)

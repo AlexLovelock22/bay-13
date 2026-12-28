@@ -373,7 +373,7 @@ func _go_drive() -> void:
 
 ## Whether another menu's open over it. Home gets out of the way, but keeps the camera.
 func _is_covered() -> bool:
-	return _lobby.is_open() or get_parent()._settings.is_open()
+	return _lobby.is_open() or get_parent()._settings.is_open() or RCPlayer.is_nobody()
 
 func _input(event: InputEvent) -> void:
 	var key := event as InputEventKey
@@ -676,6 +676,7 @@ func bring(key: String) -> void:
 ## What's in the garage was changed by something else (build/account.gd).
 func was_swapped() -> void:
 	_builder.was_swapped()
+	_pictures.clear() # they may be somebody else's
 	_stale = false
 	if _open:
 		_fill()

@@ -45,9 +45,11 @@ var _line := RCInventory._text(20, RCInventory.ACCENT) # shown over everything b
 var _client: RCClient
 var _board := RCQueueBoard.new()
 var _watch: RCWatch
+var _signing_in := false
 var _changed := 0.0 # seconds your robot's been a different tier from the queue you're in
 
 @onready var _drive: RCDrive = $"../Drive"
+@onready var _account: RCAccount = $"../Account"
 
 func _ready() -> void:
 	layer = 19
@@ -80,6 +82,7 @@ func _ready() -> void:
 	_bots = file.get_value("multiplayer", "fill", 6)
 	_play_what = RCModes.called(str(file.get_value("multiplayer", "mode", ""))).key
 	_mark()
+	_account.changed.connect(_on_account)
 	_set_busy(false)
 	get_viewport().size_changed.connect(_place)
 
@@ -261,6 +264,8 @@ func _tell() -> void:
 	if not _client:
 		_says.text = "Your robot's T%d, so it plays T%d matches. Bots fill any gaps, and you can leave whenever you like." % [design.tier(), design.tier()] if _mode().ready else "This one isn't ready to play yet."
 	_set_busy(_client != null)
+	if _is_stranger() and _mode().ready:
+		_on_account()
 
 func _process(delta: float) -> void:
 	if waiting():
@@ -309,6 +314,12 @@ func close() -> void:
 	if _client and not waiting():
 		_client.leave()
 	RCSound.menu("close")
+	_hide()
+
+## Out of the queue as well: nobody's signed in any more.
+func give_up() -> void:
+	if _client:
+		_client.leave()
 	_hide()
 
 func _hide() -> void:
@@ -361,14 +372,43 @@ func _on_play() -> void:
 	elif not _mode().ready:
 		_cards.refuse()
 		RCSound.menu("no")
+	elif _is_stranger() and _account.state in [RCAccount.ASKING, RCAccount.WAITING]:
+		_account.cancel()
 	else:
 		_connect_to(str(_usual.get_value("join", "address", RCLink.USUAL)))
+
+# Nobody plays without signing in, wherever there's an accounts service to sign in to.
+func _is_stranger() -> bool:
+	return RCAccount.is_offered() and _account.state != RCAccount.IN
+
+func _on_account() -> void:
+	if _client or not is_open():
+		return
+	_set_busy(false)
+	match _account.state:
+		RCAccount.ASKING:
+			_says.text = "One moment"
+		RCAccount.WAITING:
+			_says.text = "Sign in on the page that's opened in your web browser. It should show this code:  %s" % _account.code
+		RCAccount.ARRIVING:
+			_says.text = "Go back to your garage to finish signing in." if _drive.active else "Getting what's yours"
+		RCAccount.IN:
+			if _signing_in:
+				_says.text = "You're signed in as %s." % RCPlayer.named()
+		_:
+			_says.text = _account.trouble if _account.trouble else "Sign in with Steam to play."
+	_signing_in = _account.state in [RCAccount.ASKING, RCAccount.WAITING, RCAccount.ARRIVING]
 
 # There's no match to go straight into, or there is now.
 func _on_queued(position: int) -> void:
 	var builder: RCBuilder = $"../Builder"
 	if position == 0:
 		_line.hide()
+		var client := _client
+		if RCPlayer.is_signed_in():
+			await _account.settle()
+			if not is_instance_valid(client) or client != _client: # they've left the queue
+				return
 		if builder.design.seat:
 			_client.design = builder.design.connected() # it may have changed since
 		_client.come_in()
@@ -405,6 +445,9 @@ func _connect_to(address: String) -> void:
 	if not builder.design.seat:
 		_says.text = "Your robot needs a pilot seat first."
 		return
+	if _is_stranger():
+		_account.start()
+		return
 	var file := ConfigFile.new()
 	for setting: Array in [["address", _address.text], ["fill", _bots], ["mode", _play_what]]:
 		file.set_value("multiplayer", setting[0], setting[1])
@@ -418,12 +461,22 @@ func _connect_to(address: String) -> void:
 	add_child(_client)
 	_client.queued.connect(_on_queued)
 	_client.news_heard.connect(func(numbers: PackedInt32Array) -> void: _board.news = RCNews.read(numbers))
+	_client.banked.connect(_account.look_soon)
+	if RCPlayer.is_signed_in() and address == str(_usual.get_value("join", "address", RCLink.USUAL)): # nobody else's server gets to say it's you
+		var client := _client
+		var shows := await _account.bring_pass()
+		if not is_instance_valid(client) or client != _client: # they've thought better of it
+			return
+		if not shows:
+			_client.leave("Can't get into your account. " + _account.trouble)
+			return
+		_client.pass_ = shows
 	_client.go(address, RCPlayer.named(), builder.design.connected())
 
 func _set_busy(on: bool) -> void:
 	_play.busy = on
 	_play.ready_ = _mode().ready
-	_play.says = "LEAVE THE QUEUE" if waiting() else "CANCEL" if on else "PLAY" if _mode().ready else "NOT READY YET"
+	_play.says = "LEAVE THE QUEUE" if waiting() else "CANCEL" if on or _is_stranger() and _account.state in [RCAccount.ASKING, RCAccount.WAITING] else "SIGN IN TO PLAY" if _is_stranger() and _mode().ready else "PLAY" if _mode().ready else "NOT READY YET"
 	_play.under = "" if on or not _mode().ready else "ENTER"
 	for button in _go:
 		button.disabled = on
@@ -450,6 +503,7 @@ func _on_ended(why: String) -> void:
 	if _client and _client.kept:
 		why = (why + " " if why else "") + "You earned %s bolts in that match." % RCCoin.spaced(_client.kept)
 	_client = null
+	_account.look_soon(2.0) # you're paid for a match you leave, too
 	_watch.start()
 	_line.hide()
 	_set_busy(false)

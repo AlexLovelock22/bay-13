@@ -17,6 +17,7 @@ signal dealt(to: RCRobot, amount: float, place: Vector3) ## As RCWeapons.dealt: 
 signal tower_dealt(tower: RCCells, amount: float, where: Vector3) ## The same for a tower or a reactor.
 signal round_begun
 signal round_over
+signal banked ## The server's put some pay into your account.
 signal ended(why: String) ## It couldn't get in, or it's over. Why is empty if you left yourself.
 
 var named := ""
@@ -42,6 +43,9 @@ var watching := false: set = _set_watching # a bot has your robot (net/spectator
 var watched := -1 # this is who you're following. -1: nobody
 var kept := 0 # bolts you got for a round you left before the end
 var _unpaid := false # it isn't in your stash yet
+var pass_ := "" ## Shows the server whose account you're playing as. "" if you aren't signed in.
+var accounted := false ## It knows, and what you earn goes into that by itself.
+var payless := false ## You're signed in, but this server doesn't know about accounts, so nothing's earned.
 var stopped := false # it's all you'll get this round: a bot's had your robot for some of it
 var spotted := {} # enemy's number -> seconds left of seeing them through walls
 var _number := -1
@@ -97,6 +101,10 @@ func go(address: String, as_name: String, robot: RCDesign) -> void:
 	_link.side_changed.connect(_on_side_changed)
 	_link.spotted.connect(func(number: int, seconds: float) -> void: spotted[number] = seconds)
 	_link.paid.connect(_on_paid)
+	_link.account_told.connect(func(is_paid: bool) -> void:
+		accounted = true
+		if is_paid:
+			banked.emit())
 	_link.queue_heard.connect(func(position: int) -> void:
 		waiting = position > 0
 		_waited = 0.0
@@ -127,6 +135,9 @@ func _on_connected() -> void:
 	come_in()
 
 func come_in() -> void:
+	if pass_:
+		_link.your_pass.rpc_id(1, pass_)
+		pass_ = ""
 	_link.say_hello.rpc_id(1, RCLink.VERSION, named, RCLink.pack(design))
 
 func _process(delta: float) -> void:
@@ -143,7 +154,7 @@ func _process(delta: float) -> void:
 		_quiet += minf(delta, 0.1) # however long this computer stalls, that's not the server's doing
 		if _quiet > SILENCE:
 			leave("Lost the server.")
-	if inside or _over or waiting:
+	if inside or _over or waiting or not _address: # it hasn't been told where to go yet
 		return
 	_waited += delta
 	_tried += delta
@@ -161,7 +172,8 @@ func leave(why := "") -> void:
 	if _peer:
 		_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
-	_link.get_parent().remove_child(_link)
+	if _link.get_parent():
+		_link.get_parent().remove_child(_link)
 	_link.queue_free()
 	hud.queue_free()
 	ended.emit(why)
@@ -174,6 +186,9 @@ func _exit_tree() -> void:
 func _on_paid(what: PackedInt32Array, final: bool) -> void:
 	if what.size() != RCPay.SIZE or what[RCPay.TIER] < 1 or what[RCPay.TIER] > RCTiers.COUNT:
 		return
+	payless = RCPlayer.is_signed_in() and not accounted
+	if payless:
+		return
 	if not stopped:
 		pay = what
 		_unpaid = true
@@ -183,14 +198,16 @@ func _on_paid(what: PackedInt32Array, final: bool) -> void:
 func _set_watching(on: bool) -> void:
 	watching = on
 	stopped = stopped or on
+	if inside and _connected():
+		_link.your_rest.rpc_id(1, on)
 
-# Puts it in your stash, once. Returns how many bolts.
+# Puts it in your stash, once, unless the server sees to that. Returns how many bolts.
 func _bank() -> int:
 	if not _unpaid:
 		return 0
 	_unpaid = false
 	var bolts := RCPay.bolts(pay)
-	if bolts or pay[RCPay.POINTS]:
+	if not accounted and (bolts or pay[RCPay.POINTS]):
 		RCStash.give(RCPay.tech(pay), bolts)
 	return bolts
 

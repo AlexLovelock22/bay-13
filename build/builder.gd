@@ -5,7 +5,7 @@ extends Node3D
 const Block = RCGrid.Block
 const Part = RCGrid.Part
 ## F2 swaps to this one and back. Changes to it are kept in its own file, so they never touch yours.
-const TEST_SAVE := "user://test_robot.json"
+const TEST_SAVE := "user://test_robot.json" # unless they're signed in: then it's in their folder
 const TEST_ROBOT := "res://robots/smg_hover.json"
 const REACH := 20.0 # metres
 const RED_IN := 0.15  # seconds for a part that's in the way to turn red
@@ -69,7 +69,7 @@ var _slid := false # whether the arrow key being held has moved it yet: all of i
 var _fitted := {} # kind -> how many are on it
 var _testing := false # building the F2 robot rather than one from the garage
 var _file: String: # the robot that's being built
-	get: return TEST_SAVE if _testing else RCGarage.path(RCGarage.current())
+	get: return (RCPlayer.folder() + "test_robot.json" if RCPlayer.is_signed_in() else TEST_SAVE) if _testing else RCGarage.path(RCGarage.current())
 
 func _ready() -> void:
 	add_child(robot)
@@ -830,13 +830,16 @@ func _save_robot() -> void:
 		push_warning("Couldn't save the robot: %s" % error_string(FileAccess.get_open_error()))
 
 func _load_robot() -> void:
+	if RCPlayer.is_nobody(): # nothing at all on the pad, not even a seat
+		design.remove(RCGrid.PILOT_CELL)
+		return
 	_read_robot()
 	if not design.seat:
 		_hold_seat(Part.PILOT)
 
 func _read_robot() -> void:
 	var from := _file
-	if from == TEST_SAVE and not FileAccess.file_exists(from):
+	if _testing and not FileAccess.file_exists(from):
 		from = TEST_ROBOT
 	if not FileAccess.file_exists(from):
 		design.lift = START_LIFT

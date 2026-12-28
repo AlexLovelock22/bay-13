@@ -392,13 +392,13 @@ func _draw_word() -> void:
 ## What you earned, one thing at a time, and then all of it going in with what you had.
 func _draw_pay(top: float) -> void:
 	var pay := _client.pay
-	if not pay and not _client.stopped:
+	if not pay and not _client.stopped and not _client.payless:
 		return
 	RCUi.panel(self, Rect2(-WIDE - 8, top, WIDE * 2.0 + 16, 104), RCUi.AMBER)
 	var whole := RCPay.bolts(pay) if pay else 0
 	if not whole:
 		RCUi.say(self, "NO PAY THIS TIME", Vector2(0, top + 48), 26, PALE, HORIZONTAL_ALIGNMENT_CENTER, 700)
-		RCUi.say(self, "A round a bot plays for you isn't paid" if _client.stopped else "Damage an enemy or heal someone on your team to be paid for a match", Vector2(0, top + 76), 16, Color(PALE, 0.7))
+		RCUi.say(self, "This server doesn't pay into accounts" if _client.payless else "A round a bot plays for you isn't paid" if _client.stopped else "Damage an enemy or heal someone on your team to be paid for a match", Vector2(0, top + 76), 16, Color(PALE, 0.7))
 		return
 	@warning_ignore("integer_division")
 	var kills := pay[RCPay.KILLS] / RCPay.KILL

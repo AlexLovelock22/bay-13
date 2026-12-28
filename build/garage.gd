@@ -39,6 +39,8 @@ static func choose(key: String) -> void:
 
 ## Keeps a robot. The file is only replaced once the new one is safely written. Says whether it worked.
 static func store(key: String, parts: Array) -> bool:
+	if RCPlayer.is_nobody():
+		return false
 	DirAccess.make_dir_recursive_absolute(_folder())
 	# Not name_of: that loads the garage, and an empty one is filled by coming here.
 	var to := path(key)
@@ -58,7 +60,7 @@ static func parts_of(key: String) -> Array:
 
 ## Adds a robot and returns its key, or "" if there's no room or it couldn't be saved.
 static func add(named: String, parts: Array, after := "") -> String:
-	if is_full():
+	if is_full() or RCPlayer.is_nobody():
 		return ""
 	return _add(named, parts, after)
 
@@ -169,12 +171,14 @@ static func _read(from: String) -> Dictionary:
 	return data if data is Dictionary else {}
 
 static func _save_list() -> void:
+	if RCPlayer.is_nobody():
+		return
 	var file := FileAccess.open(_folder() + "garage.json", FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify({ version = 1, order = _order, current = _current }))
 
 static func _load() -> void:
-	if _order:
+	if _order or RCPlayer.is_nobody(): # then there aren't any
 		return
 	var list := _read(_folder() + "garage.json")
 	var there: Array = Array(DirAccess.get_files_at(_folder()) if DirAccess.dir_exists_absolute(_folder()) else PackedStringArray()).filter(
@@ -186,7 +190,7 @@ static func _load() -> void:
 			_order.append(str(key))
 			_names[key] = str(_read(path(key)).get("name", key)).left(NAME_LENGTH)
 	if _order.is_empty():
-		var old := _read(OLD)
+		var old := _read(OLD) if not RCPlayer.is_signed_in() else {}
 		_add("Robot 1", old.parts if old.get("parts") is Array else _empty())
 	if _order.is_empty(): # it can't be saved, but it can still be built
 		_order.append("robot-1")

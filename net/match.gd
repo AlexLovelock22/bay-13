@@ -15,6 +15,8 @@ const STAND_EVERY := 0.1 # seconds between saying how the towers and bases stand
 const BASE := 10 # more than there are towers (standing)
 const SETTLED := 60.0 # seconds after joining: by then their game has loaded
 
+signal earned(peer: int, pay: PackedInt32Array) ## Somebody's round is over, or they've left it: this is what they get (RCPay).
+
 class Player:
 	var number := 0 # what everyone calls them
 	var peer := 0 # 0 for a bot
@@ -30,6 +32,10 @@ class Player:
 	var healed := 0.0
 	var played := 0.0 # seconds of this round
 	var work := 0.0 # damage and healing they've done in it, in whole robots
+	var pay := PackedInt32Array() # what they've earned in it, as they were last told
+	var settled := false # and they've been given it
+	var resting := false # a bot has their robot (net/spectator.gd), and
+	var stopped := false # it has had for some of this round, so their pay stays as it was
 	var whole := 1.0 # how much of their robot there was when it was last looked at
 	var spotted := 0.0 # seconds left of it
 	var dealt := {} # number -> [how much damage they've done them, where], until they're told
@@ -195,6 +201,7 @@ func _add(peer: int, named: String, design: PackedInt32Array, team: int) -> Play
 func leave(peer: int) -> void:
 	for player in _people():
 		if player.peer == peer:
+			_settle(player)
 			_remove(player)
 			print("%s left the T%d match: %d playing" % [player.named, home, _people().size()])
 	if _people():
@@ -269,6 +276,9 @@ func _begin_round() -> void:
 		player.healed = 0.0
 		player.played = 0.0
 		player.work = 0.0
+		player.pay = PackedInt32Array()
+		player.settled = false
+		player.stopped = player.resting
 		var team := (first + (i + 1) / 2) % 2 # one, then two for the other side, then two...
 		player.slot = slots[team]
 		slots[team] += 1
@@ -412,7 +422,24 @@ func _tell_pay() -> void:
 		_count_healing(player)
 		var there := player.played >= _ran * RCPay.THERE
 		var won := _score[player.entry.team] > _score[1 - player.entry.team]
-		_link.wages.rpc_id(player.peer, RCPay.reckon(player.played, player.kills, player.work, there, won, _over, player.tier), _over)
+		var pay := RCPay.reckon(player.played, player.kills, player.work, there, won, _over, player.tier)
+		if not player.stopped and not player.settled:
+			player.pay = pay
+		_link.wages.rpc_id(player.peer, pay, _over)
+		if _over:
+			_settle(player)
+
+# Once a round.
+func _settle(player: Player) -> void:
+	if not player.settled:
+		player.settled = true
+		earned.emit(player.peer, player.pay)
+
+func on_rest(peer: int, on: bool) -> void:
+	for player in _people():
+		if player.peer == peer:
+			player.resting = on
+			player.stopped = player.stopped or on
 
 func _tell(message: Callable) -> void:
 	for player in players:

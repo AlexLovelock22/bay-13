@@ -93,6 +93,11 @@ try {
 	$env:ASPNETCORE_URLS = "http://localhost:$ACCOUNTS"
 	$env:BAY13_ADDRESS = "http://localhost:$ACCOUNTS"
 	$env:BAY13_PRETEND = 'yes'
+	# What the match server proves itself to the accounts service with: a new one each time, as both start here
+	$bytes = New-Object byte[] 32
+	[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+	$env:BAY13_MATCH_KEY = [BitConverter]::ToString($bytes).Replace('-', '').ToLower()
+	$env:BAY13_ACCOUNTS = "http://localhost:$ACCOUNTS"
 	$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 	$env:DOTNET_NOLOGO = '1'
 	Set-Location "$root\accounts" # where global.json says which .NET to use
@@ -104,7 +109,7 @@ try {
 	} else {
 		if (Test-Port $ACCOUNTS) { throw "Something's using port $ACCOUNTS already. Is this running in another window?" }
 		if (Test-Port $MATCHES -Udp) {
-			Write-Host "There's a match server on this computer already, so that one's left as it is."
+			Write-Host "There's a match server on this computer already, so that one's left as it is. It doesn't have this accounts service's key, so it won't know who anyone is."
 		} else {
 			$started += Start-Process (Find-Godot) -ArgumentList (@('--headless', '--path', "`"$root`"", 'res://net/server.tscn', '--', "--port=$MATCHES") + @($Options | Where-Object { $_ })) -NoNewWindow -PassThru
 		}

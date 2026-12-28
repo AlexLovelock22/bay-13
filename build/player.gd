@@ -3,7 +3,7 @@ extends RefCounted
 ## Who is playing. Everything that needs to know asks here and nowhere else, so that signing in some other way (Steam) only
 ## means changing this file. Until they sign in it's a number made up the first time the game runs, and whatever name they type.
 ## Nothing checks that, so it mustn't decide anything that's worth cheating for.
-## Signing in (build/account.gd) gives them a folder for that account instead. Signing out goes back to the one from before, just as it was.
+## Signing in (build/account.gd) gives them a folder for that account instead. Where they can sign in, they have to: till then there's nobody (is_nobody).
 
 const FILE := "user://player.cfg"
 const ACCOUNTS := "" # the live accounts service, once there is one: https://... Until then only a server.cfg can say where one is, and nobody else is asked to sign in
@@ -36,6 +36,14 @@ static func is_signed_in() -> bool:
 static func token() -> String:
 	return _signed[accounts()][1] if is_signed_in() else ""
 
+## There's somewhere to sign in to, and nobody has. Then there are no robots and nothing's theirs: whatever's kept on this computer is somebody's.
+static func is_nobody() -> bool:
+	return accounts() != "" and token() == ""
+
+## What accounts of this service have their folders' names start with.
+static func mark() -> String:
+	return accounts().sha256_text().left(8)
+
 static func sign_in(to_folder: String, with: String) -> void:
 	_load()
 	_signed[accounts()] = [to_folder, with]
@@ -59,11 +67,6 @@ static func set_named(to: String) -> void:
 ## What's theirs is kept in here: user://players/<id>/
 static func folder() -> String:
 	return "user://players/%s/" % id()
-
-## And what they had before they signed in, which waits there for when they sign out.
-static func folder_before() -> String:
-	_load()
-	return "user://players/%s/" % _id
 
 static func _load() -> void:
 	if _id:

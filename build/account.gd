@@ -32,6 +32,9 @@ var _try := 0 # goes up to give up on whatever's being waited for
 var _syncing := false
 var _wait := 0.0 # seconds until it looks again
 var _ask_in := 0.0 # seconds until it asks for what's in RCStash.pending
+var _look_in := -1.0 # seconds until it finds out what they have, or below 0 if there's no need
+var _looked := false # it has, since they signed in or the game started
+var _emptying := false # they've been signed out by the server, and what's theirs is still out
 var _late := false # some robot isn't there yet
 var _seen := 0 # RCGarage.changes, when it last did
 var _marks := {} # key -> [RCGarage.changed(key), its mark], as reading them all takes a while
@@ -50,6 +53,8 @@ static func is_offered() -> bool:
 	return RCPlayer.accounts() != ""
 
 func _process(delta: float) -> void:
+	if _emptying and not _syncing and can_swap.call():
+		_swap()
 	if state != IN or _syncing:
 		return
 	if _seen != RCGarage.changes:
@@ -61,6 +66,12 @@ func _process(delta: float) -> void:
 		changed.emit()
 	_wait -= delta
 	_ask_in -= delta
+	if _look_in >= 0.0:
+		_look_in -= delta
+		if _look_in < 0.0:
+			_syncing = true
+			_finish(await _look())
+			return
 	if _wait <= 0.0:
 		sync()
 	elif RCStash.pending and _ask_in <= 0.0:
@@ -149,10 +160,10 @@ func _arrive(token: String) -> String:
 	var there := await _ask(HTTPClient.METHOD_GET, "/me/robots", null, token)
 	if me[0] != 200 or there[0] != 200:
 		return _why(me if me[0] != 200 else there)
-	var folder := "account-%s-%s" % [RCPlayer.accounts().sha256_text().left(8), str(me[1].uid)]
+	var folder := "account-%s-%s" % [RCPlayer.mark(), str(me[1].uid)]
 	var to := "user://players/" + folder
 	var is_new := int(there[1].revision) == 0
-	var before := "user://players/account-%s-%d" % [RCPlayer.accounts().sha256_text().left(8), int(me[1].id)] # what they were called at first
+	var before := "user://players/account-%s-%d" % [RCPlayer.mark(), int(me[1].id)] # what they were called at first
 	if not is_new and DirAccess.dir_exists_absolute(before) and not DirAccess.dir_exists_absolute(to):
 		DirAccess.rename_absolute(before, to)
 	while not can_swap.call():
@@ -162,22 +173,11 @@ func _arrive(token: String) -> String:
 		var making := to + ".new"
 		_clear(making)
 		DirAccess.make_dir_recursive_absolute(making + "/garage")
-		var from := RCPlayer.folder_before()
-		if is_new: # an account that's just been made starts with what's on this computer, which stays here too
-			if not RCPlayer.is_signed_in(): # these see to it that there's something to copy
-				RCGarage.keys()
-				RCStash.keep()
-			for file in DirAccess.get_files_at(from + "garage"):
-				if file.ends_with(".json") and file != BASE:
-					DirAccess.copy_absolute(from + "garage/" + file, making + "/garage/" + file)
-			if FileAccess.file_exists(from + "stash.json"):
-				DirAccess.copy_absolute(from + "stash.json", making + "/stash.json")
-		else:
+		if not is_new: # a new one starts with nothing, whatever's on this computer
 			var why := await _fetch_all(there[1], making + "/garage/", token)
 			if why:
 				return why
-		if FileAccess.file_exists(from + "tutorial.cfg"):
-			DirAccess.copy_absolute(from + "tutorial.cfg", making + "/tutorial.cfg")
+			RCTutorial.set_seen_in(making + "/") # they've played before
 		if DirAccess.rename_absolute(making, to) != OK:
 			return "Couldn't make a folder for your account."
 	while not can_swap.call(): # it's a while since that was asked, if they had to be fetched
@@ -223,7 +223,9 @@ func sign_out() -> void:
 func _swap() -> void:
 	RCGarage.forget()
 	RCStash.forget()
+	_emptying = false
 	_marks.clear()
+	_looked = false
 	_seen = RCGarage.changes
 	behind = false
 	arrived.emit()
@@ -243,6 +245,32 @@ static func _write(to: String, what: Dictionary) -> void:
 		return
 	file.close()
 	DirAccess.rename_absolute(to + ".new", to)
+
+# --- Matches ---
+
+## A match has paid them, or is about to.
+func look_soon(after := 0.0) -> void:
+	_look_in = after
+
+## Waits a moment for the server to hear about anything they've just printed, as it checks that they own what's on their robot.
+func settle(most := 3.0) -> void:
+	var until := Time.get_ticks_msec() + most * 1000.0
+	_ask_in = 0.0
+	if not _looked:
+		look_soon()
+	while state == IN and (RCStash.pending or not _looked) and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+
+## Something to show a match server, once, to say who they are. "" if it can't be had, and then trouble says why.
+func bring_pass() -> String:
+	await settle(6.0)
+	var got := await _ask(HTTPClient.METHOD_POST, "/me/pass")
+	if got[0] != 200:
+		trouble = _why(got)
+		if got[0] == 401:
+			_wrong(got)
+		return ""
+	return str(got[1].get("pass", ""))
 
 # --- Robots ---
 
@@ -293,10 +321,8 @@ func _look() -> String:
 	var got := await _ask(HTTPClient.METHOD_GET, "/me")
 	if got[0] != 200:
 		return _wrong(got)
-	if got[1].get("fresh") and RCStash.is_kept():
-		RCStash.bring()
-	else:
-		RCStash.answered("", got[1])
+	_looked = true
+	RCStash.answered("", got[1])
 	return await _ask_for()
 
 func _ask_for() -> String:
@@ -319,7 +345,9 @@ func _ask_for() -> String:
 func _wrong(got: Array) -> String:
 	if got[0] != 401:
 		return _why(got)
+	leaving.emit() # while it can still be saved
 	RCPlayer.sign_in(RCPlayer.id(), "")
+	_emptying = true
 	_say(LAPSED, AGAIN_PLEASE)
 	return "lapsed"
 

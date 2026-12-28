@@ -1,4 +1,6 @@
 using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -10,8 +12,11 @@ public sealed record Claiming(string Id, string Secret);
 public sealed record Naming(string Name);
 public sealed record Unlocking(Guid Request, int Kind);
 public sealed record Printing(Guid Request, int Kind, int Many);
-public sealed record Bringing(Guid Request, int[] Points, long Bolts, int[] Known, Dictionary<int, int> Own) { internal Having All => new(Points, Bolts, Known, Own); }
+public sealed record Resetting(Guid Request, int[] Points, long Bolts, int[] Known, Dictionary<int, int> Own) { internal Having All => new(Points, Bolts, Known, Own); }
 public sealed record Giving(Guid Request, int[] Points, long Bolts);
+public sealed record Entering(string Pass);
+public sealed record Looking(long Account);
+public sealed record Paying(Guid Request, long Account, int[] Points, long Bolts);
 
 /// What can be asked of it. The game asks in JSON, and browsers only for the pages under /signin.
 public static class App {
@@ -33,7 +38,7 @@ public static class App {
 		builder.Services.AddRateLimiter(limits => {
 			limits.RejectionStatusCode = 429;
 			// The game asks every couple of seconds while it waits for somebody to sign in
-			limits.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(on => Limit(on, "", 240));
+			limits.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(on => IsMatches(on, settings) ? RateLimitPartition.GetNoLimiter("matches") : Limit(on, "", 240));
 			limits.AddPolicy("start", on => Limit(on, "start ", 20));
 		});
 		var app = builder.Build();
@@ -59,6 +64,7 @@ public static class App {
 		app.MapGet("/health", async (Store store) => await store.Works() ? Results.Ok(new { ok = true }) : Results.StatusCode(503));
 		SigningIn(app, settings);
 		Having(app, settings);
+		if (settings.MatchKey != "") Matches(app, settings);
 		return app;
 	}
 
@@ -130,10 +136,9 @@ public static class App {
 		me.MapPost("/unlock", (Unlocking asked, HttpContext on, Store store) => store.Unlock(Account(on), Numbered(asked.Request), asked.Kind));
 		me.MapPost("/print", (Printing asked, HttpContext on, Store store) => store.Print(Account(on), Numbered(asked.Request), asked.Kind, asked.Many));
 		me.MapPost("/scrap", (Printing asked, HttpContext on, Store store) => store.Scrap(Account(on), Numbered(asked.Request), asked.Kind, asked.Many));
-		me.MapPost("/bring", (Bringing asked, HttpContext on, Store store) => store.Bring(Account(on), Numbered(asked.Request), asked.All));
-		if (settings.Pretend) { // the game's testing buttons, and what matches pay till the match server says so itself. Never on a live server: anyone could ask
+		if (settings.Pretend) { // the game's testing buttons. Never on a live server: anyone could ask
 			me.MapPost("/give", (Giving asked, HttpContext on, Store store) => store.Give(Account(on), Numbered(asked.Request), asked.Points, asked.Bolts));
-			me.MapPost("/reset", (Bringing asked, HttpContext on, Store store) => store.Reset(Account(on), Numbered(asked.Request), asked.All));
+			me.MapPost("/reset", (Resetting asked, HttpContext on, Store store) => store.Reset(Account(on), Numbered(asked.Request), asked.All));
 		}
 		me.MapGet("/robots", (HttpContext on, Garage garage) => garage.List(Account(on)));
 		me.MapGet("/robots/{key}", async (string key, HttpContext on, Garage garage) => await garage.Get(Account(on), key) is Robot robot ? Results.Ok(robot) : Results.NotFound());
@@ -145,11 +150,28 @@ public static class App {
 			await garage.Arrange(Account(on), asked.Order);
 			return Results.NoContent();
 		});
+		me.MapPost("/pass", async (HttpContext on, Store store) => Results.Ok(new { pass = await store.Pass(Account(on)) }));
 		me.MapPost("/signout", async (HttpContext on, Store store) => {
 			await store.SignOut(Token(on));
 			return Results.NoContent();
 		});
 	}
+
+	/// What only the match server can ask (net/teller.gd).
+	static void Matches(WebApplication app, Settings settings) {
+		var match = app.MapGroup("/match").AddEndpointFilter(async (asked, next) =>
+			IsMatches(asked.HttpContext, settings) ? await next(asked) : Results.Json(new { error = "That's only for the match server" }, statusCode: 401));
+		match.MapPost("/enter", async (Entering asked, Store store) =>
+			await store.Enter(asked.Pass ?? "") is Stash who ? Results.Ok(who) : Results.Json(new { error = "That pass has been used, or it's too old" }, statusCode: 410));
+		match.MapPost("/look", (Looking asked, Store store) => store.Look(asked.Account));
+		match.MapPost("/pay", async (Paying asked, Store store) => {
+			await store.Give(asked.Account, Numbered(asked.Request), asked.Points, asked.Bolts, "pay");
+			return Results.NoContent();
+		});
+	}
+
+	static bool IsMatches(HttpContext on, Settings settings) => settings.MatchKey != "" && on.Request.Path.StartsWithSegments("/match")
+		&& CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(Token(on))), SHA256.HashData(Encoding.UTF8.GetBytes(settings.MatchKey)));
 
 	static string Clean(string? name) => string.Concat((name ?? "").Where(letter => !char.IsControl(letter))).Trim();
 

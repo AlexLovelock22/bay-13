@@ -108,10 +108,14 @@ The live server only changes when a release is tagged, and gets the same code.
 
 ### Accounts
 
-`accounts/` is the service that knows who players are and what they have, in C#, with a PostgreSQL database. The game keeps robots, points, bolts and parts there, but matches
-don't pay through it yet, so **it isn't ready to go live**. Players sign in
+`accounts/` is the service that knows who players are and what they have, in C#, with a PostgreSQL database. The game keeps robots, points, bolts and parts there. It
+isn't live yet. Players sign in
 with Steam in their browser, and are called what they're called on Steam from then on. The game only asks for things, such as printing a part: the service decides, by the prices in `accounts/rules.json`.
 
+- A match server that's been told where it is (`accounts` and `match_key` under `[server]` in its `server.cfg`, or `BAY13_ACCOUNTS` and `BAY13_MATCH_KEY`) only lets in people who are
+  signed in, with parts they own, and has it pay them (`net/teller.gd`). The key is what shows it's our server. The game brings a pass, which works once. Without those, anyone can play.
+- Where there's an accounts service, there's only a sign-in screen till you've signed in: no robots, parts or bolts are loaded. Once you have, it works without the service too, from this computer's copy.
+  New accounts start with nothing from before, and whatever's on the computer stays there unused. Servers started from Advanced don't have accounts, so they don't pay.
 - After changing a price or a tier, run `tools/export_rules.gd`. A server release stops if it's been forgotten.
 - To sign in, start your development server, run the game from the project, and go to Settings, Player. The page it opens has test players as well as Steam.
   A `server.cfg` made before there were accounts needs `accounts="http://localhost:8480"` adding under `[join]`.

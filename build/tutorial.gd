@@ -33,7 +33,7 @@ func _ready() -> void:
 	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_make_card()
 	_make_steps()
-	if not was_seen() and DisplayServer.get_name() != "headless":
+	if not RCPlayer.is_nobody() and not was_seen() and DisplayServer.get_name() != "headless":
 		start.call_deferred() # once the garage is open
 
 func _make_card() -> void:
@@ -70,9 +70,12 @@ static func was_seen() -> bool:
 
 static func _set_seen() -> void:
 	DirAccess.make_dir_recursive_absolute(RCPlayer.folder())
+	set_seen_in(RCPlayer.folder())
+
+static func set_seen_in(folder: String) -> void:
 	var file := ConfigFile.new()
 	file.set_value("tutorial", "seen", true)
-	if file.save(_file()) != OK:
+	if file.save(folder + "tutorial.cfg") != OK:
 		push_warning("Couldn't save that the tutorial's been seen")
 
 # --- The steps ---
@@ -188,6 +191,16 @@ func _pick_part() -> void:
 
 func is_running() -> bool:
 	return _at >= 0
+
+## Somebody's just signed in, or out.
+func meet() -> void:
+	if RCPlayer.is_nobody():
+		if is_running(): # they haven't seen it all, so it's there again next time
+			_at = -1
+			_builder.locked = false
+			hide()
+	elif not was_seen() and DisplayServer.get_name() != "headless":
+		start.call_deferred()
 
 func start() -> void:
 	if _drive.active:

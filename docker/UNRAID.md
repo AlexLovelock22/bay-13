@@ -37,7 +37,7 @@ docker run -d --name bay13-server --restart unless-stopped -p 8442:8442/udp ghcr
 
 # The database
 
-For players' accounts, which the accounts service below looks after. **The game doesn't use either yet, so neither's needed until it does.** It's the
+For players' accounts, which the accounts service below looks after. **Nobody can sign in until the released game knows the address, so set these up and try them first.** It's the
 official PostgreSQL, so there's nothing of ours in it to build. It can't be reached from the internet or the home network, only by containers on a Docker network of its own.
 **Don't open a port for it.**
 
@@ -105,8 +105,16 @@ It needs the database first. It keeps no files of its own.
    curl -fsSL -o /boot/config/plugins/dockerMan/templates-user/my-Bay13-Accounts.xml https://raw.githubusercontent.com/AlexLovelock22/bay-13/main/docker/bay13-accounts.xml
    ```
 
-3. **Add it.** Docker tab, **Add Container**, and pick **Bay13-Accounts**. Put in the address and the database's password, then **Apply**.
+3. **Make up a key** for the match server, with `openssl rand -hex 32`. Keep it as safe as the password: whoever has it can give anyone anything.
 
-4. **Check it.** Its log should say `Bay 13 accounts: ready at https://...`, and opening that address with `/health` after it should say `{"ok":true}`.
+4. **Add it.** Docker tab, **Add Container**, and pick **Bay13-Accounts**. Put in the address, the database's password and the key, then **Apply**.
 
-5. **Turn on updates** for it, at the same time of day as `Bay13-Server`. It brings the database up to date by itself when it starts.
+5. **Check it.** Its log should say `Bay 13 accounts: ready at https://...`, and opening that address with `/health` after it should say `{"ok":true}`.
+
+6. **Turn on updates** for it, at the same time of day as `Bay13-Server`. It brings the database up to date by itself when it starts.
+
+7. **Tell the match server.** Edit `Bay13-Server`, and put the same https address in **Accounts** and the same key in **Accounts key**. A container made before it had those needs
+   them adding as variables: `BAY13_ACCOUNTS` and `BAY13_MATCH_KEY`. Its log should then say `Everyone has to be signed in`. **Only do this once the game people have can
+   sign in**, or nobody can play.
+
+If the accounts service stops, nobody new can join, but matches carry on. What they earn is kept until it's back, unless `Bay13-Server` is updated before then.

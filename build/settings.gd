@@ -248,6 +248,9 @@ func _show_tutorial() -> void:
 	if $"../Drive".active:
 		_about.text = "Go back to the bay first: the tutorial starts from the garage."
 		return
+	if RCPlayer.is_nobody():
+		_about.text = "Sign in first: the tutorial's in your garage."
+		return
 	close()
 	$"../Tutorial".start()
 

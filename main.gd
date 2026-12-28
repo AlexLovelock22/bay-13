@@ -16,6 +16,8 @@ func _ready() -> void:
 	add_child(_asteroids)
 	add_child(RCAtmosphere.new())
 	$WindowGlow.show() # only the reflection probe sees it (layer 11): puts the window's shine on the pad
+	_account.name = "Account"
+	add_child(_account) # before the lobby, which asks it who's signed in
 	var lobby := RCLobby.new()
 	lobby.name = "Lobby"
 	add_child(lobby)
@@ -29,7 +31,10 @@ func _ready() -> void:
 	tutorial.name = "Tutorial"
 	garage.open(true)
 	add_child(tutorial) # it hears the keys before the garage and the bay do
-	_account.name = "Account"
+	_account.arrived.connect(tutorial.meet)
+	var gate := RCGate.new()
+	gate.name = "Gate"
+	add_child(gate) # it hears the keys before all of those
 	_account.can_swap = func() -> bool: return not $Drive.active
 	_account.can_change = garage.can_swap
 	_account.leaving.connect($Builder.keep)
@@ -40,7 +45,6 @@ func _ready() -> void:
 		garage.was_added_to()
 		if both:
 			$Builder._hud.say("%s was changed on another computer too, so you've got both" % both))
-	add_child(_account)
 	add_child(_fps)
 	add_child(_settings) # last, so it hears the keys first
 
