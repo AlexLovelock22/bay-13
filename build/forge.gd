@@ -171,7 +171,7 @@ static func make_test_row(page: Control, row: HBoxContainer, over: Callable) -> 
 	var label := RCUi.text(14, RCInventory.QUIET, 600)
 	label.text = "TESTING"
 	row.add_child(label)
-	var buttons := [["+ Points and bolts", RCStash.give.bind(PackedInt32Array([50, 50, 50, 50, 50]), 5000)], ["Start over", over]]
+	var buttons := [["+ Points and cores", RCStash.give.bind(PackedInt32Array([50, 50, 50, 50, 50]), 5000)], ["Start over", over]]
 	if OS.is_debug_build(): # not in the game that people have
 		buttons.insert(1, ["+ 20 of everything", RCStash.stock_up.bind(20)])
 	for one: Array in buttons:
@@ -282,7 +282,7 @@ func _tell() -> void:
 	else:
 		_hold.amount = RCStash.bolt_cost(part) * _amount
 		_hold.enough = RCStash.bolts >= _hold.amount
-		_hold.says = "HOLD TO PRINT" if _hold.enough else "NOT ENOUGH BOLTS"
+		_hold.says = "HOLD TO PRINT" if _hold.enough else "NOT ENOUGH CORES"
 	for button: Array in [[_less, _amount > 1], [_more, _amount < _most()]]:
 		button[0].disabled = not button[1]
 		button[0].modulate.a = 1.0 if button[1] else 0.35

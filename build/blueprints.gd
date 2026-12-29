@@ -55,6 +55,7 @@ const LEAN := 26.0
 const FOOT := 40.0 # the strip its name's on
 const K := 0.01 # metres to one of those
 const WIDE := 372.0 # what's in the housing down the side
+const PURSE := Vector2(154, 372) # and the tech points, on the other side
 const PAPER := Color(0.024, 0.046, 0.060)
 const FILLING := 1.15 # seconds for one to fill in
 const AT_ONCE := 8 # boxes drawn again in one frame
@@ -279,10 +280,10 @@ func _make_panel() -> void:
 	RCSettings._paint(_next, true)
 	_either.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rows.add_child(_either)
-	rows.add_child(_points)
-	_points.custom_minimum_size = Vector2(WIDE, 90)
-	_points.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(_points)
+	_points.size = PURSE
 	_points.draw.connect(_draw_points)
+	_points.mouse_entered.connect(func() -> void: _over = -1) # it covers whatever's behind it
 	add_child(_foot)
 	RCForge.make_foot(_foot, _test, func() -> void: go.emit("garage", -1), started_over.emit)
 
@@ -304,7 +305,7 @@ func open(part := -1) -> void:
 	RCUi.move(self, Tween.TRANS_LINEAR).tween_property(self, "modulate:a", 1.0, 0.16)
 	_choose(_chosen, true)
 	_model.show_part(_chosen, true)
-	RCInventory.bring_in([[_panel, Vector2(500, 0)], [_foot, Vector2(0, 110)]])
+	RCInventory.bring_in([[_panel, Vector2(500, 0)], [_foot, Vector2(0, 110)], [_points, Vector2(-PURSE.x - 20.0, 0)]])
 
 func close() -> void:
 	_hold.let_go()
@@ -325,13 +326,14 @@ func _place() -> void:
 	if size.x < 10.0:
 		return
 	_by = minf(size.y / 1080.0, size.x / 1500.0)
-	for piece: Control in [_panel, _foot]:
+	for piece: Control in [_panel, _foot, _points]:
 		piece.scale = Vector2.ONE * _by
 	var tall := RCInventory.Foot.TALL
 	_panel.size = Vector2(0, size.y / _by - 106.0 - tall - 10.0)
 	_panel.position = Vector2(size.x - _panel.size.x * _by, 106.0 * _by)
 	_foot.size = Vector2(size.x / _by, tall)
 	_foot.position = Vector2(0, size.y - tall * _by)
+	_points.position = Vector2(0, _view().get_center().y - PURSE.y / 2.0 * _by)
 	for studio: SubViewport in [_metal, _shapes]:
 		studio.size = Vector2i(size) * (2 if studio == _shapes else 1)
 	_fit()
@@ -340,7 +342,7 @@ func _place() -> void:
 	_paper_layer.queue_redraw()
 
 func _view() -> Rect2: # the part of the screen the drawing's looked at in
-	return Rect2(0, 70.0 * _by, size.x - 436.0 * _by, size.y - 144.0 * _by)
+	return Rect2((PURSE.x + 4.0) * _by, 70.0 * _by, size.x - (440.0 + PURSE.x) * _by, size.y - 144.0 * _by)
 
 func _fit() -> void:
 	_zoom_to = minf(_view().size.x / _area().size.x, _view().size.y / _area().size.y) / _by
@@ -851,26 +853,34 @@ func _draw_plate(part: int) -> void:
 		ring.append(ring[0])
 		on.draw_polyline(ring, Color(RCUi.CYAN if known else RCUi.AMBER, one.flash), 3.0 * z, true)
 
-## How many tech points they have of each tier, in a row of bays. The two that what's chosen can be paid for with are lit, and it says which their robot earns.
+## How many tech points they have of each tier, one under another in a housing on the edge of the screen. The two that what's chosen can
+## be paid for with are lit, and the one their robot earns says so.
 func _draw_points() -> void:
-	_points.draw_string(RCUi.spaced(700), Vector2(0, 16), "TECH POINTS", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, RCInventory.QUIET)
-	_points.draw_string(RCUi.font(700), Vector2(0, 16), "YOUR ROBOT EARNS T%d" % earns, HORIZONTAL_ALIGNMENT_RIGHT, WIDE, 13, RCUi.AMBER)
-	var lean := 10.0
-	var top := 28.0
+	var cut := 22.0
+	RCUi.metal(_points, PackedVector2Array([Vector2(-4, 0), Vector2(PURSE.x - cut, 0), Vector2(PURSE.x, cut), Vector2(PURSE.x, PURSE.y - cut), Vector2(PURSE.x - cut, PURSE.y), Vector2(-4, PURSE.y)]), RCUi.FRAME.lightened(0.11), RCUi.FRAME.darkened(0.25))
+	_points.draw_string(RCUi.spaced(700), Vector2(14, 27), "TECH POINTS", HORIZONTAL_ALIGNMENT_LEFT, PURSE.x - 24.0, 13, RCInventory.QUIET)
 	var tall := 60.0
-	var wide := (WIDE - lean) / RCTiers.COUNT
+	var wide := PURSE.x - 10.0
 	for tier in range(1, RCTiers.COUNT + 1):
+		var top := 40.0 + (tall + 4.0) * (tier - 1)
+		var middle := top + tall / 2.0
 		var color := RCTiers.colour(tier)
 		var many := RCStash.points(tier)
 		var chosen := RCTiers.tier_of(_chosen) - tier in [0, 1]
-		var x := wide * (tier - 1)
-		var bay := PackedVector2Array([Vector2(x + lean + 2, top), Vector2(x + wide + lean - 2, top), Vector2(x + wide - 2, top + tall), Vector2(x + 2, top + tall)])
+		var bay := PackedVector2Array([Vector2(0, top), Vector2(wide, top), Vector2(wide, top + tall), Vector2(0, top + tall)])
 		_points.draw_polygon(bay, RCTopBar._shade(RCUi.RECESS.darkened(0.35), RCUi.RECESS.lerp(color, 0.32 if chosen else 0.10)))
-		_points.draw_string(RCUi.spaced(700), Vector2(x + lean + 7, top + 20), "T%d" % tier, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, color.lightened(0.15))
-		RCCoin.price(_points, RCCoin.TECH, many, Vector2(x + 9, top + 40), 16, Color(1, 1, 1, 1.0 if many else 0.45), 1.0 if many else 0.3, tier)
-		bay.append(bay[0])
-		_points.draw_polyline(bay, color if chosen else Color(0, 0, 0, 0.8), 2.0, true)
-		RCUi.lamp(_points, Vector2(x + 4, top + tall - 1), Vector2(x + wide - 4, top + tall - 1), Color(color, 1.0 if chosen else 0.45))
+		RCUi.lamp(_points, Vector2(1.5, top + 3), Vector2(1.5, top + tall - 3), Color(color, 1.0 if chosen else 0.45))
+		RCCoin.draw(_points, RCCoin.TECH, Vector2(36, middle), 20.5, 1.0 if many else 0.3, tier) # its tier's number is on it
+		var says := RCCoin.spaced(many)
+		var big := 23
+		while big > 11 and RCUi.font(700).get_string_size(says, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x > wide - 74.0:
+			big -= 1
+		if tier == earns:
+			_points.draw_string(RCUi.font(700), Vector2(67, middle + 19), "EARNING", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, RCUi.AMBER)
+		_points.draw_string(RCUi.font(700), Vector2(68, middle - (6.0 if tier == earns else 0.0) + big * 0.36), says, HORIZONTAL_ALIGNMENT_LEFT, -1, big, Color(1, 1, 1, 1.0 if many else 0.45))
+		if chosen:
+			bay.append(bay[0])
+			_points.draw_polyline(bay, color, 2.0, true)
 
 ## The edge of the chosen one lit up, and of what's pointed at a little.
 func _draw_clamps() -> void:

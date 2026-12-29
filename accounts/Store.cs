@@ -198,7 +198,7 @@ public sealed class Store(NpgsqlDataSource data, Rules rules) {
 		if (!IsKnown(has, kind)) throw new Trouble("You haven't its blueprint");
 		if (has.Own.GetValueOrDefault(kind) + many > rules.Most) throw new Trouble($"You can't have more than {rules.Most}");
 		var cost = (long)about.Bolts * many;
-		if (has.Bolts < cost) throw new Trouble("You haven't enough bolts");
+		if (has.Bolts < cost) throw new Trouble("You haven't enough cores");
 		await Say(on, "update accounts set bolts = bolts - $2 where id = $1", account, cost).ExecuteNonQueryAsync();
 		await Say(on, "insert into owned (account, kind, many) values ($1, $2, $3) on conflict (account, kind) do update set many = owned.many + excluded.many", account, kind, many).ExecuteNonQueryAsync();
 		return (cost, 0);

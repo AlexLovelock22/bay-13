@@ -104,7 +104,7 @@ func _tell() -> void:
 		RCAccount.ARRIVING:
 			_says.text = "Getting your robots"
 		_:
-			_says.text = "Sign in to get to your garage. Your robots, parts and bolts are kept in your account, on any computer you play on."
+			_says.text = "Sign in to get to your garage. Your robots, parts and cores are kept in your account, on any computer you play on."
 	_trouble.text = _account.trouble
 	_trouble.visible = _trouble.text != ""
 	_go.visible = state != RCAccount.ARRIVING

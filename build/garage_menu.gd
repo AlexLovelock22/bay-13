@@ -825,7 +825,7 @@ func _start_over() -> void:
 	_rename()
 	_shade.show()
 	var many := RCGarage.keys().size()
-	_sure.ask("Start over?", "%s, and all your parts, bolts, tech points and blueprints. You'll be a new player again, from the tutorial on." % ("Your robot goes" if many == 1 else "All %d of your robots go" % many), func() -> void:
+	_sure.ask("Start over?", "%s, and all your parts, cores, tech points and blueprints. You'll be a new player again, from the tutorial on." % ("Your robot goes" if many == 1 else "All %d of your robots go" % many), func() -> void:
 		_shade.hide()
 		_builder.keep()
 		RCGarage.start_over()

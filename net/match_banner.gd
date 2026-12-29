@@ -99,7 +99,7 @@ func _draw_pay(seen: Callable) -> void:
 	var counted := 1.0 - pow(1.0 - clampf((_age - COUNT_FROM) / COUNT, 0.0, 1.0), 2.0)
 	var glow := 1.0 + 0.5 * sin(counted * PI)
 	var tier := pay[RCPay.TIER]
-	for one: Array in [[RCCoin.BOLTS, RCPay.bolts(pay), 210.0, "BOLTS EARNED", 0], [RCCoin.TECH, pay[RCPay.POINTS], 490.0, "T%d TECH POINTS EARNED" % tier, tier]]:
+	for one: Array in [[RCCoin.BOLTS, RCPay.bolts(pay), 210.0, "CORES EARNED", 0], [RCCoin.TECH, pay[RCPay.POINTS], 490.0, "T%d TECH POINTS EARNED" % tier, tier]]:
 		var lit: float = seen.call(one[2] + 90.0)
 		if lit <= 0.0: # coins don't fade
 			continue

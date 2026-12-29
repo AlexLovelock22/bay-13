@@ -1,50 +1,29 @@
 class_name RCCoin
 extends RefCounted
-## What things cost, drawn as something you could pick up off the bay's floor. A tech point is a power cell, lit like the hubs on
-## the walker legs, in its tier's colour; bolts are bolts, seen from above, with the three amber marks a strong one has on its head.
+## What things cost, drawn as something you could pick up off the bay's floor. A tech point is a round power cell, lit in its
+## tier's colour, with its tier's number in the middle. The code calls cores bolts, as they used to be. Both are pictures of models: see
+## tools/make_core.py and tools/make_tech_points.py.
 
 enum { TECH, BOLTS }
+const CORE := preload("res://build/core.png")
+## By tier, and first the one with no number on, for no tier in particular.
+const POINTS: Array[Texture2D] = [preload("res://build/tech_any.png"), preload("res://build/tech_1.png"), preload("res://build/tech_2.png"),
+	preload("res://build/tech_3.png"), preload("res://build/tech_4.png"), preload("res://build/tech_5.png")]
 
 ## Tier is which tech points they are, or 0 for no tier in particular. `lit` is how strongly it shines, 0 to 1 and a little over as some more comes in.
 static func draw(on: CanvasItem, kind: int, at: Vector2, radius: float, lit := 1.0, tier := 0) -> void:
-	on.draw_circle(at + Vector2(0, radius * 0.12), radius * 1.08, Color(0, 0, 0, 0.45), true, -1.0, true)
 	if kind == TECH:
-		_cell(on, at, radius, lit, RCTiers.colour(tier) if tier else RCUi.CYAN)
+		_picture(on, POINTS[tier], RCTiers.colour(tier) if tier else RCUi.CYAN, at, radius, lit)
 	else:
-		_bolt(on, at, radius, lit)
+		_picture(on, CORE, RCUi.CYAN, at, radius, lit)
 
-static func _ring(at: Vector2, radius: float, corners: int, turn: float) -> PackedVector2Array:
-	var made := PackedVector2Array()
-	for i in corners:
-		made.append(at + Vector2.from_angle(turn + TAU * i / corners) * radius)
-	return made
-
-static func _cell(on: CanvasItem, at: Vector2, r: float, lit: float, color: Color) -> void:
-	for i in 3: # the lugs that lock it in
-		var way := Vector2.from_angle(-PI / 2.0 + TAU * i / 3.0)
-		var side := way.orthogonal() * r * 0.30
-		on.draw_colored_polygon(PackedVector2Array([at + way * r * 1.06 + side * 0.8, at + way * r * 1.06 - side * 0.8, at + way * r * 0.6 - side, at + way * r * 0.6 + side]), Color(0.80, 0.81, 0.79))
-	on.draw_circle(at, r * 0.90, Color(0.24, 0.27, 0.30), true, -1.0, true)
-	on.draw_arc(at, r * 0.84, PI * 1.05, PI * 1.95, 20, Color(0.62, 0.66, 0.70), r * 0.09, true)
-	on.draw_circle(at, r * 0.70, Color(0.02, 0.05, 0.07), true, -1.0, true)
-	on.draw_circle(at, r * 0.66, Color(color, 0.22 * lit), true, -1.0, true)
-	on.draw_arc(at, r * 0.54, 0.0, TAU, 28, color.darkened(0.5).lerp(color, minf(lit, 1.0)), r * 0.17, true)
-	on.draw_circle(at, r * 0.25, color.lightened(0.5).lerp(Color.WHITE, clampf(lit - 0.4, 0.0, 1.0)), true, -1.0, true)
-
-static func _bolt(on: CanvasItem, at: Vector2, r: float, lit: float) -> void:
-	var out := _ring(at, r, 6, -PI / 2.0)
-	var into := _ring(at, r * 0.80, 6, -PI / 2.0)
-	for i in 6: # its sides, each catching the light its own way
-		var next := (i + 1) % 6
-		var way := (out[i] + out[next]) / 2.0 - at
-		var shade := 0.46 + 0.30 * way.normalized().dot(Vector2(-0.45, -0.89))
-		on.draw_colored_polygon(PackedVector2Array([out[i], out[next], into[next], into[i]]), Color(shade, shade * 1.02, shade * 1.05))
-	on.draw_colored_polygon(into, Color(0.50, 0.52, 0.55))
-	on.draw_circle(at, r * 0.66, Color(0.64, 0.67, 0.70), true, -1.0, true)
-	on.draw_arc(at, r * 0.64, PI * 0.1, PI * 0.9, 20, Color(0.34, 0.36, 0.39), r * 0.08, true)
-	for i in 3:
-		var way := Vector2.from_angle(-PI / 2.0 + TAU * i / 3.0)
-		on.draw_line(at + way * r * 0.16, at + way * r * 0.56, Color(0.45, 0.20, 0.0).lerp(Color(1.0, 0.56, 0.06), minf(lit, 1.0)), r * 0.19, true)
+static func _picture(on: CanvasItem, of: Texture2D, glow: Color, at: Vector2, r: float, lit: float) -> void:
+	# They're drawn much smaller than they are, which shimmers without this
+	RenderingServer.canvas_item_set_default_texture_filter(on.get_canvas_item(), RenderingServer.CANVAS_ITEM_TEXTURE_FILTER_LINEAR_WITH_MIPMAPS)
+	if lit > 1.0:
+		on.draw_circle(at, r * 1.25, Color(glow, minf((lit - 1.0) * 0.35, 0.35)), true, -1.0, true)
+	var shade := lerpf(0.45, 1.0, clampf(lit, 0.0, 1.0))
+	on.draw_texture_rect(of, Rect2(at - Vector2.ONE * r * 1.25, Vector2.ONE * r * 2.5), false, Color(shade, shade, shade))
 
 ## "12 500"
 static func spaced(number: int) -> String:

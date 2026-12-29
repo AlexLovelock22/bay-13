@@ -370,7 +370,7 @@ func _add_name(into: Container) -> void:
 
 func _add_account(into: Container) -> void:
 	var account: RCAccount = $"../Account"
-	var row := _row(into, "Steam account", "Keeps your robots, points, bolts and parts on the server as well as on this computer, so they're there on any other you sign in on. Your name becomes your Steam one each time you sign in. Signing in is done on Steam's own page, in your web browser.")
+	var row := _row(into, "Steam account", "Keeps your robots, points, cores and parts on the server as well as on this computer, so they're there on any other you sign in on. Your name becomes your Steam one each time you sign in. Signing in is done on Steam's own page, in your web browser.")
 	var says := RCUi.text(16, RCInventory.QUIET, 600)
 	row.add_child(says)
 	var stop := _button(row, "Sign out", account.sign_out)

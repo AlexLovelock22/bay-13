@@ -16,7 +16,7 @@ matches, servers and releases work, and where things are. `art/STYLE_GUIDE.md` i
 ## Testing
 
 - **Test as little as you can.** The player checks how things look themselves, as it's quicker and cheaper: say what to look at instead of taking pictures.
-- **Never test on the player's own robots and bolts.** They're in `%APPDATA%\Godot\app_userdata\RC26 Hangar`. Copy the project somewhere else
+- **Never test on the player's own robots and cores.** They're in `%APPDATA%\Godot\app_userdata\RC26 Hangar`. Copy the project somewhere else
   (without `.git`, `art`, `builds`) and change `config/name` in the copy's `project.godot`, which gives it a folder of its own.
 - Does it run, and can it be played on:
   `godot --headless --path . res://net/server.tscn -- --port=9000 --fill=3 --until-empty`, then
@@ -119,5 +119,5 @@ Agreed, but not started. Ask before starting one:
 ## On another computer
 
 - The `.bat` files say where Godot and Blender are on the main computer, near the top. Change them there, but don't commit that.
-- Saved robots, bolts, unlocked parts and settings aren't in Git, so a new computer starts afresh. `builds/` isn't either, and nothing needs it.
+- Saved robots, cores, unlocked parts and settings aren't in Git, so a new computer starts afresh. `builds/` isn't either, and nothing needs it.
 - Pull before starting and push when done, so the two computers don't drift apart.

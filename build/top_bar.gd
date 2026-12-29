@@ -295,7 +295,7 @@ func _draw_purse() -> void:
 		var at := Vector2(x + [10.0, 116.0][i], y + 23.0)
 		RCCoin.draw(self, i, at, 13.0 + 3.0 * _gain[i], 1.0 + _gain[i], tier)
 		draw_string(RCUi.font(700), at + Vector2(20, 2), RCCoin.spaced(roundi(_purse[i])), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)
-		draw_string(RCUi.font(600), at + Vector2(20, 14), ["T%d POINTS" % tier, "BOLTS"][i], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.62, 0.68, 0.72))
+		draw_string(RCUi.font(600), at + Vector2(20, 14), ["T%d POINTS" % tier, "CORES"][i], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.62, 0.68, 0.72))
 
 ## The game's name painted by one end of the rail, and how fast it's running if they want to know.
 func _draw_ends() -> void:

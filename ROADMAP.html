@@ -55,7 +55,7 @@ li:has(> .box[data-state="done"]) { color: #93a0a8; }
 <tr><th scope="row">Building</th><td>19 kinds of part, most in several tiers, placed by their real shapes. Mirror, undo, 40 saved robots, a test area</td></tr>
 <tr><th scope="row">Fighting</th><td>SMGs, plasma, rail guns, nano healers, tesla blades. Robots come apart a piece at a time. Spotting and a radar</td></tr>
 <tr><th scope="row">Matches</th><td>Team deathmatch, 6 v 6, matched by tier, with bots in the gaps. The server decides what shots do</td></tr>
-<tr><th scope="row">Earning</th><td>Bolts and tech points, a tech tree, the Forge</td></tr>
+<tr><th scope="row">Earning</th><td>Cores and tech points, a tech tree, the Forge</td></tr>
 <tr><th scope="row">Around it</th><td>Launcher that updates itself, tutorial, settings, reports, a server that runs by itself</td></tr>
 </table>
 <p><strong>What's missing, biggest first:</strong> a second mode, progress that's safe, any way to play with friends, a second map in use, and music.</p>
@@ -75,7 +75,7 @@ li:has(> .box[data-state="done"]) { color: #93a0a8; }
 <p>The mode the game already shows as COMING SOON, and the heart of old Robocraft. Hold the ground between the bases, then break into the enemy's and destroy their reactor. It gives healers, fast scouts and slow heavy robots each a job, which deathmatch doesn't. <span class="tag">XL</span></p>
 <p class="done"><strong>Done when:</strong> it's the mode people pick first.</p>
 <h3 id="4-progress-that-s-safe">4. Progress that's safe</h3>
-<p>Bolts, unlocked parts and robots are kept in files on each player's own computer, and nothing checks them. A new computer starts from nothing, and anyone can give themselves everything. Moving them to the server needs a real sign-in; <code>build/player.gd</code> was written so Steam could be it. <span class="tag">XL</span></p>
+<p>Cores, unlocked parts and robots are kept in files on each player's own computer, and nothing checks them. A new computer starts from nothing, and anyone can give themselves everything. Moving them to the server needs a real sign-in; <code>build/player.gd</code> was written so Steam could be it. <span class="tag">XL</span></p>
 <p>This has to come before anything where other people's progress matters: ranks, leaderboards, trading. The longer it waits, the more people have something to lose when it changes.</p>
 <p class="done"><strong>Done when:</strong> you can sign in on another computer and find your garage as you left it.</p>
 <h3 id="5-play-together">5. Play together</h3>
@@ -164,7 +164,7 @@ li:has(> .box[data-state="done"]) { color: #93a0a8; }
 <h3 id="server-and-accounts">Server and accounts</h3>
 <ul class="todo">
 <li><button class="box" data-box="decide-how-people-sign-in" data-state="done"></button><span>Decide how people sign in: with Steam</span></li>
-<li><button class="box" data-box="keep-robots-bolts-tech-points-and" data-state="done"></button><span>Keep robots, bolts, tech points and parts on the server, with backups: made, but not live</span></li>
+<li><button class="box" data-box="keep-robots-bolts-tech-points-and" data-state="done"></button><span>Keep robots, cores, tech points and parts on the server, with backups: made, but not live</span></li>
 <li><button class="box" data-box="put-accounts-live" data-state="done"></button><span>Put accounts live: mostly waits on Sconch, who runs the server</span></li>
 <li><button class="box" data-box="decide-what-becomes-of-what-people" data-state="done"></button><span>Decide what becomes of what people have already: accounts start afresh</span></li>
 <li><button class="box" data-box="have-the-server-check-that-a" data-state="done"></button><span>Have the server check that a robot only uses parts its player owns</span></li>

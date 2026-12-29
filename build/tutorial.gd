@@ -123,7 +123,7 @@ func _make_steps() -> void:
 			says = func() -> String:
 				if _garage._forge._machine.is_running():
 					return "Printing now. Whatever you print can go on any of your robots."
-				return "Printing costs bolts, for each one you make. Pick how many with + and -, then hold the button down.\n\nPlain blocks are free, and you never run out of them.",
+				return "Printing costs cores, for each one you make. Pick how many with + and -, then hold the button down.\n\nPlain blocks are free, and you never run out of them.",
 			next = func() -> String: return "" if RCStash.bolts >= RCStash.bolt_cost(_part) or RCStash.many(_part) > _had else "Next",
 			done = func() -> bool: return RCStash.many(_part) > _had and not _garage._forge._machine.is_running() },
 		{ title = "BACK TO THE GARAGE", page = "forge", at = tab.call("garage"), side = "below", keys = ["garage"], hints = [[["garage"], "Garage"]],
