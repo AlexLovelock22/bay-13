@@ -49,6 +49,9 @@ var _tower_hud: RCTowerHud
 var _probe := PhysicsShapeQueryParameters3D.new()
 var _firing := false
 var _second := false # right click held
+var _whole := 0.0 # the share of the robot's health there was, to feel it being hit
+var _leaving := 0.0 # seconds the controller's button for it has been held
+const LEAVE_HOLD := 0.7
 var _zoom := 1.0
 var _zoom_wanted := 1.0
 var _height := 0.6
@@ -163,6 +166,8 @@ func start(online: RCClient = null) -> void:
 	_pivot = _seat()
 	_firing = false
 	_second = false
+	_leaving = 0.0
+	_whole = 0.0
 	active = true
 	_crosshair.show()
 	_set_running(true)
@@ -234,6 +239,7 @@ func stop() -> void:
 	$"../Pad".set_active(true)
 	_camera.fov = RCSettings.lens("bay_view")
 	_camera.sensitivity = _was_sensitivity
+	_camera.stick_slow = 1.0
 	_camera.global_transform = _was_view
 	_camera.set_active(true)
 	_builder.set_active(true)
@@ -272,6 +278,7 @@ func _toggle_sky() -> void:
 func _fly(on: bool, speed := 0.0) -> void:
 	if on:
 		_camera.sensitivity = _was_sensitivity
+		_camera.stick_slow = 1.0
 		_was_flying = Vector3(_camera.speed, _camera.acceleration, _camera.braking)
 		_camera.speed = speed
 		_camera.acceleration = 1e9 # it goes and stops at once
@@ -344,7 +351,7 @@ func _watch_next(way: int) -> void:
 
 # What the keys do instead while you're watching. False if it's one that does what it always does.
 func _heard_watching(event: InputEvent) -> bool:
-	if RCKeys.is_it(event, "sky"):
+	if RCKeys.is_it(event, "sky") or RCGamepad.is_press(event, [JOY_BUTTON_Y]): # there's nothing to flip
 		_watch_free(not sky)
 	elif RCKeys.is_it(event, "fire"):
 		_watch_next(1)
@@ -411,13 +418,17 @@ func robot_name() -> String:
 # --- Controls ---
 
 func _input(event: InputEvent) -> void: # which key is which is in build/keys.gd
-	if not event.is_pressed() or event.is_echo() or not (event is InputEventKey or event is InputEventMouseButton) or get_parent()._settings.is_typing():
+	if not event.is_pressed() or event.is_echo() or not (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton) or get_parent()._settings.is_typing():
 		return
 	var looking := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if event is InputEventMouseButton and not looking: # the click that brings the mouse back doesn't shoot
 		return
 	if client and client.over and event is InputEventKey and event.keycode in [KEY_ENTER, KEY_KP_ENTER]:
 		_go_home()
+	elif client and client.over and RCGamepad.is_press(event, [JOY_BUTTON_A]):
+		_go_home()
+	elif event is InputEventJoypadButton and not looking:
+		return
 	elif watcher and client and event is InputEventKey and watcher.is_code(event.keycode):
 		_watch(not watcher.on)
 		RCSound.menu("open" if watcher.on else "close")
@@ -494,6 +505,12 @@ func _process(delta: float) -> void:
 	if client and client.over and client.left <= 0.0:
 		_go_home()
 	var looking := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if not _camera.is_processing(): # it does it itself while it's flying
+		_camera.turn_by_stick(delta)
+	_leaving = _leaving + delta if looking and RCGamepad.any_down(RCKeys.pads("leave")) else 0.0
+	if _leaving >= LEAVE_HOLD:
+		_leaving = 0.0
+		_go_home()
 	if not looking or not RCKeys.held("fire"):
 		_firing = false
 	if not looking or not RCKeys.held("second"):
@@ -517,8 +534,13 @@ func _process(delta: float) -> void:
 		controls.second = false
 		return
 	if robot:
+		var whole := robot.wholeness()
+		if whole < _whole - 0.002: # a shield can go up and down by a hair
+			RCGamepad.buzz(0.25, 0.3 + (_whole - whole) * 3.0, 0.15)
+		_whole = whole
 		_move_camera(delta)
 	else:
+		_whole = 0.0 # so the next one doesn't start with a buzz
 		controls.reload = false
 		controls.flip = false
 		_camera._turn(0, 0)
@@ -599,6 +621,7 @@ func aim_lens() -> void:
 	var half := pow(wide, 1.0 - scoped()) * pow(SIGHTS / _scope_power, scoped())
 	_camera.fov = rad_to_deg(2.0 * atan(half))
 	_camera.sensitivity = _was_sensitivity * half / wide * lerpf(1.0, RCSettings.value("zoomed"), scoped()) # so aiming feels the same zoomed in
+	_camera.stick_slow = half / wide * lerpf(1.0, RCSettings.value("pad_zoomed"), scoped())
 
 ## How far into the sights you are, 0 to 1.
 func scoped() -> float:
@@ -617,6 +640,7 @@ func shake(strength: float, time := SHAKE_TIME) -> void:
 	_shake = maxf(strength, left)
 	_shake_time = time
 	_shake_age = 0.0
+	RCGamepad.buzz(0.12 + strength * 0.2, strength * 0.18, minf(time, 0.2))
 	_shake_phase = Vector3(randf(), randf(), randf()) * TAU
 
 func _shake_camera(delta: float) -> void:

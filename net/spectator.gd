@@ -115,12 +115,13 @@ func _draw() -> void:
 	var number := _client.watched
 	if number < 0:
 		RCUi.say(self, "FLYING FREE", Vector2(0, 38), 26, RCUi.ARMOUR, HORIZONTAL_ALIGNMENT_CENTER, 700, 88)
-		RCUi.say(self, "%s  move    %s / %s  up, down    wheel  %d m/s" % [RCKeys.say_all(["fly_ahead", "fly_left", "fly_back", "fly_right"]), RCKeys.says("fly_up"), RCKeys.says("fly_down"), roundi(_drive.fly_speed())],
+		RCUi.say(self, "%s  move    %s / %s  up, down    %s%d m/s" % [RCKeys.mark("fly_ahead") if RCGamepad.used else RCKeys.say_all(["fly_ahead", "fly_left", "fly_back", "fly_right"]), RCKeys.mark("fly_up"), RCKeys.mark("fly_down"),
+			"" if RCGamepad.used else "wheel  ", roundi(_drive.fly_speed())],
 			Vector2(0, 64), 15, Color(RCUi.ARMOUR, 0.8))
 	else:
 		_draw_watched(number, RCMatchHud.OURS if _client.team_of(number) == _client.team else RCMatchHud.THEIRS)
 	draw_rect(Rect2(-WIDE / 2.0 + 20.0, 79, WIDE - 40.0, 1), Color(RCUi.EDGE, 0.8))
-	RCUi.say(self, RCKeys.fill("{^fire} / {second}: next / previous    {sky}: %s    {leave}: leave    Code: play again" % ("follow a robot" if number < 0 else "fly free")),
+	RCUi.say(self, RCKeys.fill("{^fire} / {second}: next / previous    %s: %s    {leave}: leave    Code: play again" % [RCPadIcons.of(JOY_BUTTON_Y) if RCGamepad.used else RCKeys.says("sky"), "follow a robot" if number < 0 else "fly free"], true),
 		Vector2(0, 98), 13, Color(RCUi.ARMOUR, 0.75))
 
 # Its name, how whole it is and what it's doing, so there's something to go by when you say what bots do badly.

@@ -198,10 +198,41 @@ static func plate(on: CanvasItem, rect: Rect2, back := Color(RECESS, 0.66), bord
 ## Lettering with a dark edge, to be read over anything. It's at the left, middle or right of where it's put.
 static func say(on: CanvasItem, what: String, at: Vector2, size: int, color: Color, side := HORIZONTAL_ALIGNMENT_CENTER, weight := 600, width := 100) -> void:
 	var with := font(weight, width)
+	if RCPadIcons.is_in(what):
+		_say_with_buttons(on, what, at, size, color, side, weight, width)
+		return
 	if side != HORIZONTAL_ALIGNMENT_LEFT:
 		at.x -= with.get_string_size(what, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x * (0.5 if side == HORIZONTAL_ALIGNMENT_CENTER else 1.0)
 	on.draw_string_outline(with, at, what, HORIZONTAL_ALIGNMENT_LEFT, -1, size, clampi(size / 5, 3, 6), Color(0, 0, 0, 0.5 * color.a))
 	on.draw_string(with, at, what, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
+
+static func _say_with_buttons(on: CanvasItem, what: String, at: Vector2, size: int, color: Color, side: HorizontalAlignment, weight: int, width: int) -> void:
+	var with := font(weight, width)
+	var tall := size * 1.3
+	var pieces := [] # words, and the numbers of buttons
+	var words := ""
+	var long := 0.0
+	for i in what.length() + 1:
+		var button := RCPadIcons.button_at(what, i) if i < what.length() else -1
+		if button < 0 and i < what.length():
+			words += what[i]
+			continue
+		if words:
+			pieces.append(words)
+			long += with.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+			words = ""
+		if button >= 0:
+			pieces.append(button)
+			long += RCPadIcons.wide(button, tall)
+	if side != HORIZONTAL_ALIGNMENT_LEFT:
+		at.x -= long * (0.5 if side == HORIZONTAL_ALIGNMENT_CENTER else 1.0)
+	for piece: Variant in pieces:
+		if piece is int:
+			RCPadIcons.draw(on, piece, at - Vector2(0, size * 0.36), tall, color)
+			at.x += RCPadIcons.wide(piece, tall)
+		else:
+			say(on, piece, at, size, color, HORIZONTAL_ALIGNMENT_LEFT, weight, width)
+			at.x += with.get_string_size(piece, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 
 ## Several at once, all the same size: each [what, where, color].
 static func say_all(on: CanvasItem, all: Array[Array], size: int, side := HORIZONTAL_ALIGNMENT_CENTER, weight := 600, width := 100) -> void:
@@ -232,12 +263,20 @@ static func lamps(on: CanvasItem, rect: Rect2, count: int, share: float, color: 
 	RenderingServer.canvas_item_add_triangle_array(on.get_canvas_item(), corners, points, colors)
 
 const CAP_SIZE := 10
+const PAD_CAP := 17.0 # how tall a controller's button is there
 
 static func cap_width(key: String) -> float:
+	if key and RCPadIcons.button_at(key, 0) >= 0:
+		return RCPadIcons.wide(RCPadIcons.button_at(key, 0), PAD_CAP)
 	return font(600).get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, CAP_SIZE).x + 10.0 if key else 0.0
 
-## A small key, in outline, to go after what it does. It starts here, and this is its middle up and down.
+## A small key, in outline, or a controller's button, to go after what it does. It starts here, and this is its middle up and down.
 static func key_cap(on: CanvasItem, key: String, at: Vector2, color: Color) -> void:
+	if not key:
+		return
+	if RCPadIcons.button_at(key, 0) >= 0:
+		RCPadIcons.draw(on, RCPadIcons.button_at(key, 0), at, PAD_CAP, Color(color, minf(color.a * 1.35, 1.0)))
+		return
 	var wide := cap_width(key)
 	var a := at - Vector2(0, 8)
 	var b := at + Vector2(wide, 7)

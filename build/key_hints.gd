@@ -4,6 +4,9 @@ extends Control
 
 ## Rows of: the controls (or a key), what they do. Their keys come from build/keys.gd.
 const FEW := [[[["inventory"], "Inventory"], [["accent"], "Accent colour"], [["garage"], "Garage"], [["test_area"], "Test area"], [["multiplayer"], "Multiplayer"], [[KEY_ESCAPE], "Settings and all controls"]]]
+## The same few on a controller, with building too: its buttons don't say what they do.
+const FEW_PAD := [[[["place"], "Place"], [["remove"], "Remove"], [["turn"], "Turn"], [["copy"], "Copy"], [["mirror"], "Mirror"], [["undo", "redo"], "Undo / redo"],
+	[["inventory"], "Inventory"], [["garage"], "Garage"], [[KEY_ESCAPE], "Settings"]]]
 const ALL := [
 	[[["place"], "Place, hold to repeat"], [["remove"], "Remove"], [["copy"], "Copy"], [["turn"], "Turn"], [["mirror"], "Mirror"], [["raise", "lower"], "Raise / lower"],
 		[["slide_ahead", "slide_back", "slide_left", "slide_right"], "Move robot"], [["centre"], "Centre"], [["undo", "redo"], "Undo / redo"]],
@@ -30,16 +33,22 @@ func _lay_out() -> void:
 	_version = RCKeys.version
 	_many = RCSettings.value("hints")
 	visible = _many != "off" or not only.is_empty()
-	var rows: Array = only if only else ALL if _many == "all" else FEW
+	var rows: Array = only if only else ALL if _many == "all" else FEW_PAD if RCGamepad.used else FEW
 	_down.clear()
 	_widths.clear()
 	_rows.clear()
+	var pad := RCGamepad.used and not only # the tutorial and moving things about the yard are for the keyboard
 	for row: Array in rows:
 		var wide := -17.0
 		var hints := []
 		for hint: Array in row:
 			var keys := []
 			for what: Variant in hint[0]:
+				if pad:
+					for button: int in [JOY_BUTTON_START] if what is int else RCKeys.buttons(what).slice(0, 1):
+						if not RCKeys.PAD | button in keys: # one stick, for all four ways
+							keys.append(RCKeys.PAD | button)
+					continue
 				for code: int in [what] if what is int else RCKeys.keys(what) if what == "turn" else [RCKeys.keys(what)[0] if RCKeys.keys(what)[0] else RCKeys.keys(what)[1]]:
 					for key: int in RCKeys.caps(code):
 						if not key in keys: # Ctrl once, for undo and redo
@@ -48,12 +57,13 @@ func _lay_out() -> void:
 				continue
 			for key: int in keys:
 				_down[key] = 0.0
-				wide += _cap(RCKeys.cap(key)) + 3.0
+				wide += _wide(key) + 3.0
 			wide += _long(hint[1]) + 21.0
 			hints.append([keys, hint[1]])
-		_rows.append(hints)
-		_widths.append(wide)
-	custom_minimum_size = Vector2(_widths.max(), APART * rows.size())
+		if hints:
+			_rows.append(hints)
+			_widths.append(wide)
+	custom_minimum_size = Vector2(_widths.max() if _widths else 0.0, APART * _rows.size())
 	queue_redraw()
 
 static func _long(says: String) -> float:
@@ -61,6 +71,9 @@ static func _long(says: String) -> float:
 
 static func _cap(says: String) -> float:
 	return maxf(TALL, RCUi.font(700).get_string_size(says, HORIZONTAL_ALIGNMENT_LEFT, -1, CAP_SIZE).x + 11.0)
+
+static func _wide(key: int) -> float:
+	return RCPadIcons.wide(key & ~RCKeys.PAD, TALL) if key & RCKeys.PAD else _cap(RCKeys.cap(key))
 
 func _process(delta: float) -> void:
 	if _version != RCKeys.version or _many != RCSettings.value("hints"):
@@ -85,6 +98,11 @@ func _draw() -> void:
 			var lit := 0.0
 			for key: int in hint[0]:
 				var down: float = _down[key]
+				if key & RCKeys.PAD:
+					RCPadIcons.draw(self, key & ~RCKeys.PAD, Vector2(x, y + TALL / 2.0 + 1.0), TALL, RCUi.ARMOUR, down)
+					x += _wide(key) + 3.0
+					lit = maxf(lit, down)
+					continue
 				var says := RCKeys.cap(key)
 				var wide := _cap(says)
 				draw_style_box(RCUi.box(Color(0.03, 0.035, 0.04, 0.9), Color.TRANSPARENT, 0, 5), Rect2(x, y + 2, wide, TALL + 2))

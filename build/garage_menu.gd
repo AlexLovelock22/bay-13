@@ -259,7 +259,7 @@ func _make_info() -> void:
 	rows.add_child(_wrong)
 	_build = RCSettings._button(rows, "BUILD", _go_build)
 	_build.draw.connect(func() -> void: # its key, after the name
-		RCUi.key_cap(_build, RCKeys.says("edit").to_upper(), Vector2(_build.size.x / 2.0 + 40.0, _build.size.y / 2.0), Color(1, 1, 1, 0.75)))
+		RCUi.key_cap(_build, RCKeys.badge("edit"), Vector2(_build.size.x / 2.0 + 40.0, _build.size.y / 2.0), Color(1, 1, 1, 0.75)))
 	_build.custom_minimum_size.y = 46
 	_build.add_theme_font_size_override("font_size", 19)
 	RCSettings._paint(_build, true)
@@ -268,7 +268,7 @@ func _make_info() -> void:
 	RCSettings._paint(_accent, false)
 	_accent.draw.connect(func() -> void: # the one it has, before the name, and its key after
 		_accent.draw_style_box(RCUi.box(RCGrid.PALETTE[_builder.design.accent].linear_to_srgb(), RCUi.ARMOUR, 0, 5), Rect2(12, 8, 34, _accent.size.y - 16))
-		RCUi.key_cap(_accent, RCKeys.says("accent").to_upper(), Vector2(_accent.size.x / 2.0 + 62.0, _accent.size.y / 2.0), Color(1, 1, 1, 0.75)))
+		RCUi.key_cap(_accent, RCPadIcons.of(JOY_BUTTON_X) if RCGamepad.used else RCKeys.badge("accent"), Vector2(_accent.size.x / 2.0 + 62.0, _accent.size.y / 2.0), Color(1, 1, 1, 0.75)))
 	var pair := HBoxContainer.new()
 	pair.add_theme_constant_override("separation", 7)
 	rows.add_child(pair)

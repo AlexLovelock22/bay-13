@@ -46,7 +46,9 @@ func _ready() -> void:
 		if both:
 			$Builder._hud.say("%s was changed on another computer too, so you've got both" % both))
 	add_child(_fps)
+	add_child(RCPadMenus.new()) # it hears the controller before the menus do
 	add_child(_settings) # last, so it hears the keys first
+	add_child(RCGamepad.new()) # but this only notes what's being used, and has to hear everything
 
 func _exit_tree() -> void:
 	get_tree().paused = false

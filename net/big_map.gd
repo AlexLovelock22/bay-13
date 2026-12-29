@@ -67,7 +67,7 @@ func _draw() -> void:
 		RCRadar.icon(self, spot.call(robot.middle() if ours else _radar.last_place(who[0])), ICON, color, _client.weapon_of(who[0]), _way(robot, over) if ours else NAN)
 	if me: # on top
 		RCRadar.pointer(self, spot.call(me.middle()), _way(me, over), 13.0, Color.WHITE)
-	RCUi.say(self, "%s  close" % RCKeys.says("map"), Vector2(box.end.x - 10.0, box.end.y - 10.0), 14, Color(RCUi.ARMOUR, 0.9), HORIZONTAL_ALIGNMENT_RIGHT)
+	RCUi.say(self, "%s  close" % RCKeys.mark("map"), Vector2(box.end.x - 10.0, box.end.y - 10.0), 14, Color(RCUi.ARMOUR, 0.9), HORIZONTAL_ALIGNMENT_RIGHT)
 
 # Which way it faces on the map, from straight up.
 static func _way(robot: RCRobot, over: float) -> float:

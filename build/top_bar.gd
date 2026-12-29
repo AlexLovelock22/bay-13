@@ -33,6 +33,7 @@ var tier := 1: ## Which tier of tech points it shows.
 			_purse[0] = float(RCStash.points(to))
 			_gain[0] = 0.0
 			queue_redraw()
+var _keyed := "" # the page its buttons were last worked out for
 var _over := ""
 var _down := ""
 var _warm := {} # tab -> how lit up it is, 0 to 1
@@ -124,6 +125,17 @@ func _gui_input(event: InputEvent) -> void:
 		queue_redraw()
 		accept_event()
 
+# On a controller LB and RB go to the pages either side of this one, and some have a button of their own (build/pad_menus.gd).
+func _button_for(tab: String) -> String:
+	var pages := RCPadMenus.PAGES
+	var at := pages.find(here)
+	if tab == here or at < 0:
+		return ""
+	for way: Array in [[1, JOY_BUTTON_RIGHT_SHOULDER], [-1, JOY_BUTTON_LEFT_SHOULDER]]:
+		if tab == pages[posmod(at + way[0], pages.size())]:
+			return RCPadIcons.of(way[1])
+	return { inventory = RCPadIcons.of(JOY_BUTTON_Y), test = RCPadIcons.of(JOY_BUTTON_BACK), settings = RCPadIcons.of(JOY_BUTTON_START) }.get(tab, "")
+
 # --- Moving ---
 
 func _process(delta: float) -> void:
@@ -132,10 +144,11 @@ func _process(delta: float) -> void:
 		return
 	_time += delta
 	var moving: bool = fmod(_time, SWEEP) < 1.0 or _warm.battle > 0.0
-	if _version != RCKeys.version:
+	if _version != RCKeys.version or RCGamepad.used and _keyed != here:
 		_version = RCKeys.version
+		_keyed = here
 		for tab: String in TABS:
-			_keys[tab] = "ESC" if tab == "settings" else RCKeys.says(CONTROLS[tab]).to_upper() if CONTROLS.has(tab) else ""
+			_keys[tab] = _button_for(tab) if RCGamepad.used else "ESC" if tab == "settings" else RCKeys.badge(CONTROLS[tab]) if CONTROLS.has(tab) else ""
 		moving = true
 	for tab: String in TABS:
 		var to := float(tab == _over)

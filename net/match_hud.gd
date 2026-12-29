@@ -98,6 +98,9 @@ func _make_home() -> void:
 	_home.add_theme_font_size_override("font_size", 28)
 	RCUi.enliven(_home)
 	_home.pressed.connect(going_home.emit)
+	_home.draw.connect(func() -> void:
+		if RCGamepad.used:
+			RCPadIcons.draw(_home, JOY_BUTTON_A, Vector2(14.0, _home.size.y / 2.0), 28.0, RCUi.INK))
 	_home.hide()
 	add_child(_home)
 
@@ -178,7 +181,7 @@ func _is_moving() -> bool:
 # Everything else that _draw() shows.
 func _showing() -> Array:
 	return [_client.limit, _earned, _due(), _client.score, _client.table, ceili(_client.left), _client.left < 60.0, _news.size(), RCKeys.held("scores"),
-		Engine.get_frames_per_second() if RCSettings.value("fps") else 0.0, _client.ping(), RCKeys.says("spot"), RCKeys.says("scores"), RCKeys.says("map"), _client.lineup(), _in_settings()]
+		Engine.get_frames_per_second() if RCSettings.value("fps") else 0.0, _client.ping(), RCKeys.version, _client.lineup(), _in_settings()]
 
 ## Their tabs go where the score is. There's only a pointer in a match while they're open.
 static func _in_settings() -> bool:
@@ -310,7 +313,7 @@ func _draw_lists() -> void:
 	RCUi.say_all(self, scores, 16, HORIZONTAL_ALIGNMENT_RIGHT, 700)
 
 	var corner := Vector2(-size.x / 2.0 / _size + LIST.x + 2, LIST.y + _list_tall() + 20.0)
-	RCUi.say(self, ("%d FPS    " % Engine.get_frames_per_second() if RCSettings.value("fps") else "") + "%d ms    %s spot    %s scores    %s map    ESC settings" % [_client.ping(), RCKeys.says("spot"), RCKeys.says("scores"), RCKeys.says("map")], corner, 14, Color(PALE, 0.95), HORIZONTAL_ALIGNMENT_LEFT)
+	RCUi.say(self, ("%d FPS    " % Engine.get_frames_per_second() if RCSettings.value("fps") else "") + "%d ms    %s spot    %s scores    %s map    %s settings" % [_client.ping(), RCKeys.mark("spot"), RCKeys.mark("scores"), RCKeys.mark("map"), RCKeys.mark_menu()], corner, 14, Color(PALE, 0.95), HORIZONTAL_ALIGNMENT_LEFT)
 
 ## Who destroyed whom, newest first, under the enemies.
 func _draw_news() -> void:
@@ -386,7 +389,7 @@ func _draw_fallen() -> void:
 		RCUi.say(self, "DESTROYED", Vector2(0, 34), 28, RCUi.RED, HORIZONTAL_ALIGNMENT_CENTER, 700, 88)
 		RCUi.say(self, "Nobody else had a hand in it", Vector2(0, 58), 16, Color(PALE, 0.8))
 	RCUi.lamps(self, Rect2(-262, 74, 524, 9), 40, 1.0 - _fallen.left / RCArena.RESPAWN, RCUi.CYAN)
-	RCUi.say(self, "Back in %d" % maxi(ceili(_fallen.left), 1) + (RCKeys.fill("      {^fire} / {second}: next / previous") if mate else ""), Vector2(0, 108), 15, PALE)
+	RCUi.say(self, "Back in %d" % maxi(ceili(_fallen.left), 1) + (RCKeys.fill("      {^fire} / {second}: next / previous", true) if mate else ""), Vector2(0, 108), 15, PALE)
 
 # How far a piece of the result still has to come, 1 to 0. Late is how long after the round ends it sets off.
 func _to_come(late: float) -> float:

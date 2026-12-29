@@ -7,12 +7,14 @@ const FILE := "user://settings.cfg"
 const OFF_ON := [["Off", false], ["On", true]]
 const LOUD := { low = 0.0, high = 1.0, step = 0.05, says = "%d%%", times = 100.0 }
 const TURN := { low = 0.1, high = 3.0, step = 0.05, says = "%.2f", times = 1.0 }
+const DEAD := { low = 0.02, high = 0.4, step = 0.01, says = "%d%%", times = 100.0 }
 const WIDE := { low = 70.0, high = 120.0, step = 1.0, says = "%d°", times = 1.0 }
 ## Tab -> its sections. Controls is a page of its own.
 const TABS := {
 	"Graphics": ["DISPLAY", "ROBOTS", "LIGHTING", "ATMOSPHERE"],
 	"Audio": ["VOLUME", "WHEN YOU'RE AWAY"],
 	"Mouse and view": ["MOUSE", "VIEW"],
+	"Controller": ["AIMING", "STICKS"],
 	"Player": ["WHO YOU ARE"],
 	"Controls": [],
 }
@@ -62,6 +64,16 @@ const ROWS := {
 		["zoomed", "Zoomed in", TURN, 1.0, "On top of the one above, through a gun's sights. At 1.00 things cross the screen just as fast as they do unzoomed."],
 		["flipped", "Invert up and down", OFF_ON, false, "Push the mouse forward to look down."],
 	],
+	"AIMING": [
+		["pad_look", "Look speed", TURN, 1.0, "How fast the right stick turns you, building and driving."],
+		["pad_zoomed", "Zoomed in", TURN, 1.0, "On top of the one above, through a gun's sights. At 1.00 things cross the screen just as fast as they do unzoomed."],
+		["pad_flipped", "Invert up and down", OFF_ON, false, "Push the right stick up to look down."],
+	],
+	"STICKS": [
+		["pad_dead_left", "Left dead zone", DEAD, 0.15, "How far the left stick moves before it does anything. Turn it up if your robot creeps by itself."],
+		["pad_dead_right", "Right dead zone", DEAD, 0.1, "The same for the right stick. Turn it up if your view drifts by itself."],
+		["pad_buzz", "Vibration", OFF_ON, true, "A light buzz as you shoot and when you're hit."],
+	],
 	"VIEW": [
 		["view", "Field of view, driving", WIDE, 90.0, "How much you see from side to side, on a widescreen monitor. Sights always zoom in just as far."],
 		["bay_view", "Field of view, building", WIDE, 107.0, "The same, in the bay."],
@@ -97,6 +109,7 @@ var _pages := {} # tab -> what's on it
 var _tab := "Graphics"
 var _away := false
 var _named := LineEdit.new()
+var back: Button ## What Esc does as well. build/pad_menus.gd puts the key on it.
 var _account_shown := Callable() # puts what it says about signing in right
 
 static func value(key: String) -> Variant:
@@ -286,9 +299,10 @@ func _tip() -> void:
 
 func _input(event: InputEvent) -> void:
 	var key := event as InputEventKey
-	if not key:
+	var pad := RCGamepad.is_press(event, [JOY_BUTTON_START, JOY_BUTTON_B] if is_open() else [JOY_BUTTON_START]) # as Esc
+	if not key and not pad: # build/pad_menus.gd has the rest of the controller's
 		return
-	if key.pressed and not key.echo and key.keycode == KEY_ESCAPE:
+	if pad or key.pressed and not key.echo and key.keycode == KEY_ESCAPE:
 		if is_open():
 			close()
 		elif has_node("../Builder") and ($"../Builder"._hud.inventory.is_open() or $"../Builder"._hud.accents.is_open()):
@@ -357,6 +371,7 @@ func _build() -> void:
 	for button: Button in [_button(bottom, "Tutorial", _show_tutorial), _button(bottom, "Reports", func() -> void: $"../Report".show_file()), _button(bottom, "Quit game", func() -> void: get_tree().quit()), _button(bottom, "Back  (Esc)", close)]:
 		button.custom_minimum_size.x = 184
 		_paint(button, false)
+	back = bottom.get_child(-1)
 	bottom.get_child(0).mouse_entered.connect(func() -> void: _about.text = "Shows you round the garage again: unlocking parts, printing them, and getting in and out of build mode.")
 	bottom.get_child(1).mouse_entered.connect(func() -> void: _about.text = reports)
 	_root.add_child(_keys)

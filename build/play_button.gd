@@ -79,5 +79,7 @@ func _draw() -> void:
 	var big := 46 if live else 28
 	var low := size.y / 2.0 + big * 0.36 - (10.0 if under else 0.0)
 	draw_string(RCUi.font(700), Vector2(20, low), says, HORIZONTAL_ALIGNMENT_CENTER, size.x - 40, big, ink)
-	if under:
+	if under and RCGamepad.used: # A does the same as Enter
+		RCPadIcons.draw(self, JOY_BUTTON_A, Vector2(size.x / 2.0 - 12.0, low + 21.0), 24.0, ink)
+	elif under:
 		draw_string(RCUi.font(600), Vector2(20, low + 24), under, HORIZONTAL_ALIGNMENT_CENTER, size.x - 40, 14, Color(ink, 0.8))

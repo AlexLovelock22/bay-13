@@ -23,6 +23,8 @@ func _init(for_builder: RCBuilder) -> void:
 	builder = for_builder
 	hide()
 
+var _version := -1 # of the keys in the hint
+
 func _ready() -> void:
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 12)
@@ -50,6 +52,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	super(delta)
+	if _open and _version != RCKeys.version:
+		_say_how()
 	if _back_in >= 0.0:
 		_back_in -= delta
 		if _back_in < 0.0 and _open:
@@ -62,6 +66,11 @@ func _settle() -> void:
 	scale = Vector2.ONE * by
 	position = Vector2((view.x - size.x * by) / 2.0, view.y - (size.y + 34.0) * by)
 
+func _say_how() -> void:
+	_version = RCKeys.version
+	_hint.text = "%s: keep it    %s: close" % [RCPadIcons.word(JOY_BUTTON_A), RCPadIcons.word(JOY_BUTTON_B)] if RCGamepad.used \
+		else "Point to try one, click to keep it    %s: close" % RCKeys.says("accent")
+
 func is_open() -> bool:
 	return _open
 
@@ -72,7 +81,7 @@ func open() -> void:
 	builder.keep() # or a colour that's only being tried could be saved with what they've just built
 	_was = builder.design.accent
 	_back_in = -1.0
-	_hint.text = "Point to try one, click to keep it    %s: close" % RCKeys.says("accent")
+	_say_how()
 	for color: int in _swatches:
 		var button: Button = _swatches[color]
 		var paint := RCGrid.PALETTE[color].linear_to_srgb()

@@ -8,6 +8,7 @@ const FILE := "user://controls.cfg"
 const MOUSE := 1 << 30 # added to a mouse button's number
 const MODIFIERS := { KEY_CTRL: KEY_MASK_CTRL, KEY_ALT: KEY_MASK_ALT, KEY_SHIFT: KEY_MASK_SHIFT }
 const MASKS := KEY_MASK_CTRL | KEY_MASK_ALT | KEY_MASK_SHIFT
+const PAD := 1 << 31 # added to a controller's, only for showing it (build/key_hints.gd)
 const LMB := MOUSE | MOUSE_BUTTON_LEFT
 const RMB := MOUSE | MOUSE_BUTTON_RIGHT
 const MMB := MOUSE | MOUSE_BUTTON_MIDDLE
@@ -56,6 +57,24 @@ const LIST := {
 		multiplayer = ["Multiplayer", BUILDING, KEY_N],
 	},
 }
+## The same controls on a controller (build/gamepad.gd), to start with: they can be changed too, so ask pads() which they are. These are for driving, building, and flying in the sky and the bay.
+const PADS := {
+	fire = [RCGamepad.RT], second = [RCGamepad.LT], higher = [JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_A], lower_down = [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_B],
+	reload = [JOY_BUTTON_X], flip = [JOY_BUTTON_Y], spot = [JOY_BUTTON_RIGHT_STICK], scores = [JOY_BUTTON_BACK], map = [JOY_BUTTON_DPAD_UP],
+	closer = [JOY_BUTTON_DPAD_RIGHT], further = [JOY_BUTTON_DPAD_LEFT],
+	inventory = [JOY_BUTTON_Y], garage = [JOY_BUTTON_BACK],
+	place = [RCGamepad.RT, JOY_BUTTON_A], remove = [RCGamepad.LT], turn = [JOY_BUTTON_X], copy = [JOY_BUTTON_LEFT_STICK],
+	mirror = [JOY_BUTTON_RIGHT_STICK], other_hand = [JOY_BUTTON_B],
+	undo = [JOY_BUTTON_DPAD_LEFT], redo = [JOY_BUTTON_DPAD_RIGHT], raise = [JOY_BUTTON_DPAD_UP], lower = [JOY_BUTTON_DPAD_DOWN],
+	fly_up = [JOY_BUTTON_RIGHT_SHOULDER], fly_down = [JOY_BUTTON_LEFT_SHOULDER],
+}
+## These have to be held down a moment, as you wouldn't want to do them by accident.
+const PADS_HELD := { leave = [JOY_BUTTON_DPAD_DOWN] }
+## Which way the left stick goes for them.
+const STICK := {
+	ahead = Vector2.UP, back = Vector2.DOWN, left = Vector2.LEFT, right = Vector2.RIGHT,
+	fly_ahead = Vector2.UP, fly_back = Vector2.DOWN, fly_left = Vector2.LEFT, fly_right = Vector2.RIGHT,
+}
 ## These work for as long as they're held, which the wheel can't be.
 const HELD: Array[String] = ["fly_ahead", "fly_back", "fly_left", "fly_right", "fly_up", "fly_down", "slide_ahead", "slide_back", "slide_left", "slide_right",
 	"ahead", "back", "left", "right", "higher", "lower_down", "fire", "second", "scores"]
@@ -75,6 +94,8 @@ static var version := 0 # goes up whenever one changes, for anything that shows 
 static var _info := {}  # control -> its row in LIST
 static var _keys := {}  # control -> its two keys, 0 for none
 static var _said := {}
+static var _slots := {} # control -> its two buttons on a controller, -1 for none
+static var _pads := {}  # and the same without the gaps
 
 # --- Asking ---
 
@@ -82,6 +103,8 @@ static var _said := {}
 static func is_it(event: InputEvent, what: String) -> bool:
 	if not event.is_pressed():
 		return false
+	if event is InputEventJoypadButton:
+		return not PADS_HELD.has(what) and RCGamepad.is_press(event, pads(what))
 	var code := code_of(event)
 	if not code:
 		return false
@@ -102,10 +125,14 @@ static func held(what: String) -> bool:
 	for code: int in keys(what):
 		if code and _is_down(code & ~MASKS) and MODIFIERS.keys().all(func(key: int) -> bool: return not code & MODIFIERS[key] or Input.is_key_pressed(key)):
 			return true
-	return false
+	return RCGamepad.any_down(pads(what))
 
+## From -1 to 1: all or nothing with keys, and anything between with a stick.
 static func axis(plus: String, minus: String) -> float:
-	return float(held(plus)) - float(held(minus))
+	var much := float(held(plus)) - float(held(minus))
+	if STICK.has(plus):
+		much += RCGamepad.left().dot(STICK[plus])
+	return clampf(much, -1.0, 1.0)
 
 ## Ctrl or Alt is down as part of some shortcut, not because something is on that key alone.
 static func chording() -> bool:
@@ -115,10 +142,20 @@ static func chording() -> bool:
 	return false
 
 static func _is_down(code: int) -> bool:
+	if code & PAD:
+		return is_button_down(code & ~PAD)
 	if code & MOUSE:
 		var button := code & ~MOUSE
 		return not button in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and Input.is_mouse_button_pressed(button)
 	return Input.is_physical_key_pressed(code)
+
+## For lighting up a picture of one, so the sticks count too.
+static func is_button_down(button: int) -> bool:
+	match button:
+		RCPadIcons.LEFT: return RCGamepad.left() != Vector2.ZERO
+		RCPadIcons.RIGHT: return RCGamepad.right() != Vector2.ZERO
+		RCPadIcons.DPAD: return RCGamepad.any_down(RCPadIcons.WAYS.keys())
+	return RCGamepad.any_down([button])
 
 ## The key or button an event is about, without what's held with it. 0 if it isn't about one.
 static func code_of(event: InputEvent) -> int:
@@ -144,10 +181,12 @@ static func keys(what: String) -> Array:
 ## The controls on exactly this key that could clash with one that works there.
 static func users(code: int, where: int) -> Array[String]:
 	var found: Array[String] = []
+	if code == PAD | RCPadIcons.LEFT: # one stick, for all four ways
+		return found
 	if not _keys:
 		_load()
 	for what: String in _keys:
-		if code in _keys[what] and (_info[what][1] == where or where == ALWAYS or _info[what][1] == ALWAYS):
+		if code in (pad_codes(what) if code & PAD else _keys[what]) and (_info[what][1] == where or where == ALWAYS or _info[what][1] == ALWAYS):
 			found.append(what)
 	return found
 
@@ -162,6 +201,10 @@ static func uses(key: int) -> Array:
 	var found := []
 	keys("fire") # loads them, if nothing has yet
 	for what: String in _info:
+		if key & PAD:
+			if key in pad_codes(what):
+				found.append([what, key])
+			continue
 		for code: int in _keys[what]:
 			if code and (code & ~MASKS == key or code & int(MODIFIERS.get(key, 0))):
 				found.append([what, code])
@@ -177,6 +220,8 @@ static func where(what: String) -> int:
 
 ## What's printed on a key, going by the keyboard layout that's in use.
 static func cap(key: int) -> String:
+	if key & PAD:
+		return RCPadIcons.word(key & ~PAD)
 	if SHORT.has(key):
 		return SHORT[key]
 	if key >= KEY_KP_0 and key <= KEY_KP_9:
@@ -197,8 +242,33 @@ static func caps(code: int) -> Array:
 	var list := MODIFIERS.keys().filter(func(key: int) -> bool: return code & MODIFIERS[key])
 	return list + [code & ~MASKS] if code else []
 
-## For a sentence: "Shift+T", "right click".
+## What it's on, on the controller, if that's what's being used. Nothing if it isn't, or there's no button for it.
+static func buttons(what: String) -> Array:
+	if not RCGamepad.used:
+		return []
+	return [RCPadIcons.LEFT] if STICK.has(what) else pads(what)
+
+## They've swapped between the keyboard and the controller, so everything that shows them is out of date.
+static func swapped() -> void:
+	version += 1
+	_said.clear()
+
+## To be drawn by RCUi.key_cap: a key, or a picture of a button. Nothing if there's no button for it.
+static func badge(what: String) -> String:
+	return says(what).to_upper() if not RCGamepad.used else RCPadIcons.of(buttons(what)[0]) if buttons(what) else ""
+
+## To go in what RCUi.say draws. Unlike a Label, that can have pictures in it.
+static func mark(what: String) -> String:
+	return ("hold " if PADS_HELD.has(what) else "") + badge(what) if buttons(what) else says(what)
+
+## The same for Esc, which isn't a control.
+static func mark_menu() -> String:
+	return RCPadIcons.of(JOY_BUTTON_START) if RCGamepad.used else "ESC"
+
+## For a sentence: "Shift+T", "right click", "D-pad up".
 static func says(what: String) -> String:
+	if not _said.has(what) and buttons(what):
+		_said[what] = ("hold " if PADS_HELD.has(what) else "") + RCPadIcons.word(buttons(what)[0])
 	if not _said.has(what):
 		var code: int = keys(what)[0] if keys(what)[0] else keys(what)[1]
 		_said[what] = "+".join(caps(code).map(func(key: int) -> String: return LONG.get(key, cap(key).capitalize() if cap(key).length() > 3 else cap(key)))) if code else "(no key)"
@@ -209,16 +279,56 @@ static func say_all(list: Array) -> String:
 	var said := list.map(says)
 	return ("" if said.all(func(one: String) -> bool: return one.length() == 1) else " ").join(said)
 
-## Puts the keys into some text: "{fire} to fire". "{^fire}" starts a sentence.
-static func fill(text: String) -> String:
+## Puts the keys into some text: "{fire} to fire". "{^fire}" starts a sentence. `drawn` is for RCUi.say, with pictures of buttons.
+static func fill(text: String, drawn := false) -> String:
 	if not text.contains("{"):
 		return text
 	keys("fire")
 	for what: String in _info:
-		text = text.replace("{%s}" % what, says(what)).replace("{^%s}" % what, says(what).left(1).to_upper() + says(what).substr(1))
+		if text.contains("%s}" % what):
+			var put_in := mark(what) if drawn else says(what)
+			text = text.replace("{%s}" % what, put_in).replace("{^%s}" % what, put_in.left(1).to_upper() + put_in.substr(1))
 	return text
 
+## The buttons it's on, whatever's being used. The left stick isn't one: that's STICK.
+static func pads(what: String) -> Array:
+	if not _keys:
+		_load()
+	return _pads.get(what, [])
+
+## Its two places on the controls page, as numbers with PAD added, 0 for none. The first of a stick's is always the stick.
+static func pad_codes(what: String) -> Array:
+	if not _keys:
+		_load()
+	var list: Array = _slots[what].map(func(button: int) -> int: return PAD | button if button >= 0 else 0)
+	if STICK.has(what):
+		list[0] = PAD | RCPadIcons.LEFT
+	return list
+
 # --- Changing them ---
+
+## The same for a controller's button, or 0 to take it off.
+static func put_pad(what: String, slot: int, code: int) -> void:
+	keys(what) # loads them, if nothing has yet
+	var mine: Array = _slots[what]
+	mine[slot] = code & ~PAD if code else -1
+	if code and mine[1 - slot] == mine[slot]:
+		mine[1 - slot] = -1
+	_pads[what] = mine.filter(func(button: int) -> bool: return button >= 0)
+	_save()
+
+static func reset_pads() -> void:
+	keys("fire")
+	for what: String in _info:
+		_slots[what] = _start_pads(what)
+		_pads[what] = _slots[what].filter(func(button: int) -> bool: return button >= 0)
+	_save()
+
+static func _start_pads(what: String) -> Array:
+	var list: Array = PADS.get(what, PADS_HELD.get(what, [])).map(func(button: int) -> int: return button)
+	while list.size() < 2:
+		list.append(-1)
+	return list
 
 static func put(what: String, slot: int, code: int) -> void:
 	var mine := keys(what)
@@ -256,17 +366,24 @@ static func _load() -> void:
 		var kept: Variant = file.get_value("keys", what, [])
 		var known: bool = kept is Array and kept.size() == 2 and kept.all(func(code: Variant) -> bool: return code is int)
 		_keys[what] = kept.duplicate() if known else _start(what)
+		kept = file.get_value("pad", what, [])
+		known = kept is Array and kept.size() == 2 and kept.all(func(button: Variant) -> bool: return button is int)
+		_slots[what] = kept.duplicate() if known else _start_pads(what)
+		_pads[what] = _slots[what].filter(func(button: int) -> bool: return button >= 0)
 
 static func _save() -> void:
 	version += 1
 	_said.clear()
 	var file := ConfigFile.new()
 	file.load(FILE)
-	if file.has_section("keys"):
-		file.erase_section("keys")
+	for section: String in ["keys", "pad"]:
+		if file.has_section(section):
+			file.erase_section(section)
 	for what: String in _info: # only what's been changed, so new defaults still reach everyone
 		if is_changed(what):
 			file.set_value("keys", what, _keys[what])
+		if _slots[what] != _start_pads(what):
+			file.set_value("pad", what, _slots[what])
 	file.save(FILE)
 
 ## Something else to remember about the keyboard: how its picture looks.
