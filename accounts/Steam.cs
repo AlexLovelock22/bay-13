@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
@@ -43,7 +44,8 @@ public sealed partial class Steam(HttpClient http) {
 		try {
 			using var answer = await http.GetAsync($"https://steamcommunity.com/profiles/{who}/?xml=1");
 			if (!answer.IsSuccessStatusCode) return null;
-			return XDocument.Parse(await answer.Content.ReadAsStringAsync()).Root?.Element("steamID")?.Value;
+			var said = XDocument.Parse(await answer.Content.ReadAsStringAsync()).Root?.Element("steamID")?.Value;
+			return said is null ? null : WebUtility.HtmlDecode(said); // quotes and so on are written as they would be in a page, even here
 		} catch (Exception why) when (why is HttpRequestException or TaskCanceledException or XmlException) {
 			return null;
 		}
