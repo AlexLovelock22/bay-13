@@ -65,6 +65,7 @@ void fragment() {
 	vec2 slope = (vec2(noise(w + vec2(0.05, 0)), noise(w + vec2(0, 0.05))) - noise(w)) / 0.05;
 	vec4 clip = mirror_from * vec4(world, 1.0);
 	vec3 image = texture(mirror, clip.xy / clip.w * 0.5 + 0.5 + slope * wobble).rgb;
+	image = any(isnan(image)) || any(isinf(image)) ? vec3(0.0) : image; // one of those spreads to everything the room's reflections light
 	float fresnel = mix(reflection_min, reflection_max, pow(1.0 - clamp(view.y, 0.0, 1.0), 4.0));
 
 	ALBEDO = glass_color;

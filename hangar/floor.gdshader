@@ -52,6 +52,7 @@ void fragment() {
 	vec2 a = vec2(cos(turn), sin(turn)) * blur * rough * vec2(VIEWPORT_SIZE.y / VIEWPORT_SIZE.x, 1.6); // smeared towards you, as real floors do
 	vec2 b = vec2(-a.y, a.x) * 0.55;
 	vec3 image = (texture(mirror, spot + a).rgb + texture(mirror, spot - a).rgb + texture(mirror, spot + b).rgb + texture(mirror, spot - b).rgb) * 0.25;
+	image = any(isnan(image)) || any(isinf(image)) ? vec3(0.0) : image; // one of those spreads to everything the room's reflections light
 	float edge = pow(1.0 - clamp(view.y, 0.0, 1.0), 3.0);
 	float strength = mix(0.10, 0.62, edge) * smoothstep(0.62, 0.14, rough) * (1.0 - joint) * shine * inside.x * inside.y;
 

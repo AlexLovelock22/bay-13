@@ -7,6 +7,8 @@ const HALF := 6.25 # the pad is 12.5 m square, centred on the origin, its top at
 const FLOOR_LAYER := 1 << 11 # things the mirror camera must look through (it sits under the floor)
 const ROOM := "../Hangar/SM_H4FULL_"
 const FLOOR := ["BuildArea_Floor_Grid", "BuildArea_Floor_Frame"]
+const SETTLED := 10 # frames after starting that the room's reflections are taken again
+const TAKEN := 25 # and by when that's done: it's a side at a time
 
 @onready var _camera: Camera3D = $"../Camera"
 @onready var _grid: MeshInstance3D = get_node(ROOM + FLOOR[0])
@@ -17,6 +19,8 @@ var _view := SubViewport.new()
 var _mirror := Camera3D.new()
 var _taken := false # the mirror image, last frame
 var _since := 0.0 # seconds since it was
+var _frames := 0 # since starting, up to TAKEN
+var _drawn := false # there's been a mirror image at all
 var look := 0.0
 var look_at := Vector3.ZERO
 
@@ -39,11 +43,9 @@ func _ready() -> void:
 	env.ssao_enabled = false
 	env.glow_enabled = false
 	_mirror.environment = env
-	_material.set_shader_parameter("mirror", _view.get_texture())
 	if has_node("../Hangar/Floor"):
 		var floor_: MeshInstance3D = $"../Hangar/Floor"
 		_floor = floor_.get_active_material(0)
-		_floor.set_shader_parameter("mirror", _view.get_texture())
 		_floor_box = floor_.global_transform * floor_.get_aabb()
 	get_viewport().size_changed.connect(_resize)
 	set_quality(RCSettings.value("reflections"))
@@ -52,12 +54,17 @@ func _ready() -> void:
 ## How sharp the reflection is, as a share of the window's resolution. 0 is none at all.
 func set_quality(share: float) -> void:
 	mirror_scale = share
-	var image: Texture2D = _view.get_texture() if share > 0.0 else null
+	_show_mirror()
+	if share > 0.0:
+		_resize()
+
+# Not until it's been drawn: before that it's whatever was in the graphics card's memory. The room's reflections (the probe in bay13.tscn)
+# are taken once, as the game starts, and they see the floor. One bad number in them turns everything that's lit black till it's closed.
+func _show_mirror() -> void:
+	var image: Texture2D = _view.get_texture() if mirror_scale > 0.0 and _drawn and _frames >= TAKEN else null
 	_material.set_shader_parameter("mirror", image)
 	if _floor:
 		_floor.set_shader_parameter("mirror", image)
-	if share > 0.0:
-		_resize()
 
 ## Off while the robot is in the test area.
 func set_active(on: bool) -> void:
@@ -76,6 +83,13 @@ func _resize() -> void:
 	_view.size = (Vector2(get_viewport().get_visible_rect().size) * mirror_scale).max(Vector2(16, 16))
 
 func _process(delta: float) -> void:
+	if _frames < TAKEN or _taken and not _drawn:
+		_frames = mini(_frames + 1, TAKEN)
+		_drawn = _drawn or _taken # by last frame
+		if _frames == SETTLED:
+			var room: ReflectionProbe = $"../Reflections"
+			room.max_distance += 0.01 # any change has it taken again
+		_show_mirror()
 	var from := _camera.global_position
 	var dir := -_camera.global_basis.z
 	var looking := false
