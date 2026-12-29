@@ -356,6 +356,8 @@ func clear_bases() -> void:
 func _spawn(target: Entry) -> void:
 	var design := RCDesign.new() # a copy: it loses parts as they're shot off
 	design.remove(design.seat.cell)
+	design.lift = target.design.lift # or shots at whatever's below where the seat starts go straight through: raycast() only looks inside the build area
+	design.slide = target.design.slide
 	for block: RCGrid.Block in target.design.blocks.values():
 		if block == target.design.seat: # its own, as it's as strong as this robot's tier
 			block = RCGrid.Block.new(block.cell, block.kind, block.color, block.rot)
