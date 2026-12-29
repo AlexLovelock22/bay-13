@@ -232,7 +232,7 @@ static func _load_meshes() -> void:
 	}
 	for slot: String in ["PLATEONESKIN", "PLATETWOSKIN", "PLATETHREESKIN", "PLATEFOURSKIN", "PLATEFIVESKIN"]:
 		var grey := RCGrid.PALETTE[0]
-		by_slot[slot].set_shader_parameter("always", Vector4(grey.r, grey.g, grey.b, 1.0)) # their frames stay grey: only their panes take the accent
+		by_slot[slot].set_shader_parameter("always", Vector4(grey.r, grey.g, grey.b, 1.0)) # they stay grey, whatever the accent
 	by_slot.STRUT = by_slot.HULL
 	by_slot.CHASSIS = by_slot.HULL
 	by_slot.PISTON = by_slot.METAL
@@ -514,7 +514,7 @@ func _mesh(model: String) -> Mesh:
 
 static func _reddened(material: Material) -> Material:
 	var glow := material as StandardMaterial3D
-	var blue: bool = glow.emission_enabled and glow.emission.b > glow.emission.r if glow else (material as ShaderMaterial).shader in [preload("res://build/thruster_flame.gdshader"), preload("res://build/tesla_arc.gdshader"), preload("res://build/plate_pane.gdshader")]
+	var blue: bool = glow.emission_enabled and glow.emission.b > glow.emission.r if glow else (material as ShaderMaterial).shader in [preload("res://build/thruster_flame.gdshader"), preload("res://build/tesla_arc.gdshader")]
 	if not blue:
 		return material
 	if not _red.has(material):
