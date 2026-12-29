@@ -174,7 +174,7 @@ const RANK_STEP := 3 # each tier of a part gives this many times the last one's
 ## The ranking a robot needs to be tier 2, 3 and so on. Enough tier 1 parts make a tier 2 robot, which is how anyone starts to earn
 ## tier 2 points, but however many there are they can't make a tier 3 one: the most that fit in RCGrid.MAX_CPU come to about 800. As both
 ## go up by RANK_STEP, it's the same for the tiers after.
-const MARKS: Array[int] = [150, 900, 2700, 8100]
+const MARKS: Array[int] = [300, 900, 2700, 8100]
 
 ## In tenths, like everything about ranking but MARKS.
 static func rank(of_kind: int) -> int:
