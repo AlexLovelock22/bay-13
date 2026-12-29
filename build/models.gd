@@ -589,9 +589,12 @@ static func fill(made: MultiMesh, transforms: Array[Transform3D], colors: Array[
 # To be called after changing a model's mesh, or how many of it show, without moving any. With motion blur on, Godot has two copies of where they
 # all are and goes from one to the other at each change. After one that doesn't touch any of them it forgets to bring the other copy up to date,
 # and at the next they'd all vanish. (_multimesh_update_motion_vectors_data_cache in its mesh_storage.cpp, 4.7.2)
+# It keeps track of them 512 at a time, and can forget any lot that the last change in a frame didn't touch: so one in each has to be, or a
+# big robot loses the side that's last in the list. After changing only some of them, too.
+const LOT := 512 # MULTIMESH_DIRTY_REGION_SIZE
 static func _keep(made: MultiMesh) -> void:
-	if made.visible_instance_count > 0:
-		made.set_instance_color(0, made.get_instance_color(0))
+	for i in range(0, made.visible_instance_count, LOT):
+		made.set_instance_color(i, made.get_instance_color(i))
 
 ## Where a part's model sits at rest, from the part's own place.
 static func rest(kind: int, model: String) -> Vector3:
@@ -677,8 +680,8 @@ func redraw(design: RCDesign, altered: Array, others: Array) -> void:
 			if last != block:
 				order[i] = last
 				_place_block(made, i, last)
-			else:
-				_keep(made)
+	for model: String in _order:
+		_keep(_multi[model])
 	_draw_parts(design, true, others, true)
 
 ## A part has this much of its health left, 0 to 1: it's drawn darker the less there is, from the next show_wear().
@@ -693,6 +696,8 @@ func wear(block: Block, left: float, drained := 0.0) -> void:
 	_to_wear[block] = true
 
 func show_wear() -> void:
+	if not _to_wear:
+		return
 	for block: Block in _to_wear:
 		if _places.has(block):
 			_multi[RCTiers.pieces(block.kind)[0]].set_instance_color(_places[block], _paint(block))
@@ -701,6 +706,9 @@ func show_wear() -> void:
 			if block.type == Part.PLATE:
 				_multi[spot[0]].set_instance_custom_data(spot[1], Color(_drained.get(block, 0.0), 0, 0))
 	_to_wear.clear()
+	for model: String in _order:
+		if _multi[model].visible_instance_count > LOT:
+			_keep(_multi[model])
 
 # Its paint, with how much of its health is left as the alpha, for the shaders to scorch it by.
 func _paint(block: Block) -> Color:
