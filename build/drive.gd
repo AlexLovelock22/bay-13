@@ -136,6 +136,7 @@ func start(online: RCClient = null) -> void:
 			_tower_hud = RCTowerHud.new(arena, true)
 			sights.add_child(_tower_hud) # under the match's own, so its marks don't cover the lists
 		sights.add_child(client.hud)
+		client.hud.going_home.connect(_go_home)
 		watcher = RCSpectator.new(self, client)
 		sights.add_child(watcher)
 		_after = RCKillCam.new(client)
@@ -185,10 +186,18 @@ func back(after := Callable()) -> void:
 		if after:
 			after.call() })
 
+# The match is over. Only once, whatever they click.
+func _go_home() -> void:
+	if not RCCurtain.is_up():
+		back()
+
 func stop() -> void:
 	if not active:
 		return
 	active = false
+	_camera.pointing = false
+	if client and not get_parent()._settings.is_open(): # the result had a pointer
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if is_watching():
 		_watch(false)
 	if sky:
@@ -407,7 +416,9 @@ func _input(event: InputEvent) -> void: # which key is which is in build/keys.gd
 	var looking := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if event is InputEventMouseButton and not looking: # the click that brings the mouse back doesn't shoot
 		return
-	if watcher and client and event is InputEventKey and watcher.is_code(event.keycode):
+	if client and client.over and event is InputEventKey and event.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+		_go_home()
+	elif watcher and client and event is InputEventKey and watcher.is_code(event.keycode):
 		_watch(not watcher.on)
 		RCSound.menu("open" if watcher.on else "close")
 	elif is_watching() and client and _heard_watching(event):
@@ -479,6 +490,9 @@ func _physics_process(delta: float) -> void:
 	arena.step(delta)
 
 func _process(delta: float) -> void:
+	_camera.pointing = client != null and client.over # the button on the result
+	if client and client.over and client.left <= 0.0:
+		_go_home()
 	var looking := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if not looking or not RCKeys.held("fire"):
 		_firing = false

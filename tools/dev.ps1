@@ -93,10 +93,15 @@ try {
 	$env:ASPNETCORE_URLS = "http://localhost:$ACCOUNTS"
 	$env:BAY13_ADDRESS = "http://localhost:$ACCOUNTS"
 	$env:BAY13_PRETEND = 'yes'
-	# What the match server proves itself to the accounts service with: a new one each time, as both start here
-	$bytes = New-Object byte[] 32
-	[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-	$env:BAY13_MATCH_KEY = [BitConverter]::ToString($bytes).Replace('-', '').ToLower()
+	# What match servers prove themselves to the accounts service with. It's kept, so one the game started (Advanced, net/lobby.gd) can pay too,
+	# and one that's still running from last time still can
+	$shared = Join-Path $dev 'match_key.txt'
+	if (-not (Test-Path $shared)) {
+		$bytes = New-Object byte[] 32
+		[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+		[IO.File]::WriteAllText($shared, [BitConverter]::ToString($bytes).Replace('-', '').ToLower())
+	}
+	$env:BAY13_MATCH_KEY = [IO.File]::ReadAllText($shared)
 	$env:BAY13_ACCOUNTS = "http://localhost:$ACCOUNTS"
 	$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 	$env:DOTNET_NOLOGO = '1'

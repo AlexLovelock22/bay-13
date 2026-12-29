@@ -32,7 +32,7 @@ var turned := false # put on the other side, so facing the other way: whoever mo
 var hud := RCMatchHud.new(self)
 # How the match stands, as the server last said. Score is by team.
 var over := false
-var left := 0.0 # seconds of this round, or until the next
+var left := 0.0 # seconds of this round, or until you're taken back to the hangar (build/drive.gd)
 var limit := 0
 var score := Vector2i.ZERO # with bases, how each one stands: see RCMatch.standing()
 var bases := 0 # the tier the towers and bases are for, or 0 if there aren't any: it's a deathmatch
@@ -42,7 +42,6 @@ var pay := PackedInt32Array() # what you've earned this round (RCPay), as the se
 var watching := false: set = _set_watching # a bot has your robot (net/spectator.gd), and
 var watched := -1 # this is who you're following. -1: nobody
 var following := -1 # and this is who you're shown while you wait to come back (net/kill_cam.gd)
-var kept := 0 # bolts you got for a round you left before the end
 var _unpaid := false # it isn't in your stash yet
 var pass_ := "" ## Shows the server whose account you're playing as. "" if you aren't signed in.
 var accounted := false ## It knows, and what you earn goes into that by itself.
@@ -169,7 +168,7 @@ func leave(why := "") -> void:
 		return
 	_over = true
 	inside = false
-	kept = _bank()
+	_bank()
 	if _peer:
 		_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
@@ -202,15 +201,14 @@ func _set_watching(on: bool) -> void:
 	if inside and _connected():
 		_link.your_rest.rpc_id(1, on)
 
-# Puts it in your stash, once, unless the server sees to that. Returns how many bolts.
-func _bank() -> int:
+# Puts it in your stash, once, unless the server sees to that.
+func _bank() -> void:
 	if not _unpaid:
-		return 0
+		return
 	_unpaid = false
 	var bolts := RCPay.bolts(pay)
 	if not accounted and (bolts or pay[RCPay.POINTS]):
 		RCStash.give(RCPay.tech(pay), bolts)
-	return bolts
 
 func robots() -> int:
 	return _others.size() + 1

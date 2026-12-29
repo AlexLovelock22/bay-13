@@ -1,6 +1,6 @@
 class_name RCMatch
 extends SubViewport
-## One match after another, for robots of one tier. A team deathmatch is first to so many kills, or whoever's ahead when time is up. In the
+## A match for robots of one tier, and when everyone's gone from that, another. A team deathmatch is first to so many kills, or whoever's ahead when time is up. In the
 ## arena it's whoever destroys the other side's reactor (build/arena.gd), or has more of their own left when time is up. The server
 ## (net/server.gd) has several, and says who comes into which. Each has the map to itself: a viewport with a world of its own.
 ## Each player's own computer moves their robot and fires its guns, so both answer at once. This checks they could have gone
@@ -13,6 +13,7 @@ const REWIND := 0.6 # seconds back a shot can be at someone
 const SPOTTED := 45.0 # seconds the other team can see someone through walls, after they're hit or pointed out
 const STAND_EVERY := 0.1 # seconds between saying how the towers and bases stand, while that's changing
 const BASE := 10 # more than there are towers (standing)
+const LINGER := 4.0 # seconds they get to go by themselves once the result's been up for long enough, before they're made to
 const SETTLED := 60.0 # seconds after joining: by then their game has loaded
 
 signal earned(peer: int, pay: PackedInt32Array) ## Somebody's round is over, or they've left it: this is what they get (RCPay).
@@ -68,8 +69,9 @@ var _score := Vector2i.ZERO # by team: kills, or standing()
 var _mode := "deathmatch" # one of RCModes.LIST
 var _stand := PackedInt32Array() # how the towers and bases were when anyone was last told
 var _until_stand := 0.0
-var _left := 0.0 # seconds of this round, or until the next
+var _left := 0.0 # seconds of this round, or until everyone goes back to their hangar
 var _over := false
+var _lingered := 0.0
 var _ran := 0.0 # seconds this round's been going
 var _until_tell := 0.0
 
@@ -113,8 +115,10 @@ func is_empty() -> bool:
 func room() -> int:
 	return _most - _people().size() - coming.size()
 
-## Whether a robot of that tier can play here. Everyone's within one tier of everyone else.
+## Whether a robot of that tier can play here. Everyone's within one tier of everyone else. Nobody comes in for the end of one.
 func takes(tier: int) -> bool:
+	if _over and _people():
+		return false
 	var tiers: Array = coming.values() + _people().map(func(p: Player) -> int: return p.tier) + [home, tier]
 	return tiers.max() - tiers.min() <= 1
 
@@ -261,6 +265,7 @@ func _begin_round() -> void:
 	_left = _minutes * 60.0
 	_ran = 0.0
 	_over = false
+	_lingered = 0.0
 	_until_tell = 0.0
 	for player in players.duplicate():
 		if player.bot:
@@ -311,6 +316,12 @@ func _count_kill(player: Player, by: int) -> void:
 	_until_tell = 0.0
 	if not _has_bases() and _score[1 - player.entry.team] >= _limit or not _has_bases() and _left <= 0.0: # with time up it was a draw, so that settles it
 		_end_round()
+
+# Their games go by themselves, so this is only for one that hasn't.
+func _send_home() -> void:
+	for player in _people():
+		_link.refuse.rpc_id(player.peer, "That match is over.")
+		_peer.get_peer(player.peer).peer_disconnect_later()
 
 func _end_round() -> void:
 	_over = true
@@ -381,7 +392,10 @@ func _keep_time(delta: float) -> void:
 	_left = maxf(_left - delta, 0.0)
 	if _left <= 0.0:
 		if _over:
-			_begin_round()
+			_lingered += delta
+			if _lingered > LINGER:
+				_lingered = 0.0
+				_send_home()
 		elif _score.x != _score.y:
 			_end_round()
 	_until_tell -= delta

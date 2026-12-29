@@ -9,6 +9,7 @@ extends Camera3D
 var look := 1.0 ## How much of that the player wants (build/settings.gd).
 var flipped := false ## Mouse forward looks down.
 var held := false ## Still, with the mouse free: a menu is open.
+var pointing := false ## There's something to click, so a click doesn't take the mouse back (build/drive.gd).
 var _yaw := 0.0
 var _pitch := 0.0
 var _velocity := Vector3.ZERO
@@ -28,7 +29,7 @@ func _input(event: InputEvent) -> void:
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if event is InputEventMouseMotion and captured:
 		_turn(event.relative.x, event.relative.y)
-	elif event is InputEventMouseButton and event.pressed and not captured:
+	elif event is InputEventMouseButton and event.pressed and not captured and not pointing:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and captured:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

@@ -16,6 +16,7 @@ const KILLS := { 10: 25 } # to win, where it's not the usual: with this many it'
 static var in_the_making := OS.is_debug_build() ## Not the game that people have: Advanced is hidden there.
 static var _server := -1 # the one we started: its process id
 static var _served := [] # and what we asked it for
+const KEY := "res://builds/dev/match_key.txt" # lets one started here pay into this computer's own accounts. tools/dev.ps1 makes it
 
 var _root := Control.new()
 var _back := ColorRect.new() # the chosen mode's picture, out of focus
@@ -45,6 +46,7 @@ var _go: Array[Button] = []
 var _line := RCInventory._text(20, RCInventory.ACCENT) # shown over everything but this screen while in the queue
 var _client: RCClient
 var _board := RCQueueBoard.new()
+var _banner: RCMatchBanner # how the last one went
 var _watch: RCWatch
 var _signing_in := false
 var _changed := 0.0 # seconds your robot's been a different tier from the queue you're in
@@ -421,7 +423,8 @@ func _on_queued(position: int) -> void:
 func _host() -> void:
 	if _client:
 		return
-	var wanted := [_play_what, _bots]
+	var key := _dev_key()
+	var wanted := [_play_what, _bots, key]
 	var running := _server >= 0 and OS.is_process_running(_server)
 	if running and _served != wanted: # it can't change what it's playing
 		OS.kill(_server)
@@ -430,16 +433,29 @@ func _host() -> void:
 		_served = wanted
 		# The same program, with no window. It closes by itself once everyone has gone.
 		var project := PackedStringArray() if OS.has_feature("template") else PackedStringArray(["--path", ProjectSettings.globalize_path("res://")])
+		if key: # not on its command line, where anything could read it
+			OS.set_environment("BAY13_ACCOUNTS", RCPlayer.accounts())
+			OS.set_environment("BAY13_MATCH_KEY", key)
 		_server = OS.create_process(OS.get_executable_path(), PackedStringArray(["--headless"]) + project + PackedStringArray(["--", "--serve", "--until-empty", "--port=%d" % HOST_PORT, "--mode=" + _play_what, "--fill=%d" % _bots, "--kills=%d" % KILLS.get(_bots, 15), "--wait=5"]))
+		if key:
+			OS.unset_environment("BAY13_ACCOUNTS")
+			OS.unset_environment("BAY13_MATCH_KEY")
 		if _server < 0:
 			_says.text = "Couldn't start a server."
 			return
-	_connect_to("127.0.0.1:%d" % HOST_PORT)
+	_connect_to("127.0.0.1:%d" % HOST_PORT, key != "")
+
+# "" if there are no accounts on this computer, and never in the game people have.
+static func _dev_key() -> String:
+	if OS.has_feature("template") or not RCPlayer.accounts().begins_with("http://localhost:") or not FileAccess.file_exists(KEY):
+		return ""
+	return FileAccess.get_file_as_string(KEY).strip_edges()
 
 func _join() -> void:
 	_connect_to(_address.text)
 
-func _connect_to(address: String) -> void:
+# Ours is one we started, that knows about accounts.
+func _connect_to(address: String, ours := false) -> void:
 	if _client:
 		return
 	var builder: RCBuilder = $"../Builder"
@@ -463,7 +479,7 @@ func _connect_to(address: String) -> void:
 	_client.queued.connect(_on_queued)
 	_client.news_heard.connect(func(numbers: PackedInt32Array) -> void: _board.news = RCNews.read(numbers))
 	_client.banked.connect(_account.look_soon)
-	if RCPlayer.is_signed_in() and address == str(_usual.get_value("join", "address", RCLink.USUAL)): # nobody else's server gets to say it's you
+	if RCPlayer.is_signed_in() and (ours or address == str(_usual.get_value("join", "address", RCLink.USUAL))): # nobody else's server gets to say it's you
 		var client := _client
 		var shows := await _account.bring_pass()
 		if not is_instance_valid(client) or client != _client: # they've thought better of it
@@ -491,6 +507,7 @@ func _on_begun() -> void:
 
 # Everything that's open closes.
 func _clear_the_way() -> void:
+	_put_away_banner()
 	_line.hide()
 	var settings: RCSettings = $".."._settings
 	if settings.is_open():
@@ -500,9 +517,17 @@ func _clear_the_way() -> void:
 		_drive.stop()
 	_hide()
 
+func _put_away_banner() -> void:
+	if is_instance_valid(_banner):
+		_banner.queue_free()
+	_banner = null
+
 func _on_ended(why: String) -> void:
-	if _client and _client.kept:
-		why = (why + " " if why else "") + "You earned %s bolts in that match." % RCCoin.spaced(_client.kept)
+	var said := RCMatchBanner.sum_up(_client) if _client else {}
+	if said:
+		_put_away_banner()
+		_banner = RCMatchBanner.new(said)
+		add_child(_banner)
 	_client = null
 	_account.look_soon(2.0) # you're paid for a match you leave, too
 	_watch.start()

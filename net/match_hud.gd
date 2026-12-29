@@ -2,8 +2,10 @@ class_name RCMatchHud
 extends Control
 ## The match on screen: the score and the time left along the top, both sides' players in the top corners with who destroyed whom
 ## under them, and in the middle whatever's just happened: a round starting, who you destroyed, who destroyed you. All the scores
-## show while Tab is held, and with the result when a round ends. Your own side is always blue and on the left.
+## show while Tab is held, and with the result when it's over, which has the way back to the hangar on it. What it paid waits for you there (net/match_banner.gd). Your own side is always blue and on the left.
 ## The marks for who's shooting you (net/hit_marks.gd), the radar (net/radar.gd), the big map (net/big_map.gd) and the tags over robots (net/tags.gd) are on it too.
+
+signal going_home ## They've had enough of looking at the result.
 
 const OURS := Color(0.45, 0.75, 1.0)
 const THEIRS := Color(1.0, 0.42, 0.35)
@@ -18,11 +20,10 @@ const FADE := 0.8 # and fading out
 const BOAST := 2.6 # and who you destroyed
 const START := 0.9 # and the word to go
 const GAIN := 0.9 # seconds the pay so far lights up for when a good bit more comes in
-const PAY_FROM := 1.0 # seconds after a round ends that what you're paid starts to show
-const PAY_EACH := 0.4 # between one part of it and the next
-const PAY_COUNT := 1.1 # and counting it in to what you have
 const BIG := 1.5 # how much bigger the result is than the scores on Tab
 const RESULT_TOP := 186.0 # how far down it starts, under the word
+const FOOT := 980.0 # and what's along the bottom
+const HOME := Rect2(66, 17, 410, 62) # the button on that
 const STREAK := 3 # destroying this many without being destroyed is worth a mention
 ## What each player brought, by the kind of weapon on their robot.
 const CLASSES := {
@@ -45,7 +46,7 @@ var _counted := 0 # the last number counted out loud
 var _over_for := 0.0
 var _earned := 0 # bolts so far, as last seen
 var _gained := 0.0 # seconds left of lighting up
-var _paid_out := 0 # how much of the pay has been shown
+var _home := Button.new()
 var _marks: RCHitMarks
 var _radar: RCRadar
 var map: RCBigMap
@@ -72,14 +73,33 @@ func _init(client: RCClient) -> void:
 	add_child(_radar)
 	map = RCBigMap.new(client, _radar)
 	add_child(map)
+	_make_home()
 	client.destroyed.connect(_on_destroyed)
 	client.round_begun.connect(_on_round_begun)
 	client.round_over.connect(func() -> void:
 		_over_for = 0.0
-		_paid_out = 0
 		_fallen = {}
 		_boast.left = 0.0
 		RCSound.play("match_won" if _ours() > _theirs() else "match_lost", RCSound.BAY, 0.8))
+
+func _make_home() -> void:
+	_home.text = "RETURN TO HANGAR"
+	_home.size = HOME.size
+	_home.focus_mode = FOCUS_NONE
+	_home.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	for look: Array in [["normal", Color(0.95, 0.65, 0.16)], ["hover", Color(1.0, 0.78, 0.32)], ["pressed", Color(0.80, 0.50, 0.08)]]:
+		_home.add_theme_stylebox_override(look[0], RCUi.box(look[1], Color(0.45, 0.25, 0.02)))
+	for ink: String in ["font_color", "font_hover_color", "font_pressed_color"]:
+		_home.add_theme_color_override(ink, RCUi.INK)
+	_home.add_theme_font_override("font", RCUi.font(700))
+	_home.add_theme_font_size_override("font_size", 28)
+	RCUi.enliven(_home)
+	_home.pressed.connect(going_home.emit)
+	_home.hide()
+	add_child(_home)
+
+func best_streak() -> int:
+	return _best_streak
 
 func _on_round_begun() -> void:
 	_streak = 0
@@ -123,10 +143,12 @@ func _process(delta: float) -> void:
 	if _client.over:
 		_over_for += delta
 		_behind.modulate.a = clampf(_over_for / 0.5, 0.0, 1.0)
-		var out := clampi(floori((_over_for - PAY_FROM) / PAY_EACH) + 1, 0, 5)
-		if out > _paid_out and _client.pay and RCPay.bolts(_client.pay):
-			RCSound.play("menu_set", RCSound.BAY, 0.6, 1.0 + 0.06 * out)
-		_paid_out = out
+		if _client.inside: # there's something to click
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		var s := size.y / 1080.0
+		_home.scale = Vector2.ONE * s
+		_home.position = Vector2(size.x / 2.0, (FOOT + 100.0 * _to_come(0.4)) * s) + HOME.position * s
+	_home.visible = _client.over
 	if _fallen:
 		_fallen.left = maxf(_fallen.left - delta, 0.0)
 		if _client.mine and _client.mine.robot:
@@ -362,8 +384,7 @@ func _to_come(late: float) -> float:
 func _draw_result() -> void:
 	_look_from(Vector2(0, -170.0 * _to_come(0.0)))
 	_draw_word()
-	var pay_top := 118.0 + _table_tall() + 14.0
-	var big := minf(minf(BIG, size.x / _size / (WIDE * 2.0 + 50.0)), (1000.0 - RESULT_TOP) / (pay_top + 104.0)) # smaller if there are more than usual, to fit over what's along the bottom
+	var big := minf(minf(BIG, size.x / _size / (WIDE * 2.0 + 50.0)), (FOOT - 16.0 - RESULT_TOP) / (118.0 + _table_tall())) # smaller if there are more than usual, to fit over what's along the bottom
 	_look_from(Vector2(0, RESULT_TOP), big)
 	var out := size.x / _size * 0.6 * _to_come(0.15)
 	var rows := _client.standings()
@@ -373,13 +394,11 @@ func _draw_result() -> void:
 	if place >= 0:
 		_card(Rect2(8 + out, 0, WIDE, 104), "YOU CAME %s OF %d" % [_nth(place + 1), rows.size()], rows[place], RCUi.CYAN, [["KILLS", rows[place][3]], ["DEATHS", rows[place][4]], ["IN A ROW", _best_streak]])
 	_draw_table(118.0, size.x / _size * 0.6 * _to_come(0.25))
-	_look_from(Vector2(0, RESULT_TOP + 500.0 * _to_come(0.4)), big)
-	_draw_pay(pay_top)
-	_look_from(Vector2(0, 1016.0 + 80.0 * _to_come(0.4)))
-	RCUi.metal(self, PackedVector2Array([Vector2(-400, 0), Vector2(400, 0), Vector2(464, 68), Vector2(-464, 68)]))
-	RCUi.lamp(self, Vector2(-396, 0), Vector2(396, 0), RCUi.CYAN)
-	RCUi.say(self, "NEXT ROUND IN %d" % ceili(_client.left), Vector2(0, 28), 19, PALE, HORIZONTAL_ALIGNMENT_CENTER, 700)
-	RCUi.lamps(self, Rect2(-180, 40, 360, 10), 36, _client.left / RCServer.RESULT, RCUi.CYAN)
+	_look_from(Vector2(0, FOOT + 100.0 * _to_come(0.4)))
+	RCUi.metal(self, PackedVector2Array([Vector2(-510, 0), Vector2(510, 0), Vector2(600, 104), Vector2(-600, 104)]))
+	RCUi.lamp(self, Vector2(-506, 0), Vector2(506, 0), RCUi.CYAN)
+	RCUi.say(self, "RETURNING TO HANGAR IN %d" % ceili(_client.left), Vector2(-476, 45), 24, PALE, HORIZONTAL_ALIGNMENT_LEFT, 700)
+	RCUi.lamps(self, Rect2(-476, 60, 480, 11), 40, _client.left / RCServer.RESULT, RCUi.CYAN)
 
 ## Who won, where BATTLE is at home, with the score either side.
 func _draw_word() -> void:
@@ -406,46 +425,6 @@ func _draw_word() -> void:
 	draw_polygon(inset, RCTopBar._shade(color.lightened(0.18), color.darkened(0.32)))
 	draw_line(inset[0] + Vector2(4, 1.5), inset[1] + Vector2(-4, 1.5), Color(1, 1, 1, 0.7), 1.5, true)
 	draw_string(RCUi.font(700, 88), Vector2(-300, 95), "VICTORY" if won else "DEFEAT", HORIZONTAL_ALIGNMENT_CENTER, 600, 82, RCUi.INK)
-
-## What you earned, one thing at a time, and then all of it going in with what you had.
-func _draw_pay(top: float) -> void:
-	var pay := _client.pay
-	if not pay and not _client.stopped and not _client.payless:
-		return
-	RCUi.panel(self, Rect2(-WIDE - 8, top, WIDE * 2.0 + 16, 104), RCUi.AMBER)
-	var whole := RCPay.bolts(pay) if pay else 0
-	if not whole:
-		RCUi.say(self, "NO PAY THIS TIME", Vector2(0, top + 48), 26, PALE, HORIZONTAL_ALIGNMENT_CENTER, 700)
-		RCUi.say(self, "This server doesn't pay into accounts" if _client.payless else "A round a bot plays for you isn't paid" if _client.stopped else "Damage an enemy or heal someone on your team to be paid for a match", Vector2(0, top + 76), 16, Color(PALE, 0.7))
-		return
-	@warning_ignore("integer_division")
-	var kills := pay[RCPay.KILLS] / RCPay.KILL
-	var parts := [["%d:%02d PLAYED" % [pay[RCPay.SECONDS] / 60, pay[RCPay.SECONDS] % 60], pay[RCPay.TIME], pay[RCPay.FOR_TIME]], ["%d KILL%s" % [kills, "" if kills == 1 else "S"], pay[RCPay.KILLS], pay[RCPay.FOR_KILLS]],
-		["DAMAGE, HEALING", pay[RCPay.WORK], pay[RCPay.FOR_WORK]], ["VICTORY", pay[RCPay.WON], pay[RCPay.FOR_WIN]]]
-	var tier := pay[RCPay.TIER]
-	for i in parts.size():
-		var seen := clampf((_over_for - PAY_FROM - i * PAY_EACH) / 0.2, 0.0, 1.0)
-		if seen <= 0.0:
-			break
-		var x := -WIDE + 72.0 + i * 146.0
-		RCUi.say(self, "+%d" % parts[i][1] if parts[i][1] else "-", Vector2(x, top + 42), 30, Color(RCUi.AMBER if parts[i][1] else PALE, seen), HORIZONTAL_ALIGNMENT_CENTER, 700, 88)
-		if parts[i][2]: # and the tech points for the same thing
-			RCCoin.price(self, RCCoin.TECH, parts[i][2], Vector2(x - RCCoin.price_width(parts[i][2], 17) / 2.0, top + 62), 17, Color(Color.WHITE, seen), seen, tier)
-		RCUi.say(self, parts[i][0], Vector2(x, top + 90), 12, Color(PALE, 0.7 * seen))
-	draw_colored_polygon(RCUi.cut(Rect2(126, top + 7, WIDE - 128, 91), 12.0), Color(RCUi.RECESS, 0.75)) # what you have, in a recess
-	var counted := clampf((_over_for - PAY_FROM - parts.size() * PAY_EACH) / PAY_COUNT, 0.0, 1.0)
-	var y := top + 36.0
-	for one: Array in [[RCCoin.BOLTS, RCStash.bolts, whole, 0], [RCCoin.TECH, RCStash.points(tier), pay[RCPay.POINTS], tier]]:
-		var left: int = one[2] - roundi(one[2] * counted) # still to go in
-		RCCoin.price(self, one[0], one[1] - left, Vector2(146, y), 26, Color.WHITE, 1.0 + 0.5 * sin(counted * PI), one[3])
-		if one[3]:
-			RCUi.say(self, "T%d" % one[3], Vector2(154 + RCCoin.price_width(one[1] - left, 26), y + 8), 16, RCTiers.colour(one[3]), HORIZONTAL_ALIGNMENT_LEFT, 700)
-		if counted > 0.0:
-			var most: bool = one[3] and RCPay.is_most(pay)
-			if most:
-				RCUi.say(self, "THE MOST A MATCH GIVES", Vector2(WIDE - 14, y + 24), 11, Color(PALE, 0.7 * counted), HORIZONTAL_ALIGNMENT_RIGHT)
-			RCUi.say(self, "+%d" % one[2], Vector2(WIDE - 14, y + 8), 22, Color(RCUi.AMBER, counted), HORIZONTAL_ALIGNMENT_RIGHT, 700)
-		y += 36.0
 
 func _card(box: Rect2, title: String, row: Array, color: Color, numbers: Array) -> void:
 	RCUi.panel(self, box, color)
