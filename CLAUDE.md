@@ -102,27 +102,39 @@ Just finished, and the newest things to break:
   `user://drawing.cfg`, and it needs a long test before a release. Asking the RenderingServer for anything waits for that thread, so never do it every frame. Only that thread can free what's
   made with a RenderingDevice (`call_on_render_thread`). Pictures of parts wait two frames (`RCInventory.take`). Fonts need `generate_mipmaps`, or letters can go missing. Tools that take pictures start with `--render-thread safe`.
   Other players' robots work out their wheels and legs less often far off or out of view (`follow` in `build/robot.gd`).
-- **Blocks are printed too** (`TREE` in `build/stash.gd`): 40 cores each in tier 1, whatever their shape, and only the pilot seat never runs out. New players own just what `robots/starter.json` is made of, so if that changes, so
+- **Blocks are printed too** (`TREE` in `build/stash.gd`): 15 cores each in tier 1, whatever their shape, and only the pilot seat never runs out. New players own just what `robots/starter.json` is made of, so if that changes, so
   must the last number of each in `TREE`. Whoever had robots from when blocks were free was given what those need: `load_it` there, and `accounts/sql/005_blocks.sql`.
 - **Cores** are what parts are printed with. They used to be bolts, and the code, saves and accounts database still call them that: only what players read says cores.
   Their picture is `build/core.png`, made by `tools/make_core.py`. Tech points' are `build/tech_*.png`, one a tier, made by `tools/make_tech_points.py`.
 - **When a match ends** everyone goes back to their hangar: there's no next round. The result (`net/match_hud.gd`) has a button for it and counts down (`RCServer.RESULT`), and what they were paid is on a
   banner that sweeps across once they're home (`net/match_banner.gd`). A server started from Advanced pays into this computer's accounts if `tools/dev.ps1` is running, by the key it leaves in `builds/dev`.
 - **Accounts** (`accounts/`, in C#): signing in with Steam, and what players have, in PostgreSQL. The game (`build/account.gd`) signs in and keeps robots there as well as on the player's computer, and always goes by the copy on the computer. Unlocking, printing and salvaging happen at once in `build/stash.gd`, which queues them (`pending`) for the server: it has the last word, and what it refuses is undone. The match server asks it who's joining and what they own, and has it pay them (`net/teller.gd`): on a server that knows where it is, nobody plays without signing in. Without one, anyone can, unchecked, and the game banks the pay itself (`_bank` in `net/client.gd`). `tools/check_server.gd` signs in with `--accounts=http://localhost:8480 --stock`. Signed out, there's nobody (`RCPlayer.is_nobody`): nothing's read or saved, the pad's empty, and `build/gate.gd` is all there is. New accounts start afresh: what was on a computer before accounts stays there, unused. Where it is comes from `accounts` in `server.cfg`, or `ACCOUNTS` in `build/player.gd` for the live one, which is empty until there is one: nobody's offered signing in till then, and it all works from the computer's own files. A copy of the project for testing with a `server.cfg` in it needs signing in to as well: leave that out.
+  Every match is kept there too (`fought` in `net/match.gd`, `accounts/Battles.cs`), bots included, and `/battles` on the service shows them all. Only servers that know where the accounts are tell it.
   Before it goes live: the accounts service has to be up, and its address in the released game, before the live match server is told of it.
   `Development server.bat` runs everything on this computer. The live server is Sconch's, and only gets what's released.
+- **The website** (`website/`) is plain HTML, CSS and JavaScript, with nothing to build and no libraries. `Website.bat` shows it on this computer. Its 3D is `js/stage.js`, and its parts, robots and numbers come from
+  the game: after changing any, run `tools/website_robots.gd`, then `tools/make_website.py` with the file it wrote. The leaderboard, battle log and pilots are made up, and say so,
+  until `SERVICE` in `js/data.js` is the accounts service's address. They read its `/public` pages (`accounts/Public.cs`), which anyone can: names, matches played to the end and the robots
+  used in them (`_ride` in `net/match.gd`, 7 bytes a part), and never Steam IDs. Where a built robot's models go is in `assets/places.json`, which those tools make too. It isn't on the internet yet.
 
 ## What's next
 
 Agreed, but not started. Ask before starting one:
 
-1. Balance, as a step of its own: nobody's played much with T4 and T5 thrusters, teslas and rails since tiers came in, and they're a good deal stronger. Gun fights
-   (`tools/gun_fights.py`) from before 29 December 2026 had shots going through robots, so run them again, and `tools/balance.gd`.
-2. More speed, if it's wanted. Fights are held back by the processor: aiming guns (`act` in `build/arena.gd`, about 0.4 ms a frame in a 10 v 10), then robots' small parts, the tags
-   over them and far mountains (1.3 million triangles, about 0.2 ms). Measure again first. Texture sizes: talk about it before doing any.
-3. Refine Battle Arena: its screens want polish, and the player isn't sure of the towers' models yet. Not for the moment.
-4. Accounts going live: mostly waits on Sconch, who runs the server.
-5. Tech points from things done in battle: which things isn't decided.
+`ROADMAP.html` has all of it (`Road map.bat` opens it so its boxes save themselves). In order:
+
+1. Every tier worth playing: how many matches each takes to reach, what they pay, and what blocks cost. With it, levels: each raises how much CPU a player's robots can have
+   (`MAX_CPU` in `build/rc_grid.gd` is the same for everyone now). There are to be 100: one or two
+   a match up to 20, then 2 matches each, 3 from level 30, 4 from 40 and so on. What CPU each gives isn't decided. Then balance in tiers 2 to 5: nobody's played much with T4 and T5 thrusters, teslas and
+   rails since tiers came in, and they're a good deal stronger. Gun fights (`tools/gun_fights.py`) from before 29 December 2026 had shots going through robots, so run them again, and `tools/balance.gd`.
+2. Getting back into a match, telling everyone when the server's about to restart, and kick, ban and report.
+3. The tutorial going on into a first fight, and explaining tiers, robo ranking, cores and tech points.
+4. Music. 5. Parties. 6. Daily and weekly challenges. 7. Battle Arena: polish, bots that take ground, its scores and pay, and the towers' models. 8. Maybe more to build with.
+
+Accounts still have to reach players: `ACCOUNTS` in `build/player.gd` is empty, so released games don't sign in.
+
+More speed, if it's wanted: fights are held back by the processor, by aiming guns (`act` in `build/arena.gd`, about 0.4 ms a frame in a 10 v 10), then robots' small parts, the tags
+over them and far mountains (1.3 million triangles, about 0.2 ms). Measure again first. Texture sizes: talk about it before doing any.
 
 ## On another computer
 

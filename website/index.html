@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bay 13: build a robot, then fight with it</title>
+<meta name="description" content="Bay 13 is a robot-building battle game. Build a machine out of blocks, guns and wheels, take it into a 6 against 6 fight, and lose bits of it.">
+<meta name="theme-color" content="#0a0d10"><link rel="icon" href="assets/img/favicon.png"><link rel="stylesheet" href="css/site.css"><link rel="stylesheet" href="css/home.css">
+<noscript><style>.reveal { opacity: 1; translate: 0 0; }</style></noscript>
+<meta name="color-scheme" content="dark"><script type="module" src="js/site.js" blocking="render"></script>
+</head>
+<body>
+<main>
+<div class="story" id="story">
+	<div class="pin">
+		<div class="beams" aria-hidden="true"></div>
+		<div class="huge" aria-hidden="true"><span>13</span></div>
+		<canvas id="robot" role="img" aria-label="One of the game's robots in 3D. Click it to shoot parts off."></canvas>
+		<div class="hud" id="hud">
+			<div class="hud-name"><b id="its-name">Loading the robot</b><span id="its-facts" class="small dim num"></span></div>
+			<span class="gauge" id="health"></span>
+			<div class="hud-row"><span class="small dim" id="hint">Click it. Go on.</span><button class="swap" id="swap">Next robot</button></div>
+		</div>
+	</div>
+	<div class="panels">
+		<section class="panel" data-scene="hero"><div>
+			<h1>Build it.<br>Fight it.<br>Lose bits<br>of it.</h1>
+			<p class="lead">Bay 13 is a robot-building battle game. What you bolt together in the hangar is exactly what gets shot to pieces in the yard.</p>
+			<div class="row"><a class="btn hot big" href="play.html">Play it</a><a class="btn quiet big" href="#build">See how it works</a></div>
+		</div></section>
+		<section class="panel right" data-scene="build" id="build"><div>
+			<p class="over">In the bay</p><h2>Every block is yours</h2>
+			<p class="lead">Start with a pilot seat and work outwards. Cubes, wedges, rods, wheels, legs, hoverblades, thrusters, guns. Parts go wherever their real shapes fit, and all of it has weight.</p>
+			<ul class="facts"><li><b class="num" data-count="19">19</b> kinds of part</li><li><b class="num" data-count="77">77</b> counting every tier</li><li><b class="num" data-count="40">40</b> robots in your garage</li></ul>
+		</div></section>
+		<section class="panel" data-scene="fight"><div>
+			<p class="over">In the yard</p><h2>Six against six</h2>
+			<p class="lead">Your guns track wherever you look. SMGs shred, plasma lobs, rail guns punch holes, and tesla blades are for driving straight at people. Nano healers grow your friends' missing parts back.</p>
+		</div></section>
+		<section class="panel right" data-scene="wreck"><div>
+			<p class="over">In pieces</p><h2>It comes apart where it's hit</h2>
+			<p class="lead">Shoot off a wheel and it limps. Shoot through the block that holds a gun arm and the whole arm goes. Reach the pilot seat, and that's that.</p>
+			<p class="lead dim">So where you put things matters more than how many you have.</p>
+		</div></section>
+		<section class="panel" data-scene="home"><div>
+			<p class="over">Back in the bay</p><h2>Come home with a better idea</h2>
+			<p class="lead">Your robot's whole again, and you've been paid. Spend it on the part that would have saved you.</p>
+			<div class="row"><a class="btn" href="garage.html">Poke at ten robots</a></div>
+		</div></section>
+	</div>
+</div>
+
+<div class="ticker" aria-hidden="true"><div id="ticker"></div></div>
+
+<section id="arsenal"><div class="wrap">
+	<div class="head reveal"><p class="over">The arsenal</p><h2>Same job, five tiers of trouble</h2><p class="lead">Each part has a model of its own in every tier it comes in. Pick one and watch it grow up.</p></div>
+	<div class="tabs reveal" id="rack" role="group" aria-label="Part"></div>
+	<div class="hollow lineup reveal"><canvas id="lineup" role="img" aria-label="The chosen part in every tier, side by side"></canvas></div>
+	<div class="five" id="five"></div>
+	<p style="margin-top:28px"><a class="btn quiet" href="arsenal.html">Every part, every number</a></p>
+</div></section>
+
+<section class="ladder"><div class="wrap">
+	<div class="head reveal"><p class="over">Tiers</p><h2>Climb by building</h2><p class="lead">Every part adds to your robot's ranking, and the ranking decides its tier. You only ever meet robots from your own tier or the one next to it.</p></div>
+	<div class="steps" id="steps"></div>
+</div></section>
+
+<section class="yard"><div class="hazard"></div><div class="wrap yard-in">
+	<div class="reveal"><p class="over">The battlefield</p><h2>The breaker's yard</h2><p class="lead">A river gorge where big machines came to be scrapped, with a wrecked ship lying across the middle. Cliffs to snipe from, a hull to fight through, containers to hide behind.</p><p class="small dim" style="margin-top:18px">This is the real ground from the game. Drag it round.</p></div>
+	<div class="holo"><canvas id="holo" role="img" aria-label="A hologram of the map"></canvas><span class="pin-at" id="p-wreck">The wreck</span><span class="pin-at" id="p-north">North cliff</span><span class="pin-at" id="p-south">South bank</span><span class="pin-at blue" id="p-you">Your base</span><span class="pin-at red" id="p-them">Their base</span></div>
+</div><div class="hazard"></div></section>
+
+<section><div class="wrap">
+	<div class="head reveal"><p class="over">Matches</p><h2>Two ways to wreck each other</h2></div>
+	<div class="modes">
+		<article class="mode reveal"><div class="pic" style="--a:url(../assets/img/deathmatch_1.webp);--b:url(../assets/img/deathmatch_2.webp)"></div><div class="says"><span class="chip">Playable now</span><h3>Team deathmatch</h3><p>First side to 15 wins, or whoever's ahead after 15 minutes. Bots fill any gaps, so there's always a fight.</p></div></article>
+		<article class="mode shut-mode reveal" style="--i:1"><div class="pic" style="--a:url(../assets/img/arena_1.webp);--b:url(../assets/img/arena_2.webp)"></div><div class="tape" aria-hidden="true">Under construction · Under construction · Under construction</div><div class="says"><span class="chip" style="--light:var(--amber)">Being built</span><h3>Battle arena</h3><p>Take the ground between the two bases and hold it, then break into the enemy's and destroy their reactor.</p></div></article>
+	</div>
+</div></section>
+
+<section class="pay"><div class="wrap">
+	<div class="head reveal"><p class="over">What it's for</p><h2>Fight, get paid, bolt on more</h2></div>
+	<div class="loop">
+		<div class="metal lamp reveal"><img src="assets/img/core.webp" alt="" width="120" height="120"><h3>Cores</h3><p>Print parts in the Forge. A match pays 15 a minute, 25 for each robot you destroy, and 100 for winning.</p></div>
+		<div class="metal lamp reveal t3" style="--i:1"><img src="assets/img/tech_3.webp" alt="" width="120" height="120"><h3>Tech points</h3><p>Unlock blueprints. They come in five kinds, one for each tier, and you're paid the kind your robot fights in.</p></div>
+		<div class="metal lamp reveal" style="--i:2;--light:var(--amber)"><img src="assets/img/pile.webp" alt="" width="240" height="150" class="pile"><h3>The Forge</h3><p>Print as many as you want to fit. Salvage what you don't need and get half its cores back.</p></div>
+	</div>
+</div></section>
+
+<section class="last"><div class="wrap">
+	<div class="metal lamp reveal" style="--light:var(--amber);--cut:34px"><div class="last-in"><div><h2>The bay's open</h2><p class="lead">Bay 13 is being made right now, by a very small team, and it changes most days. It's rough in places. It's also already good fun.</p><p class="small dim" style="margin-top:14px">For Windows. About 3 GB. The launcher keeps it up to date.</p></div><div class="row"><a class="btn hot big" id="get">Download the launcher</a><a class="btn quiet big" href="roadmap.html">What's coming</a></div></div></div>
+</div></section>
+</main>
+<script type="module" src="js/home.js"></script>
+</body>
+</html>

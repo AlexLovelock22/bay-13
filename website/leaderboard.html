@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leaderboard · Bay 13</title>
+<meta name="description" content="The best pilots in Bay 13.">
+<meta name="theme-color" content="#0a0d10"><link rel="icon" href="assets/img/favicon.png"><link rel="stylesheet" href="css/site.css"><link rel="stylesheet" href="css/pages.css">
+<meta name="color-scheme" content="dark"><script type="module" src="js/site.js" blocking="render"></script>
+</head>
+<body>
+<main class="page"><div class="wrap">
+<h1 class="title">Leaderboard</h1>
+<p class="lead">Who's winning, who's wrecking, and who's putting everybody back together.</p>
+<div id="sample"></div>
+<div id="board">
+<div class="podium" id="podium"></div>
+<div class="row between"><div class="tabs" id="sort" role="group" aria-label="Order by"></div></div>
+<div class="metal"><div class="scroll"><table><thead id="heads"></thead><tbody id="rows"></tbody></table></div></div>
+<p class="small dim" id="few" style="margin-top:16px" hidden>Anyone with fewer than 5 matches comes after everyone else here, so one lucky match doesn't win it.</p>
+</div>
+</div></main>
+<script type="module" src="js/leaderboard.js"></script>
+</body>
+</html>

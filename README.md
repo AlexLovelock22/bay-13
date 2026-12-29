@@ -123,6 +123,7 @@ with Steam in their browser, and are called what they're called on Steam from th
 - To sign in, start your development server, run the game from the project, and go to Settings, Player. The page it opens has test players as well as Steam.
   A `server.cfg` made before there were accounts needs `accounts="http://localhost:8480"` adding under `[join]`.
 - The live service's address goes in `ACCOUNTS` in `build/player.gd`. While that's empty, the game people have doesn't offer signing in.
+- **Every match is kept**: who was in it, how they did, and who left early. http://localhost:8480/battles shows them on the development server. On the live one it needs a password (`BAY13_PAGE_KEY`), and there's no page without.
 - To change the database, add a file to `accounts/sql`. Never change one that's been released.
 - `powershell -ExecutionPolicy Bypass -File tools\dev.ps1 -Check` checks it all, in a database of its own.
 
@@ -183,5 +184,6 @@ Esc, then Reports, shows the file. Nothing is sent anywhere.
 - `parts/`, `hangar/`: models and textures. `art/`: their Blender files, and `STYLE_GUIDE.md`.
 - `launcher/`: what players install and update the game with.
 - `tools/`: the scripts that model, paint and export the art.
+- `website/`: the website. `Website.bat` shows it on this computer, at http://localhost:8482.
 
 & "C:\Users\kloak\RC26-Godot\Road map.bat"

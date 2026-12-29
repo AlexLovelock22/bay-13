@@ -46,63 +46,76 @@ li:has(> .box[data-state="done"]) { color: #93a0a8; }
 <main>
 <h1>Bay 13 road map</h1>
 <nav><a href="#what-s-there-now">What's there now</a> <a href="#the-big-picture">The big picture</a> <a href="#to-do">To do</a> <a href="#art-checklist">Art checklist</a> <a href="#not-yet">Not yet</a> <a href="#to-decide">To decide</a></nav>
-<p>First draft, 25 December 2026, and last gone through on the 29th. The order and the features are suggestions until they've been agreed. Nothing here is a promise or has a date.</p>
+<p>First draft, 25 December 2026, and last gone through on the 29th, when the order of the big picture was agreed. Nothing here is a promise or has a date.</p>
 <p><strong>The aim:</strong> the best of 2014's Robocraft. Build a robot that's really yours, take it into a fight where what you built decides how it goes, lose bits of it, and come back to the bay with an idea for a better one.</p>
 <p><strong>How to choose what's next:</strong> does it make building matter more, make the fight better, or give people a reason to come back? If it does none of those, it waits.</p>
 <p>Sizes: <strong>S</strong> is a sitting, <strong>M</strong> is a few, <strong>L</strong> is many, and <strong>XL</strong> is a project of its own. <strong>PC</strong> means it needs the main computer, for models or baking.</p>
 <h2 id="what-s-there-now">What's there now</h2>
 <table>
 <tr><th scope="row">Building</th><td>19 kinds of part, most in several tiers, placed by their real shapes. Mirror, undo, 40 saved robots, a test area</td></tr>
-<tr><th scope="row">Fighting</th><td>SMGs, plasma, rail guns, nano healers, tesla blades. Robots come apart a piece at a time. Spotting and a radar</td></tr>
-<tr><th scope="row">Matches</th><td>Team deathmatch, 6 v 6, matched by tier, with bots in the gaps. The server decides what shots do</td></tr>
-<tr><th scope="row">Earning</th><td>Cores and tech points, a tech tree, the Forge</td></tr>
-<tr><th scope="row">Around it</th><td>Launcher that updates itself, tutorial, settings, reports, a server that runs by itself</td></tr>
+<tr><th scope="row">Fighting</th><td>SMGs, plasma, rail guns, nano healers, tesla blades, and electroplates with shields. Robots come apart a piece at a time. Spotting and a radar</td></tr>
+<tr><th scope="row">Matches</th><td>Team deathmatch, 6 v 6, matched by tier, with bots in the gaps, and 10 v 10 against bots. The server decides what shots do</td></tr>
+<tr><th scope="row">Earning</th><td>Cores and tech points for each tier, a tech tree, the Forge. Signing in with Steam and progress kept on the server are made, but the released game doesn't use them yet</td></tr>
+<tr><th scope="row">Around it</th><td>Launcher that updates itself, tutorial, settings, controller support, reports, a server that runs by itself</td></tr>
 </table>
-<p><strong>What's missing, biggest first:</strong> a second mode, progress that's safe, any way to play with friends, a second map in use, and music.</p>
+<p><strong>What's missing, biggest first:</strong> progress on the server for players, getting back into a match, any way to play with friends, music, a finished second mode, and a second map in use.</p>
 <h2 id="the-big-picture">The big picture</h2>
-<h3 id="1-release-what-s-done-v11">1. Release what's done (v11)</h3>
-<p>Tiered matches, new colours, new building rules and new balance, in players' hands. The list is under <em>To do: this release</em>.</p>
-<h3 id="2-make-every-match-good">2. Make every match good</h3>
-<p>Before adding more, make the match there is worth playing ten times. Most matches will have bots in them for a long while, so they matter most.</p>
+<p>In the order to do them. Already behind us: the v11 release, better bots, and a model for every tier of every part. Progress kept on the server is made too, but players don't have it till the released game knows where the service is.</p>
+<h3 id="1-every-tier-worth-playing">1. Every tier worth playing</h3>
+<p>How long each tier takes to reach, what matches pay, and what parts and blocks cost. Swapping a tier 1 robot's blocks for tier 2 ones should be a real way up, not only adding wheels and guns. Then balance, by playing tiers 2 to 5. <span class="tag">L</span></p>
+<p><strong>Levels.</strong> Playing matches raises a player's level, and each level raises how much CPU their robots can have, so new players start with small robots and grow into big ones. There are 100: one or two a match up to level 20, then 2 matches each, 3 from level 30, 4 from level 40, and so on. It goes together with prices and tiers, as it decides how big a robot anyone can take into each tier. <span class="tag">XL</span></p>
+<p class="done"><strong>Done when:</strong> each tier takes a bit longer to reach than the last, there's more than one good way to get there, and no tier has one gun everybody uses.</p>
+<h3 id="2-safe-to-play-with-strangers">2. Safe to play with strangers</h3>
 <ul>
-<li>Better bots <span class="tag">L</span></li>
-<li>Balance checked by numbers at every tier, then by playing <span class="tag">M</span></li>
-<li>A model for each tier of the parts people use most <span class="tag">XL</span> <span class="tag pc">PC</span></li>
-<li>Music, and a fuller sound to fights <span class="tag">M</span></li>
+<li>Get back into a match after losing the connection <span class="tag">L</span></li>
+<li>Tell everyone in the game when the server's about to restart, or is down for maintenance <span class="tag">M</span></li>
+<li>Kick, ban and report <span class="tag">L</span></li>
 </ul>
-<p class="done"><strong>Done when:</strong> a match with two people and ten bots is still fun, and no tier has one gun everybody uses.</p>
-<h3 id="3-battle-arena">3. Battle Arena</h3>
-<p>The mode the game already shows as COMING SOON, and the heart of old Robocraft. Hold the ground between the bases, then break into the enemy's and destroy their reactor. It gives healers, fast scouts and slow heavy robots each a job, which deathmatch doesn't. <span class="tag">XL</span></p>
-<p class="done"><strong>Done when:</strong> it's the mode people pick first.</p>
-<h3 id="4-progress-that-s-safe">4. Progress that's safe</h3>
-<p>Cores, unlocked parts and robots are kept in files on each player's own computer, and nothing checks them. A new computer starts from nothing, and anyone can give themselves everything. Moving them to the server needs a real sign-in; <code>build/player.gd</code> was written so Steam could be it. <span class="tag">XL</span></p>
-<p>This has to come before anything where other people's progress matters: ranks, leaderboards, trading. The longer it waits, the more people have something to lose when it changes.</p>
-<p class="done"><strong>Done when:</strong> you can sign in on another computer and find your garage as you left it.</p>
+<p class="done"><strong>Done when:</strong> a dropped connection or a restart never costs anyone a match without warning, and somebody spoiling it can be stopped.</p>
+<h3 id="3-new-players-stay">3. New players stay</h3>
+<p>The tutorial goes on into a first fight, and tiers, robo ranking, cores and tech points are explained where people meet them. <span class="tag">L</span></p>
+<p class="done"><strong>Done when:</strong> somebody who's never seen the game gets to the end of their first match, and knows what they're saving up for.</p>
+<h3 id="4-music">4. Music</h3>
+<p>For home, building and the end of a match, and a fuller sound to fights. <span class="tag">M</span></p>
 <h3 id="5-play-together">5. Play together</h3>
 <ul>
-<li>Parties: queue with friends, on the same team <span class="tag">L</span> <span class="tag">needs 4</span></li>
+<li>Parties: queue with friends, on the same team <span class="tag">L</span></li>
+<li>Sharing a robot with a friend as a file or code <span class="tag">M</span></li>
 <li>Quick messages: "attack here", "need healing", "thanks" <span class="tag">M</span></li>
 <li>Text chat, with mute and report from the first day <span class="tag">L</span></li>
-<li>Sharing a robot with a friend as a file or code <span class="tag">M</span>. This one needs nothing else first</li>
 </ul>
 <p class="done"><strong>Done when:</strong> two friends can go from opening the game to the same team without asking how.</p>
-<h3 id="6-more-to-build-with-more-places-to-fight">6. More to build with, more places to fight</h3>
+<h3 id="6-reasons-to-come-back">6. Reasons to come back</h3>
+<ul>
+<li>Daily and weekly challenges <span class="tag">M</span></li>
+<li>Records for each robot: matches, kills, how long you've had it <span class="tag">M</span></li>
+<li>Ranked matches and leaderboards <span class="tag">L</span> <span class="tag">needs enough players</span></li>
+<li>A public gallery of robots, to look at, copy and rate <span class="tag">XL</span></li>
+</ul>
+<h3 id="7-battle-arena">7. Battle Arena</h3>
+<p>The heart of old Robocraft. Hold the ground between the bases, then break into the enemy's and destroy their reactor. It gives healers, fast scouts and slow heavy robots each a job, which deathmatch doesn't. It can be played from Advanced, and needs polish and what's under <em>To do</em>. <span class="tag">L</span></p>
+<p class="done"><strong>Done when:</strong> it's the mode people pick first.</p>
+<h3 id="8-more-to-build-with-more-places-to-fight">8. More to build with, more places to fight</h3>
+<p>Maybe: only once what's there is good.</p>
 <ul>
 <li>The river canyon as a second map in matches, and maps taking turns <span class="tag">L</span> <span class="tag pc">PC</span>. A lot of it exists already</li>
 <li>New ways to move: tracks, wings and rotors are the obvious gaps <span class="tag">L each</span> <span class="tag pc">PC</span></li>
-<li>New guns and gadgets that do a new job, not the same job harder: a shield, a flak gun against flyers <span class="tag">L each</span> <span class="tag pc">PC</span></li>
+<li>New guns and gadgets that do a new job, not the same job harder, such as a flak gun against flyers <span class="tag">L each</span> <span class="tag pc">PC</span></li>
 <li>Looks to unlock that change nothing in a fight <span class="tag">M</span> <span class="tag pc">PC</span></li>
 </ul>
 <p class="done"><strong>Done when:</strong> there are three ways to win a match that look nothing like each other.</p>
-<h3 id="7-reasons-to-come-back">7. Reasons to come back</h3>
-<ul>
-<li>Daily and weekly challenges <span class="tag">M</span> <span class="tag">needs 4</span></li>
-<li>Records for each robot: matches, kills, how long you've had it <span class="tag">M</span></li>
-<li>Ranked matches and leaderboards <span class="tag">L</span> <span class="tag">needs 4 and enough players</span></li>
-<li>A public gallery of robots, to look at, copy and rate <span class="tag">XL</span> <span class="tag">needs 4</span></li>
-</ul>
-<h3 id="8-open-the-doors">8. Open the doors</h3>
+<h3 id="9-open-the-doors">9. Open the doors</h3>
 <p>Steam page, trailer, a playtest, then early access. A page gathers wishlists while everything else is made, so it can go up long before the game's ready: once Battle Arena looks good in pictures. <span class="tag">XL</span></p>
+<h3 id="stretch-goals">Stretch goals</h3>
+<ul>
+<li>Sign the launcher, so Windows stops warning about it. Best done before any big public push</li>
+<li>Test on weak hardware</li>
+</ul>
+<h3 id="always-improving">Always improving</h3>
+<ul>
+<li>Controller support</li>
+<li>Other languages. All the text is in the code for now, so moving it out is one big job first</li>
+</ul>
 <h2 id="to-do">To do</h2>
 <h3 id="this-release">This release</h3>
 <ul class="todo">
@@ -110,20 +123,26 @@ li:has(> .box[data-state="done"]) { color: #93a0a8; }
 <li><button class="box" data-box="see-that-both-builds-finished" data-state="done"></button><span>See that both builds finished</span></li>
 <li><button class="box" data-box="update-the-server-v10-and-v11" data-state="done"></button><span>Update the server: v10 and v11 can't play together</span></li>
 <li><button class="box" data-box="install-through-the-launcher-and-join" data-state="done"></button><span>Install through the launcher and join a match as a player would</span></li>
-<li><button class="box" data-box="play-a-whole-match-at-a" data-state="todo"></button><span>Play a whole match at a low tier and a high one</span></li>
-<li><button class="box" data-box="open-robots-saved-before-v11-have" data-state="todo"></button><span>Open robots saved before v11: have they all their parts, legs included?</span></li>
-<li><button class="box" data-box="go-through-the-tutorial-from-a" data-state="todo"></button><span>Go through the tutorial from a fresh start</span></li>
-<li><button class="box" data-box="write-what-s-new-in-a" data-state="todo"></button><span>Write what's new, in a few lines players would care about</span></li>
+<li><button class="box" data-box="play-a-whole-match-at-a" data-state="done"></button><span>Play a whole match at a low tier and a high one</span></li>
+<li><button class="box" data-box="open-robots-saved-before-v11-have" data-state="done"></button><span>Open robots saved before v11: have they all their parts, legs included?</span></li>
+<li><button class="box" data-box="go-through-the-tutorial-from-a" data-state="done"></button><span>Go through the tutorial from a fresh start</span></li>
+<li><button class="box" data-box="write-what-s-new-in-a" data-state="done"></button><span>Write what's new, in a few lines players would care about</span></li>
 </ul>
 <h3 id="next-up">Next up</h3>
-<p>Small enough to start any time, and none needs a decision first.</p>
+<p>Step 1 of the big picture first. The rest are small enough to start any time.</p>
 <ul class="todo">
+<li><button class="box" data-box="work-out-how-many-matches-it" data-state="todo"></button><span>Work out how many matches it should take to unlock and print each tier <span class="tag">S</span></span></li>
+<li><button class="box" data-box="prices-pay-and-marks" data-state="todo"></button><span>Set what blocks cost, what matches pay and what each tier needs, to match that <span class="tag">M</span></span></li>
+<li><button class="box" data-box="t2-blocks-on-a-t1-robot" data-state="todo"></button><span>Make tier 2 blocks on a tier 1 robot a good way into tier 2 <span class="tag">S</span></span></li>
+<li><button class="box" data-box="levels-decide-how-they-work" data-state="todo"></button><span>Levels: decide what CPU everyone starts with, what each level adds, and what becomes of robots that are over <span class="tag">S</span></span></li>
+<li><button class="box" data-box="levels-build-them" data-state="todo"></button><span>Levels: build them, kept with the account, checked by the server, and shown in the hangar and after a match <span class="tag">L</span></span></li>
+<li><button class="box" data-box="balance-every-gun-again" data-state="todo"></button><span>Balance, as a step of its own: run the gun fights again now that shots don't go through robots, then T4 and T5 thrusters, teslas and rails</span></li>
+<li><button class="box" data-box="play-tiers-2-to-5" data-state="todo"></button><span>Play whole matches in tiers 2, 3, 4 and 5, and note what's too strong, too weak or too slow <span class="tag">M</span></span></li>
 <li><button class="box" data-box="table-of-every-gun-at-every" data-state="done"></button><span>Table of every gun at every tier against parts of its own tier: how long each takes to destroy <span class="tag">M</span></span></li>
 <li><button class="box" data-box="the-same-for-thrusters-speed-by" data-state="done"></button><span>The same for thrusters: speed by tier, as T4 and T5 are barely tried <span class="tag">S</span></span></li>
 <li><button class="box" data-box="watch-bots-play-and-list-the" data-state="done"></button><span>Watch bots play and list the worst things they do <span class="tag">S</span>, then fix the top three <span class="tag">M</span></span></li>
-<li><button class="box" data-box="work-out-how-many-matches-it" data-state="todo"></button><span>Work out how many matches it takes to unlock and print each tier <span class="tag">S</span></span></li>
 <li><button class="box" data-box="hoverblades-something-that-shows-their-lift" data-state="done"></button><span>Hoverblades: something that shows their lift while building <span class="tag">S</span></span></li>
-<li><button class="box" data-box="back-up-and-bring-back-a" data-state="todo"></button><span>Back up and bring back a player's garage and stash as one file, until progress is on the server <span class="tag">M</span></span></li>
+<li><button class="box" data-box="back-up-and-bring-back-a" data-state="done"></button><span>Back up and bring back a player's garage and stash as one file, until progress is on the server <span class="tag">M</span></span></li>
 <li><button class="box" data-box="share-a-robot-as-a-file" data-state="todo"></button><span>Share a robot as a file or code <span class="tag">M</span></span></li>
 </ul>
 <h3 id="fighting">Fighting</h3>
@@ -137,21 +156,20 @@ li:has(> .box[data-state="done"]) { color: #93a0a8; }
 <li><button class="box" data-box="watch-a-teammate-while-you-wait" data-state="done"></button><span>Watch a teammate while you wait to come back</span></li>
 <li><button class="box" data-box="hitboxes-that-match-the-models" data-state="done"></button><span>Hitboxes that match the models and move with them, and F4 to see them</span></li>
 <li><button class="box" data-box="bot-match-10-v-10" data-state="done"></button><span>A 10 v 10 match against bots, in Advanced</span></li>
-<li><button class="box" data-box="balance-every-gun-again" data-state="todo"></button><span>Balance, as a step of its own: run the gun fights again now that shots don't go through robots, then T4 and T5 thrusters, teslas and rails</span></li>
-<li><button class="box" data-box="tech-points-from-battle" data-state="todo"></button><span>Tech points from things done in battle: decide which</span></li>
+<li><button class="box" data-box="tech-points-from-battle" data-state="done"></button><span>Tech points from things done in battle: decide which</span></li>
 </ul>
 <h3 id="building">Building</h3>
 <ul class="todo">
-<li><button class="box" data-box="a-model-for-every-tier-of" data-state="todo"></button><span>A model for every tier of every part: see <a href="#tier-art">Tier art</a> <span class="tag pc">PC</span></span></li>
+<li><button class="box" data-box="a-model-for-every-tier-of" data-state="done"></button><span>A model for every tier of every part: see <a href="#tier-art">Tier art</a> <span class="tag pc">PC</span></span></li>
 <li><button class="box" data-box="electroplates-with-shields" data-state="done"></button><span>Electroplates, with shields that charge</span></li>
 <li><button class="box" data-box="select-copy-and-move-a-whole" data-state="todo"></button><span>Select, copy and move a whole section of a robot</span></li>
 <li><button class="box" data-box="show-the-centre-of-mass-and" data-state="done"></button><span>Show the centre of mass (F5)</span></li>
-<li><button class="box" data-box="show-which-way-thrusters-will-tip" data-state="todo"></button><span>Show which way thrusters will tip it</span></li>
-<li><button class="box" data-box="more-figures-for-the-robot-than" data-state="todo"></button><span>More figures for the robot than the garage has now: top speed, and damage a second</span></li>
-<li><button class="box" data-box="starter-robots-to-learn-from-one" data-state="todo"></button><span>Starter robots to learn from, one for each way of playing</span></li>
+<li><button class="box" data-box="show-which-way-thrusters-will-tip" data-state="done"></button><span>Show which way thrusters will tip it</span></li>
+<li><button class="box" data-box="more-figures-for-the-robot-than" data-state="done"></button><span>More figures for the robot than the garage has now: top speed, and damage a second</span></li>
+<li><button class="box" data-box="starter-robots-to-learn-from-one" data-state="done"></button><span>Starter robots to learn from, one for each way of playing</span></li>
 </ul>
 <h3 id="battle-arena">Battle Arena</h3>
-<p>Put back for now. It can be played from Advanced, but its screens and towers want more work.</p>
+<p>Not for the moment. It can be played from Advanced, but its screens and towers want more work.</p>
 <ul class="todo">
 <li><button class="box" data-box="agree-the-rules-on-paper-how" data-state="done"></button><span>Agree the rules on paper: how ground is taken, what the reactor needs, how long it lasts, how a losing team comes back</span></li>
 <li><button class="box" data-box="try-them-in-the-yard-with" data-state="done"></button><span>Try them in the yard with plain blocks for bases, before any art</span></li>
@@ -164,13 +182,14 @@ li:has(> .box[data-state="done"]) { color: #93a0a8; }
 <h3 id="server-and-accounts">Server and accounts</h3>
 <ul class="todo">
 <li><button class="box" data-box="decide-how-people-sign-in" data-state="done"></button><span>Decide how people sign in: with Steam</span></li>
-<li><button class="box" data-box="keep-robots-bolts-tech-points-and" data-state="done"></button><span>Keep robots, cores, tech points and parts on the server, with backups: made, but not live</span></li>
+<li><button class="box" data-box="keep-robots-bolts-tech-points-and" data-state="done"></button><span>Keep robots, cores, tech points and parts on the server, with backups</span></li>
 <li><button class="box" data-box="put-accounts-live" data-state="done"></button><span>Put accounts live: mostly waits on Sconch, who runs the server</span></li>
+<li><button class="box" data-box="accounts-in-the-released-game" data-state="todo"></button><span>Tell the released game where the live accounts service is (<code>ACCOUNTS</code> in <code>build/player.gd</code>): till then players aren't asked to sign in, and progress stays on their own computer</span></li>
 <li><button class="box" data-box="decide-what-becomes-of-what-people" data-state="done"></button><span>Decide what becomes of what people have already: accounts start afresh</span></li>
 <li><button class="box" data-box="have-the-server-check-that-a" data-state="done"></button><span>Have the server check that a robot only uses parts its player owns</span></li>
 <li><button class="box" data-box="get-back-into-a-match-after" data-state="todo"></button><span>Get back into a match after losing the connection</span></li>
 <li><button class="box" data-box="kick-ban-and-report" data-state="todo"></button><span>Kick, ban and report</span></li>
-<li><button class="box" data-box="say-when-the-server-s-about" data-state="todo"></button><span>Say when the server's about to restart</span></li>
+<li><button class="box" data-box="say-when-the-server-s-about" data-state="todo"></button><span>Tell everyone in the game when the server's about to restart, or is down for maintenance</span></li>
 </ul>
 <h3 id="new-players">New players</h3>
 <ul class="todo">
@@ -178,10 +197,15 @@ li:has(> .box[data-state="done"]) { color: #93a0a8; }
 <li><button class="box" data-box="explain-tiers-robo-ranking-and-the" data-state="todo"></button><span>Explain tiers, robo ranking and the two kinds of money where people meet them</span></li>
 <li><button class="box" data-box="first-few-matches-only-against-bots" data-state="todo"></button><span>First few matches only against bots and other new players</span></li>
 </ul>
+<h3 id="play-together-to-do">Playing together, and coming back</h3>
+<ul class="todo">
+<li><button class="box" data-box="parties" data-state="todo"></button><span>Parties: queue with friends, on the same team <span class="tag">L</span></span></li>
+<li><button class="box" data-box="daily-and-weekly-challenges" data-state="todo"></button><span>Daily and weekly challenges <span class="tag">M</span></span></li>
+</ul>
 <h3 id="look-sound-and-comfort">Look, sound and comfort</h3>
 <ul class="todo">
 <li><button class="box" data-box="music-home-building-and-the-end" data-state="todo"></button><span>Music: home, building, and the end of a match</span></li>
-<li><button class="box" data-box="controller-support" data-state="todo"></button><span>Controller support</span></li>
+<li><button class="box" data-box="controller-support" data-state="done"></button><span>Controller support</span></li>
 <li><button class="box" data-box="team-colours-for-people-who-can" data-state="todo"></button><span>Team colours for people who can't tell red from blue or green</span></li>
 <li><button class="box" data-box="other-languages-all-the-text-is" data-state="todo"></button><span>Other languages: all the text is in the code for now</span></li>
 <li><button class="box" data-box="sign-the-launcher-so-windows-stops" data-state="todo"></button><span>Sign the launcher, so Windows stops warning about it</span></li>
@@ -189,8 +213,8 @@ li:has(> .box[data-state="done"]) { color: #93a0a8; }
 <h3 id="speed">Speed</h3>
 <p>The processor holds matches back, not the graphics card. Measure again before each.</p>
 <ul class="todo">
-<li><button class="box" data-box="drawing-on-a-thread-of-its" data-state="todo"></button><span>Drawing on a thread of its own: needs a long test</span></li>
-<li><button class="box" data-box="robots-driving-and-aiming-code" data-state="todo"></button><span>Robots' driving and aiming code</span></li>
+<li><button class="box" data-box="drawing-on-a-thread-of-its" data-state="done"></button><span>Drawing on a thread of its own: needs a long test</span></li>
+<li><button class="box" data-box="robots-driving-and-aiming-code" data-state="done"></button><span>Robots' driving and aiming code</span></li>
 <li><button class="box" data-box="far-mountains-1-3-million-triangles" data-state="todo"></button><span>Far mountains: 1.3 million triangles</span></li>
 <li><button class="box" data-box="a-full-match-on-a-much" data-state="todo"></button><span>A full match on a much weaker computer</span></li>
 </ul>

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robots · Bay 13</title>
+<meta name="description" content="Ten robots from Bay 13 in 3D. Take them apart, wreck them and put them back.">
+<meta name="theme-color" content="#0a0d10"><link rel="icon" href="assets/img/favicon.png"><link rel="stylesheet" href="css/site.css"><link rel="stylesheet" href="css/pages.css">
+<meta name="color-scheme" content="dark"><script type="module" src="js/site.js" blocking="render"></script>
+</head>
+<body>
+<main class="page"><div class="wrap">
+<h1 class="title">Robots</h1>
+<p class="lead">Ten machines from the game. Pull one apart to see how it's made, or shoot at it until it isn't.</p>
+<div class="hangar metal"><canvas id="view" role="img" aria-label="The chosen robot in 3D. Click it to shoot parts off."></canvas>
+	<div class="plate-name"><h2 id="name"></h2><p id="about"></p><div class="row" id="chips"></div></div>
+	<div class="levers"><label>Take it apart<input type="range" id="apart" min="0" max="100" value="0"></label><div class="row"><button class="btn quiet" id="wreck">Hit the seat</button><button class="btn" id="mend">Put it back</button></div></div>
+</div>
+<div class="robots" id="robots"></div>
+<p class="small dim" style="margin-top:22px">Players' own robots could go on show here one day. That's on the <a href="roadmap.html">road map</a>.</p>
+</div></main>
+<script type="module" src="js/garage.js"></script>
+</body>
+</html>
