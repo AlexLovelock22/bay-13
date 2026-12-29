@@ -9,7 +9,7 @@ signal started_over ## They want to: the garage does it (build/garage_menu.gd).
 signal scrapped
 
 const Part = RCGrid.Part
-const MOST := 99 # at once
+const MOST := 999 # at once
 
 var _shade := ColorRect.new()
 var _panel := MarginContainer.new() # everything but what's behind it
@@ -20,6 +20,7 @@ var _machine := RCMachine.new()
 var _switch := Switch.new()
 var _mode := "print"
 var _amount := 1
+var _steps := 0 # how many it's gone by since the button's been held
 var _buying := HBoxContainer.new() # how many, and the button
 var _less: Button
 var _more: Button
@@ -290,7 +291,7 @@ func _tell() -> void:
 	_other.text = "UNLOCK ITS BLUEPRINT FIRST"
 	_buying.visible = not running and not endless and (RCStash.spare(part) > 0 if _mode == "scrap" else known)
 	_note.visible = not _buying.visible and not _other.visible
-	_note.text = ("PRINTING %d" if _mode == "print" else "SALVAGING %d") % _amount if running else "PLAIN BLOCKS ARE FREE, AND NEVER RUN OUT" if endless else "YOU DON'T HAVE ANY" if not RCStash.many(part) else "ALL OF THESE ARE ON YOUR ROBOTS"
+	_note.text = ("PRINTING %d" if _mode == "print" else "SALVAGING %d") % _amount if running else "THESE ARE FREE, AND NEVER RUN OUT" if endless else "YOU DON'T HAVE ANY" if not RCStash.many(part) else "ALL OF THESE ARE ON YOUR ROBOTS"
 
 func _do_it() -> void:
 	if RCStash.scrap(_chosen, _amount) if _mode == "scrap" else RCStash.buy(_chosen, _amount):
@@ -318,12 +319,14 @@ func _process(delta: float) -> void:
 		if one[0].button_pressed and _again_in <= 0.0:
 			_again_in = 0.06
 			if _held_step:
-				_add(one[1])
+				_steps += 1
+				_add(one[1] * (10 if _steps > 15 else 1)) # blocks are printed by the hundred
 			else:
 				_held_step = true
 				_again_in = 0.40
 	if not _less.button_pressed and not _more.button_pressed:
 		_held_step = false
+		_steps = 0
 		_again_in = 0.0
 	if _version != RCStash.version:
 		_version = RCStash.version

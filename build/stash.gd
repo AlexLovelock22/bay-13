@@ -2,7 +2,7 @@ class_name RCStash
 extends RefCounted
 ## What a player has: tech points of each tier, and bolts, the blueprints they've unlocked with the first (build/blueprints.gd), each with points of its own tier or the one below, and how many of
 ## each part they've printed with the second (build/forge.gd). A robot can have as many of a part on it as they own; the same ones
-## do for every robot in the garage, as only one goes out at a time. Plain blocks never run out.
+## do for every robot in the garage, as only one goes out at a time. Only the pilot seat never runs out.
 ## Everything here goes by kind: a part and its tier (build/tiers.gd). TREE is each part's first tier. Each tier after that comes after the last.
 ## It's kept in the player's folder. For anyone who's signed in the server has the last word: whatever's done here happens at once, and is put in
 ## pending for build/account.gd to ask the server for. What comes back is what they have, with anything still pending done to it again.
@@ -14,7 +14,7 @@ enum { MADE, KNOWN, OPEN, SHUT } ## They have some; they have its blueprint but 
 ## which the tutorial has them print and put on (START_BOLTS is enough for that, and 300 over).
 const TREE := {
 	Part.PILOT: [-1, 0, 0, 0],
-	Part.CUBE: [Part.PILOT, 0, 0, 0], Part.WEDGE: [Part.CUBE, 0, 0, 0], Part.CORNER: [Part.WEDGE, 0, 0, 0], Part.INNER_CORNER: [Part.WEDGE, 0, 0, 0], Part.PLATE: [Part.CORNER, 16, 300, 0],
+	Part.CUBE: [Part.PILOT, 0, 40, 107], Part.WEDGE: [Part.CUBE, 0, 40, 38], Part.CORNER: [Part.WEDGE, 0, 40, 18], Part.INNER_CORNER: [Part.WEDGE, 0, 40, 20], Part.PLATE: [Part.CORNER, 16, 300, 0],
 	Part.ROD_2: [Part.CUBE, 4, 20, 0], Part.ROD_3: [Part.ROD_2, 6, 30, 0], Part.ROD_4: [Part.ROD_3, 8, 40, 0], Part.ROD_ELBOW: [Part.ROD_2, 8, 50, 0],
 	Part.WHEEL: [Part.PILOT, 0, 120, 7], Part.LEG: [Part.WHEEL, 20, 420, 0],
 	Part.HOVER: [Part.PILOT, 0, 160, 0], Part.MINI_THRUSTER: [Part.HOVER, 12, 180, 0], Part.THRUSTER: [Part.MINI_THRUSTER, 18, 380, 0],
@@ -27,8 +27,9 @@ const TREE := {
 const TECH_STEPS: Array[float] = [0.0, 3.0, 8.0, 24.0, 80.0]
 const BOLT_STEPS: Array[float] = [1.0, 1.5, 2.5, 4.0, 6.0]
 const FIRST := { Part.CUBE: 8, Part.WEDGE: 4, Part.CORNER: 4, Part.INNER_CORNER: 4, Part.WHEEL: 12, Part.HOVER: 14, Part.LASER: 14 }
+const BLOCKS: Array[int] = [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER]
 const BACK := 0.5 # how much of what a part cost comes back for scrapping it
-const MOST := 999
+const MOST := 9999 # of one part: a robot can be over a thousand cubes
 const START_TECH := 0 # tier 1 ones
 const START_BOLTS := 420
 
@@ -74,7 +75,7 @@ static func can_pay(kind: int) -> bool:
 static func bolt_cost(kind: int) -> int:
 	return RCTiers.own(kind, "bolts", roundi(TREE[RCTiers.part_of(kind)][2] * BOLT_STEPS[RCTiers.tier_of(kind) - 1]))
 
-## The plain blocks and the pilot seat: there's no end to them, once that tier's blueprint is unlocked.
+## Only the pilot seat: there's no end to those.
 static func is_endless(kind: int) -> bool:
 	return bolt_cost(kind) == 0
 
@@ -341,6 +342,11 @@ static func load_it() -> void:
 			if RCTiers.is_kind(int(part)):
 				var kind := RCTiers.settled(int(part))
 				_own[kind] = clampi(_own.get(kind, 0) + int(data.own[part]), 0, MOST)
+		if int(data.get("version", 0)) < 4: # blocks were free: they have what their robots are made of. The server does the same (accounts/sql/005_blocks.sql)
+			count_needs()
+			for kind: int in _needs:
+				if RCTiers.is_kind(kind) and RCTiers.part_of(kind) in BLOCKS:
+					_own[kind] = maxi(_own.get(kind, 0), _needs[kind])
 	else: # from when a part was only made once
 		_first_parts()
 		for part: Variant in data.get("made", []):
@@ -354,7 +360,7 @@ static func _save(shows := true) -> void:
 		return
 	DirAccess.make_dir_recursive_absolute(RCPlayer.folder())
 	var file := FileAccess.open(_file() + ".new", FileAccess.WRITE)
-	if not file or not file.store_string(JSON.stringify({ version = 3, points = Array(tech), bolts = bolts, known = _known.keys(), own = _own, pending = pending })):
+	if not file or not file.store_string(JSON.stringify({ version = 4, points = Array(tech), bolts = bolts, known = _known.keys(), own = _own, pending = pending })):
 		push_warning("Couldn't save what you've unlocked: %s" % error_string(FileAccess.get_open_error()))
 		return
 	file.close()

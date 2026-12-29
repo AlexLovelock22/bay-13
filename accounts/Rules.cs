@@ -6,7 +6,7 @@ namespace Bay13.Accounts;
 public sealed class Rules {
 	/// A part and its tier (build/tiers.gd). After is the one that has to be unlocked first, or -1.
 	public sealed record Kind(string Name, int Tier, int After, int Tech, int Bolts, int Start) {
-		/// Plain blocks: there's no end to them once they're unlocked.
+		/// Only the pilot seat: there's no end to those.
 		public bool Endless => Bolts == 0;
 	}
 

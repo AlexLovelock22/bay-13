@@ -102,6 +102,8 @@ Just finished, and the newest things to break:
   `user://drawing.cfg`, and it needs a long test before a release. Asking the RenderingServer for anything waits for that thread, so never do it every frame. Only that thread can free what's
   made with a RenderingDevice (`call_on_render_thread`). Pictures of parts wait two frames (`RCInventory.take`). Fonts need `generate_mipmaps`, or letters can go missing. Tools that take pictures start with `--render-thread safe`.
   Other players' robots work out their wheels and legs less often far off or out of view (`follow` in `build/robot.gd`).
+- **Blocks are printed too** (`TREE` in `build/stash.gd`): 40 cores each in tier 1, whatever their shape, and only the pilot seat never runs out. New players own just what `robots/starter.json` is made of, so if that changes, so
+  must the last number of each in `TREE`. Whoever had robots from when blocks were free was given what those need: `load_it` there, and `accounts/sql/005_blocks.sql`.
 - **Cores** are what parts are printed with. They used to be bolts, and the code, saves and accounts database still call them that: only what players read says cores.
   Their picture is `build/core.png`, made by `tools/make_core.py`. Tech points' are `build/tech_*.png`, one a tier, made by `tools/make_tech_points.py`.
 - **When a match ends** everyone goes back to their hangar: there's no next round. The result (`net/match_hud.gd`) has a button for it and counts down (`RCServer.RESULT`), and what they were paid is on a

@@ -49,7 +49,7 @@ Volumes, mouse sensitivity and field of view are on Esc too.
 | G | the garage: up to 40 saved robots, and where the game starts |
 | E | in the garage: build on the robot that's out |
 | B | blueprints: unlock new parts with tech points |
-| F | the Forge: print parts with cores, as many as you want to fit, or salvage spare ones for half back. Plain blocks are free |
+| F | the Forge: print parts with cores, as many as you want to fit, or salvage spare ones for half back. |
 | N | battle: pick a mode and play |
 
 | Driving | |

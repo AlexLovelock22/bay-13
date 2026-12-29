@@ -652,6 +652,7 @@ func _place() -> void:
 		_hud.deny()
 		if left_of(part) < 1:
 			_gun.flip()
+			_hud.say("None left. Print more in the Forge")
 		return
 	var other := _mirror_target()
 	var kind := _target.kind

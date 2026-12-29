@@ -137,7 +137,7 @@ async Task Everything(Settings settings, PretendSteam steam, Store store) {
 	Is("asking twice prints once", Many(has, WHEEL) == rules.Kinds[WHEEL].Start + 3 && Bolts(has) == rules.StartBolts + BOLTS - 3 * rules.Kinds[WHEEL].Bolts);
 	Is("but not for something else", (await Print(me, HOVER, 3, once)).StatusCode == HttpStatusCode.Conflict);
 	Is("they can't print without a blueprint", (await Print(me, PLASMA, 1)).StatusCode == HttpStatusCode.Conflict);
-	Is("or what never runs out", (await Print(me, 1, 1)).StatusCode == HttpStatusCode.Conflict);
+	Is("or what never runs out", (await Print(me, 0, 1)).StatusCode == HttpStatusCode.Conflict);
 	Is("or none, or fewer", (await Print(me, WHEEL, 0)).StatusCode == HttpStatusCode.Conflict && (await Print(me, WHEEL, -5)).StatusCode == HttpStatusCode.Conflict);
 	Is("or more than they can pay for", (await Print(me, WHEEL, 900)).StatusCode == HttpStatusCode.Conflict);
 	Is("or what there isn't", (await Print(me, 77, 1)).StatusCode == HttpStatusCode.Conflict);
@@ -187,14 +187,14 @@ async Task Everything(Settings settings, PretendSteam steam, Store store) {
 	await Scrap(other, HOVER, 2, once);
 	Is("salvaging gives half back, once", Bolts(await Mine(other)) == Bolts(has) + cost / 2 * 2 && Many(await Mine(other), HOVER) == Many(has, HOVER) - 2);
 	has = await Mine(other);
-	Is("but only for what they have", (await Scrap(other, HOVER, 900)).StatusCode == HttpStatusCode.Conflict && (await Scrap(other, HOVER, -1)).StatusCode == HttpStatusCode.Conflict && (await Scrap(other, 1, 1)).StatusCode == HttpStatusCode.Conflict && Bolts(await Mine(other)) == Bolts(has));
+	Is("but only for what they have", (await Scrap(other, HOVER, 900)).StatusCode == HttpStatusCode.Conflict && (await Scrap(other, HOVER, -1)).StatusCode == HttpStatusCode.Conflict && (await Scrap(other, 0, 1)).StatusCode == HttpStatusCode.Conflict && Bolts(await Mine(other)) == Bolts(has));
 	var third = As(await Be(3));
 	Task<HttpResponseMessage> Reset(HttpClient whose, object own, Guid? request = null, int[]? points = null, long bolts = 777) =>
 		whose.PostAsJsonAsync("/me/reset", new { request = request ?? Guid.NewGuid(), points = points ?? [9, 8, 7, 6, 5], bolts, known = new[] { PLASMA }, own });
 	var old = new Dictionary<string, int> { [WHEEL.ToString()] = 11, [PLASMA.ToString()] = 3 };
 	var start = await Mine(third);
 	Is("nobody can say what a new account starts with", (await third.PostAsJsonAsync("/me/bring", new { request = Guid.NewGuid(), points = new[] { 9, 8, 7, 6, 5 }, bolts = 777, known = new[] { PLASMA }, own = new Dictionary<string, int>() })).StatusCode == HttpStatusCode.NotFound && Bolts(await Mine(third)) == Bolts(start));
-	Is("a server on this computer can say what they have, but not nonsense", (await Task.WhenAll(Reset(third, new Dictionary<string, int> { ["1"] = 5 }), Reset(third, new Dictionary<string, int> { ["77"] = 5 }), Reset(third, new Dictionary<string, int> { ["2"] = 1000 }),
+	Is("a server on this computer can say what they have, but not nonsense", (await Task.WhenAll(Reset(third, new Dictionary<string, int> { ["0"] = 5 }), Reset(third, new Dictionary<string, int> { ["77"] = 5 }), Reset(third, new Dictionary<string, int> { ["2"] = rules.Most + 1 }),
 		Reset(third, old, points: [1]), Reset(third, old, points: [-1, 0, 0, 0, 0]), Reset(third, old, bolts: -1))).All(got => got.StatusCode == HttpStatusCode.Conflict));
 	once = Guid.NewGuid();
 	await Reset(third, old, once);
@@ -264,6 +264,16 @@ async Task Everything(Settings settings, PretendSteam steam, Store store) {
 	Is("there's room for 40", filled.Count(got => got.Item1 == HttpStatusCode.OK) == 39 && (await Garage(me)).GetProperty("all").GetArrayLength() == 40);
 	await me.PutAsJsonAsync("/me/order", new { order = new[] { "robot-5", "robot-big" } });
 	Is("their order's kept", (await Garage(me)).GetProperty("order").EnumerateArray().Select(key => key.GetString()).SequenceEqual(["robot-5", "robot-big"]));
+
+	int[] Block(int kind) => [1, 0, 0, kind, 0, 0];
+	await Put(other, "robot-blocks", new[] { new[] { 3 } }.Concat(Enumerable.Repeat(Block(101), 1200)).Append(Block(1)).ToArray(), 0);
+	await Put(other, "robot-few", new[] { new[] { 3 } }.Concat(Enumerable.Repeat(Block(101), 7)).Append(Block(406)).ToArray(), 0);
+	await using (var on = NpgsqlDataSource.Create(own.ConnectionString)) // as if they'd been built while blocks were free
+		await using (var before = on.CreateCommand("delete from updates where name = 'sql/005_blocks.sql'")) await before.ExecuteNonQueryAsync();
+	await store.Update();
+	var blocks = await Mine(other);
+	Is("they were given the blocks their robots are made of", Many(blocks, 101) == 1200 && Many(blocks, 406) == 1);
+	Is("and kept what they had", rules.Kinds[1].Start > 1 && Many(blocks, 1) == rules.Kinds[1].Start && Many(blocks, HOVER) == Many(has, HOVER));
 
 	await me.PostAsync("/me/signout", null);
 	Is("signing out works", (await me.GetAsync("/me")).StatusCode == HttpStatusCode.Unauthorized);
