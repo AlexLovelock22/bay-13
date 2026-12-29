@@ -5,6 +5,7 @@ extends Control
 ## and gives half of that back.
 
 signal go(tab: String, part: int)
+signal started_over ## They want to: the garage does it (build/garage_menu.gd).
 signal scrapped
 
 const Part = RCGrid.Part
@@ -48,7 +49,7 @@ func _ready() -> void:
 	_shade.mouse_filter = MOUSE_FILTER_IGNORE
 	_shade.material = ShaderMaterial.new()
 	_shade.material.shader = preload("res://build/backdrop.gdshader")
-	_shade.material.set_shader_parameter("light", 0.62)
+	_shade.material.set_shader_parameter("light", RCInventory.LIGHT)
 	add_child(_shade)
 	_shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(_panel)
@@ -130,10 +131,10 @@ func _make_side(into: Control) -> void:
 
 ## The bar along the bottom, as the inventory has.
 func _make_foot() -> void:
-	make_foot(_foot, _test, func() -> void: go.emit("garage", -1))
+	make_foot(_foot, _test, func() -> void: go.emit("garage", -1), started_over.emit)
 
 ## The same for the blueprints.
-static func make_foot(foot: HBoxContainer, test: HBoxContainer, leave: Callable) -> void:
+static func make_foot(foot: HBoxContainer, test: HBoxContainer, leave: Callable, over: Callable) -> void:
 	foot.custom_minimum_size.y = RCInventory.Foot.TALL
 	foot.add_theme_constant_override("separation", 6)
 	var edge := MarginContainer.new() # clear of the edge of the screen
@@ -148,7 +149,7 @@ static func make_foot(foot: HBoxContainer, test: HBoxContainer, leave: Callable)
 	foot.add_child(housing)
 	test.alignment = BoxContainer.ALIGNMENT_CENTER
 	test.size_flags_vertical = SIZE_SHRINK_CENTER
-	make_test_row(housing, test)
+	make_test_row(housing, test, over)
 
 func _step_button(says: String, by: int) -> Button:
 	var button := RCSettings._button(_buying, says, _add.bind(by))
@@ -163,14 +164,14 @@ func _on_wheel(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		_add(1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
 
-## Until matches pay for things: more to spend, and a way back to the start. On both pages.
-static func make_test_row(page: Control, row: HBoxContainer) -> void:
+## Until matches pay for things: more to spend, and a way back to the start, which is what over does. On both pages.
+static func make_test_row(page: Control, row: HBoxContainer, over: Callable) -> void:
 	page.add_child(row)
 	row.add_theme_constant_override("separation", 7)
 	var label := RCUi.text(14, RCInventory.QUIET, 600)
 	label.text = "TESTING"
 	row.add_child(label)
-	var buttons := [["+ Points and bolts", RCStash.give.bind(PackedInt32Array([50, 50, 50, 50, 50]), 5000)], ["Start over", RCStash.start_over]]
+	var buttons := [["+ Points and bolts", RCStash.give.bind(PackedInt32Array([50, 50, 50, 50, 50]), 5000)], ["Start over", over]]
 	if OS.is_debug_build(): # not in the game that people have
 		buttons.insert(1, ["+ 20 of everything", RCStash.stock_up.bind(20)])
 	for one: Array in buttons:
@@ -181,18 +182,29 @@ static func make_test_row(page: Control, row: HBoxContainer) -> void:
 
 # --- Coming and going ---
 
-func open(part := -1) -> void:
+## `follows` is for opening in place of the inventory, when what's behind is out of focus already.
+func open(part := -1, follows := false) -> void:
 	_version = -1
 	RCStash.count_needs()
 	_hold.let_go()
 	_machine.show_part(_chosen) # if it was left running, that's over: the parts were counted when it began
 	show()
 	_place()
-	modulate.a = 0.0
-	RCUi.move(self, Tween.TRANS_LINEAR).tween_property(self, "modulate:a", 1.0, 0.12)
+	RCUi.move(self, Tween.TRANS_LINEAR).tween_property(self, "modulate:a", 1.0, 0.12).from(1.0 if follows else 0.0)
+	modulate.a = 1.0 if follows else 0.0
+	RCInventory.dim(_shade, RCInventory.DIM if follows else RCInventory.LIGHT, RCInventory.LIGHT, 0.25)
 	_choose(part if RCTiers.part_of(part) in RCGrid.BUILD_ORDER else _chosen, true)
 	_shelf.roll_up(0.08)
-	RCInventory.bring_in([[_shelf._rail, Vector2(-240, 0)], [_shelf._scroll, Vector2(0, 46)], [_side, Vector2(760, 0)], [_foot, Vector2(0, 110)]])
+	RCInventory.bring_in(_pieces())
+
+func _pieces() -> Array:
+	return [[_shelf._rail, Vector2(-240, 0)], [_shelf._scroll, Vector2(0, 46)], [_side, Vector2(760, 0)], [_foot, Vector2(0, 110)]]
+
+## The first half of going from here to the inventory, which then takes over.
+func clear_off() -> void:
+	_hold.let_go()
+	RCInventory.send_out(_pieces())
+	RCInventory.dim(_shade, RCInventory.LIGHT, RCInventory.DIM, RCInventory.OUT)
 
 func close() -> void:
 	_hold.let_go()

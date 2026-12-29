@@ -22,7 +22,7 @@ func _init(names: Array) -> void:
 	for one: String in names:
 		_warm[one] = 0.0
 	custom_minimum_size = Vector2(WIDE + 14.0, TALL * names.size() + CUT * 2.0)
-	size_flags_vertical = SIZE_SHRINK_BEGIN
+	size_flags_vertical = SIZE_SHRINK_CENTER
 	mouse_exited.connect(func() -> void: _over = "")
 
 func _place(one: String) -> Vector2:

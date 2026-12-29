@@ -127,11 +127,14 @@ async Task Everything(Settings settings, PretendSteam steam, Store store) {
 	Is("nobody gets in without signing in", (await game.GetAsync("/me")).StatusCode == HttpStatusCode.Unauthorized && (await As(new string('0', 64)).GetAsync("/me")).StatusCode == HttpStatusCode.Unauthorized);
 	var has = await Mine(me);
 	Is("they start with what the game gives", Bolts(has) == rules.StartBolts && Tech(has, 1) == rules.StartTech && Many(has, WHEEL) == rules.Kinds[WHEEL].Start && rules.Kinds[WHEEL].Start > 0);
+	const int TECH = 100, BOLTS = 3000; // given to them, as they start with too little to try things with
+	Task<HttpResponseMessage> Fund(HttpClient whose) => whose.PostAsJsonAsync("/me/give", new { request = Guid.NewGuid(), points = new[] { TECH, 0, 0, 0, 0 }, bolts = BOLTS });
+	await Fund(me);
 	var once = Guid.NewGuid();
 	await Print(me, WHEEL, 3, once);
 	await Print(me, WHEEL, 3, once);
 	has = await Mine(me);
-	Is("asking twice prints once", Many(has, WHEEL) == rules.Kinds[WHEEL].Start + 3 && Bolts(has) == rules.StartBolts - 3 * rules.Kinds[WHEEL].Bolts);
+	Is("asking twice prints once", Many(has, WHEEL) == rules.Kinds[WHEEL].Start + 3 && Bolts(has) == rules.StartBolts + BOLTS - 3 * rules.Kinds[WHEEL].Bolts);
 	Is("but not for something else", (await Print(me, HOVER, 3, once)).StatusCode == HttpStatusCode.Conflict);
 	Is("they can't print without a blueprint", (await Print(me, PLASMA, 1)).StatusCode == HttpStatusCode.Conflict);
 	Is("or what never runs out", (await Print(me, 1, 1)).StatusCode == HttpStatusCode.Conflict);
@@ -140,7 +143,7 @@ async Task Everything(Settings settings, PretendSteam steam, Store store) {
 	Is("or what there isn't", (await Print(me, 77, 1)).StatusCode == HttpStatusCode.Conflict);
 	await Unlock(me, PLASMA);
 	has = await Mine(me);
-	Is("unlocking takes tech points", Tech(has, 1) == rules.StartTech - rules.Kinds[PLASMA].Tech && has.GetProperty("known").EnumerateArray().Any(one => one.GetInt32() == PLASMA));
+	Is("unlocking takes tech points", Tech(has, 1) == rules.StartTech + TECH - rules.Kinds[PLASMA].Tech && has.GetProperty("known").EnumerateArray().Any(one => one.GetInt32() == PLASMA));
 	Is("once", (await Unlock(me, PLASMA)).StatusCode == HttpStatusCode.Conflict);
 	Is("not without what's before it", (await Unlock(me, 200 + WHEEL)).StatusCode == HttpStatusCode.Conflict);
 	Is("or without that tier's points", (await Unlock(me, 100 + WHEEL)).StatusCode == HttpStatusCode.Conflict);
@@ -148,11 +151,12 @@ async Task Everything(Settings settings, PretendSteam steam, Store store) {
 	Is("nothing refused was charged for", Bolts(await Mine(me)) == Bolts(has) - rules.Kinds[PLASMA].Bolts);
 
 	var other = As(await Be(2));
+	await Fund(other);
 	var cost = rules.Kinds[HOVER].Bolts;
-	var most = rules.StartBolts / cost;
+	var most = (rules.StartBolts + BOLTS) / cost;
 	var rush = await Task.WhenAll(Enumerable.Range(0, most + 10).Select(_ => Print(other, HOVER, 1)));
 	has = await Mine(other);
-	Is("a rush can't spend the same bolts twice", rush.Count(one => one.IsSuccessStatusCode) == most && Bolts(has) == rules.StartBolts - most * cost && Many(has, HOVER) == rules.Kinds[HOVER].Start + most);
+	Is("a rush can't spend the same bolts twice", rush.Count(one => one.IsSuccessStatusCode) == most && Bolts(has) == rules.StartBolts + BOLTS - most * cost && Many(has, HOVER) == rules.Kinds[HOVER].Start + most);
 	Is("and nobody else is charged", Many(await Mine(me), HOVER) == rules.Kinds[HOVER].Start);
 	Is("names are kept", (await (await me.PostAsJsonAsync("/me/name", new { name = " Zoë\n " })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("name").GetString() == "Zoë");
 	Is("if they fit", (await me.PostAsJsonAsync("/me/name", new { name = new string('a', 33) })).StatusCode == HttpStatusCode.Conflict && (await me.PostAsJsonAsync("/me/name", new { name = " " })).StatusCode == HttpStatusCode.Conflict);

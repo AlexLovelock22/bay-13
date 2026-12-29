@@ -5,6 +5,7 @@ extends RefCounted
 
 const SLOTS := 40
 const NAME_LENGTH := 24
+const STARTER := "res://robots/starter.json" # what everyone has in their garage to begin with. Enough parts for it come with it (RCStash.TREE)
 const OLD := "user://robot.json" # the only robot there was, before garages. It's copied in and left where it is
 
 static var changes := 0 ## Goes up whenever a robot's saved or deleted, for whoever keeps them anywhere else (build/account.gd).
@@ -76,6 +77,14 @@ static func _add(named: String, parts: Array, after := "") -> String:
 
 static func add_empty() -> String:
 	return add(_free_name(), _empty())
+
+## The robot everyone starts with, as it was: the one that's still here, or a new one. "" if there's no room for it.
+static func starter() -> String:
+	var parts := _starter()
+	for key in keys():
+		if parts_of(key) == parts:
+			return key
+	return add(_free_name("Starter", false), parts)
 
 static func copy(key: String) -> String:
 	return add(_free_name(name_of(key).left(NAME_LENGTH - 8) + " copy", false), parts_of(key), key)
@@ -151,6 +160,9 @@ static func arrange(order: Array) -> void:
 static func _folder() -> String:
 	return RCPlayer.folder() + "garage/"
 
+static func _starter() -> Array:
+	return _read(STARTER).get("parts", _empty())
+
 static func _empty() -> Array:
 	var design := RCDesign.new()
 	design.reset()
@@ -191,7 +203,10 @@ static func _load() -> void:
 			_names[key] = str(_read(path(key)).get("name", key)).left(NAME_LENGTH)
 	if _order.is_empty():
 		var old := _read(OLD) if not RCPlayer.is_signed_in() else {}
-		_add("Robot 1", old.parts if old.get("parts") is Array else _empty())
+		if old.get("parts") is Array:
+			_add("Robot 1", old.parts)
+		else:
+			_add("Starter", _starter())
 	if _order.is_empty(): # it can't be saved, but it can still be built
 		_order.append("robot-1")
 		_names["robot-1"] = "Robot 1"

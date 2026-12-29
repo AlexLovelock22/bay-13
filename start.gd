@@ -29,6 +29,7 @@ func _go_in() -> void:
 	var bay: Node = load(BAY).instantiate()
 	get_tree().root.add_child(bay)
 	get_tree().current_scene = bay
+	await bay.get_node("Builder")._hud.inventory.take_pictures()
 	queue_free()
 
 # Playing from Godot's editor brings up this computer's database, accounts and match server (tools/dev.ps1) in a window of their own, down on the

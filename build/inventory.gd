@@ -2,6 +2,9 @@ class_name RCInventory
 extends Control
 ## The parts you can build with, on the whole screen under the bar along the top. Q opens and closes it; clicking a part takes it and goes back to building.
 
+const OUT := 0.14 ## Seconds for its pieces to slide off.
+const LIGHT := 0.62 # how bright the bay is behind it
+const DIM := 0.2 # and for a moment between this and the Forge
 const Part = RCGrid.Part
 const ROD := "Very light, and only its two ends take other parts. Look anywhere along it to build on from its free end. Easy to break, and whatever it alone was holding falls off."
 const THRUSTER := "Pushes the way it points, so turn it before you place it ({turn}). Forward ones fire on {ahead}, backward ones on {back}, upward ones on {higher}. One off to a side turns the robot, and helps it steer. Heavy robots need more of them."
@@ -65,6 +68,8 @@ var _endless := false
 var _counts := {} # part -> how many are on the robot
 var _cpu := 0
 var _open := false
+var follows := false ## It's opening in place of the Forge or the like, so what's behind it is out of focus already.
+var _gone := false # its pieces have slid off already, before it closes
 var _reading: Tween
 
 static func _text(size_: int, color: Color) -> Label:
@@ -115,6 +120,15 @@ func icon(kind: int) -> Texture2D:
 		_icons[part] = ImageTexture.new()
 		take(room, _icons[part])
 	return _icons[part]
+
+## Takes them all, a few to a frame, while the curtain's up: taking them as a menu opens makes it stutter.
+func take_pictures() -> void:
+	var kinds: Array = _shelf.tiles.keys()
+	for i in kinds.size():
+		_shelf.tiles[kinds[i]].show_picture(icon(kinds[i]))
+		if i % 8 == 7:
+			await get_tree().process_frame
+	await get_tree().process_frame
 
 ## Somewhere to take a picture of whatever's put in it: lamps and a camera, looking from that way and this many times its size off.
 static func studio(size_: Vector2i, bounds: AABB, from: Vector3, away: float) -> SubViewport:
@@ -336,7 +350,13 @@ func open(held: int, design: RCDesign, endless := false) -> void:
 	_describe(held)
 	_centre()
 	_arrive()
-	_fade(1.0, 0.2)
+	_gone = false
+	if follows:
+		_shade.modulate.a = 1.0
+		dim(_shade, DIM, LIGHT, 0.25)
+	else:
+		_fade(1.0, 0.2)
+	follows = false
 
 func _set_tiles() -> void:
 	for kind: int in _shelf.tiles:
@@ -354,7 +374,7 @@ func close() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	_sure.hide()
 	_fade(0.0, 0.14)
-	if _panel.visible and is_visible_in_tree():
+	if _panel.visible and is_visible_in_tree() and not _gone:
 		_leave(hide)
 	else:
 		hide()
@@ -365,7 +385,7 @@ func _fade(to: float, seconds: float) -> void:
 ## The bay behind it is out of focus, except while it asks about deleting the robot that's there.
 func _see_robot(on: bool) -> void:
 	_shade.material.set_shader_parameter("blur", 0.0 if on else 4.0)
-	_shade.material.set_shader_parameter("light", 0.5 if on else 0.62)
+	_shade.material.set_shader_parameter("light", 0.5 if on else LIGHT)
 
 # Each piece comes in from its own edge of the screen, as home's do, and goes back to it.
 func _pieces() -> Array:
@@ -388,13 +408,27 @@ static func bring_in(pieces_: Array) -> void:
 		late += 0.03
 
 func _leave(then: Callable) -> void:
+	send_out(_pieces())
+	_foot.get_meta("moving").chain().tween_callback(then)
+
+## And back off again.
+static func send_out(pieces_: Array) -> void:
 	RCSound.menu("close")
-	for piece: Array in _pieces():
+	for piece: Array in pieces_:
+		RCUi.loosen(piece[0])
 		var going := RCUi.move(piece[0], Tween.TRANS_CUBIC, Tween.EASE_IN)
-		going.tween_property(piece[0], "offset_transform_position", piece[1], 0.14)
-		going.tween_property(piece[0], "modulate:a", 0.0, 0.14)
-		if piece[0] == _foot:
-			going.chain().tween_callback(then)
+		going.tween_property(piece[0], "offset_transform_position", piece[1], OUT)
+		going.tween_property(piece[0], "modulate:a", 0.0, OUT)
+
+## What's behind goes darker while one of these takes another's place, as the camera isn't in the same place for both.
+static func dim(shade: ColorRect, from: float, to: float, seconds: float) -> void:
+	RCUi.move(shade, Tween.TRANS_SINE).tween_method(func(light: float) -> void: shade.material.set_shader_parameter("light", light), from, to, seconds)
+
+## The first half of going from here to the Forge or the like. It's still open till that takes over.
+func clear_off() -> void:
+	_gone = true
+	send_out(_pieces())
+	dim(_shade, LIGHT, DIM, OUT)
 
 func _foot_button(named: String, pressed: Callable) -> Button:
 	var edge := MarginContainer.new() # clear of the edge of the screen

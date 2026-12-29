@@ -55,15 +55,23 @@ func _draw() -> void:
 		return
 	var color := RCTiers.colour(tier)
 	_draw_bay(color, Vector2(RCGarageMenu.PICTURE) * (floor_ - 8.0) / RCGarageMenu.PICTURE.y)
-	draw_string(RCUi.spaced(700), _spot(11, 24), "T%d" % tier if picture else "", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, color.lightened(0.15))
+
+func _draw_front() -> void:
+	if fresh:
+		return
+	var wide := size.x - LEAN
+	var floor_ := size.y - PLATE
+	var color := RCTiers.colour(tier)
+	_draw_foot(color)
+	_front.draw_string(RCUi.spaced(700), _spot(11, 24), "T%d" % tier if picture else "", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, color.lightened(0.15))
 	if does:
-		draw_texture_rect(does, Rect2(_spot(wide - 31, 9), Vector2(20, 20)), false, RCUi.CYAN)
+		_front.draw_texture_rect(does, Rect2(_spot(wide - 31, 9), Vector2(20, 20)), false, RCUi.CYAN)
 	var said := TextLine.new()
 	said.add_string(named, RCUi.font(700), 15)
 	said.width = wide - 48.0
 	said.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	said.draw(get_canvas_item(), Vector2(14, floor_ + (PLATE - said.get_size().y) / 2.0 - 0.5), Color(0.80, 0.84, 0.87).lerp(Color.WHITE, maxf(_lit, _over)))
-	draw_string(RCUi.font(700), Vector2(12, floor_ + 17), "%02d" % number, HORIZONTAL_ALIGNMENT_RIGHT, wide - 18.0, 13, Color(0.68, 0.73, 0.77, 0.75))
+	said.draw(_front.get_canvas_item(), Vector2(14, floor_ + (PLATE - said.get_size().y) / 2.0 - 0.5), Color(0.80, 0.84, 0.87).lerp(Color.WHITE, maxf(_lit, _over)))
+	_front.draw_string(RCUi.font(700), Vector2(12, floor_ + 17), "%02d" % number, HORIZONTAL_ALIGNMENT_RIGHT, wide - 18.0, 13, Color(0.68, 0.73, 0.77, 0.75))
 	_draw_edge(color)
 
 ## An empty bay.

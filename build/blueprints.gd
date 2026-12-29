@@ -5,6 +5,7 @@ extends Control
 ## real part. Drag to look round it, wheel to go closer. Each part's tiers branch outwards from it, or with the
 ## compact tree (a setting) they're lights over its name, and are unlocked one after another from the panel.
 
+signal started_over ## They want to: the garage does it (build/garage_menu.gd).
 signal go(tab: String, part: int)
 
 var earns := 1: ## Which tier of tech points their robot would earn.
@@ -57,6 +58,7 @@ const WIDE := 372.0 # what's in the housing down the side
 const PAPER := Color(0.024, 0.046, 0.060)
 const FILLING := 1.15 # seconds for one to fill in
 const AT_ONCE := 8 # boxes drawn again in one frame
+const COMING_IN := 16 # and as it opens
 const GREY := Color(0.36, 0.47, 0.54)
 
 var _full := true # every tier has a box, or only every part
@@ -186,11 +188,12 @@ func _add_part(part: int, shape: Material) -> void:
 	tilt.add_child(turn)
 	_metal.add_child(tilt)
 	turn.rotation.y = deg_to_rad(38.0)
-	var one := { turn = turn, metal = Node3D.new(), lines = Node3D.new(), moving = null, state = RCStash.state(part), fill = -1.0, flash = 0.0, drawn = maxf(_drawn, 0.1), back = Node2D.new(), top = Node2D.new() }
+	var one := { turn = turn, metal = Node3D.new(), lines = Node3D.new(), moving = null, state = RCStash.state(part), fill = -1.0, flash = 0.0, says = [], drawn = maxf(_drawn, 0.1), back = Node2D.new(), top = Node2D.new() }
 	for layer: Array in [[_box_layer, one.back, _draw_box], [_top_layer, one.top, _draw_plate]]:
 		layer[0].add_child(layer[1])
 		layer[1].draw.connect(layer[2].bind(part))
 		layer[1].position = _spots[part] - Vector2.ONE * BOX / 2.0
+		layer[1].hide() # till it's its turn to be drawn (_slide)
 	_size_box(one)
 	for kind: Array in [[one.metal, 1], [one.lines, 2]]:
 		var bounds := RCInventory.pieces(part, kind[0])
@@ -211,8 +214,16 @@ func _add_part(part: int, shape: Material) -> void:
 	_parts[part] = one
 	_show_state(part)
 
+## Whatever its box goes by, other than how it's lit.
+func _what_it_says(part: int) -> Array:
+	var says := [RCStash.many(part), RCStash.is_endless(part)]
+	for tier in range(1, RCTiers.COUNT + 1):
+		says.append(RCStash.state(RCTiers.at(RCTiers.part_of(part), tier)) if RCTiers.at(RCTiers.part_of(part), tier) >= 0 else -1)
+	return says
+
 func _show_state(part: int) -> void:
 	var one: Dictionary = _parts[part]
+	one.says = _what_it_says(part)
 	one.state = RCStash.state(part)
 	var known: bool = one.state in [RCStash.MADE, RCStash.KNOWN]
 	one.metal.visible = known
@@ -270,7 +281,7 @@ func _make_panel() -> void:
 	_points.mouse_filter = MOUSE_FILTER_IGNORE
 	_points.draw.connect(_draw_points)
 	add_child(_foot)
-	RCForge.make_foot(_foot, _test, func() -> void: go.emit("garage", -1))
+	RCForge.make_foot(_foot, _test, func() -> void: go.emit("garage", -1), started_over.emit)
 
 # --- Coming and going ---
 
@@ -278,6 +289,9 @@ func open(part := -1) -> void:
 	_version = -1
 	if part >= 0:
 		_chosen = part
+	for one: Dictionary in _parts.values(): # anything that's shown is drawn again, and all of them in one frame can be felt
+		one.back.hide()
+		one.top.hide()
 	show()
 	_place()
 	_zoom = _zoom_to * 1.55
@@ -292,8 +306,9 @@ func close() -> void:
 	_hold.let_go()
 	_dragging = false
 	for part: int in _parts: # whatever was filling in is done
-		_parts[part].fill = -1.0
-		_show_state(part)
+		if _parts[part].fill >= 0.0:
+			_parts[part].fill = -1.0
+			_show_state(part)
 	for studio: SubViewport in [_metal, _shapes]:
 		studio.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	hide()
@@ -349,11 +364,13 @@ func _slide() -> void:
 		_drawn = now
 		_wire_layer.queue_redraw()
 		_cables_in = 0.0
-	var left := AT_ONCE
+	var left := COMING_IN if _parts.values().any(func(one: Dictionary) -> bool: return not one.back.visible) else AT_ONCE
 	for part: int in _parts:
 		var one: Dictionary = _parts[part]
-		if one.drawn != _drawn and left > 0:
+		if (one.drawn != _drawn or not one.back.visible) and left > 0:
 			left -= 1
+			one.back.show()
+			one.top.show()
 			one.drawn = _drawn
 			_redraw(one)
 			_size_box(one)
@@ -511,7 +528,8 @@ func _process(delta: float) -> void:
 		_version = RCStash.version
 		for part: int in _parts:
 			var was: int = _parts[part].state
-			_show_state(part)
+			if _parts[part].says != _what_it_says(part): # drawing them all at once is slow
+				_show_state(part)
 			if was == RCStash.SHUT and _parts[part].state == RCStash.OPEN:
 				_parts[part].flash = 1.0
 		_tell()

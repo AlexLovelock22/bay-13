@@ -100,7 +100,7 @@ func _make_steps() -> void:
 			done = func() -> bool: return _can_unlock and RCStash.is_known(_part) and _garage._blueprints._parts[_part].fill < 0.0 },
 		{ title = "TAKE IT TO THE FORGE", page = "blueprints", side = "left", keys = ["forge"], hints = [[["forge"], "Forge"]],
 			at = func() -> Dictionary: return { use = [_rect(_garage._blueprints._next), _tab("forge")] },
-			says = func() -> String: return "It's yours for good now, but you don't have any yet. The Forge prints them.",
+			says = func() -> String: return "You have %d. The Forge prints more." % RCStash.many(_part) if RCStash.many(_part) else "It's yours for good now, but you don't have any yet. The Forge prints them.",
 			done = func() -> bool: return _garage._page == "forge" },
 		{ title = "PRINT SOME", page = "forge", side = "left", at = _at_forge,
 			begin = func() -> void:

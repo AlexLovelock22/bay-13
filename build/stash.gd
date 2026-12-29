@@ -10,14 +10,14 @@ extends RefCounted
 
 const Part = RCGrid.Part
 enum { MADE, KNOWN, OPEN, SHUT } ## They have some; they have its blueprint but none; its blueprint could be unlocked; something else comes first.
-## Part -> what it comes after, what its blueprint costs in tech points, what each one costs in bolts, and how many everyone starts with.
+## Part -> what it comes after, what its blueprint costs in tech points, what each one costs in bolts, and how many everyone starts with: what RCGarage.STARTER needs, and no more.
 const TREE := {
 	Part.PILOT: [-1, 0, 0, 0],
 	Part.CUBE: [Part.PILOT, 0, 0, 0], Part.WEDGE: [Part.CUBE, 0, 0, 0], Part.CORNER: [Part.WEDGE, 0, 0, 0], Part.INNER_CORNER: [Part.WEDGE, 0, 0, 0], Part.PLATE: [Part.CORNER, 16, 300, 0],
 	Part.ROD_2: [Part.CUBE, 4, 20, 0], Part.ROD_3: [Part.ROD_2, 6, 30, 0], Part.ROD_4: [Part.ROD_3, 8, 40, 0], Part.ROD_ELBOW: [Part.ROD_2, 8, 50, 0],
-	Part.WHEEL: [Part.PILOT, 0, 120, 4], Part.LEG: [Part.WHEEL, 20, 420, 0],
-	Part.HOVER: [Part.PILOT, 0, 160, 4], Part.MINI_THRUSTER: [Part.HOVER, 12, 180, 0], Part.THRUSTER: [Part.MINI_THRUSTER, 18, 380, 0],
-	Part.LASER: [Part.PILOT, 0, 220, 2], Part.PLASMA: [Part.LASER, 16, 380, 0], Part.RAIL: [Part.PLASMA, 24, 520, 0],
+	Part.WHEEL: [Part.PILOT, 0, 120, 8], Part.LEG: [Part.WHEEL, 20, 420, 0],
+	Part.HOVER: [Part.PILOT, 0, 160, 0], Part.MINI_THRUSTER: [Part.HOVER, 12, 180, 0], Part.THRUSTER: [Part.MINI_THRUSTER, 18, 380, 0],
+	Part.LASER: [Part.PILOT, 0, 220, 6], Part.PLASMA: [Part.LASER, 16, 380, 0], Part.RAIL: [Part.PLASMA, 24, 520, 0],
 	Part.NANO: [Part.LASER, 16, 360, 0],
 	Part.TESLA: [Part.LASER, 16, 400, 0],
 }
@@ -27,8 +27,8 @@ const BOLT_STEPS: Array[float] = [1.0, 1.5, 2.5, 4.0, 6.0]
 const FIRST := { Part.CUBE: 8, Part.WEDGE: 4, Part.CORNER: 4, Part.INNER_CORNER: 4, Part.WHEEL: 12, Part.HOVER: 14, Part.LASER: 14 }
 const BACK := 0.5 # how much of what a part cost comes back for scrapping it
 const MOST := 999
-const START_TECH := 60 # tier 1 ones
-const START_BOLTS := 3000
+const START_TECH := 0 # tier 1 ones
+const START_BOLTS := 300
 
 static var tech := PackedInt32Array([START_TECH, 0, 0, 0, 0]) # tech points, tier 1's first
 static var bolts := START_BOLTS
@@ -136,12 +136,15 @@ static func give(more_tech: PackedInt32Array, more_bolts: int) -> void:
 	points.resize(tech.size())
 	_do({ what = "give", points = points.map(func(more: Variant) -> int: return int(more) if more else 0), bolts = more_bolts })
 
-## For testing: the points and bolts everyone starts with, but no blueprints or parts at all, not even the ones on their robots.
+## For testing: the points, bolts and parts everyone starts with, and nothing else. Their robots stay, but mostly without the parts they need.
 static func start_over() -> void:
 	tech = PackedInt32Array([START_TECH, 0, 0, 0, 0])
 	bolts = START_BOLTS
 	_known.clear()
 	_own.clear()
+	for part: int in TREE:
+		if RCTiers.exists(part):
+			_own[part] = TREE[part][3]
 	_loaded = true
 	count_needs()
 	_do(_all("reset"))

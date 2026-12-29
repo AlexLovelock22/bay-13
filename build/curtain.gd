@@ -124,7 +124,7 @@ func _run() -> void:
 	for piece: String in _work:
 		_doing = piece
 		await get_tree().process_frame # so it's on the screen first
-		_work[piece].call()
+		await _work[piece].call() # some of it takes a few frames
 		await get_tree().process_frame
 	_doing = "Light and shadow"
 	_aim = 1.0

@@ -15,6 +15,8 @@ var _root := Control.new()
 var _bar := RCTopBar.new()
 var _over_parts := RCTopBar.new() # the same again over the inventory, which is in the bay and not in here
 var _to_parts := false # on the way from here to the inventory
+var _swap := Callable() # between the inventory and a page: what to do once the one that's going has slid off
+var _swap_in := 0.0
 var _bar_stays := false # they came from there, so the bar's up already
 var _forge: RCForge
 var _blueprints := RCBlueprints.new()
@@ -113,13 +115,14 @@ func _make_pages() -> void:
 	for page: Control in [_forge, _blueprints]:
 		_root.add_child(page)
 		page.go.connect(show_page)
+		page.started_over.connect(_start_over)
 	_forge.scrapped.connect(_builder.forget_undone)
 
 func _page_now() -> Control:
 	return { forge = _forge, blueprints = _blueprints }.get(_page)
 
 ## Goes to the garage, the forge or the blueprints, and to a part there if one's given.
-func show_page(to: String, part := -1) -> void:
+func show_page(to: String, part := -1, follows := false) -> void:
 	if to == _page:
 		return
 	_name.release_focus()
@@ -130,7 +133,9 @@ func show_page(to: String, part := -1) -> void:
 	_bar.here = to
 	for piece: Control in [_info, _low]:
 		piece.visible = to == "garage"
-	if _page_now():
+	if to == "forge":
+		_forge.open(part, follows)
+	elif _page_now():
 		_page_now().open(part)
 	_save_drawing()
 
@@ -139,6 +144,8 @@ func _save_drawing() -> void:
 	get_viewport().disable_3d = _open and _root.visible and _blueprints.covers()
 
 func _on_tab(tab: String) -> void:
+	if _swap:
+		return
 	match tab:
 		"garage", "forge", "blueprints": show_page(tab)
 		"inventory": _go_inventory()
@@ -151,14 +158,17 @@ func _in_parts() -> bool:
 
 ## From the inventory straight to somewhere else.
 func _leave_parts(tab: String) -> void:
-	if not _in_parts() or _builder.locked:
+	if not _in_parts() or _builder.locked or _swap:
 		return
 	match tab:
-		"garage", "forge", "blueprints":
-			_builder.show_inventory(false, true)
-			_bar_stays = true
-			open(tab != "garage") # the pages hide the bay, so there's no flight to see
-			show_page(tab)
+		"garage":
+			_from_parts(tab)
+		"forge", "blueprints":
+			_over_parts.here = tab
+			_builder._hud.inventory.clear_off()
+			_swap_soon(func() -> void:
+				if _in_parts(): # nothing's closed it meanwhile
+					_from_parts(tab))
 		"battle":
 			_builder.show_inventory(false, true)
 			_lobby.open()
@@ -170,6 +180,27 @@ func _leave_parts(tab: String) -> void:
 		"settings":
 			_builder.show_inventory(false, true)
 			get_parent()._settings.open()
+
+func _from_parts(tab: String) -> void:
+	_builder.show_inventory(false, true)
+	_bar_stays = true
+	_pass_bar(_over_parts, _bar)
+	open(tab != "garage") # the pages hide the bay, so there's no flight to see
+	show_page(tab, -1, true)
+
+func _swap_soon(then: Callable) -> void:
+	_swap = then
+	_swap_in = RCInventory.OUT
+
+## One bar takes over from the other without anyone seeing: it's down already, with its light where the other's was.
+func _pass_bar(from: RCTopBar, to: RCTopBar) -> void:
+	to.catch_up()
+	to._light = from._light
+	to._time = from._time
+	to._warm = from._warm.duplicate()
+	to._drop = from._drop
+	to.coming = 1.0
+	to.show()
 
 func _show_over_parts(delta: float) -> void:
 	var on := _in_parts() or _to_parts
@@ -353,10 +384,22 @@ func _go_build() -> void:
 	_go()
 
 func _go_inventory() -> void:
-	if not _open:
+	if not _open or _swap:
 		return
+	if _page != "forge":
+		_enter_parts()
+		return
+	_bar.here = "inventory"
+	_forge.clear_off()
+	_swap_soon(func() -> void:
+		if _open and _page == "forge": # nothing's closed it meanwhile
+			_enter_parts())
+
+func _enter_parts() -> void:
 	var straight := _page != "garage" # the bay's behind a page, so there's no flight to see
+	_builder._hud.inventory.follows = straight
 	_to_parts = true
+	_pass_bar(_bar, _over_parts)
 	_go(_builder.show_inventory.bind(true))
 	if straight:
 		_land()
@@ -377,6 +420,9 @@ func _is_covered() -> bool:
 
 func _input(event: InputEvent) -> void:
 	var key := event as InputEventKey
+	if _swap and key and not (RCKeys.is_it(key, "hide") or RCKeys.is_it(key, "slim") or RCKeys.is_it(key, "fullscreen")):
+		get_viewport().set_input_as_handled() # it's only a moment
+		return
 	if not is_open() and _in_parts():
 		if not _builder.locked and not _is_covered() and key and key.pressed and not key.echo:
 			for tab: String in ["garage", "forge", "blueprints", "battle"]: # the inventory hears its own key, and the test area its
@@ -463,6 +509,14 @@ func _look_round(event: InputEvent) -> void:
 		_pitch = clampf(_pitch - event.relative.y * 0.16, -80.0, 4.0)
 
 func _process(delta: float) -> void:
+	if _swap:
+		_swap_in -= delta
+		if _swap_in <= 0.0:
+			var swap := _swap
+			_swap = Callable()
+			swap.call()
+			_over_parts.here = "inventory"
+			_bar.here = _page
 	_show_over_parts(delta)
 	if not is_open():
 		if _return and not _drive.active:
@@ -765,6 +819,17 @@ func _on_copy() -> void:
 		_builder.build(made)
 		_fill()
 		_measure()
+
+# For testing: what everyone starts with, and the robot they start with out on the pad. The others stay.
+func _start_over() -> void:
+	_rename()
+	_builder.keep()
+	var made := RCGarage.starter()
+	RCStash.start_over()
+	if made:
+		_builder.build(made)
+	_fill()
+	_measure()
 
 func _on_delete() -> void:
 	_rename()
