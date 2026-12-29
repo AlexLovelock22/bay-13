@@ -331,7 +331,7 @@ class Watcher extends Node:
 		robot.body.max_contacts_reported = 8
 		one.loaded = []
 		robot.guns.hit.connect(func(_destroyed: bool, _shielded: bool) -> void:
-			if one.kind.begins_with("plasma"):
+			if "plasma" in one.kind:
 				volleys[one.kind] = volleys.get(one.kind, Vector3i.ZERO) + Vector3i(0, 0, 1))
 		robot.guns.dealt.connect(func(to: RCRobot, amount: float, _place: Vector3) -> void:
 			harm[one.kind] = harm.get(one.kind, 0.0) + amount / to.full_health()

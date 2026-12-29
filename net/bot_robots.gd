@@ -1,5 +1,5 @@
 class_name RCBotRobots
-## The robots bots have, and which of them each tier's teams are made up of. They all have the same chassis, with seven guns spread out over it:
+## The robots bots have, and which of them each tier's teams are made up of. Tier 1's are ones the player built (BUILT). The rest all have the same chassis, with seven guns spread out over it:
 ## only what guns they are and what moves it differ, so a bot is named for those, as "plasma_wheels". They're built by the players' rules, out of
 ## parts of the match's tier (RCMatch.raised). tools/check_bots.gd says if any of them isn't a robot of its tier any more, or has a part a player
 ## couldn't put there.
@@ -14,11 +14,17 @@ const ACCENTS := { "smg": 5, "plasma": 2, "rail": 8, "healer": 4, "tesla": 6 }
 const PLACES: Array[Vector3i] = [Vector3i(4, -3, 1), Vector3i(4, 3, 1), Vector3i(-4, -3, 1), Vector3i(-4, 3, 1), Vector3i(-7, 0, 4), Vector3i(0, -4, 1), Vector3i(0, 4, 1)]
 ## And rail guns, which need the most room to swing: tier 4's and 5's can't be any nearer to each other than this.
 const RAIL_PLACES: Array[Vector3i] = [Vector3i(5, -3, 1), Vector3i(5, 3, 1), Vector3i(-5, -3, 1), Vector3i(-5, 3, 1), Vector3i(-9, 0, 4), Vector3i(0, -5, 1), Vector3i(0, 5, 1)]
+## Robots the player built for bots to have, saved as they are in a garage. To change one, copy its file from there.
+const BUILT := {
+	"t1_smg_hover": "res://robots/t1_smg_hover.json",
+	"t1_plasma_cruiser": "res://robots/t1_plasma_cruiser.json",
+	"t1_plasma_hover": "res://robots/t1_plasma_hover.json",
+}
 ## A team of six, in the order they're wanted: whichever a team's short of first joins it next, so with players in it there are fewer of the last.
 ## A bigger team goes through them again.
 ## Rail guns start at tier 2, nano healers and legs at 3 and tesla blades at 4.
 const TEAMS := [
-	["plasma_wheels", "smg_hover", "smg_wheels", "plasma_hover", "smg_hover", "smg_wheels"],
+	["t1_smg_hover", "t1_plasma_cruiser", "t1_plasma_hover", "t1_smg_hover", "t1_plasma_cruiser", "t1_plasma_hover"],
 	["smg_hover", "plasma_wheels", "rail_wheels", "smg_wheels", "plasma_hover", "smg_hover"],
 	["smg_hover", "plasma_wheels", "healer_hover", "rail_wheels", "smg_legs", "plasma_legs"],
 	["smg_hover", "plasma_wheels", "healer_hover", "rail_wheels", "tesla_hover", "smg_legs"],
@@ -47,6 +53,10 @@ static func design(named: String, tier: int) -> RCDesign:
 
 ## The same before it's made of that tier's parts, and with every gun it should have.
 static func plan(named: String, tier: int) -> RCDesign:
+	if BUILT.has(named):
+		var built := RCDesign.new()
+		built.from_data(JSON.parse_string(FileAccess.get_file_as_string(BUILT[named])).parts)
+		return built
 	var does := named.get_slice("_", 0)
 	var d := RCDesign.new()
 	d.paint(ACCENTS[does])
