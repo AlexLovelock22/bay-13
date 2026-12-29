@@ -83,10 +83,10 @@ To watch instead of play, type ↑ ↑ ↓ ↓ ← → ← → during a match (`
 robot to the next. V flies free. Everyone's tag shows, on both sides. The same keys give you your robot back. You're not paid for the rest of that round.
 
 Matches pay bolts for each minute played, each kill, damage and healing, and winning. They pay tech points too, to those who see one through: 2 for
-that, 2 more for winning, 1 for each kill and 1 for each whole robot's worth of damage or healing, up to 8 a match (`net/pay.gd`
+that, 2 more for winning, 1 for each kill and 1 for each whole robot's worth of damage or healing, with no limit (`net/pay.gd`
 has the numbers). You have to hurt or heal somebody to be paid. If you leave early you keep what you've earned so far, but there's nothing
 for winning and no tech points. Tech points come in tiers: you're paid the tier of the robot you played as (every part adds
-to its robot's ranking, and `RANKS` and `MARKS` in `build/tiers.gd` say how much and what each tier takes), and a part is unlocked with points of its own tier. The server works it out, and it's kept on the player's own computer.
+to its robot's ranking, and `RANKS` and `MARKS` in `build/tiers.gd` say how much and what each tier takes), and a part is unlocked with points of its own tier or the one below. Each tier pays twice as many as the last. The server works it out, and it's kept on the player's own computer.
 
 PLAY joins our usual server (`USUAL` in `net/link.gd`), unless a `server.cfg` next to the game gives another. Under Advanced you can join any other, or start one on your own computer, which closes by
 itself once everyone has gone; others join with your address and `:8443` after it, if UDP port 8443 is let through to you. `server.bat` runs one on its own.

@@ -1,6 +1,6 @@
 class_name RCStash
 extends RefCounted
-## What a player has: tech points of each tier, and bolts, the blueprints they've unlocked with the first (build/blueprints.gd), each with points of its own tier, and how many of
+## What a player has: tech points of each tier, and bolts, the blueprints they've unlocked with the first (build/blueprints.gd), each with points of its own tier or the one below, and how many of
 ## each part they've printed with the second (build/forge.gd). A robot can have as many of a part on it as they own; the same ones
 ## do for every robot in the garage, as only one goes out at a time. Plain blocks never run out.
 ## Everything here goes by kind: a part and its tier (build/tiers.gd). TREE is each part's first tier. Each tier after that comes after the last.
@@ -21,8 +21,9 @@ const TREE := {
 	Part.NANO: [Part.LASER, 16, 360, 0],
 	Part.TESLA: [Part.LASER, 16, 400, 0],
 }
-## The other tiers' blueprints cost this many times tier 1's, or times FIRST where that's free, and so do the parts themselves.
-const TECH_STEPS: Array[float] = [0.0, 1.0, 2.0, 3.0, 5.0]
+## The other tiers' blueprints cost this many times tier 1's, or times FIRST where that's free, and so do the parts themselves. A match pays twice as many points
+## each tier (RCPay.TECH_GROWS), so a part's a long way off for someone in the tier below it, and half as far once they're in its own.
+const TECH_STEPS: Array[float] = [0.0, 3.0, 8.0, 24.0, 80.0]
 const BOLT_STEPS: Array[float] = [1.0, 1.5, 2.5, 4.0, 6.0]
 const FIRST := { Part.CUBE: 8, Part.WEDGE: 4, Part.CORNER: 4, Part.INNER_CORNER: 4, Part.WHEEL: 12, Part.HOVER: 14, Part.LASER: 14 }
 const BACK := 0.5 # how much of what a part cost comes back for scrapping it
@@ -36,7 +37,8 @@ static var pending: Array[Dictionary] = [] ## What the server hasn't been heard 
 static var version := 0 # goes up whenever any of it changes, for anything that shows it
 static var _known := {} # kinds
 static var _own := {} # kind -> how many
-static var _needs := {}
+static var _needs := {} # kind -> the most of it on any one robot
+static var _uses := {} # kind -> how many are on each robot that has any
 static var _loaded := false
 
 static func after(kind: int) -> int:
@@ -56,9 +58,14 @@ static func points(tier: int) -> int:
 	load_it()
 	return tech[tier - 1]
 
-## Whether they've enough of its tier's to unlock it.
+## What its blueprint would take of the points of the tier below, and of its own. The ones below go first, as there's less they're any good for.
+static func split(kind: int) -> Array[int]:
+	var tier := RCTiers.tier_of(kind)
+	var below := mini(points(tier - 1), tech_cost(kind)) if tier > 1 else 0
+	return [below, tech_cost(kind) - below]
+
 static func can_pay(kind: int) -> bool:
-	return points(RCTiers.tier_of(kind)) >= tech_cost(kind)
+	return points(RCTiers.tier_of(kind)) >= split(kind)[1]
 
 static func bolt_cost(kind: int) -> int:
 	return RCTiers.own(kind, "bolts", roundi(TREE[RCTiers.part_of(kind)][2] * BOLT_STEPS[RCTiers.tier_of(kind) - 1]))
@@ -104,9 +111,17 @@ static func buy(part: int, count: int) -> bool:
 static func worth(part: int, count := 1) -> int:
 	return int(bolt_cost(part) * BACK) * count
 
-## How many no robot in the garage needs. See count_needs().
+## How many aren't on a robot: what's left once the one with most of them has its own. One that's more than one short doesn't count, or
+## however many they printed it'd say there were none till that had enough. See count_needs().
 static func spare(part: int) -> int:
-	return 0 if is_endless(part) else maxi(many(part) - int(_needs.get(part, 0)), 0)
+	if is_endless(part):
+		return 0
+	var there := many(part)
+	var used := 0
+	for uses: int in _uses.get(part, []):
+		if uses <= there + 1:
+			used = maxi(used, mini(uses, there))
+	return there - used
 
 static func scrap(part: int, count: int) -> bool:
 	if count < 1 or count > spare(part):
@@ -117,6 +132,7 @@ static func scrap(part: int, count: int) -> bool:
 ## Looks through the garage for the most of each part there is on any one robot.
 static func count_needs() -> void:
 	_needs = {}
+	_uses = {}
 	for key: String in RCGarage.keys():
 		var here := {}
 		for row: Variant in RCGarage.parts_of(key):
@@ -125,6 +141,7 @@ static func count_needs() -> void:
 				here[kind] = here.get(kind, 0) + 1
 		for part: int in here:
 			_needs[part] = maxi(_needs.get(part, 0), here[part])
+			_uses.get_or_add(part, []).append(here[part])
 
 static func how_many() -> int:
 	return TREE.keys().map(RCTiers.first).filter(is_known).size()
@@ -179,8 +196,11 @@ static func _do(change: Dictionary) -> void:
 static func _apply(change: Dictionary) -> void:
 	match change.what:
 		"unlock":
-			var tier := RCTiers.tier_of(change.kind) - 1
-			tech[tier] = maxi(tech[tier] - tech_cost(change.kind), 0)
+			var tier := RCTiers.tier_of(change.kind)
+			var from := split(change.kind)
+			if tier > 1:
+				tech[tier - 2] -= from[0]
+			tech[tier - 1] = maxi(tech[tier - 1] - from[1], 0)
 			_known[change.kind] = true
 		"print":
 			bolts = maxi(bolts - bolt_cost(change.kind) * change.many, 0)
@@ -257,6 +277,7 @@ static func forget() -> void:
 	_known.clear()
 	_own.clear()
 	_needs.clear()
+	_uses.clear()
 	pending.clear()
 	_loaded = false
 	version += 1

@@ -193,7 +193,7 @@ func _draw_edge(tier: Color) -> void:
 	_front.draw_polyline(edge, Color(0, 0, 0, 0.8).lerp(paint, clampf(lit * 1.2, 0.0, 1.0)), 2.0 + _lit, true)
 
 func _draw_price(y: float, wide: float) -> void:
-	var own := RCStash.many(part)
+	var spare := RCStash.spare(part) # what's on a robot isn't on the shelf
 	var quiet := Color(0.68, 0.73, 0.77)
 	if RCStash.is_endless(part) and RCStash.is_known(part):
 		_front.draw_string(RCUi.font(600), Vector2(14, y + 5), "FREE", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, quiet)
@@ -201,9 +201,9 @@ func _draw_price(y: float, wide: float) -> void:
 	if RCStash.is_known(part):
 		RCCoin.price(_front, RCCoin.BOLTS, RCStash.bolt_cost(part), Vector2(12, y), 15, Color.WHITE if RCStash.bolts >= RCStash.bolt_cost(part) else RCUi.RED)
 	else:
-		_front.draw_string(RCUi.font(600, 88), Vector2(13, y + 5), "LOCKED" if own else "NEEDS BLUEPRINT", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(quiet, 0.8))
-	if own:
-		_front.draw_string(RCUi.font(700), Vector2(12, y + 5), "x%d" % own, HORIZONTAL_ALIGNMENT_RIGHT, wide - 18.0, 13, RCUi.CYAN)
+		_front.draw_string(RCUi.font(600, 88), Vector2(13, y + 5), "LOCKED" if RCStash.many(part) else "NEEDS BLUEPRINT", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(quiet, 0.8))
+	if spare:
+		_front.draw_string(RCUi.font(700), Vector2(12, y + 5), "x%d" % spare, HORIZONTAL_ALIGNMENT_RIGHT, wide - 18.0, 13, RCUi.CYAN)
 
 ## All of it, as it is when it's right down.
 func _draw_shutter() -> void:

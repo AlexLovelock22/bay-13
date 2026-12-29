@@ -93,6 +93,7 @@ var _about := RCUi.text(16, RCInventory.QUIET)
 var _stats := RCUi.text(14, Color.WHITE, 600)
 var _hold := RCHold.new()
 var _next: Button
+var _either := RCUi.text(14, RCInventory.QUIET, 600) # whose points will do
 var _test := HBoxContainer.new()
 var _points := Control.new() # how many tech points there are of each tier
 var _chosen: int = Part.PILOT # its kind: the part and its tier
@@ -216,7 +217,7 @@ func _add_part(part: int, shape: Material) -> void:
 
 ## Whatever its box goes by, other than how it's lit.
 func _what_it_says(part: int) -> Array:
-	var says := [RCStash.many(part), RCStash.is_endless(part)]
+	var says := [RCStash.spare(part), RCStash.is_endless(part)]
 	for tier in range(1, RCTiers.COUNT + 1):
 		says.append(RCStash.state(RCTiers.at(RCTiers.part_of(part), tier)) if RCTiers.at(RCTiers.part_of(part), tier) >= 0 else -1)
 	return says
@@ -276,6 +277,8 @@ func _make_panel() -> void:
 	_next = RCSettings._button(does, "", func() -> void: go.emit("forge", _chosen))
 	_next.add_theme_font_size_override("font_size", 17)
 	RCSettings._paint(_next, true)
+	_either.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rows.add_child(_either)
 	rows.add_child(_points)
 	_points.custom_minimum_size = Vector2(WIDE, 90)
 	_points.mouse_filter = MOUSE_FILTER_IGNORE
@@ -286,6 +289,7 @@ func _make_panel() -> void:
 # --- Coming and going ---
 
 func open(part := -1) -> void:
+	RCStash.count_needs()
 	_version = -1
 	if part >= 0:
 		_chosen = part
@@ -491,12 +495,16 @@ func _tell() -> void:
 	_about.text = RCInventory.about(part)
 	_stats.text = "%d CPU   +%s RANKING   %d HEALTH   %d KG" % [RCTiers.cpu(part), RCTiers.says_rank(RCTiers.rank(part)), roundi(RCTiers.health(part)), RCTiers.mass(part)]
 	_hold.visible = state in [RCStash.OPEN, RCStash.SHUT]
+	var tier := RCTiers.tier_of(part)
+	var from := RCStash.split(part)
+	_hold.tier = tier if from[1] else tier - 1
 	_hold.amount = RCStash.tech_cost(part)
-	_hold.tier = RCTiers.tier_of(part)
 	_hold.enough = state == RCStash.OPEN and RCStash.can_pay(part)
-	_hold.says = "HOLD TO UNLOCK" if _hold.enough else "NOT ENOUGH T%d" % _hold.tier
+	_hold.says = "HOLD TO UNLOCK" if _hold.enough else "NOT ENOUGH POINTS"
 	if state == RCStash.SHUT:
 		_hold.says = "NEEDS " + RCTiers.named(RCStash.after(part)).to_upper()
+	_either.visible = _hold.visible and tier > 1
+	_either.text = "T%d OR T%d POINTS" % [tier - 1, tier]
 	_next.visible = state in [RCStash.KNOWN, RCStash.MADE] and not RCStash.is_endless(part)
 	_next.text = "PRINT IT IN THE FORGE"
 	_points.queue_redraw()
@@ -805,9 +813,10 @@ func _draw_plate(part: int) -> void:
 		var long := RCCoin.price_width(price, big)
 		RCCoin.price(on, RCCoin.TECH, price, Vector2((wide - 9.0) * z - long, middle * z), big, RCUi.AMBER.lightened(0.2) if open else Color(0.50, 0.58, 0.63), 1.0 if open else 0.25, tier)
 	elif one.fill < 0.0 and _full and not RCStash.is_endless(part):
-		var says := "x%d" % RCStash.many(part)
+		var spare := RCStash.spare(part) # what's on a robot doesn't count
+		var says := "x%d" % spare
 		var long := RCUi.font(700).get_string_size(says, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x
-		on.draw_string(RCUi.font(700), Vector2((wide - 9.0) * z - long, middle * z + big * 0.36), says, HORIZONTAL_ALIGNMENT_LEFT, -1, big, RCUi.CYAN if RCStash.many(part) else RCUi.AMBER)
+		on.draw_string(RCUi.font(700), Vector2((wide - 9.0) * z - long, middle * z + big * 0.36), says, HORIZONTAL_ALIGNMENT_LEFT, -1, big, RCUi.CYAN if spare else RCUi.AMBER)
 	if (_full or tier > 1 and not known) and part != Part.PILOT:
 		on.draw_string(RCUi.font(700), Vector2(15.0 * z, middle * z + big * 0.36), "T%d" % tier, HORIZONTAL_ALIGNMENT_LEFT, -1, big, RCTiers.colour(tier).lightened(0.15) if known or open else RCTiers.colour(tier).darkened(0.2))
 	if known and one.fill < 0.0 and not _full and part != Part.PILOT: # its tiers: lit once they're unlocked, and the next one's outlined
@@ -838,7 +847,7 @@ func _draw_plate(part: int) -> void:
 		ring.append(ring[0])
 		on.draw_polyline(ring, Color(RCUi.CYAN if known else RCUi.AMBER, one.flash), 3.0 * z, true)
 
-## How many tech points they have of each tier, in a row of bays. The one that what's chosen costs is lit, and it says which their robot earns.
+## How many tech points they have of each tier, in a row of bays. The two that what's chosen can be paid for with are lit, and it says which their robot earns.
 func _draw_points() -> void:
 	_points.draw_string(RCUi.spaced(700), Vector2(0, 16), "TECH POINTS", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, RCInventory.QUIET)
 	_points.draw_string(RCUi.font(700), Vector2(0, 16), "YOUR ROBOT EARNS T%d" % earns, HORIZONTAL_ALIGNMENT_RIGHT, WIDE, 13, RCUi.AMBER)
@@ -849,7 +858,7 @@ func _draw_points() -> void:
 	for tier in range(1, RCTiers.COUNT + 1):
 		var color := RCTiers.colour(tier)
 		var many := RCStash.points(tier)
-		var chosen := tier == RCTiers.tier_of(_chosen)
+		var chosen := RCTiers.tier_of(_chosen) - tier in [0, 1]
 		var x := wide * (tier - 1)
 		var bay := PackedVector2Array([Vector2(x + lean + 2, top), Vector2(x + wide + lean - 2, top), Vector2(x + wide - 2, top + tall), Vector2(x + 2, top + tall)])
 		_points.draw_polygon(bay, RCTopBar._shade(RCUi.RECESS.darkened(0.35), RCUi.RECESS.lerp(color, 0.32 if chosen else 0.10)))

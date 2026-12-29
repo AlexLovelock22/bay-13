@@ -25,7 +25,7 @@
 			"name": "Cube T2",
 			"tier": 2,
 			"after": 1,
-			"tech": 8,
+			"tech": 24,
 			"bolts": 0,
 			"start": 0
 		},
@@ -33,7 +33,7 @@
 			"name": "Cube T3",
 			"tier": 3,
 			"after": 101,
-			"tech": 16,
+			"tech": 64,
 			"bolts": 0,
 			"start": 0
 		},
@@ -41,7 +41,7 @@
 			"name": "Cube T4",
 			"tier": 4,
 			"after": 201,
-			"tech": 24,
+			"tech": 192,
 			"bolts": 0,
 			"start": 0
 		},
@@ -49,7 +49,7 @@
 			"name": "Cube T5",
 			"tier": 5,
 			"after": 301,
-			"tech": 40,
+			"tech": 640,
 			"bolts": 0,
 			"start": 0
 		},
@@ -65,7 +65,7 @@
 			"name": "Wedge T2",
 			"tier": 2,
 			"after": 6,
-			"tech": 4,
+			"tech": 12,
 			"bolts": 0,
 			"start": 0
 		},
@@ -73,7 +73,7 @@
 			"name": "Wedge T3",
 			"tier": 3,
 			"after": 106,
-			"tech": 8,
+			"tech": 32,
 			"bolts": 0,
 			"start": 0
 		},
@@ -81,7 +81,7 @@
 			"name": "Wedge T4",
 			"tier": 4,
 			"after": 206,
-			"tech": 12,
+			"tech": 96,
 			"bolts": 0,
 			"start": 0
 		},
@@ -89,7 +89,7 @@
 			"name": "Wedge T5",
 			"tier": 5,
 			"after": 306,
-			"tech": 20,
+			"tech": 320,
 			"bolts": 0,
 			"start": 0
 		},
@@ -105,7 +105,7 @@
 			"name": "Corner T2",
 			"tier": 2,
 			"after": 7,
-			"tech": 4,
+			"tech": 12,
 			"bolts": 0,
 			"start": 0
 		},
@@ -113,7 +113,7 @@
 			"name": "Corner T3",
 			"tier": 3,
 			"after": 107,
-			"tech": 8,
+			"tech": 32,
 			"bolts": 0,
 			"start": 0
 		},
@@ -121,7 +121,7 @@
 			"name": "Corner T4",
 			"tier": 4,
 			"after": 207,
-			"tech": 12,
+			"tech": 96,
 			"bolts": 0,
 			"start": 0
 		},
@@ -129,7 +129,7 @@
 			"name": "Corner T5",
 			"tier": 5,
 			"after": 307,
-			"tech": 20,
+			"tech": 320,
 			"bolts": 0,
 			"start": 0
 		},
@@ -145,7 +145,7 @@
 			"name": "Inner Corner T2",
 			"tier": 2,
 			"after": 8,
-			"tech": 4,
+			"tech": 12,
 			"bolts": 0,
 			"start": 0
 		},
@@ -153,7 +153,7 @@
 			"name": "Inner Corner T3",
 			"tier": 3,
 			"after": 108,
-			"tech": 8,
+			"tech": 32,
 			"bolts": 0,
 			"start": 0
 		},
@@ -161,7 +161,7 @@
 			"name": "Inner Corner T4",
 			"tier": 4,
 			"after": 208,
-			"tech": 12,
+			"tech": 96,
 			"bolts": 0,
 			"start": 0
 		},
@@ -169,7 +169,7 @@
 			"name": "Inner Corner T5",
 			"tier": 5,
 			"after": 308,
-			"tech": 20,
+			"tech": 320,
 			"bolts": 0,
 			"start": 0
 		},
@@ -185,7 +185,7 @@
 			"name": "Electroplate T2",
 			"tier": 2,
 			"after": 19,
-			"tech": 16,
+			"tech": 48,
 			"bolts": 450,
 			"start": 0
 		},
@@ -193,7 +193,7 @@
 			"name": "Electroplate T3",
 			"tier": 3,
 			"after": 119,
-			"tech": 32,
+			"tech": 128,
 			"bolts": 750,
 			"start": 0
 		},
@@ -201,7 +201,7 @@
 			"name": "Electroplate T4",
 			"tier": 4,
 			"after": 219,
-			"tech": 48,
+			"tech": 384,
 			"bolts": 1200,
 			"start": 0
 		},
@@ -209,7 +209,7 @@
 			"name": "Electroplate T5",
 			"tier": 5,
 			"after": 319,
-			"tech": 80,
+			"tech": 1280,
 			"bolts": 1800,
 			"start": 0
 		},
@@ -225,7 +225,7 @@
 			"name": "Aerorod 2 T2",
 			"tier": 2,
 			"after": 13,
-			"tech": 4,
+			"tech": 12,
 			"bolts": 30,
 			"start": 0
 		},
@@ -233,7 +233,7 @@
 			"name": "Aerorod 2 T3",
 			"tier": 3,
 			"after": 113,
-			"tech": 8,
+			"tech": 32,
 			"bolts": 50,
 			"start": 0
 		},
@@ -241,7 +241,7 @@
 			"name": "Aerorod 2 T4",
 			"tier": 4,
 			"after": 213,
-			"tech": 12,
+			"tech": 96,
 			"bolts": 80,
 			"start": 0
 		},
@@ -249,7 +249,7 @@
 			"name": "Aerorod 2 T5",
 			"tier": 5,
 			"after": 313,
-			"tech": 20,
+			"tech": 320,
 			"bolts": 120,
 			"start": 0
 		},
@@ -257,7 +257,7 @@
 			"name": "Aerorod 3 T2",
 			"tier": 2,
 			"after": 113,
-			"tech": 6,
+			"tech": 18,
 			"bolts": 45,
 			"start": 0
 		},
@@ -265,7 +265,7 @@
 			"name": "Aerorod 3 T3",
 			"tier": 3,
 			"after": 114,
-			"tech": 12,
+			"tech": 48,
 			"bolts": 75,
 			"start": 0
 		},
@@ -273,7 +273,7 @@
 			"name": "Aerorod 3 T4",
 			"tier": 4,
 			"after": 214,
-			"tech": 18,
+			"tech": 144,
 			"bolts": 120,
 			"start": 0
 		},
@@ -281,7 +281,7 @@
 			"name": "Aerorod 3 T5",
 			"tier": 5,
 			"after": 314,
-			"tech": 30,
+			"tech": 480,
 			"bolts": 180,
 			"start": 0
 		},
@@ -289,7 +289,7 @@
 			"name": "Aerorod 4 T4",
 			"tier": 4,
 			"after": 314,
-			"tech": 24,
+			"tech": 192,
 			"bolts": 160,
 			"start": 0
 		},
@@ -297,7 +297,7 @@
 			"name": "Aerorod 4 T5",
 			"tier": 5,
 			"after": 315,
-			"tech": 40,
+			"tech": 640,
 			"bolts": 240,
 			"start": 0
 		},
@@ -305,7 +305,7 @@
 			"name": "Aerorod Elbow T3",
 			"tier": 3,
 			"after": 213,
-			"tech": 16,
+			"tech": 64,
 			"bolts": 125,
 			"start": 0
 		},
@@ -313,7 +313,7 @@
 			"name": "Aerorod Elbow T4",
 			"tier": 4,
 			"after": 216,
-			"tech": 24,
+			"tech": 192,
 			"bolts": 200,
 			"start": 0
 		},
@@ -321,7 +321,7 @@
 			"name": "Aerorod Elbow T5",
 			"tier": 5,
 			"after": 316,
-			"tech": 40,
+			"tech": 640,
 			"bolts": 300,
 			"start": 0
 		},
@@ -337,7 +337,7 @@
 			"name": "Wheel T2",
 			"tier": 2,
 			"after": 2,
-			"tech": 12,
+			"tech": 36,
 			"bolts": 180,
 			"start": 0
 		},
@@ -345,7 +345,7 @@
 			"name": "Wheel T3",
 			"tier": 3,
 			"after": 102,
-			"tech": 24,
+			"tech": 96,
 			"bolts": 300,
 			"start": 0
 		},
@@ -353,7 +353,7 @@
 			"name": "Wheel T4",
 			"tier": 4,
 			"after": 202,
-			"tech": 36,
+			"tech": 288,
 			"bolts": 480,
 			"start": 0
 		},
@@ -361,7 +361,7 @@
 			"name": "Wheel T5",
 			"tier": 5,
 			"after": 302,
-			"tech": 60,
+			"tech": 960,
 			"bolts": 720,
 			"start": 0
 		},
@@ -369,7 +369,7 @@
 			"name": "Walker Leg T3",
 			"tier": 3,
 			"after": 202,
-			"tech": 40,
+			"tech": 160,
 			"bolts": 1050,
 			"start": 0
 		},
@@ -377,7 +377,7 @@
 			"name": "Walker Leg T4",
 			"tier": 4,
 			"after": 210,
-			"tech": 60,
+			"tech": 480,
 			"bolts": 1680,
 			"start": 0
 		},
@@ -385,7 +385,7 @@
 			"name": "Walker Leg T5",
 			"tier": 5,
 			"after": 310,
-			"tech": 100,
+			"tech": 1600,
 			"bolts": 2520,
 			"start": 0
 		},
@@ -401,7 +401,7 @@
 			"name": "Hoverblade T2",
 			"tier": 2,
 			"after": 3,
-			"tech": 14,
+			"tech": 42,
 			"bolts": 240,
 			"start": 0
 		},
@@ -409,7 +409,7 @@
 			"name": "Hoverblade T3",
 			"tier": 3,
 			"after": 103,
-			"tech": 28,
+			"tech": 112,
 			"bolts": 400,
 			"start": 0
 		},
@@ -417,7 +417,7 @@
 			"name": "Hoverblade T4",
 			"tier": 4,
 			"after": 203,
-			"tech": 42,
+			"tech": 336,
 			"bolts": 640,
 			"start": 0
 		},
@@ -425,7 +425,7 @@
 			"name": "Hoverblade T5",
 			"tier": 5,
 			"after": 303,
-			"tech": 70,
+			"tech": 1120,
 			"bolts": 960,
 			"start": 0
 		},
@@ -441,7 +441,7 @@
 			"name": "Thruster T2",
 			"tier": 2,
 			"after": 12,
-			"tech": 12,
+			"tech": 36,
 			"bolts": 270,
 			"start": 0
 		},
@@ -449,7 +449,7 @@
 			"name": "Thruster T3",
 			"tier": 3,
 			"after": 112,
-			"tech": 24,
+			"tech": 96,
 			"bolts": 450,
 			"start": 0
 		},
@@ -457,7 +457,7 @@
 			"name": "Thruster T4",
 			"tier": 4,
 			"after": 212,
-			"tech": 36,
+			"tech": 288,
 			"bolts": 720,
 			"start": 0
 		},
@@ -465,7 +465,7 @@
 			"name": "Thruster T5",
 			"tier": 5,
 			"after": 312,
-			"tech": 90,
+			"tech": 1440,
 			"bolts": 2280,
 			"start": 0
 		},
@@ -481,7 +481,7 @@
 			"name": "SMG T2",
 			"tier": 2,
 			"after": 4,
-			"tech": 14,
+			"tech": 42,
 			"bolts": 330,
 			"start": 0
 		},
@@ -489,7 +489,7 @@
 			"name": "SMG T3",
 			"tier": 3,
 			"after": 104,
-			"tech": 28,
+			"tech": 112,
 			"bolts": 550,
 			"start": 0
 		},
@@ -497,7 +497,7 @@
 			"name": "SMG T4",
 			"tier": 4,
 			"after": 204,
-			"tech": 42,
+			"tech": 336,
 			"bolts": 880,
 			"start": 0
 		},
@@ -505,7 +505,7 @@
 			"name": "SMG T5",
 			"tier": 5,
 			"after": 304,
-			"tech": 70,
+			"tech": 1120,
 			"bolts": 1320,
 			"start": 0
 		},
@@ -521,7 +521,7 @@
 			"name": "Plasma Cannon T2",
 			"tier": 2,
 			"after": 5,
-			"tech": 16,
+			"tech": 48,
 			"bolts": 570,
 			"start": 0
 		},
@@ -529,7 +529,7 @@
 			"name": "Plasma Cannon T3",
 			"tier": 3,
 			"after": 105,
-			"tech": 32,
+			"tech": 128,
 			"bolts": 950,
 			"start": 0
 		},
@@ -537,7 +537,7 @@
 			"name": "Plasma Cannon T4",
 			"tier": 4,
 			"after": 205,
-			"tech": 48,
+			"tech": 384,
 			"bolts": 1520,
 			"start": 0
 		},
@@ -545,7 +545,7 @@
 			"name": "Plasma Cannon T5",
 			"tier": 5,
 			"after": 305,
-			"tech": 80,
+			"tech": 1280,
 			"bolts": 2280,
 			"start": 0
 		},
@@ -553,7 +553,7 @@
 			"name": "Rail Gun T2",
 			"tier": 2,
 			"after": 105,
-			"tech": 24,
+			"tech": 72,
 			"bolts": 780,
 			"start": 0
 		},
@@ -561,7 +561,7 @@
 			"name": "Rail Gun T3",
 			"tier": 3,
 			"after": 109,
-			"tech": 48,
+			"tech": 192,
 			"bolts": 1300,
 			"start": 0
 		},
@@ -569,7 +569,7 @@
 			"name": "Rail Gun T4",
 			"tier": 4,
 			"after": 209,
-			"tech": 72,
+			"tech": 576,
 			"bolts": 2080,
 			"start": 0
 		},
@@ -577,7 +577,7 @@
 			"name": "Rail Gun T5",
 			"tier": 5,
 			"after": 309,
-			"tech": 120,
+			"tech": 1920,
 			"bolts": 3120,
 			"start": 0
 		},
@@ -585,7 +585,7 @@
 			"name": "Nano Healer T3",
 			"tier": 3,
 			"after": 204,
-			"tech": 32,
+			"tech": 128,
 			"bolts": 900,
 			"start": 0
 		},
@@ -593,7 +593,7 @@
 			"name": "Nano Healer T4",
 			"tier": 4,
 			"after": 217,
-			"tech": 48,
+			"tech": 384,
 			"bolts": 1440,
 			"start": 0
 		},
@@ -601,7 +601,7 @@
 			"name": "Nano Healer T5",
 			"tier": 5,
 			"after": 317,
-			"tech": 80,
+			"tech": 1280,
 			"bolts": 2160,
 			"start": 0
 		},
@@ -609,7 +609,7 @@
 			"name": "Tesla Blade T4",
 			"tier": 4,
 			"after": 304,
-			"tech": 48,
+			"tech": 384,
 			"bolts": 1600,
 			"start": 0
 		},
@@ -617,7 +617,7 @@
 			"name": "Tesla Blade T5",
 			"tier": 5,
 			"after": 318,
-			"tech": 80,
+			"tech": 1280,
 			"bolts": 2400,
 			"start": 0
 		}

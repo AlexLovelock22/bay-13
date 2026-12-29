@@ -176,14 +176,19 @@ public sealed class Store(NpgsqlDataSource data, Rules rules) {
 
 	bool IsKnown(Stash of, int kind) => rules.Kinds.TryGetValue(kind, out var about) && (about.Tech == 0 || of.Known.Contains(kind));
 
-	/// Unlocks a blueprint with points of its own tier, as RCStash.learn() does.
-	public Task<Stash> Unlock(long account, Guid request, int kind) => Change(account, request, "unlock", kind, 1, async (on, has, about) => {
+	/// Unlocks a blueprint with points of its own tier and the one below, which go first, as RCStash.learn() does.
+	public Task<Stash> Unlock(long account, Guid request, int kind) => Once(account, request, "unlock", kind, 1, async (on, has) => {
+		if (!rules.Kinds.TryGetValue(kind, out var about)) throw new Trouble("There's no such part");
 		if (IsKnown(has, kind)) throw new Trouble("You have that blueprint already");
 		if (!IsKnown(has, about.After)) throw new Trouble("Something else has to be unlocked first");
-		if (has.Tech[about.Tier - 1] < about.Tech) throw new Trouble("You haven't enough tech points");
-		await Say(on, "update accounts set tech[$2] = tech[$2] - $3 where id = $1", account, about.Tier, about.Tech).ExecuteNonQueryAsync();
+		var tech = has.Tech.ToArray();
+		var below = about.Tier > 1 ? Math.Min(tech[about.Tier - 2], about.Tech) : 0;
+		if (tech[about.Tier - 1] < about.Tech - below) throw new Trouble("You haven't enough tech points");
+		if (below > 0) tech[about.Tier - 2] -= below;
+		tech[about.Tier - 1] -= about.Tech - below;
+		await Say(on, "update accounts set tech = $2 where id = $1", account, tech).ExecuteNonQueryAsync();
 		await Say(on, "insert into blueprints (account, kind) values ($1, $2)", account, kind).ExecuteNonQueryAsync();
-		return (0, about.Tech);
+		return (0, about.Tier, about.Tech, below > 0 ? new { below } : null); // how many weren't its own tier's
 	});
 
 	/// Prints some of a part, as RCStash.buy() does.

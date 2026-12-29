@@ -120,9 +120,9 @@ async Task Everything(Settings settings, PretendSteam steam, Store store) {
 	int Tech(JsonElement of, int tier) => of.GetProperty("tech")[tier - 1].GetInt32();
 	int Many(JsonElement of, int kind) => of.GetProperty("own").TryGetProperty(kind.ToString(), out var many) ? many.GetInt32() : 0;
 	Task<HttpResponseMessage> Print(HttpClient whose, int kind, int many, Guid? request = null) => whose.PostAsJsonAsync("/me/print", new { request = request ?? Guid.NewGuid(), kind, many });
-	Task<HttpResponseMessage> Unlock(HttpClient whose, int kind, Guid? request = null) => whose.PostAsJsonAsync("/me/unlock", new { request = request ?? Guid.NewGuid(), kind });
+	Task<HttpResponseMessage> Unlock(HttpClient whose, int kind) => whose.PostAsJsonAsync("/me/unlock", new { request = Guid.NewGuid(), kind });
 	var rules = new Rules();
-	const int WHEEL = 2, HOVER = 3, PLASMA = 5;
+	const int WHEEL = 2, HOVER = 3, LASER = 4, PLASMA = 5;
 
 	Is("nobody gets in without signing in", (await game.GetAsync("/me")).StatusCode == HttpStatusCode.Unauthorized && (await As(new string('0', 64)).GetAsync("/me")).StatusCode == HttpStatusCode.Unauthorized);
 	var has = await Mine(me);
@@ -146,7 +146,15 @@ async Task Everything(Settings settings, PretendSteam steam, Store store) {
 	Is("unlocking takes tech points", Tech(has, 1) == rules.StartTech + TECH - rules.Kinds[PLASMA].Tech && has.GetProperty("known").EnumerateArray().Any(one => one.GetInt32() == PLASMA));
 	Is("once", (await Unlock(me, PLASMA)).StatusCode == HttpStatusCode.Conflict);
 	Is("not without what's before it", (await Unlock(me, 200 + WHEEL)).StatusCode == HttpStatusCode.Conflict);
-	Is("or without that tier's points", (await Unlock(me, 100 + WHEEL)).StatusCode == HttpStatusCode.Conflict);
+	await Unlock(me, 100 + WHEEL);
+	Is("the tier below's points will do", Tech(await Mine(me), 1) == Tech(has, 1) - rules.Kinds[100 + WHEEL].Tech);
+	Is("but not from further down", (await Unlock(me, 200 + WHEEL)).StatusCode == HttpStatusCode.Conflict);
+	has = await Mine(me);
+	await me.PostAsJsonAsync("/me/give", new { request = Guid.NewGuid(), points = new[] { 0, rules.Kinds[200 + WHEEL].Tech, 0, 0, 0 }, bolts = 0 });
+	await Unlock(me, 100 + HOVER);
+	await Unlock(me, 100 + LASER);
+	var both = await Mine(me);
+	Is("and its own make up the rest", Tech(both, 1) == 0 && Tech(both, 2) == rules.Kinds[200 + WHEEL].Tech - (rules.Kinds[100 + HOVER].Tech + rules.Kinds[100 + LASER].Tech - Tech(has, 1)));
 	Is("then it can be printed", (await Print(me, PLASMA, 1)).IsSuccessStatusCode);
 	Is("nothing refused was charged for", Bolts(await Mine(me)) == Bolts(has) - rules.Kinds[PLASMA].Bolts);
 

@@ -270,7 +270,7 @@ func _tell() -> void:
 	_chip.queue_redraw()
 	_name.text = RCGrid.NAMES[RCTiers.part_of(part)].to_upper()
 	_stats.text = "%d CPU     +%s RANKING     %d HEALTH     %d KG" % [RCTiers.cpu(part), RCTiers.says_rank(RCTiers.rank(part)), roundi(RCTiers.health(part)), RCTiers.mass(part)]
-	_own.text = "NO LIMIT" if endless and known else "%d OWNED" % RCStash.many(part) + ("   %d SPARE" % RCStash.spare(part) if _mode == "scrap" else "")
+	_own.text = "NO LIMIT" if endless and known else "%d SPARE" % RCStash.spare(part) + ("   %d ON YOUR ROBOTS" % (RCStash.many(part) - RCStash.spare(part)) if RCStash.many(part) > RCStash.spare(part) else "")
 	_about.text = RCInventory.about(part)
 	_amount = clampi(_amount, 1, _most())
 	_many.text = str(_amount)

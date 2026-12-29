@@ -34,8 +34,8 @@ Just finished, and the newest things to break:
 - **Robo ranking**, in the same file. Every part adds to it (`RANKS`, in tenths; three times as much each tier) and `MARKS` says what each
   tier takes: 300, 900, 2700, 8100. Keep it so that a robot of only one tier's parts can get into the next tier, but never past it.
   The pilot seat's health goes by the robot's tier, so changing `MARKS` changes that too.
-- **Tech points come in tiers** (`build/stash.gd`, `net/pay.gd`): a match pays the tier of the robot you played as, and a blueprint costs its own
-  tier's. The tree's layout is `BRANCHES` in `build/blueprints.gd`.
+- **Tech points come in tiers** (`build/stash.gd`, `net/pay.gd`): a match pays the tier of the robot you played as, and a blueprint is paid for with
+  its own tier's and the one below's, which go first (`RCStash.split`). Each tier pays twice as many (`TECH_GROWS`), and `TECH_STEPS` is what they cost. The tree's layout is `BRANCHES` in `build/blueprints.gd`.
 - **The tier line** along the bottom while building (`build/rank_bar.gd`), **damage numbers** (`build/damage_numbers.gd`) and the **loading curtain**
   (`build/curtain.gd`).
 - **Matches by tier**: `net/server.gd` has the queues and says who goes where, and each `net/match.gd` is one match, in a world of its own. Bots are
