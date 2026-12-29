@@ -23,6 +23,7 @@ const ROWS := {
 		["fullscreen", "Fullscreen", OFF_ON, false, "Fills the whole screen, and runs a good deal faster than a window. {^fullscreen} does the same."],
 		["vsync", "VSync", OFF_ON, false, "Stops the picture tearing, but holds the frame rate to your monitor's."],
 		["fps_limit", "FPS limit", [["60", 60], ["120", 120], ["144", 144], ["240", 240], ["None", 0]], 0, "Keeps the graphics card cooler and quieter."],
+		["thread", "Draw on its own thread", OFF_ON, true, "Much faster in big fights. It's new, so turn it off if the game crashes or draws things wrong. It changes the next time you start the game."],
 		["fps", "Show FPS", OFF_ON, false, "How many frames a second the game's drawing, in the top left corner."],
 		["scale", "Render resolution", [["50%", 0.5], ["67%", 0.67], ["75%", 0.75], ["85%", 0.85], ["100%", 1.0]], 1.0, "Draws the world smaller and enlarges it. Lower is much faster, and softer. Menus stay sharp."],
 		["ground", "Grass and stones", [["Low", 0], ["Medium", 1], ["High", 2]], 2, "How thick they are on the breaker's yard's ground, and how far off you see them."],
@@ -158,6 +159,13 @@ func _save() -> void:
 	for key: String in _values:
 		file.set_value("graphics", key, _values[key])
 	file.save(FILE)
+	_keep_thread()
+
+# Godot has to know this as it starts, before any of the game runs, so it's kept where project.godot says to look.
+func _keep_thread() -> void:
+	var file := ConfigFile.new()
+	file.set_value("rendering", "driver/threads/thread_model", 2 if value("thread") else 1) # separate, or safe
+	file.save("user://drawing.cfg")
 
 # --- What they do ---
 

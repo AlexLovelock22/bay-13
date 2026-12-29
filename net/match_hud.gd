@@ -20,6 +20,7 @@ const FADE := 0.8 # and fading out
 const BOAST := 2.6 # and who you destroyed
 const START := 0.9 # and the word to go
 const GAIN := 0.9 # seconds the pay so far lights up for when a good bit more comes in
+const LOOK_EVERY := 1.0 / 30.0 # seconds between looking whether what it says has changed
 const BIG := 1.5 # how much bigger the result is than the scores on Tab
 const RESULT_TOP := 186.0 # how far down it starts, under the word
 const FOOT := 980.0 # and what's along the bottom
@@ -51,6 +52,8 @@ var _marks: RCHitMarks
 var _radar: RCRadar
 var map: RCBigMap
 var _tags: RCTags
+var _look_in := 0.0
+var _was_moving := false
 var _shown := [] # what it said when it was last drawn
 
 func _init(client: RCClient) -> void:
@@ -154,8 +157,13 @@ func _process(delta: float) -> void:
 		if _client.mine and _client.mine.robot:
 			_fallen = {}
 	_count_down()
-	# Drawing all this lettering takes longer than moving the robots, so it's only done when it'd look different.
+	# Drawing all this lettering takes longer than moving the robots, so it's only done when it'd look different. Even looking whether it would isn't done every frame.
 	var moving := _is_moving()
+	_look_in -= delta
+	if not moving and not _was_moving and _look_in > 0.0:
+		return
+	_was_moving = moving
+	_look_in = LOOK_EVERY
 	var showing := _showing()
 	showing.append(moving) # so it's drawn once more when it stops
 	if moving or showing != _shown:
@@ -276,6 +284,8 @@ func _draw_earned() -> void:
 ## Who's on each side, best first: their weapon, their name and their kills. Faded while they're destroyed.
 func _draw_lists() -> void:
 	var rows := _client.standings()
+	var words: Array[Array] = [] # written last, all the same kind together, which is far quicker to draw
+	var scores: Array[Array] = []
 	for side in 2:
 		var left := -size.x / 2.0 / _size + LIST.x if side == 0 else size.x / 2.0 / _size - LIST.x - LIST_WIDE
 		var color := OURS if side == 0 else THEIRS
@@ -294,8 +304,10 @@ func _draw_lists() -> void:
 				_strip(Rect2(left + 4, y - 18, LIST_WIDE - 8, ROW - 1), color)
 			var seen := 1.0 if _client.is_alive(row[0]) else 0.35
 			_icon(_client.weapon_of(row[0]), Vector2(left + 20, y - 6), 17, Color(color.lightened(0.35), seen))
-			RCUi.say(self, fitted(row[1], 15, LIST_WIDE - 78), Vector2(left + 36, y), 15, Color(1, 1, 1, seen), HORIZONTAL_ALIGNMENT_LEFT)
-			RCUi.say(self, str(row[3]), Vector2(left + LIST_WIDE - 14, y), 16, Color(1, 1, 1, seen), HORIZONTAL_ALIGNMENT_RIGHT, 700)
+			words.append([fitted(row[1], 15, LIST_WIDE - 78), Vector2(left + 36, y), Color(1, 1, 1, seen)])
+			scores.append([str(row[3]), Vector2(left + LIST_WIDE - 14, y), Color(1, 1, 1, seen)])
+	RCUi.say_all(self, words, 15, HORIZONTAL_ALIGNMENT_LEFT)
+	RCUi.say_all(self, scores, 16, HORIZONTAL_ALIGNMENT_RIGHT, 700)
 
 	var corner := Vector2(-size.x / 2.0 / _size + LIST.x + 2, LIST.y + _list_tall() + 20.0)
 	RCUi.say(self, ("%d FPS    " % Engine.get_frames_per_second() if RCSettings.value("fps") else "") + "%d ms    %s spot    %s scores    %s map    ESC settings" % [_client.ping(), RCKeys.says("spot"), RCKeys.says("scores"), RCKeys.says("map")], corner, 14, Color(PALE, 0.95), HORIZONTAL_ALIGNMENT_LEFT)

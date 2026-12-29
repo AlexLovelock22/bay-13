@@ -204,6 +204,11 @@ func reset(at: Transform3D) -> void:
 
 # --- Walking ---
 
+## Its feet stay as they are for a step.
+func hold() -> void:
+	for leg in legs:
+		leg.was = leg.foot
+
 func step(delta: float, throttle: float, climb: float, state: PhysicsDirectBodyState3D) -> void:
 	var tune := _robot.tune
 	var body := _robot.body

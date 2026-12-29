@@ -25,6 +25,7 @@ class Spell:
 	var stutters := 0
 	var gpu := 0.0
 	var cpu := 0.0
+	var timed := 0 # how many of its frames those two are from
 	var robots := 0
 	var pings := 0.0
 	var pinged := 0
@@ -54,10 +55,12 @@ class Spell:
 		lines += "  Average %d FPS, 1%% low %d, 0.1%% low %d, slowest frame %d ms, %d stutters over %d ms\n" % [
 			frames * 1000.0 / time, low(0.01), low(0.001), worst, stutters, STUTTER]
 		lines += "  Each frame: %.1f ms, of which the main view is %.1f ms on the graphics card and %.1f ms on the processor\n" % [
-			time / frames, gpu / frames, cpu / frames]
+			time / frames, gpu / maxi(timed, 1), cpu / maxi(timed, 1)]
 		if pinged:
 			lines += "  Up to %d robots. Ping %d ms on average, %d at worst\n" % [robots, pings / pinged, worst_ping]
 		return lines
+
+const TIME_EVERY := 0.5 # seconds between asking how long drawing takes
 
 ## Hears every error the game has. They can come from any thread.
 class Ears extends Logger:
@@ -92,6 +95,7 @@ var _asking := -1 # the thread that finds out about the driver, which can take a
 var _last := 0 # microseconds
 var _settling := 4.0
 var _until_look := 0.0
+var _until_time := 0.0
 var _until_save := 5.0
 var _until_check := ABANDONED + 2.0
 
@@ -137,13 +141,21 @@ func _process(_delta: float) -> void:
 	if _settling > 0.0 or not _spell or not get_window().has_focus(): # in the background it's slowed down
 		return
 	_spell.add(ms)
-	var view := get_viewport().get_viewport_rid()
-	_spell.gpu += RenderingServer.viewport_get_measured_render_time_gpu(view)
-	_spell.cpu += RenderingServer.viewport_get_measured_render_time_cpu(view) + RenderingServer.get_frame_setup_time_cpu()
+	_until_time -= ms / 1000.0
+	if _until_time <= 0.0:
+		_until_time = TIME_EVERY
+		_time_drawing()
 	if ms > STUTTER:
 		_bumps.append([ms, Time.get_ticks_msec() / 1000.0, _spell.place])
 		_bumps.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
 		_bumps.resize(mini(_bumps.size(), 15))
+
+# Asking waits for the thread that draws to catch up, so it's not done every frame.
+func _time_drawing() -> void:
+	var view := get_viewport().get_viewport_rid()
+	_spell.gpu += RenderingServer.viewport_get_measured_render_time_gpu(view)
+	_spell.cpu += RenderingServer.viewport_get_measured_render_time_cpu(view) + RenderingServer.get_frame_setup_time_cpu()
+	_spell.timed += 1
 
 func _hear_driver() -> void:
 	if _asking >= 0:

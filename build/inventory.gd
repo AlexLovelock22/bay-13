@@ -176,7 +176,8 @@ static func fit(camera: Camera3D, models: Node3D) -> void:
 
 ## Takes it, once it's been drawn, and clears up.
 static func take(studio: SubViewport, into: ImageTexture) -> void:
-	await RenderingServer.frame_post_draw
+	for i in 2: # by the second, the frame it's in has been sent off to be drawn, and asking for the picture waits for that
+		await studio.get_tree().process_frame
 	var image := studio.get_texture().get_image()
 	if image:
 		into.set_image(image)

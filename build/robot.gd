@@ -17,6 +17,8 @@ const FOLLOW_SPEED := 12.0   # how quickly a drawn wheel follows the ground, and
 const DROOP_SPEED := 6.0
 const FAR := 60.0 # metres: past this, small moving parts of others' robots needn't be moved every frame
 const FAR_GAP := 1.0 / 80.0 # seconds between moving them there: less than a frame of a 60 Hz screen
+const FAR_DRIVE := 1.0 / 40.0 # and between working out what its wheels and blades are doing
+const HIDDEN_DRIVE := 1.0 / 20.0
 const HIDDEN_GAP := 1.0 / 20.0 # and out of view, where only their shadows might show
 const VISUAL_SINK := 0.08
 const FAN_SPEED := 18.85     # rad/s
@@ -149,6 +151,7 @@ var _nano := 0.0 # healing it has had but not used yet
 var _new_legs := false
 var mended: Array[Vector3] = [] # on the robot: the damaged parts that the last heal() made good
 
+var _undriven := 0.0 # seconds since someone else's last moved its wheels and legs (see follow)
 var gap := 0.0 # seconds between moving its small parts and guns: 0 is every frame (see _find_gap)
 var _undrawn := 0.0 # seconds since that was done
 var _turn := 0 # which half of its wheels looks for the ground next (_wheels_follow)
@@ -663,8 +666,16 @@ func follow(delta: float, state: RCState, jumped: bool) -> void:
 		body.transform = state.place
 	body.angular_velocity = state.turning
 	body.linear_velocity = state.moving + state.turning.cross(state.place.basis * centre())
-	if fx.draws:
-		drive(delta, state.throttle, state.steer, state.climb)
+	if not fx.draws:
+		return
+	# It's put where it is above, so this only moves its wheels and legs, and throws up dust. Nobody can tell if that's less often far off.
+	_undriven += delta
+	var wait := 0.0 if jumped or gap <= 0.0 else HIDDEN_DRIVE if gap >= HIDDEN_GAP else 0.0 if legs.legs else FAR_DRIVE
+	if _undriven < wait - 0.001:
+		legs.hold()
+		return
+	drive(_undriven, state.throttle, state.steer, state.climb)
+	_undriven = 0.0
 
 ## The same for a target. One that has settled costs nothing until something comes near or hits it.
 func idle_step(delta: float, throttle: float, near: bool) -> void:

@@ -48,6 +48,9 @@ func _init(client: RCClient) -> void:
 	_lines.draw.connect(_draw_lines)
 	_dots.draw.connect(_draw_dots)
 
+const PLACE_EVERY := 1.0 / 90.0 # seconds between moving what's on it
+var _place_in := 0.0
+
 func _process(delta: float) -> void:
 	visible = _client.arena != null and not _client.over
 	if not visible:
@@ -60,8 +63,10 @@ func _process(delta: float) -> void:
 	for who in all:
 		if _client.spotted.has(who[0]) or _client.watching:
 			_seen[who[0]] = [REMEMBER, who[2].middle()]
+	_place_in -= delta
 	var camera := get_viewport().get_camera_3d()
-	if camera:
+	if camera and _place_in <= 0.0:
+		_place_in = maxf(_place_in + PLACE_EVERY, 0.0)
 		_place(camera, all)
 
 # It asks the world's physics, so it's done in its step.

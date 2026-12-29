@@ -88,9 +88,13 @@ func _init() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and _device:
-		for one: RID in [_shader, _smooth, _sharp]: # the pipeline goes with its shader
-			if one.is_valid():
-				_device.free_rid(one)
+		RenderingServer.call_on_render_thread(RCMotionBlur._let_go.bind(_device, [_shader, _smooth, _sharp])) # the pipeline goes with its shader
+
+# Only the thread that draws can do this, and by then the effect's gone.
+static func _let_go(device: RenderingDevice, all: Array) -> void:
+	for one: RID in all:
+		if one.is_valid():
+			device.free_rid(one)
 
 ## Puts it on a camera, or takes it off. Taking it right off saves what it costs to know how everything's moved.
 static func use(camera: Camera3D, seconds: float) -> void:

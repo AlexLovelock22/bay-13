@@ -98,6 +98,12 @@ Just finished, and the newest things to break:
   gun 5, a leg or a plasma cannon 6, a tesla blade 8. `STEADY` in `build/tiers.gd` is the parts that keep that at every tier: all
   of them. `tools/balance.gd` works out how every gun does against robots of its tier, and puts it in `balance.html`: run it after changing any of this. A plasma shell does `plasma_direct` to the part it strikes and `plasma_damage` to what's round it, and grows as fast.
 
+- **Drawing has its own thread** (`thread_model` in `project.godot`), which took a 10 v 10 from about 200 to 340 FPS. Godot calls it experimental, so there's a switch for it in the settings, kept in
+  `user://drawing.cfg`, and it needs a long test before a release. Asking the RenderingServer for anything waits for that thread, so never do it every frame. Only that thread can free what's
+  made with a RenderingDevice (`call_on_render_thread`). Pictures of parts wait two frames (`RCInventory.take`). Fonts need `generate_mipmaps`, or letters can go missing. Tools that take pictures start with `--render-thread safe`.
+  Other players' robots work out their wheels and legs less often far off or out of view (`follow` in `build/robot.gd`).
+- **Cores** are what parts are printed with. They used to be bolts, and the code, saves and accounts database still call them that: only what players read says cores.
+  Their picture is `build/core.png`, made by `tools/make_core.py`. Tech points' are `build/tech_*.png`, one a tier, made by `tools/make_tech_points.py`.
 - **When a match ends** everyone goes back to their hangar: there's no next round. The result (`net/match_hud.gd`) has a button for it and counts down (`RCServer.RESULT`), and what they were paid is on a
   banner that sweeps across once they're home (`net/match_banner.gd`). A server started from Advanced pays into this computer's accounts if `tools/dev.ps1` is running, by the key it leaves in `builds/dev`.
 - **Accounts** (`accounts/`, in C#): signing in with Steam, and what players have, in PostgreSQL. The game (`build/account.gd`) signs in and keeps robots there as well as on the player's computer, and always goes by the copy on the computer. Unlocking, printing and salvaging happen at once in `build/stash.gd`, which queues them (`pending`) for the server: it has the last word, and what it refuses is undone. The match server asks it who's joining and what they own, and has it pay them (`net/teller.gd`): on a server that knows where it is, nobody plays without signing in. Without one, anyone can, unchecked, and the game banks the pay itself (`_bank` in `net/client.gd`). `tools/check_server.gd` signs in with `--accounts=http://localhost:8480 --stock`. Signed out, there's nobody (`RCPlayer.is_nobody`): nothing's read or saved, the pad's empty, and `build/gate.gd` is all there is. New accounts start afresh: what was on a computer before accounts stays there, unused. Where it is comes from `accounts` in `server.cfg`, or `ACCOUNTS` in `build/player.gd` for the live one, which is empty until there is one: nobody's offered signing in till then, and it all works from the computer's own files. A copy of the project for testing with a `server.cfg` in it needs signing in to as well: leave that out.
@@ -110,12 +116,11 @@ Agreed, but not started. Ask before starting one:
 
 1. Balance, as a step of its own: nobody's played much with T4 and T5 thrusters, teslas and rails since tiers came in, and they're a good deal stronger. Gun fights
    (`tools/gun_fights.py`) from before 29 December 2026 had shots going through robots, so run them again, and `tools/balance.gd`.
-3. Speed. The processor is what holds matches back, not the graphics card. In order: drawing on its own thread (`--render-thread separate`
-   saved 0.5 to 1.4 ms a frame, but `build/report.gd`'s timing calls stall it, and it needs a long test); the robots' driving and aiming code
-   (about 0.7 ms); far mountains (1.3 million triangles, about 0.2 ms). Measure again first. Texture sizes: talk about it before doing any.
-4. Refine Battle Arena: its screens want polish, and the player isn't sure of the towers' models yet. Not for the moment.
-5. Accounts going live: mostly waits on Sconch, who runs the server.
-6. Tech points from things done in battle: which things isn't decided.
+2. More speed, if it's wanted. Fights are held back by the processor: aiming guns (`act` in `build/arena.gd`, about 0.4 ms a frame in a 10 v 10), then robots' small parts, the tags
+   over them and far mountains (1.3 million triangles, about 0.2 ms). Measure again first. Texture sizes: talk about it before doing any.
+3. Refine Battle Arena: its screens want polish, and the player isn't sure of the towers' models yet. Not for the moment.
+4. Accounts going live: mostly waits on Sconch, who runs the server.
+5. Tech points from things done in battle: which things isn't decided.
 
 ## On another computer
 

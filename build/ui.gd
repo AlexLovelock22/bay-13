@@ -22,6 +22,7 @@ static func font(weight := 600, width := 100) -> Font:
 	if not _fonts.has(key):
 		var base := SystemFont.new()
 		base.font_names = ["Bahnschrift", "DIN Alternate"]
+		base.generate_mipmaps = true # which has Godot copy its picture before drawing with it. Otherwise letters go missing, now that drawing has its own thread
 		var made := FontVariation.new()
 		made.base_font = base
 		var axes := TextServerManager.get_primary_interface()
@@ -202,15 +203,33 @@ static func say(on: CanvasItem, what: String, at: Vector2, size: int, color: Col
 	on.draw_string_outline(with, at, what, HORIZONTAL_ALIGNMENT_LEFT, -1, size, clampi(size / 5, 3, 6), Color(0, 0, 0, 0.5 * color.a))
 	on.draw_string(with, at, what, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
 
+## Several at once, all the same size: each [what, where, color].
+static func say_all(on: CanvasItem, all: Array[Array], size: int, side := HORIZONTAL_ALIGNMENT_CENTER, weight := 600, width := 100) -> void:
+	var with := font(weight, width)
+	for one in all:
+		if side != HORIZONTAL_ALIGNMENT_LEFT:
+			one[1].x -= with.get_string_size(one[0], HORIZONTAL_ALIGNMENT_LEFT, -1, size).x * (0.5 if side == HORIZONTAL_ALIGNMENT_CENTER else 1.0)
+		on.draw_string_outline(with, one[1], one[0], HORIZONTAL_ALIGNMENT_LEFT, -1, size, clampi(size / 5, 3, 6), Color(0, 0, 0, 0.5 * one[2].a))
+	for one in all:
+		on.draw_string(with, one[1], one[0], HORIZONTAL_ALIGNMENT_LEFT, -1, size, one[2])
+
 ## The same row of lamps as build/gauge.gd. Backwards fills it from the right.
 static func lamps(on: CanvasItem, rect: Rect2, count: int, share: float, color: Color, backwards := false) -> void:
 	var step := rect.size.x / count
 	var lean := rect.size.y * 0.35
 	var gap := minf(3.0, step * 0.3)
-	for i in count:
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	var corners := PackedInt32Array()
+	for i in count: # all in one go, which is far quicker to draw than one at a time
 		var lit := clampf(share * count - (count - 1 - i if backwards else i), 0.0, 1.0)
 		var a := rect.position + Vector2(i * step, 0)
-		on.draw_colored_polygon(PackedVector2Array([a + Vector2(lean, 0), a + Vector2(lean + step - gap, 0), a + Vector2(step - gap, rect.size.y), a + Vector2(0, rect.size.y)]), Color(0.14, 0.165, 0.19, 0.85 * color.a).lerp(color, lit))
+		var its := Color(0.14, 0.165, 0.19, 0.85 * color.a).lerp(color, lit)
+		for corner: int in [0, 1, 2, 0, 2, 3]:
+			corners.append(points.size() + corner)
+		points.append_array([a + Vector2(lean, 0), a + Vector2(lean + step - gap, 0), a + Vector2(step - gap, rect.size.y), a + Vector2(0, rect.size.y)])
+		colors.append_array([its, its, its, its])
+	RenderingServer.canvas_item_add_triangle_array(on.get_canvas_item(), corners, points, colors)
 
 const CAP_SIZE := 10
 

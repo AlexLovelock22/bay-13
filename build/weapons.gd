@@ -242,7 +242,9 @@ func update(delta: float, controls: RCControls) -> void:
 	_unaimed += delta
 	_untraced += delta
 	var due := firing and _shot_due()
-	if _robot.led and not due and not has_nano() and _unaimed < _robot.gap: # too far off, or out of view, to tell
+	# A healer out of view still can't wait as long: its beams reach robots that aren't.
+	var wait := _robot.gap if not has_nano() else 0.0 if arena.hurts else minf(_robot.gap, RCRobot.FAR_GAP)
+	if _robot.led and not due and _unaimed < wait: # too far off, or out of view, to tell
 		_fire_second_barrels(delta)
 		_fire_late_cannons(delta)
 		if has_rails():
@@ -259,7 +261,7 @@ func update(delta: float, controls: RCControls) -> void:
 		target = seen.get("robot")
 		aim_point = seen.position if seen else view.origin + looking * REACH
 	if has_nano():
-		nano.update(delta, seen, view, aim_point, firing, controls.second)
+		nano.update(since, seen, view, aim_point, firing, controls.second)
 		_robot._draw_weapons()
 		return
 	_robot.aim_all(_robot.weapons, aim_point, since)
