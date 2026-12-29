@@ -16,7 +16,7 @@ var earns := 1: ## Which tier of tech points their robot would earn.
 const Part = RCGrid.Part
 const COMPACT := { # where each is on the compact drawing
 	Part.PILOT: Vector2(0, 0),
-	Part.CUBE: Vector2(0, -290), Part.WEDGE: Vector2(-290, -400), Part.CORNER: Vector2(-600, -400), Part.INNER_CORNER: Vector2(-290, -650),
+	Part.CUBE: Vector2(0, -290), Part.WEDGE: Vector2(-290, -400), Part.CORNER: Vector2(-600, -400), Part.INNER_CORNER: Vector2(-290, -650), Part.PLATE: Vector2(-600, -650),
 	Part.ROD_2: Vector2(290, -400), Part.ROD_3: Vector2(600, -400), Part.ROD_4: Vector2(910, -400), Part.ROD_ELBOW: Vector2(290, -650),
 	Part.WHEEL: Vector2(-350, -70), Part.LEG: Vector2(-670, -70), Part.HOVER: Vector2(-350, 190), Part.MINI_THRUSTER: Vector2(-670, 190),
 	Part.LASER: Vector2(350, 0), Part.PLASMA: Vector2(670, 0), Part.RAIL: Vector2(990, 0),
@@ -31,6 +31,7 @@ const BRANCHES := {
 	Part.WEDGE: [Vector2(-440, -520), Vector2(-715, -605), Vector2(-990, -685), Vector2(-1260, -745), Vector2(-1530, -810)],
 	Part.CORNER: [Vector2(-330, -790), Vector2(-585, -855), Vector2(-835, -930), Vector2(-1085, -1005), Vector2(-1330, -1090)],
 	Part.INNER_CORNER: [Vector2(-730, -380), Vector2(-985, -455), Vector2(-1240, -480), Vector2(-1500, -500), Vector2(-1760, -520)],
+	Part.PLATE: [Vector2(-400, -1080), Vector2(-130, -1080), Vector2(140, -1080), Vector2(410, -1075), Vector2(680, -1060)],
 	Part.ROD_2: [Vector2(170, -420), Vector2(525, -455), Vector2(880, -490), Vector2(1235, -515), Vector2(1590, -540)],
 	Part.ROD_3: [Vector2(440, -690), Vector2(775, -730), Vector2(1115, -765), Vector2(1450, -810)],
 	Part.ROD_4: [Vector2(930, -1000), Vector2(1240, -1080)],

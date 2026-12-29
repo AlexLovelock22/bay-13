@@ -12,12 +12,12 @@ const FASTER := 1.1 # and thrusters push this many times as hard
 ## that much more on top of STRONGER, so what they do in a second still goes up by STRONGER. Tier 5 fires at RCTuning.laser_refire, the slowest.
 const SLOWER := 1.125
 ## An SMG's shot gains more each tier than health does, so most parts take fewer of them the higher the tier. These gain just as much, so they
-## always take the same number from an SMG of their own tier. Up close: a hoverblade, a thruster or the pilot seat 3, a wheel or an SMG 4,
+## always take the same number from an SMG of their own tier. Up close: an electroplate up to 6 (RCElectroplate.HITS), a hoverblade, a thruster or the pilot seat 3, a wheel or an SMG 4,
 ## a nano healer or a rail gun 5, a leg or a plasma cannon 6, and a tesla blade 8.
 ## A cube takes 1.8: what the second shot has left goes on into the parts joined to it.
 const STEADY: Array[int] = [RCGrid.Part.PILOT, RCGrid.Part.WHEEL, RCGrid.Part.HOVER, RCGrid.Part.LEG, RCGrid.Part.LASER, RCGrid.Part.NANO, RCGrid.Part.RAIL,
 	RCGrid.Part.PLASMA, RCGrid.Part.TESLA, RCGrid.Part.MINI_THRUSTER, RCGrid.Part.THRUSTER, RCGrid.Part.CUBE, RCGrid.Part.WEDGE, RCGrid.Part.CORNER, RCGrid.Part.INNER_CORNER,
-	RCGrid.Part.ROD_2, RCGrid.Part.ROD_3, RCGrid.Part.ROD_4, RCGrid.Part.ROD_ELBOW]
+	RCGrid.Part.ROD_2, RCGrid.Part.ROD_3, RCGrid.Part.ROD_4, RCGrid.Part.ROD_ELBOW, RCGrid.Part.PLATE]
 const SHAKIER := 1.33 # and each shot shakes the view this many times as much. Tier 5's is RCWeapons.LASER_SHAKE
 ## Each tier has its colour: white, cyan, pink, red and charcoal. PAINT is what blocks and rods of it are painted, linear, and COLOURS is
 ## what menus say it in, which is lighter for charcoal, to be read on their dark plates.
@@ -88,6 +88,11 @@ static var OWN := {
 		gun = { hinge = Vector3(0, 0.392, -0.112), muzzle = Vector3(0, 0.157, 0.823), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 0.85, body = "Nano3Body", fan = "Nano3Fan", size = 0.85 } },
 	RCGrid.Part.NANO + STEP * 3: { pieces = ["PlasmaBase", "Nano4Turret", "PlasmaMount"], reach = 2.05, ring = 2.35, # the NH-04: tier 5's NH-05 without its feeds
 		gun = { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0, 0.174, 1.034), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 0.85, body = "Nano4Body", fan = "Nano4Fan", size = 0.94 } },
+	RCGrid.Part.PLATE: { pieces = ["Plate1"] }, # the EP-01, a slant (tools/make_plates.py). Their shapes are in RCElectroplate
+	RCGrid.Part.PLATE + STEP: { pieces = ["Plate2"] }, # the EP-02, a curl
+	RCGrid.Part.PLATE + STEP * 2: { pieces = ["Plate3"] }, # the EP-03, an elbow
+	RCGrid.Part.PLATE + STEP * 3: { pieces = ["Plate4"] }, # the EP-04, a taper
+	RCGrid.Part.PLATE + STEP * 4: { pieces = ["Plate5"] }, # the EP-05, a spike
 	RCGrid.Part.MINI_THRUSTER: { pieces = ["Thruster1"], cells = Vector3i(2, 1, 1), # the VT-01 (tools/make_thrusters.py). They push as hard as the T4 one, but for their tier
 		thruster = { nozzle = Vector3(0.000, -0.039, -0.450), hinge = Vector2(0.162, 0.457), flame = Vector3(0.360, 0.360, 0.420), power = 0.36, size = 0.5, model = "Thruster1Nozzle", fin = "Thruster1Fin",
 			solid = [AABB(Vector3(-0.170, -0.180, -0.445), Vector3(0.340, 0.200, 0.620)), AABB(Vector3(-0.090, 0.020, -0.445), Vector3(0.180, 0.125, 0.580)),
@@ -164,7 +169,7 @@ static func colour(tier: int) -> Color:
 const RANKS := { RCGrid.Part.PILOT: 0, RCGrid.Part.CUBE: 3, RCGrid.Part.WEDGE: 3, RCGrid.Part.CORNER: 3, RCGrid.Part.INNER_CORNER: 3,
 	RCGrid.Part.ROD_2: 3, RCGrid.Part.ROD_3: 6, RCGrid.Part.ROD_4: 9, RCGrid.Part.ROD_ELBOW: 9,
 	RCGrid.Part.WHEEL: 80, RCGrid.Part.HOVER: 80, RCGrid.Part.LEG: 120, RCGrid.Part.MINI_THRUSTER: 60, RCGrid.Part.THRUSTER: 160,
-	RCGrid.Part.LASER: 120, RCGrid.Part.PLASMA: 120, RCGrid.Part.RAIL: 240, RCGrid.Part.NANO: 160, RCGrid.Part.TESLA: 200 }
+	RCGrid.Part.LASER: 120, RCGrid.Part.PLASMA: 120, RCGrid.Part.RAIL: 240, RCGrid.Part.NANO: 160, RCGrid.Part.TESLA: 200, RCGrid.Part.PLATE: 60 }
 const RANK_STEP := 3 # each tier of a part gives this many times the last one's
 ## The ranking a robot needs to be tier 2, 3 and so on. Enough tier 1 parts make a tier 2 robot, which is how anyone starts to earn
 ## tier 2 points, but however many there are they can't make a tier 3 one: the most that fit in RCGrid.MAX_CPU come to about 800. As both
@@ -197,7 +202,8 @@ static func says_far(ranking: int, tier := of_rank(ranking)) -> String:
 
 static func health(of_kind: int) -> float:
 	var more := STRONGER * (SLOWER if part_of(of_kind) in STEADY else 1.0)
-	return own(of_kind, "health", RCGrid.HEALTH[part_of(of_kind)] * pow(more, tier_of(of_kind) - 1))
+	var first_ := RCElectroplate.health(tier_of(of_kind)) if part_of(of_kind) == RCGrid.Part.PLATE else float(RCGrid.HEALTH[part_of(of_kind)])
+	return own(of_kind, "health", first_ * pow(more, tier_of(of_kind) - 1))
 
 ## The pilot seat's, in a robot of that ranking. There's only one tier of seat, so it's as strong as the robot's tier, or it'd be the weak spot
 ## of every good one.
@@ -280,6 +286,8 @@ static func better(of_kind: int) -> String:
 	var from := first(head(part))
 	if of_kind == from:
 		return ""
+	if part == RCGrid.Part.PLATE: # its health says little, as guns of other tiers do more or less to it (RCElectroplate.toughness)
+		return "Takes %d shots from an SMG of its own tier, where T%d takes %d. " % [RCElectroplate.HITS[tier_of(of_kind)] + 1, tier_of(from), RCElectroplate.HITS[tier_of(from)] + 1]
 	var says := PackedStringArray(["+%d%% health" % roundi((health(of_kind) / health(from) - 1.0) * 100)])
 	if part == RCGrid.Part.LASER:
 		says.append("+%d%% damage a shot, but %d%% fewer shots" % [roundi((strength(of_kind) / strength(from) - 1.0) * 100), roundi((1.0 - pace(from) / pace(of_kind)) * 100)])

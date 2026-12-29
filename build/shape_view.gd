@@ -123,7 +123,7 @@ static func _add_overlap(through: Dictionary, c: Vector3i, one: PackedInt64Array
 	through[c] = both
 
 static func _mesh_of(block: Block) -> Mesh:
-	var key := RCTiers.shape(block.kind) * 32 + block.rot
+	var key := RCTiers.shape(block.kind) * 64 + block.rot
 	if not _meshes.has(key):
 		_meshes[key] = _build_slope(block) if block.type in RCShapes.SLOPES else _build(RCShapes.of(block))
 	return _meshes[key]

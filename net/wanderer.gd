@@ -941,7 +941,7 @@ func _lobs() -> bool:
 # the middle.
 func _part_of(them: RCRobot, from := Vector3.INF) -> Vector3:
 	if from.is_finite() and (not _aim_at or not them.health.has(_aim_at)) and (_robot.guns.shots() > 0 or _lobs()):
-		var parts := them.health.keys().filter(func(b: RCGrid.Block) -> bool: return not RCGrid.is_structural(b.type) and not RCGrid.is_rod(b.type) and b.type != RCGrid.Part.PILOT)
+		var parts := them.health.keys().filter(func(b: RCGrid.Block) -> bool: return not RCGrid.is_structural(b.type) and not RCGrid.is_rod(b.type) and not b.type in [RCGrid.Part.PILOT, RCGrid.Part.PLATE])
 		parts.shuffle()
 		if them.design.seat and randf() < (lerpf(BLAST_SEAT.x, BLAST_SEAT.y, _skill) if _lobs() else lerpf(SEAT.x, SEAT.y, _skill)):
 			parts.push_front(them.health.keys().filter(func(b: RCGrid.Block) -> bool: return b.type == RCGrid.Part.PILOT).front())
@@ -1020,6 +1020,7 @@ func _look_round() -> void:
 	var best: RCRobot
 	var nearest := INF
 	var healer := _robot.guns.has_nano()
+	var was := _patient
 	_patient = null
 	var worst := 0.97
 	for other in _arena.entries:
@@ -1028,8 +1029,10 @@ func _look_round() -> void:
 		var away := other.robot.middle().distance_to(eye)
 		if _robot.same_side(other.robot):
 			if healer and away < 140.0:
-				var need := other.robot.wholeness() + away / 200.0
-				if other.robot.wholeness() < 0.97 and need < worst + 0.45:
+				var need := other.robot.soundness() + away / 200.0
+				# With a fight on, a scratch isn't worth going to, but it finishes anyone it's started on.
+				var enough := 1.0 if other.robot == was or not _enemy else 0.97
+				if other.robot.soundness() < enough and need < worst + 0.45:
 					worst = need - 0.45
 					_patient = other.robot
 			continue

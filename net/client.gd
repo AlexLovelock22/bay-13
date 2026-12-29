@@ -41,6 +41,7 @@ var table := PackedInt32Array() # four for each player: who, kills, deaths, heal
 var pay := PackedInt32Array() # what you've earned this round (RCPay), as the server last said
 var watching := false: set = _set_watching # a bot has your robot (net/spectator.gd), and
 var watched := -1 # this is who you're following. -1: nobody
+var following := -1 # and this is who you're shown while you wait to come back (net/kill_cam.gd)
 var kept := 0 # bolts you got for a round you left before the end
 var _unpaid := false # it isn't in your stash yet
 var pass_ := "" ## Shows the server whose account you're playing as. "" if you aren't signed in.
@@ -85,9 +86,9 @@ func go(address: String, as_name: String, robot: RCDesign) -> void:
 	_link.parts_changed.connect(_on_parts_changed)
 	_link.robot_destroyed.connect(_on_destroyed)
 	_link.robot_back.connect(_on_back)
-	_link.hit_counted.connect(func(destroyed: bool) -> void:
+	_link.hit_counted.connect(func(destroyed: bool, shielded: bool) -> void:
 		if mine and mine.robot:
-			mine.robot.guns.hit.emit(destroyed))
+			mine.robot.guns.hit.emit(destroyed, shielded))
 	_link.wounds_told.connect(func(number: int, amount: float, at: Vector3) -> void:
 		if number < 0:
 			if arena and -1 - number < arena.cells.size():
@@ -297,7 +298,7 @@ func is_here(number: int) -> bool:
 
 ## The robot the screen's about: yours, or the one you're watching. Null if it's destroyed, or there isn't one.
 func beside() -> RCRobot:
-	var entry := _entry(watched) if watching else mine
+	var entry := _entry(watched) if watching else mine if following < 0 else _entry(following)
 	return entry.robot if entry else null
 
 ## The kind of weapon on their robot, or -1.
@@ -436,17 +437,17 @@ func _on_claimed(kind: int, from: Vector3, dir: Vector3, struck: Dictionary) -> 
 		for number: int in _others:
 			var entry := _entry(number)
 			if entry and entry.robot == robot:
-				_link.claim.rpc_id(1, kind, from, dir, number, entry.follow.shown())
+				_link.claim.rpc_id(1, kind, from, dir, number, entry.follow.shown(), struck.block.cell)
 				return
 	elif struck.has("tower") or RCTiers.part_of(kind) == RCGrid.Part.PLASMA:
-		_link.claim.rpc_id(1, kind, from, dir, -1, 0.0)
+		_link.claim.rpc_id(1, kind, from, dir, -1, 0.0, Vector3i.ZERO)
 
 func _on_parts_changed(number: int, changes: PackedInt32Array) -> void:
 	var entry := _entry(number)
 	if entry and entry.robot:
 		var before := entry.robot.wholeness()
 		RCNano.show_mended(entry.robot, entry.robot.hear_changes(changes))
-		if number == _number and entry.robot.wholeness() < before:
+		if number == _number and entry.robot.wholeness() < before - 0.002: # a shield can be a hair further on here than there
 			_hurts.append([_time_now(), before - entry.robot.wholeness()])
 
 func _on_destroyed(number: int, by: int) -> void:

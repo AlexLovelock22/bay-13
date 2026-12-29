@@ -56,8 +56,8 @@ func heal(entries: Array[RCArena.Entry], delta: float) -> void:
 		return
 	for entry in entries:
 		var robot := entry.robot
-		if robot and robot.alive and robot.team == team and has(robot.middle()) and robot.wholeness() < 1.0:
-			RCNano.show_mended(robot, robot.heal(robot.full_health() * HEAL * TICK))
+		if robot and robot.alive and robot.team == team and has(robot.middle()) and robot.soundness() < 1.0:
+			RCNano.show_mended(robot, robot.heal(robot.sound_health() * HEAL * TICK))
 
 ## Whether it's between a place and whoever's shooting at it from another.
 func covers(where: Vector3, from: Vector3, by: RCRobot) -> bool:

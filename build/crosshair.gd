@@ -1,13 +1,15 @@
 class_name RCCrosshair
 extends Control
 ## RC26's sights in the test area: a cross for SMGs, the filling reload bars for plasma,
-## shots left and where the gun points for rail guns, and red marks when a shot hits.
+## shots left and where the gun points for rail guns, and red marks when a shot hits, or blue ones when it hits a shield.
 
 const HIT := Color(1.0, 0.22, 0.16)
+const SHIELD := Color(0.16, 0.62, 1.0)
 
 var drive: RCDrive
 var _hit := 0.0       # fades from 1
 var _broke := false
+var _hue := HIT
 var _ready_flash := 0.0
 var _was_charged := true
 var _scope := ColorRect.new()
@@ -26,8 +28,9 @@ func _ready() -> void:
 	add_child(_scope)
 	_scope.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 
-func show_hit(destroyed: bool) -> void:
+func show_hit(destroyed: bool, shielded := false) -> void:
 	_hit = 1.0
+	_hue = SHIELD if shielded else HIT
 	_broke = destroyed
 
 func _process(delta: float) -> void:
@@ -52,8 +55,10 @@ func _draw() -> void:
 	if not drive.robot:
 		return
 	var weapons := drive.robot.weapons
-	var tint := Color.WHITE.lerp(HIT, _hit)
+	var tint := Color.WHITE.lerp(_hue, _hit)
 	var c := size / 2.0
+	var s := size.y / 1080.0
+	var smg := false
 	if weapons and weapons[0].block.type == RCGrid.Part.PLASMA:
 		_plasma_sight(c, tint)
 	elif drive.weapons.has_rails():
@@ -66,17 +71,22 @@ func _draw() -> void:
 	elif not weapons and drive.weapons.has_blades():
 		_blade_sight(c, tint)
 	else:
+		smg = true
 		var astray := tan(deg_to_rad(drive.weapons.spread())) / tan(deg_to_rad(get_viewport().get_camera_3d().fov) / 2.0) * c.y # opens out to where shots can go
 		for dir: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-			_line(c + dir * (5 + astray), c + dir * (14 + astray), tint, 1.5)
+			_spike(c + dir * (8 * s + astray), c + dir * (30 * s + astray), tint, 2.6 * s)
 	if weapons and not drive.weapons.has_nano() and not drive.weapons.can_reach(): # no weapon can turn that far
-		draw_arc(c, 20, 0, TAU, 32, Color(1.0, 0.6, 0.2, 0.8), 1.5, true)
+		draw_arc(c, 34 * s if smg else 20.0, 0, TAU, 32, Color(1.0, 0.6, 0.2, 0.8), 1.5, true)
 	if drive.scoped() > 0.0 and not drive.weapons.has_rails():
 		_scope_marks(c)
-	if _hit > 0.0:
+	if _hit > 0.0 and smg: # they come so fast that they have to be plain to see
+		var seen := Color(_hue, minf(_hit * 2.0, 1.0))
+		for dir: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+			_spike(c + dir * 8 * s, c + dir * (27.0 if _broke else 21.0) * s, seen, (3.4 if _broke else 2.6) * s)
+	elif _hit > 0.0:
 		var out := 20.0 if _broke else 14.0
 		for dir: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-			draw_line(c + dir * 7, c + dir * out, Color(HIT, _hit), 3.0 if _broke else 2.0, true)
+			draw_line(c + dir * 7, c + dir * out, Color(_hue, _hit), 3.0 if _broke else 2.0, true)
 
 # Through an SMG's or plasma cannon's sights: four brackets, how far off what you're aiming at is, and the zoom.
 func _scope_marks(c: Vector2) -> void:
@@ -104,7 +114,7 @@ func _rail_scope(c: Vector2) -> void:
 	var amber := Color(1.0, 0.62, 0.22, shown)
 	var etched := Color(0.80, 0.94, 1.0, 0.75 * shown)
 	var foe := guns.target != null and not drive.robot.same_side(guns.target)
-	var middle := Color(HIT, shown) if foe or _hit > 0.0 else etched
+	var middle := Color(_hue if _hit > 0.0 else HIT, shown) if foe or _hit > 0.0 else etched
 
 	# Hairs that thicken outwards, with an open middle; the lower one has drop marks, each narrower than the last
 	for dir: Vector2 in [Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
@@ -167,6 +177,13 @@ func _rail_scope(c: Vector2) -> void:
 	_say("%03.0f" % fposmod(roundf(-drive._camera._yaw), 360.0), c + Vector2(0, -366) * s, 17 * s, blue)
 	_say("%.1fx" % drive.zoom(), c + Vector2(0, 386) * s, 15 * s, Color(blue, 0.75 * shown))
 
+# Widest where it starts, and narrowing to a point.
+func _spike(from: Vector2, to: Vector2, color: Color, wide: float) -> void:
+	var side := (to - from).normalized().orthogonal() * wide / 2.0
+	draw_line(from + Vector2(1, 1), from.lerp(to, 0.8) + Vector2(1, 1), Color(0, 0, 0, 0.35 * color.a), wide, true)
+	draw_colored_polygon(PackedVector2Array([from - side, from + side, to]), color)
+	draw_polyline(PackedVector2Array([from - side, to, from + side]), Color(color, color.a * 0.6), 0.75, true) # softens its edges
+
 func _line(from: Vector2, to: Vector2, color: Color, width: float) -> void:
 	draw_line(from + Vector2(1, 1), to + Vector2(1, 1), Color(0, 0, 0, 0.35), width + 1.0, true)
 	draw_line(from, to, color, width, true)
@@ -223,7 +240,7 @@ func _nano_sight(c: Vector2) -> void:
 			continue
 		var at := camera.unproject_position(top)
 		var wide := 70.0 * s
-		var share := ally.wholeness()
+		var share := ally.soundness()
 		var color := Color(1.0, 0.45, 0.2).lerp(green, share)
 		var box := Rect2(at - Vector2(wide / 2.0, 0), Vector2(wide, 6 * s))
 		draw_rect(box.grow(1.5 * s), Color(0, 0, 0, 0.5))
@@ -264,7 +281,7 @@ func _plasma_sight(c: Vector2, tint: Color) -> void:
 	_was_charged = full
 	var fill := Color(0.46, 0.67, 0.95).lerp(Color(0.73, 0.91, 1.0), charge).lerp(Color.WHITE, _ready_flash * 0.5)
 	var dim := Color(1, 1, 1, 0.3)
-	var frame := (fill if full else Color(1, 1, 1, 0.7)).lerp(HIT, _hit)
+	var frame := (fill if full else Color(1, 1, 1, 0.7)).lerp(_hue, _hit)
 	var top := c.y - 2 * s
 	var bottom := top + 120 * s
 	for side: float in [-1.0, 1.0]:

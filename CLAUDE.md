@@ -48,6 +48,9 @@ Just finished, and the newest things to break:
   Legs and wheels count as they stand, not as they swing or steer. Making a shape bigger drops parts from saved robots.
   Round a gun, nothing may touch the ball it swings in, and `WEAPON_REACH` in `build/rc_grid.gd` (or `reach` in `RCTiers.OWN`) is how big that is.
   Legs on one side need `LEG_GAP` blocks between them.
+- **What shots hit**: `RCGrid.targets` for parts that stay put (rods are a whole block thick), and boxes that move with the models for guns and legs
+  (`build/moving_hits.gd`). After changing a gun's or a leg's model, run `tools/bake_hits.gd`. F4 while driving shows them all. The server takes a player's word
+  for which gun or leg they hit, if the shot went through the room it moves in: it doesn't know where players' legs and guns are.
 - **SMGs**: tier 1 is quickest and weakest a shot, with the least shake, and each tier's slower and harder. Tier 5 is as slow as they should get.
   Every tier has its own model: SG-01, SG-02, SG-03, SG-12 and SG-20. So do plasma cannons, on the same stands: PC-01, PC-02, PC-03, PC-08 and PC-12.
   And rail guns, which start at tier 2: RG-02, RG-03, RG-16 and RG-20. And nano healers, which start at tier 3: NH-03, NH-04 and NH-05.
@@ -60,6 +63,12 @@ Just finished, and the newest things to break:
   line with the block they're on, so a 2x2 one only half fills the cells each side of it.
 - **Walker legs** start at tier 3, and every tier has its own model, WL-03 to WL-05, and size (`build/leg_size.gd`, and `leg` in `RCTiers.OWN`; `tools/leg_rig.py` has the
   same numbers): 5, 6 and 7 cells out. They walk, jump and carry the same, but bigger ones stand taller and take longer strides. With different ones on a robot it stands in between.
+- **Electroplates** (`RCGrid.Part.PLATE`) have their own model and shape in every tier, EP-01 to EP-05, the first two smaller. Their shapes are in `build/electroplate.gd` and
+  `tools/make_plates.py`, which have to agree. They come left and right: `rot` 24 to 47 is the left one, with a model of its own, so keys made from a `rot` need room for 48.
+  Most of their health is a shield (`shields` in `build/robot.gd`, `HITS` and `CHARGE` in `build/electroplate.gd`). It takes damage first, and charges from nothing in 20
+  seconds, starting 3 after it was last hit. A shield with anything left soaks up a whole shot, so every plate takes at least
+  two of anything, and nothing spreads to the parts round it, and guns gain only 1.3 times a
+  tier on plates (`GAIN`), not the 1.69 they do on everything else. Healing only mends the plate, so go by `soundness()`, not `wholeness()`, for whether a robot needs it. Their models are in `parts/plates.glb` (`tools/export_plates.py`), not `parts.glb`, and their panes are `build/plate_pane.gdshader`.
 - **Moving things about the yard**: containers, drums, scrap, boulders and rock ledges are in `maps/yard_layout.json`, not in code (`RCYard.things`), and the player moves them in
   the test area with E (`build/mover.gd`), and gets more from the prop case, Q (`build/prop_case.gd`). L has sliders for the ground, grass, stones and bushes (`build/yard_look.gd`),
   kept in `maps/yard_look.json`: that's the player's own work too. Moving a base takes more: `base` in `RCRiver.SITES`,
@@ -83,7 +92,7 @@ Just finished, and the newest things to break:
   going than back on themselves (`_drift`). Waiting for each other, and falling back sooner, were tried: they're outnumbered as often. How tidy that looks is what `watch_bots.gd` calls clean. To weigh one gun against another, use its `--against` and `--set`.
   Healers stand behind whoever they're with and out of the way of wherever anyone's heading (`_tend`); on a bridge, with no room, they go on ahead of them.
   `watch_bots.gd` has no network in it: whatever players are told about bots (`_pass_on` in `net/match.gd`) has to be checked by joining a server.
-- **Balance** is counted in hits from an SMG of the part's own tier, up close: a cube 1.8, a hoverblade, a thruster or the pilot seat 3, a wheel or an SMG 4, a nano healer or a rail
+- **Balance** is counted in hits from an SMG of the part's own tier, up close: a cube 1.8, an electroplate 3, 5, 6, 6 and 6 by tier, a hoverblade, a thruster or the pilot seat 3, a wheel or an SMG 4, a nano healer or a rail
   gun 5, a leg or a plasma cannon 6, a tesla blade 8. `STEADY` in `build/tiers.gd` is the parts that keep that at every tier: all
   of them. `tools/balance.gd` works out how every gun does against robots of its tier, and puts it in `balance.html`: run it after changing any of this. A plasma shell does `plasma_direct` to the part it strikes and `plasma_damage` to what's round it, and grows as fast.
 

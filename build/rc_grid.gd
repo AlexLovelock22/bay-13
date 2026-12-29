@@ -1,7 +1,7 @@
 class_name RCGrid
 ## RC26's part and build rules, ported from Source/RC26/RCTypes.cpp. Cells use RC26's axes: x forward, y right, z up.
 
-enum Part { PILOT, CUBE, WHEEL, HOVER, LASER, PLASMA, WEDGE, CORNER, INNER_CORNER, RAIL, LEG, THRUSTER, MINI_THRUSTER, ROD_2, ROD_3, ROD_4, ROD_ELBOW, NANO, TESLA } # saved robots store these numbers: add new ones at the end
+enum Part { PILOT, CUBE, WHEEL, HOVER, LASER, PLASMA, WEDGE, CORNER, INNER_CORNER, RAIL, LEG, THRUSTER, MINI_THRUSTER, ROD_2, ROD_3, ROD_4, ROD_ELBOW, NANO, TESLA, PLATE } # saved robots store these numbers: add new ones at the end
 
 const CELL := 0.5
 const MAX_CPU := 1511
@@ -16,13 +16,13 @@ const MIN_CELL := Vector3i(-12, -12, 0)
 const MAX_CELL := Vector3i(12, 12, 24)
 const DIRS: Array[Vector3i] = [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]
 const UPS: Array[Vector3i] = [Vector3i(0, 0, 1), Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, -1)]
-const NAMES := { Part.PILOT: "Pilot Seat", Part.CUBE: "Cube", Part.WHEEL: "Wheel", Part.HOVER: "Hoverblade", Part.WEDGE: "Wedge", Part.CORNER: "Corner", Part.INNER_CORNER: "Inner Corner", Part.LASER: "SMG", Part.PLASMA: "Plasma Cannon", Part.RAIL: "Rail Gun", Part.LEG: "Walker Leg", Part.THRUSTER: "Thruster", Part.MINI_THRUSTER: "Thruster", Part.ROD_2: "Aerorod 2", Part.ROD_3: "Aerorod 3", Part.ROD_4: "Aerorod 4", Part.ROD_ELBOW: "Aerorod Elbow", Part.NANO: "Nano Healer", Part.TESLA: "Tesla Blade" }
-const CPU := { Part.PILOT: 0, Part.CUBE: 1, Part.WHEEL: 15, Part.HOVER: 20, Part.WEDGE: 1, Part.CORNER: 1, Part.INNER_CORNER: 1, Part.LASER: 30, Part.PLASMA: 45, Part.RAIL: 60, Part.LEG: 25, Part.THRUSTER: 40, Part.MINI_THRUSTER: 15, Part.ROD_2: 1, Part.ROD_3: 2, Part.ROD_4: 3, Part.ROD_ELBOW: 3, Part.NANO: 40, Part.TESLA: 50 }
-const MASS := { Part.PILOT: 40.0, Part.CUBE: 10.0, Part.WHEEL: 20.0, Part.HOVER: 15.0, Part.WEDGE: 6.0, Part.CORNER: 3.0, Part.INNER_CORNER: 9.0, Part.LASER: 15.0, Part.PLASMA: 30.0, Part.RAIL: 35.0, Part.LEG: 40.0, Part.THRUSTER: 60.0, Part.MINI_THRUSTER: 22.0, Part.ROD_2: 5.0, Part.ROD_3: 6.0, Part.ROD_4: 7.0, Part.ROD_ELBOW: 8.0, Part.NANO: 20.0, Part.TESLA: 45.0 } # kg
+const NAMES := { Part.PILOT: "Pilot Seat", Part.CUBE: "Cube", Part.WHEEL: "Wheel", Part.HOVER: "Hoverblade", Part.WEDGE: "Wedge", Part.CORNER: "Corner", Part.INNER_CORNER: "Inner Corner", Part.LASER: "SMG", Part.PLASMA: "Plasma Cannon", Part.RAIL: "Rail Gun", Part.LEG: "Walker Leg", Part.THRUSTER: "Thruster", Part.MINI_THRUSTER: "Thruster", Part.ROD_2: "Aerorod 2", Part.ROD_3: "Aerorod 3", Part.ROD_4: "Aerorod 4", Part.ROD_ELBOW: "Aerorod Elbow", Part.NANO: "Nano Healer", Part.TESLA: "Tesla Blade", Part.PLATE: "Electroplate" }
+const CPU := { Part.PILOT: 0, Part.CUBE: 1, Part.WHEEL: 15, Part.HOVER: 20, Part.WEDGE: 1, Part.CORNER: 1, Part.INNER_CORNER: 1, Part.LASER: 30, Part.PLASMA: 45, Part.RAIL: 60, Part.LEG: 25, Part.THRUSTER: 40, Part.MINI_THRUSTER: 15, Part.ROD_2: 1, Part.ROD_3: 2, Part.ROD_4: 3, Part.ROD_ELBOW: 3, Part.NANO: 40, Part.TESLA: 50, Part.PLATE: 15 }
+const MASS := { Part.PILOT: 40.0, Part.CUBE: 10.0, Part.WHEEL: 20.0, Part.HOVER: 15.0, Part.WEDGE: 6.0, Part.CORNER: 3.0, Part.INNER_CORNER: 9.0, Part.LASER: 15.0, Part.PLASMA: 30.0, Part.RAIL: 35.0, Part.LEG: 40.0, Part.THRUSTER: 60.0, Part.MINI_THRUSTER: 22.0, Part.ROD_2: 5.0, Part.ROD_3: 6.0, Part.ROD_4: 7.0, Part.ROD_ELBOW: 8.0, Part.NANO: 20.0, Part.TESLA: 45.0, Part.PLATE: 30.0 } # kg
 const LEG_CARRY := 750.0 # kg each leg can hold up. A robot too heavy for its legs drags its belly.
 ## A tier 1 SMG does 125 a second up close, 62 a shot (RCTuning.laser_damage, RCTiers.strength).
 const HEALTH := { Part.PILOT: 175.0, Part.CUBE: 112.0, Part.WHEEL: 235.0, Part.HOVER: 175.0, Part.WEDGE: 78.0, Part.CORNER: 45.0, Part.INNER_CORNER: 101.0, Part.LASER: 235.0, Part.PLASMA: 360.0, Part.RAIL: 295.0, Part.LEG: 360.0, Part.THRUSTER: 175.0, Part.MINI_THRUSTER: 175.0, Part.ROD_2: 112.0, Part.ROD_3: 112.0, Part.ROD_4: 112.0, Part.ROD_ELBOW: 112.0, Part.NANO: 295.0, Part.TESLA: 485.0 }
-const BUILD_ORDER: Array[int] = [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW, Part.WHEEL, Part.HOVER, Part.LEG, Part.THRUSTER, Part.MINI_THRUSTER, Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO, Part.TESLA]
+const BUILD_ORDER: Array[int] = [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.PLATE, Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW, Part.WHEEL, Part.HOVER, Part.LEG, Part.THRUSTER, Part.MINI_THRUSTER, Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO, Part.TESLA]
 ## Accent colours, linear. Each robot has one (RCDesign.accent). They're saved by their place here, so add new ones to the end.
 const PALETTE: Array[Color] = [Color(0.75, 0.75, 0.78), Color(0.80, 0.08, 0.06), Color(0.95, 0.38, 0.04), Color(0.95, 0.75, 0.05),
 	Color(0.15, 0.65, 0.15), Color(0.08, 0.30, 0.85), Color(0.45, 0.15, 0.70), Color(0.04, 0.04, 0.05),
@@ -96,7 +96,7 @@ static func godot_to_cell(p: Vector3) -> Vector3:
 	return Vector3(p.z, -p.x, p.y - CELL * 0.5) / CELL
 
 static func is_structural(type: int) -> bool:
-	return type != Part.WHEEL and type != Part.HOVER and type != Part.LEG and not is_thruster(type) and not is_rod(type) and not is_weapon(type)
+	return type != Part.WHEEL and type != Part.HOVER and type != Part.LEG and type != Part.PLATE and not is_thruster(type) and not is_rod(type) and not is_weapon(type)
 
 ## Whether it's painted in the robot's accent colour. The rest, blocks and rods, are their tier's (RCTiers.PAINT).
 static func takes_accent(type: int) -> bool:
@@ -135,7 +135,7 @@ static func is_weapon(type: int) -> bool:
 static func is_blade(type: int) -> bool:
 	return type == Part.TESLA
 
-# --- Rotations: 24 = which way the part's up points (6) x a quarter-turn around it (4) ---
+# --- Rotations: 24, and as many again for left electroplates (RCElectroplate) = which way the part's up points (6) x a quarter-turn around it (4) ---
 
 static func make_rotation(up: Vector3i, turns: int) -> int:
 	return maxi(UPS.find(up), 0) * 4 + posmod(turns, 4)
@@ -232,6 +232,10 @@ static func hides_behind(block: Block, dir: Vector3i) -> bool:
 static func footprint(block: Block) -> Array[Vector3i]:
 	var out := rotation_up(block.rot)
 	var cells: Array[Vector3i] = []
+	if block.type == Part.PLATE:
+		for offset: Vector3i in RCShapes.of(block):
+			cells.append(block.cell + offset)
+		return cells
 	if RCTiers.room(block.kind):
 		return _cells_of(block)
 	match block.type:
@@ -307,6 +311,8 @@ static func wheel_side(block: Block) -> int:
 ## Which of a cell's 4x4x4 sub-cells a part keeps others out of: just its shape, so a wedge can tuck into a hoverblade's
 ## corner, or beside a wheel's suspension.
 static func build_mask(block: Block, cell: Vector3i) -> int:
+	if block.type == Part.PLATE:
+		return _plate_mask(block, cell - block.cell)
 	var room := RCTiers.room(block.kind)
 	if room:
 		return _room_mask(block, cell - block.cell, room)
@@ -345,6 +351,20 @@ static func build_mask(block: Block, cell: Vector3i) -> int:
 						Part.INNER_CORNER: inside = l.x + l.y + l.z < 0.499
 				if inside:
 					mask |= 1 << (x + 4 * y + 16 * z)
+	_masks[key] = mask
+	return mask
+
+static func _plate_mask(block: Block, offset: Vector3i) -> int:
+	var key := [block.kind, block.rot, offset]
+	if _masks.has(key):
+		return _masks[key]
+	var shape: PackedInt64Array = RCShapes.of(block)[offset]
+	var mask := 0
+	for i in 512:
+		@warning_ignore("integer_division")
+		if RCShapes.has(shape, i % 8, i / 8 % 8, i / 64):
+			@warning_ignore("integer_division")
+			mask |= 1 << (i % 8 / 2 + 4 * (i / 8 % 8 / 2) + 16 * (i / 64 / 2))
 	_masks[key] = mask
 	return mask
 
@@ -431,6 +451,8 @@ static func box_of(block: Block) -> AABB:
 	var its_own := RCTiers.room(block.kind)
 	if its_own:
 		return its_own.map(func(box: AABB) -> AABB: return _turned(box, block.rot)).reduce(func(all: AABB, box: AABB) -> AABB: return all.merge(box))
+	if block.type == Part.PLATE:
+		return RCElectroplate.box(block.tier, block.rot)
 	var middle := Vector3.ZERO
 	var size := Vector3.ONE
 	match block.type:
@@ -476,6 +498,12 @@ static func mirror_block(block: Block) -> Block:
 		var out := rotation_up(block.rot)
 		m.rot = make_rotation(Vector3i(out.x, -out.y, out.z), 0)
 		return m
+	if block.type == Part.PLATE: # what's left becomes right, and turned to match
+		var there := Basis.from_scale(Vector3(1, -1, 1)) * RCElectroplate.turned(block.rot)
+		for r in RCElectroplate.LEFT * 2:
+			if RCElectroplate.turned(r).is_equal_approx(there):
+				m.rot = r
+		return m
 	var marks: Array[Vector3] = []
 	match block.type:
 		Part.WEDGE: marks = [Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(1, 1, -1), Vector3(-1, 1, -1), Vector3(-1, -1, 1), Vector3(-1, 1, 1)]
@@ -511,7 +539,7 @@ static func _bar(out: Vector3, from: Vector2, to: Vector2, wide: float, deep: fl
 
 ## Convex solids of a part as planes (normal, distance), in cells from its own cell.
 static func hulls(kind: int, rot: int) -> Array:
-	var key := kind * 32 + rot
+	var key := kind * 64 + rot
 	if _hulls.has(key):
 		return _hulls[key]
 	var type := RCTiers.part_of(kind)
@@ -524,6 +552,8 @@ static func hulls(kind: int, rot: int) -> Array:
 		return list
 	var b := rotation_basis(rot)
 	match type:
+		Part.PLATE:
+			list = RCElectroplate.hulls(RCTiers.tier_of(kind), rot)
 		Part.PILOT:
 			list.append(_box((Vector3(SEAT) - Vector3.ONE) / 2.0, Vector3(SEAT) / 2.0))
 		Part.WHEEL:
@@ -619,10 +649,29 @@ static func _box(middle: Vector3, half: Vector3) -> Array[Plane]:
 		planes.append(Plane(n, n.dot(middle) + absf(n.dot(half))))
 	return planes
 
-## Where a ray (in cells, from a part's own cell) enters a part: [distance, normal], or [] if it misses.
-static func ray_part(kind: int, rot: int, from: Vector3, dir: Vector3) -> Array:
+static var _targets := {}
+## The same, for what shots hit. Rods are a whole block thick all the way along: as thin as they look, they're too hard to hit.
+static func targets(kind: int, rot: int) -> Array:
+	if not is_rod(RCTiers.part_of(kind)):
+		return hulls(kind, rot)
+	var key := kind * 64 + rot
+	if not _targets.has(key):
+		var rod := Block.new(Vector3i.ZERO, kind, 0, rot)
+		var list := []
+		if rod.type == Part.ROD_ELBOW:
+			for cell in footprint(rod):
+				if build_mask(rod, cell): # not the corners its curve goes past
+					list.append(_box(Vector3(cell), Vector3(0.5, 0.5, 0.5)))
+		else:
+			var room := box_of(rod)
+			list.append(_box(room.get_center(), room.size / 2.0))
+		_targets[key] = list
+	return _targets[key]
+
+## Where a ray (in cells, from a part's own cell) enters a part: [distance, normal], or [] if it misses. Shot: as targets() has it.
+static func ray_part(kind: int, rot: int, from: Vector3, dir: Vector3, shot := false) -> Array:
 	var best := []
-	for planes: Array in hulls(kind, rot):
+	for planes: Array in (targets(kind, rot) if shot else hulls(kind, rot)):
 		var near := 0.0
 		var far := INF
 		var normal := Vector3.ZERO

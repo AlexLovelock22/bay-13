@@ -116,9 +116,9 @@ func _ready() -> void:
 	_link.state_heard.connect(func(peer: int, state: PackedByteArray) -> void:
 		if _playing.has(peer):
 			_playing[peer].on_state(peer, state))
-	_link.claim_heard.connect(func(peer: int, kind: int, from: Vector3, dir: Vector3, number: int, seen: float) -> void:
+	_link.claim_heard.connect(func(peer: int, kind: int, from: Vector3, dir: Vector3, number: int, seen: float, part: Vector3i) -> void:
 		if _playing.has(peer):
-			_playing[peer].on_claim(peer, kind, from, dir, number, seen))
+			_playing[peer].on_claim(peer, kind, from, dir, number, seen, part))
 	_link.pass_heard.connect(func(peer: int, pass_: String) -> void:
 		if _strangers.has(peer) and not _checking.has(peer) and pass_.length() <= 128:
 			_passes[peer] = pass_)

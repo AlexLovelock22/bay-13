@@ -461,7 +461,7 @@ func _fit(player: Player) -> void:
 	player.shots = 1.0
 	player.bites = 1.0
 	if player.peer:
-		robot.guns.hit.connect(func(destroyed: bool) -> void: _link.count_hit.rpc_id(player.peer, destroyed))
+		robot.guns.hit.connect(func(destroyed: bool, shielded: bool) -> void: _link.count_hit.rpc_id(player.peer, destroyed, shielded))
 		robot.guns.dealt.connect(_note_damage.bind(player))
 		robot.shoved.connect(func(impulse: Vector3, offset: Vector3) -> void: _link.shove.rpc_id(player.peer, impulse, offset))
 	robot.wounded.connect(_spot.bind(player))
@@ -519,13 +519,13 @@ func _spot(player: Player) -> void:
 
 # --- Shots ---
 
-func on_claim(peer: int, kind: int, from: Vector3, dir: Vector3, number: int, seen: float) -> void:
+func on_claim(peer: int, kind: int, from: Vector3, dir: Vector3, number: int, seen: float, part: Vector3i) -> void:
 	for player in players:
 		if player.peer == peer:
-			_judge(player, kind, from, dir, number, seen)
+			_judge(player, kind, from, dir, number, seen, part)
 			return
 
-func _judge(player: Player, kind: int, from: Vector3, dir: Vector3, number: int, seen: float) -> void:
+func _judge(player: Player, kind: int, from: Vector3, dir: Vector3, number: int, seen: float, part: Vector3i) -> void:
 	var robot := player.entry.robot
 	var type := RCTiers.part_of(kind)
 	if not robot or type == RCGrid.Part.NANO:
@@ -543,7 +543,7 @@ func _judge(player: Player, kind: int, from: Vector3, dir: Vector3, number: int,
 	var away := from.distance_to(robot.middle())
 	if away > (RCWeapons.REACH * 2.0 if type == RCGrid.Part.PLASMA else robot.extent + 5.0):
 		return
-	var struck := _strike(type, from, dir, number, seen, robot)
+	var struck := _strike(type, from, dir, number, seen, part, robot)
 	if not struck or number >= 0 and arena.shields.any(func(shield: RCShield) -> bool: return shield.covers(struck.position, from, robot)):
 		return
 	if biting:
@@ -556,7 +556,7 @@ func _judge(player: Player, kind: int, from: Vector3, dir: Vector3, number: int,
 	_count_all_harm()
 
 # What the shot hits, with the one it was aimed at where the shooter saw them. Where it hits is moved along with them to now.
-func _strike(type: int, from: Vector3, dir: Vector3, number: int, seen: float, by: RCRobot) -> Dictionary:
+func _strike(type: int, from: Vector3, dir: Vector3, number: int, seen: float, part: Vector3i, by: RCRobot) -> Dictionary:
 	var reach := 4.0 if type == RCGrid.Part.PLASMA else RCBlades.REACH if type == RCGrid.Part.TESLA else RCWeapons.REACH # a shell is already there
 	if number < 0:
 		var wall := arena.trace(from, dir, reach, by) if type == RCGrid.Part.PLASMA else _strike_tower(from, dir, reach, by)
@@ -574,7 +574,7 @@ func _strike(type: int, from: Vector3, dir: Vector3, number: int, seen: float, b
 			return {}
 		var now := robot.at
 		robot.at = then.place
-		var struck := robot.raycast(from, dir, reach)
+		var struck := robot.strike(from, dir, reach, robot.design.blocks.get(part))
 		robot.at = now
 		if not struck or not arena.clear(from, struck.position - dir * minf(0.3, struck.distance)):
 			return {}

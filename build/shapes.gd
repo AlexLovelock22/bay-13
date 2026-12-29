@@ -18,7 +18,7 @@ static var _swings := {}
 ## The cells a part is in, from its own -> which small cubes it fills there: a number for each layer up, with bit x + 8y.
 ## Don't change what this gives you: it's kept.
 static func of(block: Block) -> Dictionary:
-	var key := RCTiers.shape(block.kind) * 32 + block.rot
+	var key := RCTiers.shape(block.kind) * 64 + block.rot
 	if not _shapes.has(key):
 		_shapes[key] = _work_out(Block.new(Vector3i.ZERO, block.kind, 0, block.rot))
 	return _shapes[key]
@@ -89,6 +89,8 @@ static func swings_through(weapon: Block, part: Block) -> bool:
 	return false
 
 static func _work_out(block: Block) -> Dictionary:
+	if block.type == RCGrid.Part.PLATE:
+		return RCElectroplate.room(block.tier, block.rot)
 	var cells := {}
 	var baked: Array = RCPartShapes.SHAPES.get(RCTiers.shape(block.kind), [])
 	if baked:

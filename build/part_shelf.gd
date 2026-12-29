@@ -10,7 +10,7 @@ signal looked_away
 const Part = RCGrid.Part
 ## A part that carries on as another (RCTiers.NEXT) is in here once, as the first of them.
 const SECTIONS := {
-	"STRUCTURE": [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.PILOT, Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW],
+	"STRUCTURE": [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.PLATE, Part.PILOT, Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW],
 	"MOVEMENT": [Part.WHEEL, Part.HOVER, Part.LEG, Part.MINI_THRUSTER],
 	"WEAPONS": [Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO, Part.TESLA],
 }

@@ -218,6 +218,8 @@ func _why_not_here(block: Block, attach_to: Vector3i) -> String:
 		no_room = "Not enough room for the elbow there: it curves round to the side (turn it: {turn})"
 	elif RCGrid.is_rod(block.type):
 		no_room = "Not enough room there: that rod is %d cells long" % RCGrid.RODS[block.type]
+	elif block.type == Part.PLATE:
+		no_room = "Not enough room for an electroplate there (turn it: {turn})"
 	elif RCGrid.is_blade(block.type):
 		no_room = "Not enough room for a tesla blade there (turn it: {turn})"
 	elif RCGrid.is_weapon(block.type):
@@ -471,7 +473,8 @@ static func _joined(block: Block, other: Block, next: Vector3i, dir: Vector3i) -
 	return RCGrid.is_face_full(block, dir) or RCGrid.is_face_full(other, -dir)
 
 ## The first part along a ray (in cells): { block, normal, distance }, or {}. Solid: only blocks count, not what's fixed to them.
-func raycast(from: Vector3, dir: Vector3, reach: float, solid := false) -> Dictionary:
+## Shot: as shots see it. Rods are thicker (RCGrid.targets), and guns and legs are left out: they move (RCMovingHits).
+func raycast(from: Vector3, dir: Vector3, reach: float, solid := false, shot := false) -> Dictionary:
 	# Clip to the build volume, then walk its cells.
 	var low := Vector3(_low()) - Vector3(0.5, 0.5, 0.5)
 	var high := Vector3(_high()) + Vector3(0.5, 0.5, 0.5)
@@ -514,9 +517,11 @@ func raycast(from: Vector3, dir: Vector3, reach: float, solid := false) -> Dicti
 			if tested.has(block):
 				continue
 			tested[block] = true
+			if shot and RCMovingHits.moves(block.type):
+				continue
 			if solid and not RCGrid.is_structural(block.type) and not RCGrid.is_rod(block.type):
 				continue
-			var hit := RCGrid.ray_part(block.kind, block.rot, from - Vector3(block.cell), dir)
+			var hit := RCGrid.ray_part(block.kind, block.rot, from - Vector3(block.cell), dir, shot)
 			if hit and (best.is_empty() or hit[0] < best.distance):
 				best = { block = block, distance = hit[0], normal = hit[1] }
 		if best and best.distance <= exit + 1e-4:
@@ -532,6 +537,10 @@ func raycast(from: Vector3, dir: Vector3, reach: float, solid := false) -> Dicti
 			c.z += way.z
 			out_z = (c.z + 0.5 * way.z - from.z) / dir.z
 	return best if best and best.distance <= reach else {}
+
+## Whether there's an electroplate across a cell, not just its mount.
+func has_plate(cell: Vector3i) -> bool:
+	return covered.get(cell, []).any(func(o: Block) -> bool: return o.type == Part.PLATE)
 
 ## A copy without the parts that aren't connected, which is what gets driven.
 func connected() -> RCDesign:
@@ -593,7 +602,7 @@ func from_data(data: Array) -> void:
 	for d: Variant in data:
 		if not (d is Array and d.size() == 6 and RCTiers.is_kind(int(d[3]))):
 			continue
-		var block := Block.new(Vector3i(int(d[0]), int(d[1]), int(d[2]) - lift), RCTiers.settled(int(d[3])), accent, posmod(int(d[5]), 24))
+		var block := Block.new(Vector3i(int(d[0]), int(d[1]), int(d[2]) - lift), RCTiers.settled(int(d[3])), accent, posmod(int(d[5]), RCElectroplate.LEFT * 2 if RCTiers.part_of(int(d[3])) == Part.PLATE else 24))
 		if not block.type in RCGrid.BUILD_ORDER or cpu + block.cpu > RCGrid.MAX_CPU or blocks.size() >= RCGrid.MAX_BLOCKS:
 			continue
 		if _mixes(block.type):

@@ -33,6 +33,7 @@ Volumes, mouse sensitivity and field of view are on Esc too.
 | Mouse, WASD, Space / Shift | look, move, up / down |
 | Left / right / middle click | place / remove / copy a part |
 | Wheel or R | turn the part |
+| X | swap between the left and right electroplate |
 | Q | parts inventory |
 | C | accent colour, here or in the garage: one for the robot's guns, seat, and wheels, legs, hoverblades or thrusters. Blocks are always their tier's colour |
 | M | mirror on or off |
@@ -41,6 +42,7 @@ Volumes, mouse sensitivity and field of view are on Esc too.
 | Ctrl+Z / Ctrl+Y | undo / redo |
 | F2 | swap to the test robot and back |
 | F4 | show hitboxes: the room each part really takes up. Parts can go anywhere these don't overlap, guns also need their yellow kept clear, and legs 4 blocks between them. With F1, they're all that's shown |
+| F5 | show the centre of mass, with a line down to the pad under it. Everything joined to the robot counts towards it, by its weight |
 | T | drive it in the test area, and back: the breaker's yard, with a wall, a big cube and a copy of your own robot to shoot at, and a block of each tier's cubes off to the left |
 | E | in the test area, when the game's run from its project: move containers, scrap and rocks about the map, or get more from the prop case with Q, and change how the ground and plants look with L. Its keys are along the bottom of the screen |
 | V | while driving on your own: look from the sky, fly round with WASD, Space and Shift, the wheel for how fast, V again to go back |
@@ -61,6 +63,7 @@ Volumes, mouse sensitivity and field of view are on Esc too.
 | Q | spot the enemy you're looking at: your team sees them through walls for 45 seconds |
 | Tab (hold) | scores |
 | M | in a match: the whole map, and M again to close it |
+| F4 | show hitboxes: what shots and robots really hit. Robots' parts are blue, orange and green, towers' yellow and everything solid on the map white |
 
 F1 hides the interface and F11 is fullscreen.
 

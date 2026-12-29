@@ -21,7 +21,7 @@ const PICK := 1.0 / 120.0 # seconds between picking which rail gun is next
 const PLASMA := Color(0.3, 0.45, 1.0)
 const RAIL := Color(0.08, 0.65, 1.0)
 
-signal hit(destroyed: bool)
+signal hit(destroyed: bool, shielded: bool) ## Shielded if it was an electroplate's shield that took it.
 signal dealt(to: RCRobot, amount: float, place: Vector3) ## Health taken off them, and the part that lost most, on the robot.
 
 class Shell:
@@ -39,6 +39,7 @@ var fx: RCStage
 var arena: RCArena
 var nano: RCNano # the nano healers' beams
 var blades: RCBlades # its tesla blades
+var shielded := false # whether a shield took the last shot (RCRobot.damage), until it's reported
 var healed := 0.0 # health its beams have given since this was last set to 0
 var mended := 0.0 # and the same in whole robots
 var aim_point := Vector3.ZERO
@@ -479,7 +480,8 @@ func _explode(kind: int, from: Vector3, dir: Vector3, struck: Dictionary) -> voi
 ## What a shot did: -1 nothing, or how many parts it destroyed.
 func report(destroyed: int) -> void:
 	if destroyed >= 0:
-		hit.emit(destroyed > 0)
+		hit.emit(destroyed > 0, shielded)
+	shielded = false
 
 func _sound_on_robot(sound: String, versions := 0, pitch := 1.0) -> void:
 	fx.sound(sound, versions, _robot.middle(), 1.0, 4.0, 40.0, 0.03 if versions else 0.0, 0, _robot.body, pitch)

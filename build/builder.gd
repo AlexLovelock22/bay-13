@@ -29,6 +29,8 @@ var models: RCModels
 var design := RCDesign.new()
 var part: int = Part.CUBE # its kind: the part and its tier (RCTiers)
 var turns := 0
+var left := false # which electroplate: they come left and right (RCElectroplate)
+var _told_hand := false # said how to swap them, since one was last in hand
 var _part_before: int = Part.CUBE # what was in hand before the pilot seat
 var mirror := true
 var aim_distance := INF # how far ahead the robot is, for the pad's grid glow
@@ -46,6 +48,7 @@ var _steps := MultiMesh.new() # the same for a leg or thruster being placed, and
 var _mirror_line: MeshInstance3D
 var _hud: RCBuildHud
 var _gun := RCBuildGun.new()
+var _balance: RCBalanceMark # F5: where the robot's centre of mass is. The same
 var _shapes: RCShapeView # F4: the room parts take up. Made when it's first wanted
 
 var _target: Block       # what a click would place, or null
@@ -122,6 +125,8 @@ func _rebuild() -> void:
 	models.draw(design, false)
 	if _shapes and _shapes.visible:
 		_shapes.show_robot(design)
+	if _balance and _balance.visible:
+		_balance.show_robot(design)
 	_fitted.clear()
 	for block: Block in design.blocks.values():
 		_fitted[block.kind] = _fitted.get(block.kind, 0) + 1
@@ -218,7 +223,7 @@ func _show_ghost(ghost: Node3D, block: Block, material: Material) -> void:
 	ghost.transform = RCGrid.model_transform(block).scaled_local(Vector3.ONE * 0.98)
 	for i in 3:
 		var node: MeshInstance3D = ghost.get_child(i)
-		var pieces: Array = RCTiers.pieces(block.kind)
+		var pieces := RCModels.pieces_of(block)
 		node.mesh = RCModels.meshes[pieces[i]] if i < pieces.size() else null
 		node.position = RCModels.rest(block.kind, pieces[i]) if i < pieces.size() else Vector3.ZERO
 		node.material_override = material
@@ -304,6 +309,8 @@ func set_active(on: bool) -> void:
 	_loose_boxes.visible = on
 	if _shapes and not on:
 		_shapes.hide()
+	if _balance and not on:
+		_balance.hide()
 	if not on:
 		_show_blocking(0.0)
 		_steps.instance_count = 0
@@ -396,7 +403,7 @@ func _input(event: InputEvent) -> void:
 	if event.is_pressed() and _control(event):
 		get_viewport().set_input_as_handled()
 
-const HERE: Array[String] = ["place", "remove", "copy", "turn", "turn_back", "mirror", "shapes", "raise", "lower", "centre", "undo", "redo", "delete", "accent", "test_robot"]
+const HERE: Array[String] = ["place", "remove", "copy", "turn", "turn_back", "other_hand", "mirror", "shapes", "balance", "raise", "lower", "centre", "undo", "redo", "delete", "accent", "test_robot"]
 
 ## Does what a key or button is for (build/keys.gd). False if it isn't for anything here.
 func _control(event: InputEvent) -> bool:
@@ -422,6 +429,7 @@ func _control(event: InputEvent) -> bool:
 		"copy": _pick()
 		"turn": _turn_part(1)
 		"turn_back": _turn_part(-1)
+		"other_hand": _swap_hand()
 		"undo": _step(_undo, _redo)
 		"redo": _step(_redo, _undo)
 		"raise": _raise(1)
@@ -434,6 +442,7 @@ func _control(event: InputEvent) -> bool:
 			_mirror_line.visible = mirror
 			_changed_selection()
 		"shapes": _show_shapes()
+		"balance": _show_balance()
 		"delete":
 			if design.is_bare():
 				_hud.say("There's nothing to delete")
@@ -441,6 +450,16 @@ func _control(event: InputEvent) -> bool:
 				show_inventory(true)
 				_hud.inventory.ask_delete(true)
 	return true
+
+func _show_balance() -> void:
+	if not _balance:
+		_balance = RCBalanceMark.new(HELPER_LAYER)
+		_balance.hide()
+		add_child(_balance)
+	_balance.visible = not _balance.visible
+	if _balance.visible:
+		_balance.show_robot(design)
+		_hud.say("Centre of mass")
 
 func _show_shapes() -> void:
 	if not _shapes:
@@ -457,11 +476,25 @@ func _changed_selection() -> void:
 	_dirty = true
 	_gun.hold(part)
 	_hud.refresh()
+	var plate := RCTiers.part_of(part) == Part.PLATE
+	if plate and not _told_hand:
+		_hud.say(RCKeys.fill("%s plate: {other_hand} swaps left and right" % ("Left" if left else "Right")))
+	_told_hand = plate
 
 func _turn_part(by: int) -> void:
 	turns = posmod(turns + by, 4)
 	_gun.turn(by)
 	_dirty = true
+
+## From a right electroplate to a left one and back, still pointing the same way.
+func _swap_hand() -> void:
+	if RCTiers.part_of(part) != Part.PLATE:
+		_hud.say("Only electroplates come left and right")
+		return
+	left = not left
+	_gun.turn(1)
+	_dirty = true
+	_hud.say("Left plate" if left else "Right plate")
 
 func _process(delta: float) -> void:
 	if _save_in >= 0.0:
@@ -502,7 +535,7 @@ func _hold(delta: float) -> void:
 # --- Aiming and editing ---
 
 func _rotation_for(type: int, dir: Vector3i) -> int:
-	return RCGrid.make_rotation(dir, 0 if RCGrid.is_side_mounted(type) else turns)
+	return RCGrid.make_rotation(dir, 0 if RCGrid.is_side_mounted(type) else turns) + (RCElectroplate.LEFT if type == Part.PLATE and left else 0)
 
 ## Whether anything can ever be fixed to that kind of part. Looking at a gun, wheel or the like, there's nothing to preview or say no to.
 static func _takes_parts(type: int) -> bool:
@@ -688,6 +721,8 @@ func _pick() -> void:
 		if _hit.block.type != Part.PILOT:
 			part = _hit.block.kind
 			turns = _hit.block.rot % 4
+			if _hit.block.type == Part.PLATE:
+				left = RCElectroplate.is_left(_hit.block.rot)
 		_changed_selection()
 
 func _keep_sliding(delta: float) -> void:

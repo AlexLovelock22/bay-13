@@ -14,7 +14,7 @@ const PIECES := {
 	Part.ROD_2: ["Rod2"], Part.ROD_3: ["Rod3"], Part.ROD_4: ["Rod4"], Part.ROD_ELBOW: ["RodElbow"],
 	Part.LASER: ["PlasmaBase", "SmgTurret", "PlasmaMount"], Part.PLASMA: ["PlasmaBase", "PlasmaTurret", "PlasmaMount"],
 	Part.RAIL: ["PlasmaBase", "RailTurret", "PlasmaMount"], Part.NANO: ["PlasmaBase", "NanoTurret", "PlasmaMount"],
-	Part.TESLA: ["TeslaBlade", "TeslaArcs"],
+	Part.TESLA: ["TeslaBlade", "TeslaArcs"], Part.PLATE: ["Plate1"],
 }
 ## The walker leg's, each with its origin on the joint it turns on (tools/leg_rig.py). build/legs.gd moves them.
 ## How far a thruster's nozzle and its fins' hinges are from its own cell, how big its flame is, how hard it pushes next to the big one, and the boxes
@@ -65,6 +65,7 @@ const FLOOR := Vector3(0, -RCGrid.CELL / 2, 0) # of the cell a weapon is in, fro
 
 const SLIM := "res://parts/slim.glb"
 
+static var _panes := {} # tier -> an electroplate's pane
 static var meshes := {} # model name -> Mesh: what's in use
 static var full := {} # the same from parts.glb, whatever's in use: anything worked out from a model's shape goes by these
 static var slim := false
@@ -101,6 +102,7 @@ var _order := {} # block model -> the blocks it's showing, in order
 var _places := {} # and each one's place in that
 var _spots := {} # each part that isn't a block -> its places in its models, as [model, place] each
 var _worn := {} # damaged parts -> how much of their health is left, 0 to 1
+var _drained := {} # and electroplates -> how much of their shield is gone
 var _to_wear := {} # those that have changed since they were last drawn
 var _multi := {} # model name -> MultiMesh, made when first needed
 var _bounds := AABB()
@@ -141,6 +143,17 @@ static func _skin(color: Texture2D, orm: Texture2D, normal: Texture2D) -> Shader
 	m.set_shader_parameter("orm_map", orm)
 	m.set_shader_parameter("normal_map", normal)
 	return m
+
+# An electroplate's pane, told where its edge is so that can glow.
+static func _pane(tier: int) -> ShaderMaterial:
+	if not _panes.has(tier):
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://build/plate_pane.gdshader")
+		var edge := RCElectroplate.pane_edge(tier)
+		for what: String in edge:
+			m.set_shader_parameter(what, edge[what])
+		_panes[tier] = m
+	return _panes[tier]
 
 ## Has every robot's paint go by a map's baked shade (build/sun.gd), or by none, indoors.
 static func light(arena: RCArena) -> void:
@@ -209,9 +222,17 @@ static func _load_meshes() -> void:
 		NANOFOURSKIN = _skin(preload("res://parts/nano4_color.png"), preload("res://parts/nano4_orm.png"), preload("res://parts/nano4_normal.png")),
 		NANOSKIN = _skin(preload("res://parts/nano_color.png"), preload("res://parts/nano_orm.png"), preload("res://parts/nano_normal.png")),
 		TESLASKIN = _skin(preload("res://parts/tesla_color.png"), preload("res://parts/tesla_orm.png"), preload("res://parts/tesla_normal.png")),
+		PLATEONESKIN = _skin(preload("res://parts/plate1_color.png"), preload("res://parts/plate1_orm.png"), preload("res://parts/plate1_normal.png")),
+		PLATETWOSKIN = _skin(preload("res://parts/plate2_color.png"), preload("res://parts/plate2_orm.png"), preload("res://parts/plate2_normal.png")),
+		PLATETHREESKIN = _skin(preload("res://parts/plate3_color.png"), preload("res://parts/plate3_orm.png"), preload("res://parts/plate3_normal.png")),
+		PLATEFOURSKIN = _skin(preload("res://parts/plate4_color.png"), preload("res://parts/plate4_orm.png"), preload("res://parts/plate4_normal.png")),
+		PLATEFIVESKIN = _skin(preload("res://parts/plate5_color.png"), preload("res://parts/plate5_orm.png"), preload("res://parts/plate5_normal.png")),
 		PLASMA = _hover_plasma,
 		AMBER = glowing(Color(1.0, 0.30, 0.03), 1.2 * LIGHTS),
 	}
+	for slot: String in ["PLATEONESKIN", "PLATETWOSKIN", "PLATETHREESKIN", "PLATEFOURSKIN", "PLATEFIVESKIN"]:
+		var grey := RCGrid.PALETTE[0]
+		by_slot[slot].set_shader_parameter("always", Vector4(grey.r, grey.g, grey.b, 1.0)) # their frames stay grey: only their panes take the accent
 	by_slot.STRUT = by_slot.HULL
 	by_slot.CHASSIS = by_slot.HULL
 	by_slot.PISTON = by_slot.METAL
@@ -260,7 +281,11 @@ static func _load_meshes() -> void:
 		glows[piece] = _nano_glow
 	_tesla_glow = glowing(BLUE, TESLA_GLOW * LIGHTS)
 	glows["TeslaBlade"] = _tesla_glow
+	for piece: String in ["Plate1", "Plate2", "Plate3", "Plate4", "Plate5"]:
+		glows[piece] = wheel_glow
+		glows[piece + "Left"] = wheel_glow
 	full = _dressed(preload("res://parts/parts.glb"), by_slot, glows)
+	full.merge(_dressed(preload("res://parts/plates.glb"), by_slot, glows)) # the electroplates (tools/export_plates.py)
 	full["ThrusterFlame"] = _flame_mesh()
 	full["TeslaArcs"] = _arc_mesh()
 	for piece: String in BLOCKS:
@@ -286,6 +311,7 @@ static func use_slim(on: bool) -> void:
 		if models:
 			for model: String in models._multi:
 				models._multi[model].mesh = models._own_mesh(model)
+				_keep(models._multi[model])
 
 ## How many triangles the robots on show have between them, before any distant ones are simplified.
 static func triangles() -> int:
@@ -313,6 +339,8 @@ static func _dressed(file: PackedScene, by_slot: Dictionary, glows: Dictionary) 
 			var material: Material = by_slot.get(kind, _dark)
 			if kind == "GLOW":
 				material = glows.get(String(node.name), _glow)
+			elif kind == "PANE":
+				material = _pane(String(node.name).trim_prefix("Plate").to_int())
 			mesh.surface_set_material(i, material)
 		found[String(node.name)] = mesh
 	models.free()
@@ -461,6 +489,7 @@ func set_hostile(on: bool) -> void:
 	for model: String in _multi:
 		if not _has_own(model):
 			_multi[model].mesh = _mesh(model)
+			_keep(_multi[model])
 
 static func _color_glow(glow: StandardMaterial3D, color: Color) -> void:
 	glow.albedo_color = color.linear_to_srgb()
@@ -485,7 +514,7 @@ func _mesh(model: String) -> Mesh:
 
 static func _reddened(material: Material) -> Material:
 	var glow := material as StandardMaterial3D
-	var blue: bool = glow.emission_enabled and glow.emission.b > glow.emission.r if glow else (material as ShaderMaterial).shader in [preload("res://build/thruster_flame.gdshader"), preload("res://build/tesla_arc.gdshader")]
+	var blue: bool = glow.emission_enabled and glow.emission.b > glow.emission.r if glow else (material as ShaderMaterial).shader in [preload("res://build/thruster_flame.gdshader"), preload("res://build/tesla_arc.gdshader"), preload("res://build/plate_pane.gdshader")]
 	if not blue:
 		return material
 	if not _red.has(material):
@@ -521,7 +550,7 @@ func multi(model: String) -> MultiMesh:
 		var made := MultiMesh.new()
 		made.transform_format = MultiMesh.TRANSFORM_3D
 		made.use_colors = true
-		made.use_custom_data = model in BLOCKS or model in ["ThrusterFlame", "TeslaArcs"]
+		made.use_custom_data = model in BLOCKS or model in ["ThrusterFlame", "TeslaArcs"] or model.begins_with("Plate")
 		made.custom_aabb = _bounds
 		made.mesh = _own_mesh(model)
 		_multi[model] = made
@@ -557,6 +586,13 @@ static func fill(made: MultiMesh, transforms: Array[Transform3D], colors: Array[
 		if places:
 			made.set_instance_custom_data(i, places[i])
 
+# To be called after changing a model's mesh, or how many of it show, without moving any. With motion blur on, Godot has two copies of where they
+# all are and goes from one to the other at each change. After one that doesn't touch any of them it forgets to bring the other copy up to date,
+# and at the next they'd all vanish. (_multimesh_update_motion_vectors_data_cache in its mesh_storage.cpp, 4.7.2)
+static func _keep(made: MultiMesh) -> void:
+	if made.visible_instance_count > 0:
+		made.set_instance_color(0, made.get_instance_color(0))
+
 ## Where a part's model sits at rest, from the part's own place.
 static func rest(kind: int, model: String) -> Vector3:
 	var type := RCTiers.part_of(kind)
@@ -570,6 +606,12 @@ static func rest(kind: int, model: String) -> Vector3:
 	if model == gun.get("fan", ""):
 		return FLOOR + gun.hinge + FAN * gun.size
 	return FLOOR + gun.hinge if model in [RCTiers.pieces(kind)[1], gun.get("body", "")] else FLOOR
+
+## A part's models, whichever way round it is: a left electroplate has one of its own.
+static func pieces_of(block: Block, driving := false) -> Array:
+	if block.type == Part.PLATE and RCElectroplate.is_left(block.rot):
+		return RCTiers.pieces(block.kind).map(func(piece: String) -> String: return piece + "Left")
+	return _pieces(block.kind, driving)
 
 static func _pieces(kind: int, driving: bool) -> Array:
 	var type := RCTiers.part_of(kind)
@@ -635,10 +677,15 @@ func redraw(design: RCDesign, altered: Array, others: Array) -> void:
 			if last != block:
 				order[i] = last
 				_place_block(made, i, last)
+			else:
+				_keep(made)
 	_draw_parts(design, true, others, true)
 
 ## A part has this much of its health left, 0 to 1: it's drawn darker the less there is, from the next show_wear().
-func wear(block: Block, left: float) -> void:
+## Drained is how much of an electroplate's shield is gone, which its pane shows.
+func wear(block: Block, left: float, drained := 0.0) -> void:
+	if block.type == Part.PLATE:
+		_drained[block] = drained
 	if left < 1.0:
 		_worn[block] = maxf(left, 0.0)
 	else:
@@ -651,6 +698,8 @@ func show_wear() -> void:
 			_multi[RCTiers.pieces(block.kind)[0]].set_instance_color(_places[block], _paint(block))
 		for spot: Array in _spots.get(block, []):
 			_multi[spot[0]].set_instance_color(spot[1], _paint(block))
+			if block.type == Part.PLATE:
+				_multi[spot[0]].set_instance_custom_data(spot[1], Color(_drained.get(block, 0.0), 0, 0))
 	_to_wear.clear()
 
 # Its paint, with how much of its health is left as the alpha, for the shaders to scorch it by.
@@ -673,7 +722,7 @@ func _draw_parts(design: RCDesign, driving: bool, parts: Array, but_blocks := fa
 			continue
 		var at := RCGrid.model_transform(block)
 		var color := _paint(block)
-		for model: String in _pieces(block.kind, driving):
+		for model: String in pieces_of(block, driving):
 			if not transforms.has(model):
 				transforms[model] = [] as Array[Transform3D]
 				colors[model] = [] as Array[Color]
@@ -687,6 +736,8 @@ func _draw_parts(design: RCDesign, driving: bool, parts: Array, but_blocks := fa
 				places[model].append(Color(0, 0, 0, 0))
 			if model == "TeslaArcs": # they only wake up to fight
 				places[model].append(Color(0.0 if driving else 1.0, fposmod(places[model].size() * 0.618, 1.0), 0, 0))
+			if block.type == Part.PLATE:
+				places[model].append(Color(_drained.get(block, 0.0), 0, 0))
 			if model in BLOCKS:
 				places[model].append(Color(block.cell.x, block.cell.y, block.cell.z))
 				_places[block] = transforms[model].size() - 1

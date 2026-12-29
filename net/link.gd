@@ -13,7 +13,7 @@ const NAME_LENGTH := 32
 
 signal hello_heard(peer: int, version: int, named: String, design: PackedInt32Array)
 signal state_heard(peer: int, state: PackedByteArray)
-signal claim_heard(peer: int, kind: int, from: Vector3, dir: Vector3, number: int, seen: float)
+signal claim_heard(peer: int, kind: int, from: Vector3, dir: Vector3, number: int, seen: float, part: Vector3i)
 signal refused(why: String)
 signal player_joined(number: int, named: String, team: int, place: Transform3D, design: PackedInt32Array, yours: bool)
 signal player_left(number: int)
@@ -22,7 +22,7 @@ signal put_back(epoch: int, place: Transform3D)
 signal parts_changed(number: int, changes: PackedInt32Array)
 signal robot_destroyed(number: int, by: int)
 signal robot_back(number: int, epoch: int)
-signal hit_counted(destroyed: bool)
+signal hit_counted(destroyed: bool, shielded: bool)
 signal shoved(impulse: Vector3, offset: Vector3)
 signal match_heard(over: bool, left: float, limit: int, score: Vector2i, table: PackedInt32Array)
 signal queue_heard(place: int)
@@ -68,10 +68,11 @@ func send_state(state: PackedByteArray) -> void:
 
 ## My shot hit something. Kind is the gun's part and tier, number is whose robot, or -1 for something else, and seen is the moment it was being shown at here
 ## (by the clock its states came with), so the server can put it back there to see for itself.
+## Part is the cell of what it hit on that robot, as guns and legs aren't in quite the same place there (RCMovingHits).
 @rpc("any_peer", "call_remote", "reliable")
-func claim(kind: int, from: Vector3, dir: Vector3, number: int, seen: float) -> void:
+func claim(kind: int, from: Vector3, dir: Vector3, number: int, seen: float, part: Vector3i) -> void:
 	if multiplayer.is_server():
-		claim_heard.emit(multiplayer.get_remote_sender_id(), kind, from, dir, number, seen)
+		claim_heard.emit(multiplayer.get_remote_sender_id(), kind, from, dir, number, seen, part)
 
 # --- From the server to the game ---
 
@@ -110,10 +111,10 @@ func destroy(number: int, by: int) -> void:
 func bring_back(number: int, epoch: int) -> void:
 	robot_back.emit(number, epoch)
 
-## Your shot hurt someone.
+## Your shot hurt someone, or their shield took it.
 @rpc("authority", "call_remote", "reliable")
-func count_hit(destroyed: bool) -> void:
-	hit_counted.emit(destroyed)
+func count_hit(destroyed: bool, shielded: bool) -> void:
+	hit_counted.emit(destroyed, shielded)
 
 ## A shot pushed your robot, which only your own computer moves.
 @rpc("authority", "call_remote", "reliable")

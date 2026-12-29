@@ -177,7 +177,7 @@ func update(delta: float, seen: Dictionary, view: Transform3D, aim_point: Vector
 		_think = THINK
 		var patients: Array[RCRobot] = []
 		if not focusing:
-			patients = in_range().filter(func(a: RCRobot) -> bool: return a.wholeness() < 1.0)
+			patients = in_range().filter(func(a: RCRobot) -> bool: return a.soundness() < 1.0)
 		elif _focus:
 			patients.append(_focus)
 		_hand_out(patients)
@@ -214,13 +214,13 @@ func update(delta: float, seen: Dictionary, view: Transform3D, aim_point: Vector
 			if beam.foe:
 				attacking = true
 				var hurt: Dictionary = _harm.get_or_add(beam.foe, {})
-				hurt[beam.foe_part] = hurt.get(beam.foe_part, 0.0) + tune.nano_damage * RCTiers.strength(beam.gun.block.kind) * delta
+				hurt[beam.foe_part] = hurt.get(beam.foe_part, 0.0) + tune.nano_damage * RCTiers.strength(beam.gun.block.kind) / RCElectroplate.toughness(beam.foe_part, beam.gun.block.tier) * delta
 		else:
 			beam.tail = beam.tail and not beam.patient
 			beam.on = beam.patient != null and beam.gun != null and _lined_up(beam)
 		if beam.on and beam.patient:
 			on += 1.0
-			if beam.patient.wholeness() < 1.0:
+			if beam.patient.soundness() < 1.0:
 				_doses[beam.patient] = _doses.get(beam.patient, 0.0) + tune.nano_heal * RCTiers.strength(beam.gun.block.kind) * delta
 			if not was:
 				fx.sound("nano_start", 0, _robot.middle(), 0.35, 4.0, 40.0, 0.06, 3)
@@ -273,7 +273,7 @@ func _hand_out(patients: Array[RCRobot]) -> void:
 		var best: RCRobot = null
 		var most := 0.0
 		for patient in patients:
-			var need: float = (1.1 - patient.wholeness()) / (given.get(patient, 0) + 1) * (STAY if before.get(weapon) == patient else 1.0)
+			var need: float = (1.1 - patient.soundness()) / (given.get(patient, 0) + 1) * (STAY if before.get(weapon) == patient else 1.0)
 			if need > most and _reaches(weapon, patient, before.get(weapon) == patient):
 				most = need
 				best = patient
@@ -379,7 +379,7 @@ func _pick_spots(delta: float) -> void:
 		var aim: Aim = _aims[patient]
 		aim.wait -= delta
 		if aim.wait <= 0.0:
-			aim.wait = 0.6 if patient.wholeness() < 1.0 else 1.5
+			aim.wait = 0.6 if patient.soundness() < 1.0 else 1.5
 			aim.spot = patient.sore_spot()
 
 ## Flashes and puffs where the beams land: on the outside of the ally, even if what they're mending is deep inside.
@@ -389,7 +389,7 @@ func _burst(delta: float) -> void:
 	for patient: RCRobot in _aims:
 		var aim: Aim = _aims[patient]
 		var landing := _beams.filter(func(b: Beam) -> bool: return b.on and b.patient == patient)
-		if landing.is_empty() or patient.wholeness() >= 1.0:
+		if landing.is_empty() or patient.soundness() >= 1.0:
 			continue
 		var power := landing.size() / float(MAX_BEAMS)
 		if aim.landed.is_finite():
@@ -453,7 +453,7 @@ func _lined_up(beam: Beam) -> bool:
 func _show(beam: Beam, delta: float) -> void:
 	var wanted := 0.0
 	if beam.on:
-		wanted = 1.0 if beam.foe or beam.tower or beam.patient and beam.patient.wholeness() < 1.0 else IDLE # nothing to do
+		wanted = 1.0 if beam.foe or beam.tower or beam.patient and beam.patient.soundness() < 1.0 else IDLE # nothing to do
 		beam.thick = lerpf(beam.thick, 1.0 if wanted == 1.0 else 0.40, 1.0 - exp(-14.0 * delta))
 		beam.harm = move_toward(beam.harm, float(fx.hostile(_robot)), delta * 8.0)
 	beam.power = move_toward(beam.power, wanted, delta * (6.0 if beam.on else 14.0))

@@ -21,8 +21,10 @@ var robot: RCRobot: # the player's. Null for a moment after it's destroyed
 var weapons: RCWeapons: # and its guns
 	get: return _mine.robot.guns if _mine and _mine.robot else null
 var heard: RCRobot: # the one whose engines you hear: yours, or the one you're watching
-	get: return watcher.robot() if is_watching() else robot
+	get: return watcher.robot() if is_watching() else robot if robot or not _after else _after.robot()
 var watcher: RCSpectator # in a match: a bot can take your place in it
+var _after: RCKillCam # and who you see when you've been destroyed
+var _hits: RCHitView # F4: what shots really hit
 var _fx: RCEffects
 var sky := false # looking round from the sky, with the robot left where it is. Only on your own
 var sky_speed := 100.0 # m/s: the wheel changes it, and it's kept for next time
@@ -136,6 +138,7 @@ func start(online: RCClient = null) -> void:
 		sights.add_child(client.hud)
 		watcher = RCSpectator.new(self, client)
 		sights.add_child(watcher)
+		_after = RCKillCam.new(client)
 	else:
 		_mine = arena.join(_builder.design.connected(), RCArena.YOURS, arena.test_start(), controls)
 		arena.put_targets(_builder.design.connected())
@@ -193,6 +196,12 @@ func stop() -> void:
 	if watcher:
 		watcher.queue_free()
 		watcher = null
+	_after = null
+	if _hits:
+		_hits.free()
+		_hits = null
+	_fx.watching = false
+	_fx.with = null
 	if client:
 		client.leave()
 		client = null
@@ -224,7 +233,13 @@ func stop() -> void:
 func _on_spawned(entry: RCArena.Entry) -> void:
 	if entry == _mine:
 		_fx.me = entry.robot
-		if client and client.turned and not is_watching(): # a new round, on the other side
+		var was_away := _after != null and _after.on
+		if was_away:
+			_after.end()
+			if not is_watching():
+				_fx.watching = false
+				_fx.with = null
+		if client and (client.turned or was_away) and not is_watching(): # a new round, on the other side, or back from looking at somebody else
 			client.turned = false
 			_camera._yaw = 180.0 + rad_to_deg(entry.place.basis.get_euler().y)
 			_camera._pitch = -10.0
@@ -413,8 +428,15 @@ func _input(event: InputEvent) -> void: # which key is which is in build/keys.gd
 		_toggle_sky()
 	elif RCKeys.is_it(event, "swap_sky") and _daylight and $"../Environment".environment.sky == _daylight:
 		_swap_sky()
+	elif RCKeys.is_it(event, "hitboxes"):
+		_show_hits()
 	elif not looking:
 		return
+	elif _after and _after.on and (RCKeys.is_it(event, "fire") or RCKeys.is_it(event, "second")):
+		var was := client.following
+		_after.next(1 if RCKeys.is_it(event, "fire") else -1)
+		if client.following != was and _after.robot():
+			_look_at_next(_after.robot())
 	elif RCKeys.is_it(event, "spot") and client:
 		client.hud.spot()
 	elif RCKeys.is_it(event, "map") and client:
@@ -482,10 +504,12 @@ func _process(delta: float) -> void:
 		return
 	if robot:
 		_move_camera(delta)
-	else: # the camera stays where it was
+	else:
 		controls.reload = false
 		controls.flip = false
 		_camera._turn(0, 0)
+		if _after and _after.on:
+			_look_after(delta)
 	controls.view = _camera.global_transform
 	var held := client != null and client.is_held()
 	controls.firing = _firing and not held
@@ -493,12 +517,39 @@ func _process(delta: float) -> void:
 	arena.act(delta)
 	_shake_camera(delta)
 
+func _show_hits() -> void:
+	if _hits:
+		_hits.queue_free()
+		_hits = null
+	else:
+		_hits = RCHitView.new(arena)
+		add_child(_hits)
+
 # --- Camera ---
 
 const SIGHTS := 0.5625 # half the view's height through sights that don't magnify, 1 m off: RC26's 90 degrees across, at 16:9
 
 func _seat(who := robot) -> Vector3:
 	return who.at * RCGrid.cell_to_godot(Vector3(who.design.seat.cell))
+
+# While you wait to come back. The camera stays where it was if there's nobody to follow.
+func _look_after(delta: float) -> void:
+	var anew := _after.step(delta)
+	var who := _after.robot()
+	_fx.watching = who != null
+	_fx.with = who
+	if not who:
+		return
+	if anew:
+		_look_at_next(who)
+	_chase(who, delta)
+
+func _look_at_next(who: RCRobot) -> void:
+	_scoped = false
+	_scope = 0.0
+	aim_lens()
+	_get_behind(who)
+	_pivot = _seat(who)
 
 ## RC26's chase camera: further back and higher for bigger robots, and it looks over the robot rather than at it.
 func _move_camera(delta: float) -> void:
@@ -517,7 +568,7 @@ func _chase(who: RCRobot, delta: float) -> Vector3:
 	_zoom = lerpf(_zoom, _zoom_wanted, minf(delta * 10.0, 1.0))
 	_height = lerpf(_height, _height_wanted * camera_height / 0.6, minf(delta * 10.0, 1.0))
 	_pivot = _pivot.lerp(_seat(who), 1.0 - exp(-lerpf(8.0, 20.0, _scope) * delta))
-	var over := 0.0 if is_watching() else 1.0 # there's nothing to aim at, so the robot itself is in the middle
+	var over := 0.0 if who != robot or is_watching() else 1.0 # there's nothing to aim at, so the robot itself is in the middle
 	var from := _pivot + Vector3.UP * (1.5 + who.extent * 0.4) * lerpf(0.5, 1.0, over)
 	var back := _camera.global_basis.z * (6.0 + who.extent * 1.6) * camera_distance * _zoom * lerpf(1.25, 1.0, over)
 	var lift := _camera.global_basis.y * (0.8 + who.extent * 0.35) * _height * camera_distance * _zoom * over

@@ -11,6 +11,7 @@ const ABOUT := {
 	Part.WEDGE: "A sloped block. Nothing fixes to the slope.",
 	Part.CORNER: "A corner piece that finishes where two slopes meet.",
 	Part.INNER_CORNER: "A cube with one corner cut off, for inside corners.",
+	Part.PLATE: "Armour that covers a lot of robot for one part. Most of its health is a shield, which charges up by itself in 20 seconds once it's been left alone for 3. It stops any shot dead, however hard, but with it down one more breaks the plate. It stands on its mount a block up, so blocks fit under it and wedges under its slope. {turn} turns it, and {other_hand} swaps between the left one and the right one.",
 	Part.ROD_2: "Two blocks long. " + ROD,
 	Part.ROD_3: "Three blocks long. " + ROD,
 	Part.ROD_4: "Four blocks long. " + ROD,

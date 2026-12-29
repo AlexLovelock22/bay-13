@@ -98,8 +98,7 @@ func _on_destroyed(number: int, by: int) -> void:
 		_fallen = {}
 		_streak = 0
 	elif _client.is_me(number):
-		var entry := _client._entry(by)
-		_fallen = { named = named, weapon = _client.weapon_of(by), left = RCArena.RESPAWN, whole = entry.robot.wholeness() if entry and entry.robot else 0.0 }
+		_fallen = { named = named, by = by, weapon = _client.weapon_of(by), left = RCArena.RESPAWN }
 		_streak = 0
 	elif _client.is_me(by):
 		_streak += 1
@@ -179,13 +178,13 @@ func _ours() -> int:
 
 func _theirs() -> int:
 	return _client.score[1 - _client.team]
+
 # How many rows each side's list has: enough for the bigger side.
 func _rows() -> int:
 	var sides := [0, 0]
 	for row in _client.standings():
 		sides[row[2]] += 1
 	return maxi(RCServer.TEAM, sides.max())
-
 
 func _list_tall() -> float:
 	return ROW * _rows() + 14.0
@@ -331,21 +330,29 @@ func _draw_boast() -> void:
 	if _streak >= STREAK:
 		RCUi.say(self, "%d IN A ROW" % _streak, Vector2(0, 762), 17, Color(RCUi.CYAN, seen), HORIZONTAL_ALIGNMENT_CENTER, 700)
 
+## Along the bottom, out of the way of whoever you're being shown (net/kill_cam.gd): who destroyed you, then which of your team it is.
 func _draw_fallen() -> void:
-	RCUi.metal(self, RCUi.cut(Rect2(-260, 388, 520, 200), 24.0), RCUi.FRAME.lerp(RCUi.RED, 0.26), RCUi.FRAME.darkened(0.25))
-	RCUi.hazard(self, Rect2(-226, 400, 470, 8), 0.0, RCUi.RED.darkened(0.15))
-	RCUi.say(self, "DESTROYED", Vector2(0, 466), 50, RCUi.RED, HORIZONTAL_ALIGNMENT_CENTER, 700, 88)
-	if _fallen.named:
-		var by := fitted(_fallen.named, 24, 300)
-		var wide := RCUi.font(600).get_string_size(by, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 34.0
-		_icon(_fallen.weapon, Vector2(-wide / 2.0 + 12, 492), 26, THEIRS)
-		RCUi.say(self, by, Vector2(-wide / 2.0 + 34, 501), 24, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
-		var what: String = RCGrid.NAMES.get(_fallen.weapon, "")
-		RCUi.say(self, "%s    %s" % [what, "%d%% of their robot left" % maxi(floori(_fallen.whole * 100.0), 1) if _fallen.whole > 0.0 else "destroyed too"], Vector2(0, 526), 15, Color(PALE, 0.7))
+	var who := _client.following
+	var mate: bool = who >= 0 and _client.team_of(who) == _client.team and who != _fallen.by
+	_look_from(Vector2(0, 948))
+	var color := OURS if mate else THEIRS
+	RCUi.metal(self, PackedVector2Array([Vector2(-288, 0), Vector2(288, 0), Vector2(350, 132), Vector2(-350, 132)]), RCUi.FRAME.lightened(0.11).lerp(RCUi.RED, 0.0 if mate else 0.2), RCUi.FRAME.darkened(0.22))
+	RCUi.lamp(self, Vector2(-284, 0), Vector2(284, 0), color)
+	var named: String = _client.called(who) if mate else _fallen.named
+	if named:
+		var weapon: int = _client.weapon_of(who) if mate else _fallen.weapon
+		RCUi.say(self, "WATCHING" if mate else "DESTROYED BY", Vector2(-262, 27), 15, color, HORIZONTAL_ALIGNMENT_LEFT, 700)
+		_icon(weapon, Vector2(-248, 48), 28, color.lightened(0.3))
+		RCUi.say(self, fitted(named, 28, 320), Vector2(-224, 58), 28, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 700)
+		var entry := _client._entry(who if mate else _fallen.by)
+		var whole := entry.robot.wholeness() if entry and entry.robot else 0.0
+		RCUi.say(self, "%d%% LEFT" % maxi(floori(whole * 100.0), 1) if whole > 0.0 else "DESTROYED TOO", Vector2(262, 27), 15, Color(PALE, 0.8), HORIZONTAL_ALIGNMENT_RIGHT, 700)
+		RCUi.lamps(self, Rect2(122, 42, 140, 12), 14, whole, color)
 	else:
-		RCUi.say(self, "Nobody else had a hand in it", Vector2(0, 503), 18, Color(PALE, 0.8))
-	RCUi.lamps(self, Rect2(-120, 541, 240, 10), 24, 1.0 - _fallen.left / RCArena.RESPAWN, RCUi.CYAN)
-	RCUi.say(self, "Back in %d" % maxi(ceili(_fallen.left), 1), Vector2(0, 572), 15, PALE)
+		RCUi.say(self, "DESTROYED", Vector2(0, 34), 28, RCUi.RED, HORIZONTAL_ALIGNMENT_CENTER, 700, 88)
+		RCUi.say(self, "Nobody else had a hand in it", Vector2(0, 58), 16, Color(PALE, 0.8))
+	RCUi.lamps(self, Rect2(-262, 74, 524, 9), 40, 1.0 - _fallen.left / RCArena.RESPAWN, RCUi.CYAN)
+	RCUi.say(self, "Back in %d" % maxi(ceili(_fallen.left), 1) + (RCKeys.fill("      {^fire} / {second}: next / previous") if mate else ""), Vector2(0, 108), 15, PALE)
 
 # How far a piece of the result still has to come, 1 to 0. Late is how long after the round ends it sets off.
 func _to_come(late: float) -> float:

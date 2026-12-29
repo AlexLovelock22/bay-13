@@ -24,8 +24,8 @@ const LIST := {
 	},
 	"PARTS": {
 		place = ["Place", BUILDING, LMB], remove = ["Remove", BUILDING, RMB], copy = ["Copy", BUILDING, MMB],
-		turn = ["Turn", BUILDING, KEY_R, WHEEL_UP], turn_back = ["Turn back", BUILDING, WHEEL_DOWN], mirror = ["Mirror", BUILDING, KEY_M],
-		shapes = ["Show hitboxes", BUILDING, KEY_F4],
+		turn = ["Turn", BUILDING, KEY_R, WHEEL_UP], turn_back = ["Turn back", BUILDING, WHEEL_DOWN], other_hand = ["Left / right plate", BUILDING, KEY_X], mirror = ["Mirror", BUILDING, KEY_M],
+		shapes = ["Show hitboxes", BUILDING, KEY_F4], balance = ["Show centre of mass", BUILDING, KEY_F5],
 	},
 	"YOUR ROBOT": {
 		raise = ["Raise", BUILDING, KEY_PERIOD], lower = ["Lower", BUILDING, KEY_COMMA], slide_ahead = ["To the window", BUILDING, KEY_UP],
@@ -49,7 +49,7 @@ const LIST := {
 		closer = ["Camera closer", DRIVING, WHEEL_UP], further = ["Camera further", DRIVING, WHEEL_DOWN],
 		view_up = ["Camera higher", DRIVING, KEY_MASK_ALT | WHEEL_UP], view_down = ["Camera lower", DRIVING, KEY_MASK_ALT | WHEEL_DOWN],
 		sky = ["From the sky", DRIVING, KEY_V], swap_sky = ["Other sky", DRIVING, KEY_K], scores = ["Scores", DRIVING, KEY_TAB], map = ["Big map", DRIVING, KEY_M],
-		leave = ["Back to the bay", DRIVING, KEY_T],
+		leave = ["Back to the bay", DRIVING, KEY_T], hitboxes = ["Show hitboxes", DRIVING, KEY_F4],
 	},
 	"GO TO": {
 		test_area = ["Test area", BUILDING, KEY_T],
