@@ -105,10 +105,14 @@ Just finished, and the newest things to break:
 Agreed, but not started. Ask before starting one:
 
 1. Models for each tier: tesla blades are left. Tesla blades could have more arcs with each tier.
-2. Balance: nobody's played much with T4 and T5 thrusters, teslas and rails since tiers came in, and they're a good deal stronger.
+2. Balance, as a step of its own: nobody's played much with T4 and T5 thrusters, teslas and rails since tiers came in, and they're a good deal stronger. Gun fights
+   (`tools/gun_fights.py`) from before 29 December 2026 had shots going through robots, so run them again, and `tools/balance.gd`.
 3. Speed. The processor is what holds matches back, not the graphics card. In order: drawing on its own thread (`--render-thread separate`
    saved 0.5 to 1.4 ms a frame, but `build/report.gd`'s timing calls stall it, and it needs a long test); the robots' driving and aiming code
    (about 0.7 ms); far mountains (1.3 million triangles, about 0.2 ms). Measure again first. Texture sizes: talk about it before doing any.
+4. Refine Battle Arena: its screens want polish, and the player isn't sure of the towers' models yet. Not for the moment.
+5. Accounts going live: mostly waits on Sconch, who runs the server.
+6. Tech points from things done in battle: which things isn't decided.
 
 ## On another computer
 
