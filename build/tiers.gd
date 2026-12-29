@@ -76,7 +76,7 @@ static var OWN := {
 			room = { 1: Vector2i(-1, 1), 2: Vector2i(-1, 2), 3: Vector2i(-1, 3), 4: Vector2i(-3, 3), 5: Vector2i(-3, 3), 6: Vector2i(-3, 1), 7: Vector2i(-3, 1) } } },
 	RCGrid.Part.PLASMA: { pieces = ["Smg1Base", "Plasma1Turret", "Smg1Mount"], tall = 1.4, reach = 0.9, # the PC-01, on its tier's SMG's stand as they all are (tools/make_plasmas.py)
 		gun = { hinge = Vector3(0, 0.408, -0.123), muzzle = Vector3(0, 0.141, 0.516), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 },
-		strength = 1.35, splash = 1.6 }, # tier 1 robots can't have many blocks, and a blast that spreads out does less to a thin one. At 1.4 one shell would be enough for a pilot seat
+		strength = 1.08, splash = 1.28 }, # still a little over the 1 of an even step: a blast that spreads out does less to the thin robots there are in tier 1
 	RCGrid.Part.PLASMA + STEP: { pieces = ["Smg2Base", "Plasma2Turret", "Smg2Mount"], tall = 1.5, reach = 1.2, # the PC-02
 		gun = { hinge = Vector3(0, 0.400, -0.1175), muzzle = Vector3(0, 0.166, 0.684), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 1.1 } },
 	RCGrid.Part.PLASMA + STEP * 2: { pieces = ["Smg3Base", "Plasma3Turret", "Smg3Mount"], tall = 1.6, reach = 1.55, # the PC-03
