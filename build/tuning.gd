@@ -56,7 +56,7 @@ extends Resource
 @export_group("Thrusters")
 @export var thruster_force := 9000.0 ## Newtons. One lifts about 900 kg.
 @export var thruster_max_speed := 32.0 ## m/s: they push less the nearer it gets to this.
-@export var thruster_upright := 7.0 ## How firmly they keep it level in the air.
+@export var thruster_upright := 0.7 ## How firmly they keep it level in the air.
 @export var thruster_turn_rate := 1.8 ## rad/s, in the air.
 @export_group("Weapons") # what's more than a part has left always goes on to those joined to it: RCRobot._route()
 @export var laser_damage := 100.0 ## Per shot, to the part it hits, if tier 1 fired as slowly as tier 5: it does 62, and tier 5 does 506 (RCTiers.strength). A tier 1 cube has 112 health.
@@ -78,10 +78,10 @@ extends Resource
 @export var plasma_ragged := 0.1 ## Seconds after the click by which a whole volley's gone. Two shells go at once, and the rest whenever they like before then.
 @export var plasma_speed := 120.0 ## m/s.
 @export var plasma_swivel := 150.0 ## Degrees per second: just over a second to turn right round.
-@export var rail_damage := 800.0 ## Per shot. Spent on the part it hits, then the ones just behind it. A tier 1 cube has 112 health.
+@export var rail_damage := 3600.0 ## Per shot. Spent on the part it hits, then the ones just behind it. A tier 1 cube has 112 health.
 @export var rail_depth := 3.0 ## Metres: the furthest in it can do damage.
 @export var rail_refire := 0.5 ## Seconds between one gun's shot and the next gun's.
-@export var rail_reload := 15.0 ## Seconds, however many shots are missing.
+@export var rail_reload := 12.0 ## Seconds, however many shots are missing.
 @export var rail_swivel := 45.0 ## Degrees per second: two seconds for a quarter turn.
 @export var rail_shake := 4.0 ## How hard firing shakes the screen. An SMG is 0.25, a plasma volley up to 1.
 @export var rail_zoom := 6.0 ## Times closer while right click is held.

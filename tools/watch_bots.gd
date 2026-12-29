@@ -47,6 +47,7 @@ class Watcher extends Node:
 	var first := -1.0 # when anybody was first hurt
 	var kills := {} # kind -> how many
 	var deaths := {}
+	var by_team := [0, 0, 0.0, 0.0] # each team's kills, then the harm each did: tools/gun_fights.py goes by these
 	var healed := {}
 	var needed := [0, 0, 0] # how often a healer had someone to heal, near enough, and nothing between them
 	var blown := 0
@@ -334,6 +335,7 @@ class Watcher extends Node:
 				volleys[one.kind] = volleys.get(one.kind, Vector3i.ZERO) + Vector3i(0, 0, 1))
 		robot.guns.dealt.connect(func(to: RCRobot, amount: float, _place: Vector3) -> void:
 			harm[one.kind] = harm.get(one.kind, 0.0) + amount / to.full_health()
+			by_team[2 + one.entry.team] += amount / to.full_health()
 			if robot.guns.has_rails():
 				rails["hits"] = rails.get("hits", 0) + 1)
 		robot.destroyed.connect(func() -> void:
@@ -341,6 +343,7 @@ class Watcher extends Node:
 			if robot.hurt_by >= 0 and robot.hurt_by < all.size():
 				var by := all[robot.hurt_by].kind
 				kills[by] = kills.get(by, 0) + 1
+				by_team[all[robot.hurt_by].entry.team] += 1
 			else:
 				blown += 1)
 
@@ -357,6 +360,7 @@ class Watcher extends Node:
 		print("  kills %s  deaths %s  by nobody %d  over the river %s" % [kills, deaths, blown, over.keys().map(func(way: String) -> String: return "%s %.0f s" % [way, over[way]])])
 		print("  harm done, for each minute alive: ", lived.keys().map(func(kind: String) -> String: return "%s %.2f" % [kind, 60.0 * harm.get(kind, 0.0) / lived[kind]]), "  for each minute with a shot: ", lived.keys().map(func(kind: String) -> String: return "%s %.2f" % [kind, 60.0 * harm.get(kind, 0.0) / maxf(aiming.get(kind, 0.0), 1.0)]), "  with a shot: ", lived.keys().map(func(kind: String) -> String: return "%s %.0f%%" % [kind, 100.0 * aiming.get(kind, 0.0) / lived[kind]]))
 		print("  harm done in all: ", harm)
+		print("  TEAMS kills %d %d  harm %.2f %.2f" % by_team)
 		print("  untidy while: ", doings)
 		var per := 60.0 / maxf(fighting.lasted, 1.0)
 		print("  fighting: a minute, back and forth %.2f  of them within 4 s of the last %.2f  swings %.2f  changes of mind %.2f  (%.0f s)" % [fighting.turns * per, fighting.shuffles * per, fighting.swings * per, fighting.minds * per, fighting.lasted])
