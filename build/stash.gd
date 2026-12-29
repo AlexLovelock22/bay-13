@@ -14,7 +14,7 @@ enum { MADE, KNOWN, OPEN, SHUT } ## They have some; they have its blueprint but 
 ## which the tutorial has them print and put on (START_BOLTS is enough for that, and 300 over).
 const TREE := {
 	Part.PILOT: [-1, 0, 0, 0],
-	Part.CUBE: [Part.PILOT, 0, 40, 107], Part.WEDGE: [Part.CUBE, 0, 40, 38], Part.CORNER: [Part.WEDGE, 0, 40, 18], Part.INNER_CORNER: [Part.WEDGE, 0, 40, 20], Part.PLATE: [Part.CORNER, 16, 300, 0],
+	Part.CUBE: [Part.PILOT, 0, 15, 107], Part.WEDGE: [Part.CUBE, 0, 15, 38], Part.CORNER: [Part.WEDGE, 0, 15, 18], Part.INNER_CORNER: [Part.WEDGE, 0, 15, 20], Part.PLATE: [Part.CORNER, 16, 300, 0],
 	Part.ROD_2: [Part.CUBE, 4, 20, 0], Part.ROD_3: [Part.ROD_2, 6, 30, 0], Part.ROD_4: [Part.ROD_3, 8, 40, 0], Part.ROD_ELBOW: [Part.ROD_2, 8, 50, 0],
 	Part.WHEEL: [Part.PILOT, 0, 120, 7], Part.LEG: [Part.WHEEL, 20, 420, 0],
 	Part.HOVER: [Part.PILOT, 0, 160, 0], Part.MINI_THRUSTER: [Part.HOVER, 12, 180, 0], Part.THRUSTER: [Part.MINI_THRUSTER, 18, 380, 0],
