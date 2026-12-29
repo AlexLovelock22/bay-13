@@ -10,7 +10,7 @@ public sealed record Stash(long Id, string Name, long Bolts, int[] Tech, int[] K
 /// All of what somebody has, as the game keeps it.
 public sealed record Having(int[] Points, long Bolts, int[] Known, Dictionary<int, int> Own);
 
-/// Everything that's said to the database, along with Garage. Nothing else touches it.
+/// Everything that's said to the database, along with Garage and Battles. Nothing else touches it.
 public sealed class Store(NpgsqlDataSource data, Rules rules) {
 	public static readonly TimeSpan SIGNING_IN = TimeSpan.FromMinutes(10);
 	static readonly TimeSpan SIGNED_IN = TimeSpan.FromDays(90); // from when they last played

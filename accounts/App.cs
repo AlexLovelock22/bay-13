@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Mvc;
 using Npgsql;
 
 namespace Bay13.Accounts;
@@ -33,7 +34,8 @@ public static class App {
 		});
 		builder.Services.ConfigureHttpJsonOptions(json => json.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower);
 		var rules = new Rules();
-		builder.Services.AddSingleton(settings).AddSingleton(rules).AddSingleton(NpgsqlDataSource.Create(settings.Database)).AddSingleton<Store>().AddSingleton<Garage>();
+		builder.Services.AddSingleton(settings).AddSingleton(rules).AddSingleton(NpgsqlDataSource.Create(settings.Database)).AddSingleton<Store>().AddSingleton<Garage>().AddSingleton<Battles>().AddSingleton<Public>();
+		builder.Services.AddOutputCache();
 		builder.Services.AddSingleton(new Steam(new HttpClient(steam ?? new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(10) }));
 		builder.Services.AddRateLimiter(limits => {
 			limits.RejectionStatusCode = 429;
@@ -60,11 +62,14 @@ public static class App {
 			}
 		});
 		app.UseRateLimiter();
+		app.UseOutputCache();
 
 		app.MapGet("/health", async (Store store) => await store.Works() ? Results.Ok(new { ok = true }) : Results.StatusCode(503));
 		SigningIn(app, settings);
 		Having(app, settings);
+		Showing(app);
 		if (settings.MatchKey != "") Matches(app, settings);
+		if (settings.PageKey != "" || settings.Pretend) Looking(app, settings);
 		return app;
 	}
 
@@ -168,10 +173,44 @@ public static class App {
 			await store.Give(asked.Account, Numbered(asked.Request), asked.Points, asked.Bolts, "pay");
 			return Results.NoContent();
 		});
+		match.MapPost("/battle", async (Battle asked, Battles battles) => {
+			Numbered(asked.Request);
+			await battles.Keep(asked);
+			return Results.NoContent();
+		}).WithMetadata(new RequestSizeLimitAttribute(1024 * 1024)); // it has everyone's robots in it
 	}
 
+	/// What the website shows. Any site can read it, as it's for everyone, and it's only worked out twice a minute however many are looking.
+	static void Showing(WebApplication app) {
+		var shown = app.MapGroup("/public").AddEndpointFilter(async (asked, next) => {
+			asked.HttpContext.Response.Headers.AccessControlAllowOrigin = "*";
+			asked.HttpContext.Response.Headers.CacheControl = "public, max-age=30";
+			return await next(asked);
+		}).CacheOutput(kept => kept.Expire(TimeSpan.FromSeconds(30)).SetVaryByQuery("tier", "pilot", "before"));
+		shown.MapGet("/battles", (int? tier, long? pilot, long? before, Public all) => all.Latest(tier, pilot, before));
+		shown.MapGet("/battles/{number:long}", async (long number, Public all) => await all.One(number) is Public.Match one ? Results.Ok(one) : Results.NotFound());
+		shown.MapGet("/pilots", (Public all) => all.Pilots());
+		shown.MapGet("/pilots/{id:long:min(1)}", async (long id, Public all) => (await all.Pilots(id)).FirstOrDefault() is Public.Pilot one ? Results.Ok(one) : Results.NotFound());
+		shown.MapGet("/pilots/{id:long:min(1)}/robots", (long id, Public all) => all.Rides(id));
+	}
+
+	/// Everyone's matches, for whoever runs it. Browsers ask for the password themselves, and any name will do.
+	static void Looking(WebApplication app, Settings settings) => app.MapGet("/battles", async (long? player, HttpContext on, Battles battles) => {
+		if (settings.PageKey == "" || Same(Password(on), settings.PageKey)) return await battles.Page(player);
+		on.Response.Headers.WWWAuthenticate = "Basic realm=\"Bay 13\", charset=\"UTF-8\"";
+		return Results.StatusCode(401);
+	});
+
+	static string Password(HttpContext on) {
+		var said = on.Request.Headers.Authorization.ToString();
+		try { return said.StartsWith("Basic ") && Encoding.UTF8.GetString(Convert.FromBase64String(said[6..])).Split(':', 2) is [_, var password] ? password : ""; }
+		catch (FormatException) { return ""; }
+	}
+
+	static bool Same(string said, string key) => CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(said)), SHA256.HashData(Encoding.UTF8.GetBytes(key)));
+
 	static bool IsMatches(HttpContext on, Settings settings) => settings.MatchKey != "" && on.Request.Path.StartsWithSegments("/match")
-		&& CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(Token(on))), SHA256.HashData(Encoding.UTF8.GetBytes(settings.MatchKey)));
+		&& Same(Token(on), settings.MatchKey);
 
 	static string Clean(string? name) => string.Concat((name ?? "").Where(letter => !char.IsControl(letter))).Trim();
 

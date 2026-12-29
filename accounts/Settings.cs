@@ -14,6 +14,8 @@ public sealed class Settings {
 	public bool Proxied { get; init; }
 	/// What the match server proves it's ours with, or "" if there isn't one to talk to. Whoever has it can pay anybody anything.
 	public string MatchKey { get; init; } = "";
+	/// The password for the page of everyone's matches (/battles), or "" for no page. With Pretend it needs none.
+	public string PageKey { get; init; } = "";
 
 	public static Settings Read() {
 		string Get(string name, string? otherwise = null) {
@@ -26,7 +28,7 @@ public sealed class Settings {
 		};
 		return new Settings {
 			Database = database.ConnectionString, Address = new Uri(Get("ADDRESS").TrimEnd('/')),
-			Pretend = Get("PRETEND", "no") == "yes", Proxied = Get("PROXIED", "no") == "yes", MatchKey = Get("MATCH_KEY", ""),
+			Pretend = Get("PRETEND", "no") == "yes", Proxied = Get("PROXIED", "no") == "yes", MatchKey = Get("MATCH_KEY", ""), PageKey = Get("PAGE_KEY", ""),
 		}.Checked();
 	}
 
@@ -36,6 +38,7 @@ public sealed class Settings {
 		if (Address.Scheme != "https" && !Address.IsLoopback) throw new Trouble("BAY13_ADDRESS has to start with https://");
 		if (Address.AbsolutePath != "/") throw new Trouble("BAY13_ADDRESS can't have anything after the name");
 		if (MatchKey != "" && MatchKey.Length < 32) throw new Trouble("BAY13_MATCH_KEY has to be at least 32 letters long: openssl rand -hex 32 makes one");
+		if (PageKey != "" && PageKey.Length < 16) throw new Trouble("BAY13_PAGE_KEY has to be at least 16 letters long");
 		return this;
 	}
 

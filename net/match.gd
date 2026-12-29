@@ -16,11 +16,13 @@ const BASE := 10 # more than there are towers (standing)
 const LINGER := 4.0 # seconds they get to go by themselves once the result's been up for long enough, before they're made to
 const SETTLED := 60.0 # seconds after joining: by then their game has loaded
 
+signal fought(battle: Dictionary) ## It's over, or everyone's left it: what happened, for the accounts service to keep (accounts/Battles.cs).
 signal earned(peer: int, pay: PackedInt32Array) ## Somebody's round is over, or they've left it: this is what they get (RCPay).
 
 class Player:
 	var number := 0 # what everyone calls them
 	var peer := 0 # 0 for a bot
+	var account := 0 # whose it is, if everyone's signed in
 	var named := ""
 	var slot := 0 # their place in the line their team starts in
 	var design: PackedInt32Array
@@ -31,6 +33,9 @@ class Player:
 	var kills := 0
 	var deaths := 0
 	var healed := 0.0
+	var harm := 0.0 # damage they've done
+	var died_at: Array[int] = [] # how much of their robot was left each time they were destroyed by somebody, in hundredths
+	var killed_at: Array[int] = [] # and of whoever they destroyed
 	var played := 0.0 # seconds of this round
 	var work := 0.0 # damage and healing they've done in it, in whole robots
 	var pay := PackedInt32Array() # what they've earned in it, as they were last told
@@ -71,6 +76,7 @@ var _stand := PackedInt32Array() # how the towers and bases were when anyone was
 var _until_stand := 0.0
 var _left := 0.0 # seconds of this round, or until everyone goes back to their hangar
 var _over := false
+var _gone: Array[Dictionary] = [] # who's left this round before it ended (_row)
 var _lingered := 0.0
 var _ran := 0.0 # seconds this round's been going
 var _until_tell := 0.0
@@ -145,7 +151,7 @@ func set_fill(to: int) -> void:
 func score() -> Vector2i:
 	return _score / BASE if _has_bases() else _score
 
-func enter(peer: int, named: String, design: RCDesign) -> void:
+func enter(peer: int, named: String, design: RCDesign, account := 0) -> void:
 	coming.erase(peer)
 	if not _people(): # it stopped when the last one left
 		_begin_round()
@@ -154,6 +160,7 @@ func enter(peer: int, named: String, design: RCDesign) -> void:
 	if _has_bases(): # before they hear they're in, so they know what they're in
 		_link.yards_held.rpc_id(peer, home, true, _stands())
 	var player := _add(peer, named, RCLink.pack(design), team)
+	player.account = account
 	_introduce(player, peer) # they hear about themselves first
 	for other in players:
 		if other != player:
@@ -206,11 +213,15 @@ func leave(peer: int) -> void:
 	for player in _people():
 		if player.peer == peer:
 			_settle(player)
+			if not _over:
+				_gone.append(_row(player, false))
 			_remove(player)
 			print("%s left the T%d match: %d playing" % [player.named, home, _people().size()])
 	if _people():
 		_add_bots()
 	else:
+		if not _over:
+			fought.emit(_battle())
 		for player in players.duplicate():
 			_remove(player)
 
@@ -265,6 +276,7 @@ func _begin_round() -> void:
 	_left = _minutes * 60.0
 	_ran = 0.0
 	_over = false
+	_gone.clear()
 	_lingered = 0.0
 	_until_tell = 0.0
 	for player in players.duplicate():
@@ -279,6 +291,9 @@ func _begin_round() -> void:
 		player.kills = 0
 		player.deaths = 0
 		player.healed = 0.0
+		player.harm = 0.0
+		player.died_at.clear()
+		player.killed_at.clear()
 		player.played = 0.0
 		player.work = 0.0
 		player.pay = PackedInt32Array()
@@ -302,17 +317,20 @@ func _begin_round() -> void:
 		arena.respawn(player.entry)
 	_add_bots()
 
-func _count_kill(player: Player, by: int) -> void:
+# Left is how much of the robot there still was, from 0 to 1.
+func _count_kill(player: Player, by: int, left: float) -> void:
 	if _over:
 		return
 	player.deaths += 1
 	if by < 0:
 		return
+	player.died_at.append(roundi(left * 100.0))
 	if not _has_bases():
 		_score[1 - player.entry.team] += 1 # whoever it was may have left, but their team still gets it
 	for other in players:
 		if other.number == by:
 			other.kills += 1
+			other.killed_at.append(roundi(left * 100.0))
 	_until_tell = 0.0
 	if not _has_bases() and _score[1 - player.entry.team] >= _limit or not _has_bases() and _left <= 0.0: # with time up it was a draw, so that settles it
 		_end_round()
@@ -332,6 +350,25 @@ func _end_round() -> void:
 			player.entry.robot.hurts = false
 	_tell_pay()
 	print("T%d round over: %d to %d" % [home, score()[RCArena.YOURS], score()[RCArena.FOES]])
+	fought.emit(_battle())
+
+# What happened in it, bots and those who left early included.
+func _battle() -> Dictionary:
+	return { ended = int(Time.get_unix_time_from_system()), tier = home, mode = _mode, seconds = roundi(_ran), finished = _over, score = [score().x, score().y],
+		who = _gone + players.map(func(p: Player) -> Dictionary: return _row(p, true)) }
+
+func _row(player: Player, stayed: bool) -> Dictionary:
+	_count_healing(player)
+	return { account = player.account, named = player.named, team = player.entry.team, tier = player.tier, seconds = roundi(player.played), kills = player.kills, deaths = player.deaths,
+		damage = roundi(player.harm), healed = roundi(player.healed), worth = snappedf(player.work, 0.01), stayed = stayed, died_at = player.died_at.duplicate(), killed_at = player.killed_at.duplicate(),
+		robot = _ride(player.design) if player.peer else null }
+
+# A robot as the website gets it, 7 bytes a part: where it is, its kind (two of them), its colour and which way round it is. website/js/stage.js reads it.
+static func _ride(design: PackedInt32Array) -> String:
+	var bytes := PackedByteArray()
+	for i in range(3, design.size(), 6): # after what says where it stands in the bay (RCLink.pack)
+		bytes.append_array(PackedByteArray([design[i] + 128, design[i + 1] + 128, design[i + 2] - design[0] + 128, design[i + 3] & 255, design[i + 3] >> 8, design[i + 4], design[i + 5]]))
+	return Marshalls.raw_to_base64(bytes)
 
 # --- Towers and bases ---
 
@@ -387,6 +424,7 @@ func _note_tower(who: RCRobot, amount: float, where: Vector3, i: int) -> void:
 			_note(-1 - i, amount, where, player)
 			if not _over:
 				player.work += amount / who.full_health()
+				player.harm += amount
 
 func _keep_time(delta: float) -> void:
 	_left = maxf(_left - delta, 0.0)
@@ -423,6 +461,7 @@ func _count_harm(player: Player, robot: RCRobot) -> void:
 		for other in players:
 			if other.number == robot.hurt_by and other.entry.team != player.entry.team:
 				other.work += player.whole - now
+				other.harm += (player.whole - now) * robot.full_health()
 	player.whole = now
 
 func _count_all_harm() -> void:
@@ -502,7 +541,7 @@ func _on_destroyed(player: Player, robot: RCRobot) -> void:
 	_count_harm(player, robot)
 	player.news = PackedByteArray()
 	_tell(func(peer: int) -> void: _link.destroy.rpc_id(peer, player.number, by))
-	_count_kill(player, by)
+	_count_kill(player, by, robot.wholeness())
 
 func _on_spawned(entry: RCArena.Entry) -> void:
 	for player in players: # not there yet the first time: _add does it

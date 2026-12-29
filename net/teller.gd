@@ -3,7 +3,7 @@ extends Node
 ## The match server's line to the accounts service (accounts/): it asks who's joining and what they have, and has them paid. Only a server that's
 ## been told where that is, and has its key, has one of these working. Then everyone has to be signed in to play on it.
 ## Each game brings a pass, which works once, so what signs a player in never comes here.
-## Pay that can't be sent is kept in a file and tried again. Each has a number of its own, so asking twice pays once.
+## Pay, and what happened in each match, is kept in a file till it's been sent. Each has a number of its own, so sending it twice does it once.
 
 signal paid(account: int) ## It's in their account now.
 
@@ -11,7 +11,7 @@ const OWED := "user://owed.json"
 const TIMEOUT := 4.0 # seconds
 const AGAIN := 15.0 # seconds before trying again, when it couldn't
 
-var owed: Array[Dictionary] = [] ## What hasn't been paid yet, oldest first.
+var owed: Array[Dictionary] = [] ## What hasn't been paid or told yet, oldest first.
 var _at := ""
 var _key := ""
 var _busy := false
@@ -31,7 +31,9 @@ func use(address: String, key: String) -> String:
 	var kept: Variant = JSON.parse_string(FileAccess.get_file_as_string(OWED)) if FileAccess.file_exists(OWED) else null
 	if kept is Array:
 		for one: Variant in kept:
-			if one is Dictionary and one.get("request") is String and one.get("points") is Array:
+			if one is Dictionary and one.get("battle") is String:
+				owed.append({ battle = one.battle })
+			elif one is Dictionary and one.get("request") is String and one.get("points") is Array:
 				owed.append({ request = one.request, account = int(one.account), points = one.points.map(func(many: Variant) -> int: return int(many)), bolts = int(one.bolts) })
 	return ""
 
@@ -78,10 +80,19 @@ static func lacks(who: Dictionary, design: RCDesign) -> String:
 func pay(account: int, pay_: PackedInt32Array) -> void:
 	if not pay_ or not RCPay.bolts(pay_) and not pay_[RCPay.POINTS]:
 		return
-	var id := Crypto.new().generate_random_bytes(16).hex_encode()
-	owed.append({ request = "-".join([id.substr(0, 8), id.substr(8, 4), id.substr(12, 4), id.substr(16, 4), id.substr(20)]), account = account,
+	owed.append({ request = _number(), account = account,
 		points = Array(RCPay.tech(pay_)), bolts = RCPay.bolts(pay_) })
 	_keep()
+
+## What happened in a match (RCMatch.fought).
+func tell(battle: Dictionary) -> void:
+	if is_on():
+		owed.append({ battle = JSON.stringify(battle.merged({ request = _number() })) }) # as it'll be sent, or whole numbers come back from the file as others
+		_keep()
+
+static func _number() -> String:
+	var id := Crypto.new().generate_random_bytes(16).hex_encode()
+	return "-".join([id.substr(0, 8), id.substr(8, 4), id.substr(12, 4), id.substr(16, 4), id.substr(20)])
 
 func _keep() -> void:
 	var file := FileAccess.open(OWED, FileAccess.WRITE)
@@ -96,6 +107,10 @@ func _process(delta: float) -> void:
 func _send() -> void:
 	_busy = true
 	var one := owed[0]
+	if one.has("battle"):
+		await _send_battle(one)
+		_busy = false
+		return
 	var got := await _ask("/match/pay", one)
 	_busy = false
 	if got[0] in [204, 400, 409]:
@@ -109,15 +124,26 @@ func _send() -> void:
 		_wait = AGAIN
 		printerr("The accounts service can't be asked (%d), so %d are waiting to be paid" % [got[0], owed.size()])
 
+# It's only for looking at, so it never holds up anyone's pay: if it can't be sent it goes to the back.
+func _send_battle(one: Dictionary) -> void:
+	var got := await _ask("/match/battle", one.battle)
+	owed.erase(one)
+	if got[0] in [400, 404, 409, 413]: # it never will be
+		printerr("The accounts service wouldn't keep a match (%d)" % got[0])
+	elif got[0] != 204:
+		owed.append(one)
+		_wait = AGAIN
+	_keep()
+
 # The status, or 0 if it can't be reached, and what came with it.
-func _ask(path: String, body: Dictionary) -> Array:
+func _ask(path: String, body: Variant) -> Array:
 	var http := HTTPRequest.new()
 	http.use_threads = true
 	http.timeout = TIMEOUT
 	http.max_redirects = 0
 	http.body_size_limit = 1 << 20
 	add_child(http)
-	if http.request(_at + path, PackedStringArray(["Content-Type: application/json", "Authorization: Bearer " + _key]), HTTPClient.METHOD_POST, JSON.stringify(body)) != OK:
+	if http.request(_at + path, PackedStringArray(["Content-Type: application/json", "Authorization: Bearer " + _key]), HTTPClient.METHOD_POST, body if body is String else JSON.stringify(body)) != OK:
 		http.queue_free()
 		return [0, {}]
 	var got: Array = await http.request_completed

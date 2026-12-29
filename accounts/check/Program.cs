@@ -292,7 +292,56 @@ async Task Everything(Settings settings, PretendSteam steam, Store store) {
 	Is("nor anything for the asking", (await there.GetAsync("/me")).IsSuccessStatusCode && (await there.PostAsJsonAsync("/me/give", new { request = Guid.NewGuid(), points = new[] { 1, 1, 1, 1, 1 }, bolts = 1 })).StatusCode == HttpStatusCode.NotFound
 		&& (await Reset(there, old)).StatusCode == HttpStatusCode.NotFound
 		&& (await there.PostAsJsonAsync("/match/enter", new { pass = "" })).StatusCode == HttpStatusCode.NotFound);
+	Is("nor everyone's matches", (await there.GetAsync("/battles")).StatusCode == HttpStatusCode.NotFound);
 	await live.DisposeAsync();
+	var kept = App.Build(new Settings { Database = own.ConnectionString, Address = new Uri("https://accounts.example.com"), MatchKey = settings.MatchKey, PageKey = "a-long-enough-one" }.Checked(), steam);
+	var keptPort = Free();
+	kept.Urls.Add($"http://localhost:{keptPort}");
+	await kept.StartAsync();
+	async Task<HttpStatusCode> Look(string? said) {
+		var ask = new HttpRequestMessage(HttpMethod.Get, $"http://localhost:{keptPort}/battles");
+		if (said != null) ask.Headers.Authorization = new AuthenticationHeaderValue("Basic", said);
+		return (await new HttpClient().SendAsync(ask)).StatusCode;
+	}
+	string Basic(string said) => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(said));
+	Is("unless there's a password for them", await Look(Basic("me:a-long-enough-one")) == HttpStatusCode.OK && await Look(null) == HttpStatusCode.Unauthorized
+		&& await Look(Basic("me:wrong")) == HttpStatusCode.Unauthorized && await Look("***") == HttpStatusCode.Unauthorized);
+	var looking = new HttpClient { BaseAddress = new Uri($"http://localhost:{keptPort}"), DefaultRequestHeaders = { Authorization = new("Basic", Basic("me:a-long-enough-one")) } };
+	var telling = new HttpClient { BaseAddress = looking.BaseAddress, DefaultRequestHeaders = { Authorization = new("Bearer", settings.MatchKey) } };
+	var number = Guid.NewGuid();
+	var ride = new byte[7 * 1600]; // the biggest there can be
+	new Random(13).NextBytes(ride);
+	object Fighter(long account, string named, int team, int kills, bool stayed, int[] died) => new { account, named, team, tier = 1, seconds = 300, kills, deaths = died.Length, damage = 4321, healed = 0, worth = 2.5, stayed, died_at = died, killed_at = new[] { 80 }, robot = account == 0 ? null : ride };
+	Task<HttpResponseMessage> Fought(Guid request, HttpClient? by = null, int[]? score = null) => (by ?? telling).PostAsJsonAsync("/match/battle", new { request, ended = DateTimeOffset.UtcNow.ToUnixTimeSeconds(), tier = 1, mode = "deathmatch", seconds = 300, finished = true,
+		score = score ?? [15, 9], who = new[] { Fighter(id2, "ignored", 0, 7, true, [90, 70]), Fighter(999_999, "gone", 1, 1, false, []), Fighter(0, "Bot <1>", 1, 3, true, [20]) } });
+	Is("only the match server can tell of one", (await Fought(number, looking)).StatusCode == HttpStatusCode.Unauthorized);
+	Is("it's kept, once", (await Fought(number)).StatusCode == HttpStatusCode.NoContent && (await Fought(number)).StatusCode == HttpStatusCode.NoContent);
+	Is("nonsense isn't", (await Fought(Guid.NewGuid(), null, [1])).StatusCode == HttpStatusCode.Conflict);
+	var shown = await looking.GetStringAsync("/battles");
+	Is("the page shows it", shown.Contains("15 to 9") && shown.Contains("Bot &lt;1&gt;") && !shown.Contains("Bot <1>") && shown.Contains("1 of 1") && shown.Contains("80%") && shown.Contains("Someone who has left"));
+	Is("and one player's", (await looking.GetStringAsync($"/battles?player={id2}")).Contains("15 to 9") && !(await looking.GetStringAsync("/battles?player=999999")).Contains("15 to 9"));
+	var anyone = new HttpClient { BaseAddress = looking.BaseAddress };
+	var battles = await anyone.GetAsync("/public/battles");
+	var latest = await battles.Content.ReadFromJsonAsync<JsonElement>();
+	Is("any website can read them", battles.Headers.TryGetValues("Access-Control-Allow-Origin", out var sites) && sites.Single() == "*" && latest.GetArrayLength() == 1);
+	var newest = latest[0];
+	var fighters = newest.GetProperty("fighters").EnumerateArray().ToArray();
+	Is("with who was in them", newest.GetProperty("score")[0].GetInt32() == 15 && fighters.Length == 3 && fighters[0].GetProperty("pilot").GetInt64() == id2 && fighters[0].GetProperty("name").GetString() != "ignored"
+		&& Math.Abs(fighters[0].GetProperty("left").GetDouble() - 0.8) < 0.001 && fighters.Any(one => one.GetProperty("name").GetString() == "Someone who has left" && one.GetProperty("pilot").ValueKind == JsonValueKind.Null)
+		&& fighters.Single(one => one.GetProperty("bot").GetBoolean()).GetProperty("pilot").ValueKind == JsonValueKind.Null);
+	Is("and nothing else about them", fighters[0].EnumerateObject().Select(one => one.Name).Order().SequenceEqual(new[] { "bot", "damage", "deaths", "healing", "kills", "left", "name", "pilot", "stayed", "team" }));
+	var numbered = newest.GetProperty("id").GetInt64();
+	async Task<int> Found(string asked) => (await anyone.GetFromJsonAsync<JsonElement>("/public/battles?" + asked)).GetArrayLength();
+	Is("by tier, by player and by age", await Found("tier=1") == 1 && await Found("tier=2") == 0 && await Found($"pilot={id2}") == 1 && await Found("pilot=999999") == 0 && await Found($"before={numbered}") == 0);
+	Is("or one by its number", (await anyone.GetAsync($"/public/battles/{numbered}")).IsSuccessStatusCode && (await anyone.GetAsync("/public/battles/999999")).StatusCode == HttpStatusCode.NotFound);
+	var pilot = await anyone.GetFromJsonAsync<JsonElement>($"/public/pilots/{id2}");
+	Is("and how somebody's done", pilot.GetProperty("wins").GetInt64() == 1 && pilot.GetProperty("matches").GetInt64() == 1 && pilot.GetProperty("kills").GetInt64() == 7 && pilot.GetProperty("deaths").GetInt64() == 2
+		&& pilot.GetProperty("damage").GetInt64() == 4321 && (await anyone.GetFromJsonAsync<JsonElement>("/public/pilots")).GetArrayLength() == 1 && (await anyone.GetAsync("/public/pilots/999999")).StatusCode == HttpStatusCode.NotFound);
+	var rides = await anyone.GetFromJsonAsync<JsonElement>($"/public/pilots/{id2}/robots");
+	Is("and what in", rides.GetArrayLength() == 1 && rides[0].GetProperty("parts").GetBytesFromBase64().SequenceEqual(ride) && rides[0].GetProperty("matches").GetInt64() == 1);
+	Is("a full match of the biggest robots fits", (await telling.PostAsJsonAsync("/match/battle", new { request = Guid.NewGuid(), ended = 1, tier = 5, mode = "deathmatch", seconds = 1, finished = false, score = new[] { 0, 0 },
+		who = Enumerable.Range(0, 24).Select(_ => Fighter(id2, "", 0, 0, true, [])) })).StatusCode == HttpStatusCode.NoContent);
+	await kept.DisposeAsync();
 	Is("a match server's key can't be a short one", new[] { "short", new string('k', 31) }.All(key => { try { new Settings { Database = "", Address = new Uri("https://accounts.example.com"), MatchKey = key }.Checked(); return false; } catch (Trouble) { return true; } }));
 	Is("and none of it without https", Wrong("http://accounts.example.com", false));
 	Is("there's an end to how often anyone can ask", (await Task.WhenAll(Enumerable.Range(0, 30).Select(_ => game.PostAsync("/signin", null)))).Any(one => (int)one.StatusCode == 429));

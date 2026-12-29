@@ -133,6 +133,7 @@ func _ready() -> void:
 		one.earned.connect(func(peer: int, pay: PackedInt32Array) -> void:
 			if _who.has(peer):
 				_teller.pay(_who[peer].id, pay))
+		one.fought.connect(_teller.tell)
 		matches.append(one)
 		add_child(one)
 	print("Bay 13 server: %s, listening on UDP port %s. Up to %d matches at once, %dv%d with %s, %s or %s minutes, room for %d people in each" % [
@@ -180,7 +181,7 @@ func _on_hello(peer: int, version: int, named: String, numbers: PackedInt32Array
 	var into := called if called and called.takes(tier) else _going(tier) if not _in_queue(tier) else null
 	if into:
 		_playing[peer] = into
-		into.enter(peer, named if named else "Player", design)
+		into.enter(peer, named if named else "Player", design, _who[peer].id if _who.has(peer) else 0)
 	else:
 		var guest := Guest.new()
 		guest.peer = peer

@@ -15,6 +15,7 @@
   <Config Name="Address" Target="BAY13_ADDRESS" Default="" Mode="" Description="Where players reach it, starting with https:// and with nothing after the name" Type="Variable" Display="always" Required="true" Mask="false"/>
   <Config Name="Database password" Target="BAY13_DATABASE_PASSWORD" Default="" Mode="" Description="The one Bay13-Database was given" Type="Variable" Display="always" Required="true" Mask="true"/>
   <Config Name="Match server's key" Target="BAY13_MATCH_KEY" Default="" Mode="" Description="Made up by you, and the same as Bay13-Server has: openssl rand -hex 32. Whoever has it can give anyone anything" Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="Matches page password" Target="BAY13_PAGE_KEY" Default="" Mode="" Description="Optional: at least 16 letters. Then /battles on its address shows everyone's matches to whoever has it" Type="Variable" Display="always" Required="false" Mask="true"/>
   <Config Name="Database" Target="BAY13_DATABASE_HOST" Default="Bay13-Database" Mode="" Description="Leave this as it is" Type="Variable" Display="advanced" Required="true" Mask="false">Bay13-Database</Config>
   <Config Name="Behind a proxy" Target="BAY13_PROXIED" Default="yes" Mode="" Description="yes, so that limits on how often anyone can ask go by who's really asking" Type="Variable" Display="advanced" Required="true" Mask="false">yes</Config>
 </Container>

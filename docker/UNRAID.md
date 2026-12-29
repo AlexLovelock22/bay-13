@@ -117,4 +117,8 @@ It needs the database first. It keeps no files of its own.
    them adding as variables: `BAY13_ACCOUNTS` and `BAY13_MATCH_KEY`. Its log should then say `Everyone has to be signed in`. **Only do this once the game people have can
    sign in**, or nobody can play.
 
+To see who's been playing, give `Bay13-Accounts` a **Matches page password** (`BAY13_PAGE_KEY`, at least 16 letters), and open its address with `/battles` after it. Any user name will do.
+
+The website reads everyone's matches from `/public` on the same address. That needs no password, as it only has what's on the site: names, results and robots.
+
 If the accounts service stops, nobody new can join, but matches carry on. What they earn is kept until it's back, unless `Bay13-Server` is updated before then.
