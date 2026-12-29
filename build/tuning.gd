@@ -81,7 +81,7 @@ extends Resource
 @export var rail_damage := 3600.0 ## Per shot. Spent on the part it hits, then the ones just behind it. A tier 1 cube has 112 health.
 @export var rail_depth := 3.0 ## Metres: the furthest in it can do damage.
 @export var rail_refire := 0.5 ## Seconds between one gun's shot and the next gun's.
-@export var rail_reload := 12.0 ## Seconds, however many shots are missing.
+@export var rail_reload := 12.0 ## Seconds, however many shots are missing: charging, and then each going in (RCWeapons.RAIL_LOAD).
 @export var rail_swivel := 45.0 ## Degrees per second: two seconds for a quarter turn.
 @export var rail_shake := 4.0 ## How hard firing shakes the screen. An SMG is 0.25, a plasma volley up to 1.
 @export var rail_zoom := 6.0 ## Times closer while right click is held.

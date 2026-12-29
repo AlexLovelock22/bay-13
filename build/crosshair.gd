@@ -12,6 +12,9 @@ var _broke := false
 var _hue := HIT
 var _ready_flash := 0.0
 var _was_charged := true
+var _went_in: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0] # rail shots, fading from 1 as each is loaded
+var _had := 0 # how many there were
+var _whose: RCRobot
 var _scope := ColorRect.new()
 var _sway := Vector2.ZERO
 var _was_turned := Vector2.ZERO
@@ -40,6 +43,8 @@ func _process(delta: float) -> void:
 	var swing := Vector2(angle_difference(deg_to_rad(_was_turned.x), deg_to_rad(turned.x)), deg_to_rad(turned.y - _was_turned.y)) / maxf(delta, 0.001)
 	_was_turned = turned
 	_sway = _sway.lerp((swing * 0.35).limit_length(0.12), 1.0 - exp(-9.0 * delta))
+	if drive.robot and drive.weapons and drive.weapons.has_rails():
+		_watch_rails(delta)
 	if visible:
 		queue_redraw()
 		var look: ShaderMaterial = _scope.material
@@ -152,18 +157,18 @@ func _rail_scope(c: Vector2) -> void:
 			for i in 4:
 				_line(seen + Vector2.from_angle(i * PI / 2.0) * 9 * s, seen + Vector2.from_angle((i + 1) * PI / 2.0) * 9 * s, amber, 2.0 * s)
 
-	# The shots left, up the left of the glass. They fill from the bottom while it reloads.
+	# The shots left, up the left of the glass. While it reloads the next one fills as they charge, and then as each goes in.
 	var full := guns.full_load()
 	for i in full:
 		var from := PI - deg_to_rad(-2.0 - (i - full / 2.0) * 9.0)
 		var bar := [from - deg_to_rad(7.6), from]
 		var lit := float(i < guns.shots())
-		if guns.reloading():
-			lit = clampf(guns.charge() * full - i, 0.0, 1.0)
+		if guns.reloading() and i == guns.shots():
+			lit = guns.loading()
 		draw_arc(c, 392 * s, bar[0], bar[1], 12, Color(0, 0, 0, 0.45 * shown), 11 * s, true)
 		draw_arc(c, 392 * s, bar[0], bar[1], 12, Color(1, 1, 1, 0.16 * shown), 7 * s, true)
 		if lit > 0.0:
-			draw_arc(c, 392 * s, bar[0], lerpf(bar[0], bar[1], lit), 12, amber if guns.reloading() else blue, 7 * s, true)
+			draw_arc(c, 392 * s, bar[0], lerpf(bar[0], bar[1], lit), 12, amber if i >= guns.shots() else blue.lerp(Color(1, 1, 1, shown), _went_in[i]), 7 * s, true)
 	var note := c + Vector2(-344, 8) * s
 	if guns.reloading():
 		_say("%.0f" % ceilf(drive.tune.rail_reload * (1.0 - guns.charge())), note, 24 * s, amber)
@@ -188,8 +193,8 @@ func _line(from: Vector2, to: Vector2, color: Color, width: float) -> void:
 	draw_line(from + Vector2(1, 1), to + Vector2(1, 1), Color(0, 0, 0, 0.35), width + 1.0, true)
 	draw_line(from, to, color, width, true)
 
-# A fine cross, a ring where the next gun is really pointing (it lags behind: wait for the two to meet), and a mark for
-# each shot underneath, which becomes a bar while reloading.
+# A fine cross, and a ring where the next gun is really pointing (it lags behind: wait for the two to meet). Round them, a thin bar on the left
+# that fills as they charge, and then again for each shot that goes in, and on the right a mark for each shot.
 func _rail_sight(c: Vector2, tint: Color) -> void:
 	var s := size.y / 1080.0
 	var guns := drive.weapons
@@ -208,22 +213,46 @@ func _rail_sight(c: Vector2, tint: Color) -> void:
 			draw_arc(c, 11 * s, 0, TAU, 32, blue, 2 * s, true)
 		elif not camera.is_position_behind(at):
 			draw_arc(camera.unproject_position(at), 11 * s, 0, TAU, 32, Color(1.0, 0.6, 0.2, 0.9), 2 * s, true)
+	const FOOT := 0.16 # radians between the bottom and where both sides start
+	const SPAN := 1.42 # and how far up they go
+	var out := 78.0 * s
+	var busy := guns.reloading()
 	var full := guns.full_load()
-	var wide := 22.0 * s
-	var left := c + Vector2(-wide * full / 2.0, 62 * s)
-	if guns.reloading():
-		var across := wide * 6
-		var from := c + Vector2(-across / 2.0, 66 * s)
-		_line(from, from + Vector2(across, 0), Color(1, 1, 1, 0.3), 4 * s)
-		draw_line(from, from + Vector2(across * guns.charge(), 0), blue, 4 * s)
-		_say("%.0f" % ceilf(drive.tune.rail_reload * (1.0 - guns.charge())), c + Vector2(0, 92 * s), 17 * s, Color.WHITE)
-		return
+	var foot := PI / 2.0 + FOOT
+	_arc(c, out, foot, foot + SPAN, Color(1, 1, 1, 0.14), 3.0 * s)
+	var bar := guns.loading() if busy else float(guns.shots() > 0)
+	if bar > 0.0:
+		var bright := Color(1, 1, 1, 0.95 if busy else 0.35 + 0.6 * _ready_flash)
+		draw_arc(c, out, foot, foot + SPAN * bar, 32, bright, (3.5 if busy else 2.5) * s, true)
+	var each := SPAN / full
 	for i in full:
-		var box := Rect2(left + Vector2(i * wide + 3 * s, 0), Vector2(wide - 6 * s, 7 * s))
-		draw_rect(box.grow(1), Color(0, 0, 0, 0.35))
-		draw_rect(box, blue if i < guns.shots() else Color(1, 1, 1, 0.22))
-	if guns.shots() == 0:
-		_say("R: reload", c + Vector2(0, 94 * s), 17 * s, Color(1.0, 0.6, 0.2))
+		var from := PI / 2.0 - FOOT - i * each
+		var to := from - each + 0.05
+		_arc(c, out, to, from, Color(1, 1, 1, 0.14), 4.0 * s)
+		if i < guns.shots():
+			var lit := _went_in[i]
+			draw_arc(c, out, to, from, 8, blue.lerp(Color.WHITE, lit), (4.0 + 4.0 * lit) * s, true)
+	if guns.shots() == 0 and not busy:
+		_say("R: reload", c + Vector2(0, 108 * s), 17 * s, Color(1.0, 0.6, 0.2))
+
+# With a dark edge, so it shows against the sky.
+func _arc(c: Vector2, out: float, from: float, to: float, color: Color, wide: float) -> void:
+	draw_arc(c, out, from, to, 24, Color(0, 0, 0, 0.35), wide + 2.0, true)
+	draw_arc(c, out, from, to, 24, color, wide, true)
+
+# Lights each shot up as it goes in, and the bar once they all have.
+func _watch_rails(delta: float) -> void:
+	var guns := drive.weapons
+	for i in _went_in.size():
+		_went_in[i] = maxf(_went_in[i] - delta / 0.3, 0.0)
+	var shots := guns.shots()
+	if drive.robot == _whose:
+		for i in range(_had, shots):
+			_went_in[i] = 1.0
+		if shots > _had and shots >= guns.full_load():
+			_ready_flash = 1.0
+	_whose = drive.robot
+	_had = shots
 
 # A dot in four brackets, and how whole each ally in range is, with a pip for every beam on it.
 func _nano_sight(c: Vector2) -> void:

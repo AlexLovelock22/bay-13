@@ -93,6 +93,8 @@ func plasma_ball(_where: Vector3, _color: Color, _with_sound: bool) -> RCPlasmaB
 func sound(_file: String, _versions: int, _where: Vector3, _level: float, _full_within: float, _fade_over: float, _pitch_spread := 0.0, _limit := 0, _on: Node3D = null, _pitch := 1.0) -> AudioStreamPlayer3D:
 	return null
 
+func sound_flat(_file: String, _level: float, _on: Node3D, _pitch := 1.0) -> void: pass
+
 ## How loud a sound that goes on and on is, coming from a robot: 1 if it's yours, less the further away it is.
 func nearness(_robot: RCRobot) -> float:
 	return 0.0

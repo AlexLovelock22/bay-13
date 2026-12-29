@@ -12,7 +12,7 @@ const BOLT := Color(0.2, 0.5, 1.0)
 const HOSTILE := Color(1.0, 0.11, 0.05) # enemies' shots
 
 ## The sounds of a fight, and how many versions there are of each.
-const SOUNDS := { laser_fire = 5, laser_hit = 4, rail_fire = 3, rail_empty = 0, rail_reload = 0, plasma_fire = 6, plasma_charge = 0, plasma_reloaded = 0, plasma_trail = 0, plasma_impact = 6, field_hit = 3, field_slam = 0, water_hit = 3, water_blast = 0, near_zip = 4, near_crack = 2, nano_start = 0, nano_mend = 3, nano_grow = 3, tesla_hit = 4 }
+const SOUNDS := { laser_fire = 5, laser_hit = 4, rail_fire = 3, rail_empty = 0, rail_reload = 0, rail_charge = 0, rail_load = 6, plasma_fire = 6, plasma_charge = 0, plasma_reloaded = 0, plasma_trail = 0, plasma_impact = 6, field_hit = 3, field_slam = 0, water_hit = 3, water_blast = 0, near_zip = 4, near_crack = 2, nano_start = 0, nano_mend = 3, nano_grow = 3, tesla_hit = 4 }
 
 ## For the setting: what share of the sparks, dust and spray there is, how many scorch marks and how long they last, how many ripples
 ## shots make, how many tyre tracks and for how long, how many robots blow the grass about, and whether the forcefield has its heat haze.
@@ -830,6 +830,17 @@ static func loudness(distance: float, full_within: float, fade_over: float) -> f
 
 func nearness(robot: RCRobot) -> float:
 	return 1.0 if is_close(robot) else loudness(robot.middle().distance_to(ear()), 8.0, 45.0)
+
+## One that's as loud wherever the camera is, as the menus' are. It goes when what it's on does.
+func sound_flat(file: String, level: float, on: Node3D, pitch := 1.0) -> void:
+	var player := AudioStreamPlayer.new()
+	player.stream = _stream(file)
+	player.bus = RCSound.WEAPONS
+	player.volume_linear = level * volume
+	player.pitch_scale = pitch
+	on.add_child(player)
+	player.finished.connect(player.queue_free)
+	player.play()
 
 ## Plays one of a sound's versions at random, never the same one twice running. With a limit, a new one cuts the oldest off.
 func sound(file: String, versions: int, where: Vector3, level: float, full_within: float, fade_over: float, pitch_spread := 0.0, limit := 0, on: Node3D = null, pitch := 1.0) -> AudioStreamPlayer3D:

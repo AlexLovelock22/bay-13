@@ -8,6 +8,8 @@ const MAX_LASERS := 6 # fire in turn; more are spares that step in as these are 
 const MAX_CANNONS := 6 # fire together; the same goes for more
 const AT_ONCE := 2 # of them always go at once. The rest straggle (RCTuning.plasma_ragged)
 const MAX_RAILS := 6 # shots in a full load: one a gun
+const RAIL_LOAD := 0.2 # seconds each shot takes to go in, one after another once they've charged. It's part of rail_reload
+const CHARGE_SOUND := 10.8 # seconds audio/rail_charge.wav lasts
 const REACH := 1500.0 # metres: from any corner of the map to any other
 const LONGEST := 20.0 # seconds a plasma shell can fly, if it never comes down on anything
 const TWIN_GAP := 0.055 # seconds between a twin gun's two barrels
@@ -52,6 +54,7 @@ var _let_go := INF # seconds since the trigger was
 var _plasma_wait := 0.0
 var _rail_wait := 0.0
 var _rail_reload := 0.0 # seconds left
+var _rail_missing := 0 # shots there were to load when it began
 var _was_firing := false
 var _smothered := 0.0 # seconds left to say so, after firing with every gun blocked by the robot itself
 var next_gun: RCRobot.Weapon = null # the rail gun that would fire now
@@ -119,7 +122,26 @@ func reload() -> void:
 	if not has_rails() or reloading() or shots() >= full_load():
 		return
 	_rail_reload = tune.rail_reload
-	_sound_on_robot("rail_reload", 0, 15.0 / tune.rail_reload) # the sound lasts 15 s
+	_rail_missing = full_load() - shots()
+	_sound_for_driver("rail_charge", CHARGE_SOUND / (tune.rail_reload - _rail_missing * RAIL_LOAD))
+
+## How far the rail guns are through what they're doing while they reload, 0 to 1: charging, and then each shot going in.
+func loading() -> float:
+	var going_in := _rail_missing * RAIL_LOAD
+	if _rail_reload > going_in:
+		return 1.0 - (_rail_reload - going_in) / (tune.rail_reload - going_in)
+	return 1.0 - fposmod(_rail_reload, RAIL_LOAD) / RAIL_LOAD
+
+# Once they've charged, the shots go in one by one, no two at quite the same pitch. None can fire till they're all in.
+func _put_in_rails() -> void:
+	var left := ceili(_rail_reload / RAIL_LOAD - 0.001) # still to go in
+	var full := full_load()
+	for i in full:
+		if full - shots() <= left:
+			return
+		if not _robot.weapons[i].loaded:
+			_robot.weapons[i].loaded = true
+			_sound_for_driver("rail_load_%d" % (MAX_RAILS - full + shots()), randf_range(0.94, 1.06)) # the last is always number 6
 
 ## The rail gun that would fire now: of those with a shot and a clear line, the one nearest to on target. Or null.
 ## It stays with the one it picked before unless another is clearly better, or the laser line would flicker between them.
@@ -162,7 +184,7 @@ func _pick_rail(delta: float, now: bool) -> void:
 func _show_rails(delta: float) -> void:
 	_pick_rail(0.0, false)
 	var muzzles := _robot.weapons.map(func(w: RCRobot.Weapon) -> Variant:
-		return (_robot.at * _robot.gun(w)).translated_local(w.info.muzzle + Vector3(0, 0, 0.03)) if w.loaded and not reloading() and not _robot.unseen else null)
+		return (_robot.at * _robot.gun(w)).translated_local(w.info.muzzle + Vector3(0, 0, 0.03)) if w.loaded and not _robot.unseen else null)
 	fx.crackle(muzzles, _tint(RAIL), delta)
 	if not next_gun or _robot.unseen or fx.me != _robot: # the scope does the job
 		return
@@ -199,15 +221,13 @@ func update(delta: float, controls: RCControls) -> void:
 	_smothered = maxf(_smothered - delta, 0.0)
 	if _reload_sound and _plasma_wait <= 0.0:
 		_reload_sound = false
-		_sound_on_robot("plasma_reloaded")
+		_sound_for_driver("plasma_reloaded")
 	_rail_wait = maxf(_rail_wait - delta, 0.0)
 	_rail_clicked = firing and (_rail_clicked or not _was_firing)
 	_was_firing = firing
 	if reloading():
 		_rail_reload = maxf(_rail_reload - delta, 0.0)
-		if not reloading():
-			_load_rails()
-			_sound_on_robot("plasma_reloaded")
+		_put_in_rails()
 	if not (arena.hurts and _robot.led): # they bite whatever they touch, wherever anyone's looking. On the server, players' own computers say when
 		blades.update(delta)
 	if not _robot.weapons:
@@ -355,7 +375,7 @@ func _fire_rail() -> void:
 	_rail_clicked = false
 	var gun := next_gun
 	if not gun:
-		_sound_on_robot("rail_empty")
+		_sound_for_driver("rail_empty")
 		return
 	gun.loaded = false
 	_rail_wait = tune.rail_refire
@@ -482,6 +502,13 @@ func report(destroyed: int) -> void:
 	if destroyed >= 0:
 		hit.emit(destroyed > 0, shielded)
 	shielded = false
+
+# Reloading and the like: whoever's driving hears it just as well with the camera a long way back. To anyone else it's on the robot.
+func _sound_for_driver(sound: String, pitch := 1.0) -> void:
+	if fx.is_close(_robot):
+		fx.sound_flat(sound, 0.7, _robot.body, pitch) # 0.7 is what Godot turns a sound on a robot down to, in each ear
+	else:
+		_sound_on_robot(sound, 0, pitch)
 
 func _sound_on_robot(sound: String, versions := 0, pitch := 1.0) -> void:
 	fx.sound(sound, versions, _robot.middle(), 1.0, 4.0, 40.0, 0.03 if versions else 0.0, 0, _robot.body, pitch)
