@@ -8,9 +8,11 @@ const COUNT := 5
 const STEP := 100
 const STRONGER := 1.5 # each tier has this many times the last one's health, and its damage or healing
 const FASTER := 1.1 # and thrusters push this many times as hard
-## SMGs go from quick and weak to slower and hard-hitting: each tier takes this many times as long between shots as the last, and each shot does
-## that much more on top of STRONGER, so what they do in a second still goes up by STRONGER. Tier 5 fires at RCTuning.laser_refire, the slowest.
+## SMGs go from quick and weak to slower and hard-hitting: each shot does this much more each tier, on top of STRONGER, and so does STEADY parts' health.
 const SLOWER := 1.125
+## And each tier takes this many times as long between shots as the last. Tier 5 fires at RCTuning.laser_refire, the slowest. It's less than SLOWER, so
+## what they do in a second goes up by about 1.59 a tier. Changing it changes nothing's health, nor how many shots anything takes.
+const LASER_PACE := 1.064
 ## An SMG's shot gains more each tier than health does, so most parts take fewer of them the higher the tier. These gain just as much, so they
 ## always take the same number from an SMG of their own tier. Up close: an electroplate up to 6 (RCElectroplate.HITS), a hoverblade, a thruster or the pilot seat 3, a wheel or an SMG 4,
 ## a nano healer or a rail gun 5, a leg or a plasma cannon 6, and a tesla blade 8.
@@ -221,16 +223,18 @@ static func strength(of_kind: int) -> float:
 	var more := pow(STRONGER, tier_of(of_kind) - 1)
 	if part_of(of_kind) in [RCGrid.Part.PLASMA, RCGrid.Part.NANO]: # as much as STEADY health does, from the first tier there is
 		more *= pow(SLOWER, tier_of(of_kind) - tier_of(first(part_of(of_kind))))
-	return own(of_kind, "strength", more * pace(of_kind))
+	elif part_of(of_kind) == RCGrid.Part.LASER:
+		more *= pow(SLOWER, tier_of(of_kind) - COUNT)
+	return own(of_kind, "strength", more)
 
 ## How many times the splash in RCTuning a plasma shell's blast does. Its direct hit keeps up with health (strength), so it takes as many of those in
-## any tier. This only grows as an SMG's damage does, or plasma would gain on them with every tier, as they fire more slowly in each.
+## any tier. This grows about as an SMG's damage a second does, or plasma would gain on them with every tier, as they fire more slowly in each.
 static func splash(of_kind: int) -> float:
 	return own(of_kind, "splash", pow(STRONGER, tier_of(of_kind) - 1))
 
 ## How long an SMG takes between shots, next to a tier 5 one. 1 for everything else.
 static func pace(of_kind: int) -> float:
-	return pow(SLOWER, tier_of(of_kind) - COUNT) if part_of(of_kind) == RCGrid.Part.LASER else 1.0
+	return pow(LASER_PACE, tier_of(of_kind) - COUNT) if part_of(of_kind) == RCGrid.Part.LASER else 1.0
 
 ## How much each of an SMG's shots shakes the view, next to a tier 5 one's.
 static func shake(of_kind: int) -> float:

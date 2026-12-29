@@ -51,7 +51,7 @@ Just finished, and the newest things to break:
 - **What shots hit**: `RCGrid.targets` for parts that stay put (rods are a whole block thick), and boxes that move with the models for guns and legs
   (`build/moving_hits.gd`). After changing a gun's or a leg's model, run `tools/bake_hits.gd`. F4 while driving shows them all. The server takes a player's word
   for which gun or leg they hit, if the shot went through the room it moves in: it doesn't know where players' legs and guns are.
-- **SMGs**: tier 1 is quickest and weakest a shot, with the least shake, and each tier's slower and harder. Tier 5 is as slow as they should get.
+- **SMGs**: tier 1 is quickest and weakest a shot, with the least shake, and each tier's slower and harder. Tier 5 is as slow as they should get. How fast each fires is `LASER_PACE` in `build/tiers.gd`, apart from its damage (`SLOWER`), so it changes no hit counts.
   Every tier has its own model: SG-01, SG-02, SG-03, SG-12 and SG-20. So do plasma cannons, on the same stands: PC-01, PC-02, PC-03, PC-08 and PC-12.
   And rail guns, which start at tier 2: RG-02, RG-03, RG-16 and RG-20. And nano healers, which start at tier 3: NH-03, NH-04 and NH-05.
 - **Thrusters**: every tier has its own model, VT-01 to VT-05, and size (`cells` in `RCTiers.OWN`): 2x1x1 blocks, 3x2x2, 4x2x2, 4x2x2 and 5x3x3. The ones 2 across are in
