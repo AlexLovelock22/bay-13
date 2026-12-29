@@ -179,9 +179,19 @@ func _ours() -> int:
 
 func _theirs() -> int:
 	return _client.score[1 - _client.team]
+# How many rows each side's list has: enough for the bigger side.
+func _rows() -> int:
+	var sides := [0, 0]
+	for row in _client.standings():
+		sides[row[2]] += 1
+	return maxi(RCServer.TEAM, sides.max())
+
 
 func _list_tall() -> float:
-	return ROW * RCServer.TEAM + 14.0
+	return ROW * _rows() + 14.0
+
+func _table_tall() -> float:
+	return 52.0 + 34.0 * _rows()
 
 func _draw() -> void:
 	if not _client.limit:
@@ -345,7 +355,8 @@ func _to_come(late: float) -> float:
 func _draw_result() -> void:
 	_look_from(Vector2(0, -170.0 * _to_come(0.0)))
 	_draw_word()
-	var big := minf(BIG, size.x / _size / (WIDE * 2.0 + 50.0))
+	var pay_top := 118.0 + _table_tall() + 14.0
+	var big := minf(minf(BIG, size.x / _size / (WIDE * 2.0 + 50.0)), (1000.0 - RESULT_TOP) / (pay_top + 104.0)) # smaller if there are more than usual, to fit over what's along the bottom
 	_look_from(Vector2(0, RESULT_TOP), big)
 	var out := size.x / _size * 0.6 * _to_come(0.15)
 	var rows := _client.standings()
@@ -356,7 +367,7 @@ func _draw_result() -> void:
 		_card(Rect2(8 + out, 0, WIDE, 104), "YOU CAME %s OF %d" % [_nth(place + 1), rows.size()], rows[place], RCUi.CYAN, [["KILLS", rows[place][3]], ["DEATHS", rows[place][4]], ["IN A ROW", _best_streak]])
 	_draw_table(118.0, size.x / _size * 0.6 * _to_come(0.25))
 	_look_from(Vector2(0, RESULT_TOP + 500.0 * _to_come(0.4)), big)
-	_draw_pay(388.0)
+	_draw_pay(pay_top)
 	_look_from(Vector2(0, 1016.0 + 80.0 * _to_come(0.4)))
 	RCUi.metal(self, PackedVector2Array([Vector2(-400, 0), Vector2(400, 0), Vector2(464, 68), Vector2(-464, 68)]))
 	RCUi.lamp(self, Vector2(-396, 0), Vector2(396, 0), RCUi.CYAN)
@@ -449,8 +460,8 @@ func _draw_table(top: float, out := 0.0) -> void:
 		var left := -WIDE - 8.0 - out if side == 0 else 8.0 + out
 		var color := OURS if side == 0 else THEIRS
 		var team := _client.team if side == 0 else 1 - _client.team
-		RCUi.panel(self, Rect2(left, top, WIDE, 52.0 + 34.0 * RCServer.TEAM), color)
-		for i in range(0, RCServer.TEAM, 2): # every other row's a shade darker
+		RCUi.panel(self, Rect2(left, top, WIDE, _table_tall()), color)
+		for i in range(0, _rows(), 2): # every other row's a shade darker
 			draw_rect(Rect2(left + 8, top + 41.0 + 34.0 * i, WIDE - 16, 33), Color(RCUi.RECESS, 0.5))
 		var y := top + 30.0
 		RCUi.say(self, "YOUR TEAM" if side == 0 else "ENEMIES", Vector2(left + 18, y), 17, color, HORIZONTAL_ALIGNMENT_LEFT, 700)

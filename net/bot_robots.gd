@@ -15,6 +15,7 @@ const PLACES: Array[Vector3i] = [Vector3i(4, -3, 1), Vector3i(4, 3, 1), Vector3i
 ## And rail guns, which need the most room to swing: tier 4's and 5's can't be any nearer to each other than this.
 const RAIL_PLACES: Array[Vector3i] = [Vector3i(5, -3, 1), Vector3i(5, 3, 1), Vector3i(-5, -3, 1), Vector3i(-5, 3, 1), Vector3i(-9, 0, 4), Vector3i(0, -5, 1), Vector3i(0, 5, 1)]
 ## A team of six, in the order they're wanted: whichever a team's short of first joins it next, so with players in it there are fewer of the last.
+## A bigger team goes through them again.
 ## Rail guns start at tier 2, nano healers and legs at 3 and tesla blades at 4.
 const TEAMS := [
 	["plasma_wheels", "smg_hover", "smg_wheels", "plasma_hover", "smg_hover", "smg_wheels"],
@@ -29,11 +30,12 @@ static var _packed := {} # [which, tier] -> ready to send
 ## What the next bot on a team should have, going by what those already on it do.
 static func wanted(tier: int, there: Array) -> String:
 	var left := there.duplicate()
-	for named: String in TEAMS[tier - 1]:
-		if not named in left:
-			return named
-		left.erase(named)
-	return TEAMS[tier - 1][0]
+	while true:
+		for named: String in TEAMS[tier - 1]:
+			if not named in left:
+				return named
+			left.erase(named)
+	return ""
 
 static func packed(named: String, tier: int) -> PackedInt32Array:
 	if not _packed.has([named, tier]):

@@ -10,7 +10,8 @@ const SECRET: Array[Key] = [KEY_UP, KEY_UP, KEY_DOWN, KEY_DOWN, KEY_LEFT, KEY_RI
 const SETTLE := 3.0 # seconds your robot has to have been another tier before you change queues
 const SWAPPED := 1.2 # and if you picked another one here. The server won't hear of it sooner (RCServer.AGAIN)
 const HOST_PORT := RCLink.PORT + 1 # for one started here, as this computer may have another server running (tools/dev.ps1)
-const BOTS: Array[int] = [0, 3, 6] # each side made up to this many
+const BOTS: Array[int] = [0, 3, 6, 10] # each side made up to this many
+const KILLS := { 10: 25 } # to win, where it's not the usual: with this many it'd be over in no time
 
 static var in_the_making := OS.is_debug_build() ## Not the game that people have: Advanced is hidden there.
 static var _server := -1 # the one we started: its process id
@@ -140,9 +141,9 @@ func _make_advanced() -> void:
 			_play_what = mode.key
 			_mark()))
 		_mode_buttons.back().custom_minimum_size.x = 150
-	var row := _row(rows, "Bots make up each side to, if you start one")
+	var row := _row(rows, "Made up with bots to, if you start one")
 	for count in BOTS:
-		_bot_buttons.append(RCSettings._button(row, str(count) if count else "None", func() -> void:
+		_bot_buttons.append(RCSettings._button(row, "%d v %d" % [count, count] if count else "No bots", func() -> void:
 			_bots = count
 			_mark()))
 	var others := HBoxContainer.new()
@@ -429,7 +430,7 @@ func _host() -> void:
 		_served = wanted
 		# The same program, with no window. It closes by itself once everyone has gone.
 		var project := PackedStringArray() if OS.has_feature("template") else PackedStringArray(["--path", ProjectSettings.globalize_path("res://")])
-		_server = OS.create_process(OS.get_executable_path(), PackedStringArray(["--headless"]) + project + PackedStringArray(["--", "--serve", "--until-empty", "--port=%d" % HOST_PORT, "--mode=" + _play_what, "--fill=%d" % _bots, "--wait=5"]))
+		_server = OS.create_process(OS.get_executable_path(), PackedStringArray(["--headless"]) + project + PackedStringArray(["--", "--serve", "--until-empty", "--port=%d" % HOST_PORT, "--mode=" + _play_what, "--fill=%d" % _bots, "--kills=%d" % KILLS.get(_bots, 15), "--wait=5"]))
 		if _server < 0:
 			_says.text = "Couldn't start a server."
 			return

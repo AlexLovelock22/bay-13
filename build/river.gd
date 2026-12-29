@@ -313,10 +313,13 @@ static func surface(x: float, z: float) -> float:
 			height = maxf(height, lerpf(bridge.ends[0], bridge.ends[1], (x - from.x) / (to.x - from.x)))
 	return height
 
-## Where a team's robots start, in a line across their base in front of its dome, facing the other one.
+## Where a team's robots start, in a line across their base in front of its dome, facing the other one. The base is only wide enough for seven, so any
+## more are in a second line in front of them.
 static func start_of(team: int, slot: int) -> Transform3D:
 	var side := -1.0 if team == RCArena.YOURS else 1.0
-	var out := side * BASE.x * bigger()
+	var line := slot / 7
+	slot %= 7
+	var out := side * (BASE.x * bigger() - line * 10.0)
 	var aside := BASE.y * bigger() + (slot + 1) / 2 * 7.0 * (1 if slot % 2 else -1)
 	var facing := Basis(Vector3.UP, -side * PI / 2.0) # robots face +z unturned
 	return Transform3D(facing, PLACE + Vector3(out, surface_here(out, aside), aside))

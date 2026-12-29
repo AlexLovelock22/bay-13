@@ -12,7 +12,8 @@ extends Node
 ## accounts (net/teller.gd). accounts and match_key say so, best as BAY13_ACCOUNTS and BAY13_MATCH_KEY. Without them anyone can play, and nobody's checked.
 ## Games that aren't playing keep a line open too (net/watch.gd), to show how many are in each tier's queue and matches.
 
-const TEAM := 6 # the most on each side, bots included
+const TEAM := 6 # on each side, bots included, unless it's asked for more
+const BIG_TEAM := 10 # the most it can be asked for (Advanced, in net/lobby.gd)
 const MOST_PLAYERS := TEAM * 2 # people in a match. server.cfg can ask for fewer
 const MOST_WAITING := 60
 const MOST_ONLINE := 200 # people with the game open
@@ -80,7 +81,8 @@ func _ready() -> void:
 	_until_empty = options.has("until-empty")
 	_wait = clampf(float(options.wait), 0.0, 600.0)
 	var most := clampi(int(options.players), 1, MOST_PLAYERS)
-	_fill = clampi(int(options.fill), 0, TEAM)
+	_fill = clampi(int(options.fill), 0, BIG_TEAM)
+	_shared = _fill
 	var limit := clampi(int(options.kills), 1, 9999)
 	var mode: Dictionary = RCModes.called(options.mode)
 	var wrong := _teller.use(options.accounts, options.match_key)
@@ -134,7 +136,7 @@ func _ready() -> void:
 		matches.append(one)
 		add_child(one)
 	print("Bay 13 server: %s, listening on UDP port %s. Up to %d matches at once, %dv%d with %s, %s or %s minutes, room for %d people in each" % [
-		mode.name.to_lower(), options.port, matches.size(), TEAM, TEAM, "bots up to %d a side" % _fill if _fill else "no bots", "first to %d" % limit if mode.key == "deathmatch" else "until a reactor goes", options.minutes, most])
+		mode.name.to_lower(), options.port, matches.size(), maxi(TEAM, _fill), maxi(TEAM, _fill), "bots up to %d a side" % _fill if _fill else "no bots", "first to %d" % limit if mode.key == "deathmatch" else "until a reactor goes", options.minutes, most])
 	print("Everyone has to be signed in" if _teller.is_on() else "No accounts: anyone can play, and nothing's checked")
 
 # --- Who's here ---

@@ -231,7 +231,7 @@ func _smaller_team() -> int:
 # Takes a bot off a team if it's full: one that's destroyed, if there is one.
 func _make_room(team: int) -> void:
 	var bots := _on_team(team).filter(func(p: Player) -> bool: return p.bot != null)
-	if _on_team(team).size() < maxi(_fill, 1) and _on_team(team).size() < RCServer.TEAM or not bots:
+	if _on_team(team).size() < maxi(_fill, 1) or not bots:
 		return
 	for bot: Player in bots:
 		if not bot.entry.robot:
