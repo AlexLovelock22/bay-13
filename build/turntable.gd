@@ -5,11 +5,18 @@ extends Control
 const SHAPE := Vector2i(440, 390)
 const SPIN := 0.7 # radians a second, once it's settled
 
-var tint := RCUi.CYAN ## The light it stands in.
+var tint := RCUi.CYAN: ## The light it stands in.
+	set(to):
+		tint = to
+		queue_redraw()
+		_color_smoke()
 var _studio: SubViewport
 var _camera: Camera3D
 var _stand := Node3D.new()
 var _shine := ShaderMaterial.new()
+var _smoke: Array[ShaderMaterial] = [] # behind the part, and in front of it
+var _front := Control.new() # the part and its stand, in between
+static var _noise: NoiseTexture3D
 var _part := -1
 var _spin := SPIN
 var _time := 0.0
@@ -24,6 +31,27 @@ func _init() -> void:
 	_camera = _studio.get_child(-1)
 	_studio.add_child(_stand)
 	add_child(_studio)
+	if not _noise: # one between all of them. It's made on a thread of its own, and there's no smoke till it's done
+		_noise = NoiseTexture3D.new()
+		for way in ["width", "height", "depth"]:
+			_noise.set(way, 64)
+		_noise.seamless = true
+		_noise.noise = FastNoiseLite.new()
+		_noise.noise.frequency = 0.035
+		_noise.noise.fractal_octaves = 4
+	for layer: Control in [ColorRect.new(), _front, ColorRect.new()]:
+		layer.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		layer.mouse_filter = MOUSE_FILTER_IGNORE
+		add_child(layer)
+		if layer != _front:
+			var smoke := ShaderMaterial.new()
+			smoke.shader = preload("res://build/preview_smoke.gdshader")
+			smoke.set_shader_parameter("noise", _noise)
+			smoke.set_shader_parameter("front", not _smoke.is_empty())
+			layer.material = smoke
+			_smoke.append(smoke)
+	_front.draw.connect(_draw_front)
+	_color_smoke()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_VISIBILITY_CHANGED and _studio:
@@ -46,6 +74,15 @@ func show_part(part: int, again := false) -> void:
 	_spin = 11.0
 	_fresh = 1.0
 
+func _color_smoke() -> void:
+	# Its tier's colour, going into another. Tiers 1 and 5 are greys, which would only look like dust.
+	var hue := tint
+	if tint.s < 0.3:
+		hue = Color(0.25, 0.60, 1.0) if tint.v > 0.75 else Color(1.0, 0.50, 0.14)
+	for smoke in _smoke:
+		smoke.set_shader_parameter("hue", hue)
+		smoke.set_shader_parameter("other", Color.from_hsv(fposmod(hue.h + 0.09, 1.0), minf(hue.s * 1.1, 1.0), hue.v * 0.8))
+
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
@@ -55,24 +92,29 @@ func _process(delta: float) -> void:
 	_fresh = move_toward(_fresh, 0.0, delta * 2.2)
 	_stand.scale = Vector3.ONE * (1.0 - 0.45 * pow(_fresh, 3.0))
 	_shine.set_shader_parameter("strength", 1.4 * _fresh)
+	for smoke in _smoke:
+		smoke.set_shader_parameter("puff", _fresh)
+	_front.queue_redraw()
 	queue_redraw()
 
 func _draw() -> void:
 	RCUi.hollow(self, size, tint)
 	draw_texture_rect(RCPartTile.glow(), Rect2(size.x * 0.02, size.y * 0.58, size.x * 0.96, size.y * 0.42), false, Color(tint, 0.34))
 	draw_texture_rect(RCPartTile.glow(), Rect2(size.x * 0.12, size.y * 0.06, size.x * 0.76, size.y * 0.80), false, Color(tint, 0.10))
-	RCUi.hollow_edge(self, size)
+
+func _draw_front() -> void:
+	RCUi.hollow_edge(_front, size)
 	# The stand: rings on the floor, with marks going round.
 	var middle := Vector2(size.x / 2.0, size.y * 0.80)
-	draw_set_transform(middle, 0.0, Vector2(1.0, 0.26) * size.x / SHAPE.x)
+	_front.draw_set_transform(middle, 0.0, Vector2(1.0, 0.26) * size.x / SHAPE.x)
 	for ring: Array in [[150.0, 0.30, 2.0], [122.0, 0.16, 1.5]]:
-		draw_arc(Vector2.ZERO, ring[0], 0.0, TAU, 72, Color(tint, ring[1]), ring[2], true)
+		_front.draw_arc(Vector2.ZERO, ring[0], 0.0, TAU, 72, Color(tint, ring[1]), ring[2], true)
 	for i in 3:
-		draw_arc(Vector2.ZERO, 136.0, _time * 0.8 + i * TAU / 3.0, _time * 0.8 + i * TAU / 3.0 + 0.7, 16, Color(tint, 0.75), 6.0, true)
-	draw_set_transform(Vector2.ZERO)
-	draw_texture_rect(_studio.get_texture(), Rect2(Vector2.ZERO, size), false)
+		_front.draw_arc(Vector2.ZERO, 136.0, _time * 0.8 + i * TAU / 3.0, _time * 0.8 + i * TAU / 3.0 + 0.7, 16, Color(tint, 0.75), 6.0, true)
+	_front.draw_set_transform(Vector2.ZERO)
+	_front.draw_texture_rect(_studio.get_texture(), Rect2(Vector2.ZERO, size), false)
 	if _fresh > 0.0: # scanned in, top to bottom
 		var y := lerpf(size.y - 6.0, 6.0, _fresh)
-		draw_rect(Rect2(4, y, size.x - 8, 2), Color(RCUi.CYAN, 0.9))
-		draw_polygon(PackedVector2Array([Vector2(4, maxf(y - 50, 4)), Vector2(size.x - 4, maxf(y - 50, 4)), Vector2(size.x - 4, y), Vector2(4, y)]),
+		_front.draw_rect(Rect2(4, y, size.x - 8, 2), Color(RCUi.CYAN, 0.9))
+		_front.draw_polygon(PackedVector2Array([Vector2(4, maxf(y - 50, 4)), Vector2(size.x - 4, maxf(y - 50, 4)), Vector2(size.x - 4, y), Vector2(4, y)]),
 			PackedColorArray([Color(RCUi.CYAN, 0), Color(RCUi.CYAN, 0), Color(RCUi.CYAN, 0.2), Color(RCUi.CYAN, 0.2)]))
