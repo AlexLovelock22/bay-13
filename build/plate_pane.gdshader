@@ -1,10 +1,10 @@
 shader_type spatial;
-// An electroplate's pane: glass cut into triangles of light, blue on every robot, enemies' too. Each brightens and dims by itself, the rim's
+// An electroplate's pane: glass cut into triangles of light, blue, or red on enemies (RCModels.set_hostile). Each brightens and dims by itself, the rim's
 // brightest, and light drifts about deeper in it. Every second or so a band of light sweeps up it, triangle by triangle. UV is metres on the plate laid flat (tools/make_plates.py), so the triangles keep their shape
 // over its folds.
 // INSTANCE_CUSTOM.x is how much of its shield is gone: bits of it go out one by one, and light up again as it charges.
 
-uniform vec3 hue = vec3(0.10, 0.55, 1.0); // the light's colour, linear
+uniform vec3 hue = vec3(0.10, 0.55, 1.0); // the light's colour, linear. RCModels.RED on enemies
 uniform float across = 0.13; // metres, along a triangle's side
 uniform float weave = 1.0; // how bright the lines are,
 uniform float glow = 1.0; // the rim,

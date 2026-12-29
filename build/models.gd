@@ -519,7 +519,7 @@ func _mesh(model: String) -> Mesh:
 
 static func _reddened(material: Material) -> Material:
 	var glow := material as StandardMaterial3D
-	var blue: bool = glow.emission_enabled and glow.emission.b > glow.emission.r if glow else (material as ShaderMaterial).shader in [preload("res://build/thruster_flame.gdshader"), preload("res://build/tesla_arc.gdshader")]
+	var blue: bool = glow.emission_enabled and glow.emission.b > glow.emission.r if glow else (material as ShaderMaterial).shader in [preload("res://build/thruster_flame.gdshader"), preload("res://build/tesla_arc.gdshader"), preload("res://build/plate_pane.gdshader")]
 	if not blue:
 		return material
 	if not _red.has(material):
@@ -528,6 +528,7 @@ static func _reddened(material: Material) -> Material:
 			_color_glow(copy, RED)
 		else:
 			copy.set_shader_parameter("hostile", 1.0)
+			copy.set_shader_parameter("hue", Vector3(RED.r, RED.g, RED.b)) # an electroplate's pane has this instead
 		_red[material] = copy
 	return _red[material]
 
