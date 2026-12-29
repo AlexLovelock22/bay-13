@@ -46,6 +46,7 @@ const NEXT := { RCGrid.Part.MINI_THRUSTER: RCGrid.Part.THRUSTER }
 ##   cells: how many a thruster takes up, forward, across and up, as in RCGrid.THRUSTERS
 ##   pad: how many blocks across a hoverblade is, if it isn't 3, pivot: the middle of its disc, as RCModels.HOVER_PIVOT, and pieces: what
 ##     stays still, then its rotors, each turning the other way to the last
+##   blade: a tesla blade's arcs, as in RCModels.ARCS, how many metres shorter its arms are, and its cells, as in RCGrid.TESLA_ROOM
 ## Settle a tier's room before anyone builds with it: parts of saved robots that no longer fit are dropped.
 static var OWN := {
 	RCGrid.Part.WHEEL: { pieces = ["Wheel1Tyre", "Wheel1Suspension"], # the small one, on one arm (tools/make_wheels.py, as all but tier 4's are)
@@ -90,6 +91,8 @@ static var OWN := {
 		gun = { hinge = Vector3(0, 0.392, -0.112), muzzle = Vector3(0, 0.157, 0.823), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 0.85, body = "Nano3Body", fan = "Nano3Fan", size = 0.85 } },
 	RCGrid.Part.NANO + STEP * 3: { pieces = ["PlasmaBase", "Nano4Turret", "PlasmaMount"], reach = 2.05, ring = 2.35, # the NH-04: tier 5's NH-05 without its feeds
 		gun = { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0, 0.174, 1.034), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 0.85, body = "Nano4Body", fan = "Nano4Fan", size = 0.94 } },
+	RCGrid.Part.TESLA + STEP * 3: { pieces = ["Tesla4Blade", "Tesla4Arcs"], # the TB-16: tier 5's TB-20 with two arcs, not three, on shorter arms (tools/make_tesla.py)
+		blade = { less = 0.56, arcs = [Vector3(1.142, 1.376, 0.054), Vector3(1.496, 1.908, 0.080)], room = [1, 3, 4, 4, 3] } },
 	RCGrid.Part.PLATE: { pieces = ["Plate1"] }, # the EP-01, a squat one (tools/make_plates.py). Their shapes are in RCElectroplate
 	RCGrid.Part.PLATE + STEP: { pieces = ["Plate2"] }, # the EP-02, a curl
 	RCGrid.Part.PLATE + STEP * 2: { pieces = ["Plate3"] }, # the EP-03, an elbow
@@ -252,6 +255,10 @@ static func pieces(of_kind: int) -> Array:
 
 static func gun(of_kind: int) -> Dictionary:
 	return own(of_kind, "gun", RCModels.WEAPONS[part_of(of_kind)])
+
+## A tesla blade's arcs, how much shorter its arms are than tier 5's, and its cells.
+static func blade(of_kind: int) -> Dictionary:
+	return own(of_kind, "blade", { less = 0.0, arcs = RCModels.ARCS, room = RCGrid.TESLA_ROOM })
 
 ## The first kind that's the same shape as this one, so what's worked out from that needn't be done again for each tier.
 static func shape(of_kind: int) -> int:

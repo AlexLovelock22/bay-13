@@ -1,8 +1,11 @@
-"""Builds the tesla blade (TB-20) from scratch -> art/tesla.blend. It's bolted straight to a block: forward is out from its face.
+"""Builds the tesla blades from scratch: the TB-20, tier 5's -> art/tesla.blend, and the TB-16, tier 4's -> art/tesla4.blend. They're bolted
+straight to a block: forward is out from its face. Tier 4's has two emitters on each arm, not three, and its arms are LESS shorter.
 
-    blender -b --python tools/make_tesla.py                          the model (REPLACES art/tesla.blend)
-    python tools/tesla_markings.py                                   its lettering and panel lines
-    blender -b art/tesla.blend --python tools/bake_part.py -- tesla  its textures -> parts/tesla_*.png
+    blender -b --python tools/make_tesla.py -- 5                     the model (REPLACES art/tesla.blend, or tesla4.blend with 4)
+    python tools/tesla_markings.py                                   their lettering and panel lines
+    blender -b art/tesla.blend --python tools/bake_part.py -- tesla  its textures -> parts/tesla_*.png (or tesla4, for both)
+
+then tools/make_parts.py puts tier 5's in the game, and tools/export_tesla4.py tier 4's.
 
 To change the model by hand, edit the .blend and run only the last two.
 
@@ -20,8 +23,11 @@ from part_kit import *
 
 ELBOW = (.400, .500)            # forward, side
 SPLAY = math.radians(40.5)      # how far out from straight ahead the arms point
-EMITTERS = ((.265, .92), (.545, 1.0), (.862, 1.16))     # how far along the arm, and how big
-FACE = {.265: .080, .545: .080, .862: .104}             # how far to the side of the arm's middle each stands
+TIER = int(sys.argv[sys.argv.index("--") + 1]) if "--" in sys.argv else 5
+LESS = .28 if TIER == 4 else 0                          # everything past the first emitter is this much nearer
+EMITTERS = ((.265, .92), (.862 - LESS, 1.16)) if LESS else ((.265, .92), (.545, 1.0), (.862, 1.16))     # how far along the arm, and how big
+FACE = {a: .104 if big > 1.1 else .080 for a, big in EMITTERS}          # how far to the side of the arm's middle each stands
+FEEDS = ((.345, .430),) if LESS else ((.345, .465), (.632, .725))       # between the emitters
 
 
 THICK = 1.6                     # how much thicker the arms get, and bolts bigger
@@ -83,23 +89,23 @@ for k in (1, -1):
     hull([(f, s, u * k) for f, s in ((.030, -.050), (.110, -.056), (.110, .052), (.030, .050)) for u in (.020, .086)], "FRAME", .003)
 
 # ---- the beam: a dark frame inside worn covers
-bar([(.060, -.070, .064, .094, .018), (.800, -.070, .064, .094, .018)], "FRAME")
-cover = bar([(.112, -.080, .052, .116, .026), (.728, -.080, .052, .116, .026)], "SHELL", .005)
+bar([(.060, -.070, .064, .094, .018), (.800 - LESS, -.070, .064, .094, .018)], "FRAME")
+cover = bar([(.112, -.080, .052, .116, .026), (.728 - LESS, -.080, .052, .116, .026)], "SHELL", .005)
 def windows():
-    for a, big in EMITTERS[:2]:                                          # where the emitters go in
+    for a, big in EMITTERS[:-1]:                                         # where the emitters go in
         hull([(f, s, u) for f in (a - .079 * big, a + .079 * big) for s in (-.12, -.066) for u in (-.082, .082)], "TRIM", 0)
-    for k in (1, -1):                                                    # a sunk grille, and a sunk tray
+    for k in () if LESS else (1, -1):                                    # a sunk grille, and a sunk tray
         hull([(f, s, u * k) for f, s in ((.616, -.040), (.700, -.040), (.700, .014), (.688, .026), (.628, .026), (.616, .014)) for u in (.106, .13)], "TRIM", 0)
-    hull([(f, s, u) for f in (.345, .462) for s in (-.12, -.071) for u in (-.046, .046)], "TRIM", 0)
+    hull([(f, s, u) for f in (.345, .430 if LESS else .462) for s in (-.12, -.071) for u in (-.046, .046)], "TRIM", 0)
 cut(cover, windows)
 soften(cover, 30)
-for k in (1, -1):
+for k in () if LESS else (1, -1):
     for i in range(6):
         f = .6235 + i * .0128
         hull([(f + d + e, s, u * k) for s in (-.036, .022) for d, e, u in ((0, 0, .105), (.0065, 0, .105), (0, .0035, .1145), (.0055, .0035, .1145))], "STEEL", 0)
     for f, s in ((.608, -.047), (.708, -.047), (.608, .033), (.708, .033)):
         stud((f, s, k * .1155), (0, 0, k), .0055, .004)
-for f0, f1 in ((.098, .124), (.716, .742)):                              # collars at both ends of the covers
+for f0, f1 in ((.098, .124), (.716 - LESS, .742 - LESS)):                              # collars at both ends of the covers
     bar([(f0, -.087, .070, .122, .028), (f1, -.087, .070, .122, .028)], "FRAME", .004)
     c = (f0 + f1) / 2
     for k in (1, -1):
@@ -109,13 +115,13 @@ for f0, f1 in ((.098, .124), (.716, .742)):                              # colla
 bar([(.136, -.0822, .0542, .1182, .0265, .30), (.206, -.0822, .0542, .1182, .0265, .30)], "HAZARD", .002)
 bar([(.330, -.0815, .0535, .1175, .0262), (.337, -.0815, .0535, .1175, .0262)], "TRIM", 0)      # a joint in the covers
 for k in (1, -1):                                                        # long side plates over the bottom half of the inner face
-    for f0, f1 in ((.350, .457), (.640, .706)):
+    for f0, f1 in ((.350, .428),) if LESS else ((.350, .457), (.640, .706)):
         hull([(f, s, u * k) for f, s in ((f0, -.079), (f1, -.079), (f0 + .008, -.0865), (f1 - .008, -.0865)) for u in (.054, .084)], "HULL", .002)
         for f in (f0 + .016, f1 - .016):
             stud((f, -.0865, k * .069), (0, -1, 0), .006, .004)
 
 # the feed along the inner face, from emitter to emitter: a line of light between dark rails
-for f0, f1 in ((.345, .465), (.632, .725)):
+for f0, f1 in FEEDS:
     for k in (1, -1):
         hull([(f, s, u * k) for f in (f0, f1) for s, u in ((-.070, .010), (-.070, .034), (-.083, .012), (-.083, .028))], "FRAME", .002)
     hull([(f, s, u) for f in (f0, f1) for s in (-.069, -.0755) for u in (-.0055, .0055)], "GLOW", 0)
@@ -125,20 +131,21 @@ for f0, f1 in ((.345, .465), (.632, .725)):
 
 # ---- the back edge: a rail with the cables in it
 for k in (1, -1):
-    hull([(f, s, u * k) for f, s, u in ((.105, .050, .050), (.105, .050, .094), (.105, .084, .054), (.105, .084, .074), (.735, .050, .050), (.735, .050, .094), (.735, .084, .054), (.735, .084, .074))], "FRAME", .004)
-    tube([(.100, .074, k * .022), (.740, .074, k * .022)], .0165, 14, "RUBBER")
-tube([(.100, .067, 0), (.740, .067, 0)], .0085, 10, "BRONZE")
-for f in (.185, .335, .485, .635):                                       # clips over them
+    hull([(f, s, u * k) for f, s, u in ((.105, .050, .050), (.105, .050, .094), (.105, .084, .054), (.105, .084, .074), (.735 - LESS, .050, .050), (.735 - LESS, .050, .094), (.735 - LESS, .084, .054), (.735 - LESS, .084, .074))], "FRAME", .004)
+    tube([(.100, .074, k * .022), (.740 - LESS, .074, k * .022)], .0165, 14, "RUBBER")
+tube([(.100, .067, 0), (.740 - LESS, .067, 0)], .0085, 10, "BRONZE")
+for f in (.185, .355) if LESS else (.185, .335, .485, .635):                                       # clips over them
     hull([(f + d, s, u) for d in (-.014, .014) for s, u in ((.055, .064), (.055, -.064), (.088, .064), (.088, -.064), (.096, .046), (.096, -.046))], "FRAME", .003)
     hull([(f + d, s, u) for d in (-.009, .009) for s in (.09, .0985) for u in (-.026, .026)], "STEEL", .002)
     for k in (1, -1):
         stud((f, .0915, k * .055), (0, .8, .55 * k), .0075, .005)
 
 # ---- the end: a blunt faceted block of steel
+made = len(part_kit.pieces)
 bar([(.738, -.082, .076, .108, .022), (.752, -.082, .076, .108, .022)], "TRIM", 0)
 end = bar([(.750, -.098, .094, .134, .030), (.902, -.106, .104, .142, .036), (.985, -.058, .074, .086, .030)], "FRAME", .004)
 def dents():
-    a, big = EMITTERS[2]
+    a, big = .862, EMITTERS[-1][1]
     hull([(f, s, u) for f in (a - .071 * big, a + .071 * big) for s in (-.15, -.088) for u in (-.078 * big, .078 * big)], "TRIM", 0)
     for k in (1, -1):
         hull([(f, s, u * k) for f, s in ((.782, -.062), (.868, -.066), (.884, -.050), (.884, .052), (.870, .066), (.782, .062)) for u in (.1335, .17)], "TRIM", 0)
@@ -158,6 +165,12 @@ for i in range(3):                                                       # a run
     f = .806 + i * .0235
     hull([(f + d, s, u) for d in (0, .015) for s in (.092, .0985) for u in (-.019, .019)], "AMBER", 0)
 hull([(f, s, u) for f in (.788, .876) for s in (.090, .0945) for u in (-.034, .034)], "TRIM", 0)
+
+for o in part_kit.pieces[made:]:                                         # all of that's nearer
+    for v in o.data.vertices:
+        v.co.y += LESS
+    if o.get("bolt"):
+        o["bolt"] = (o["bolt"][0] - LESS, o["bolt"][1], o["bolt"][2])
 
 # ---- the emitters
 for a, big in EMITTERS:
@@ -313,4 +326,4 @@ for s in (1, -1):
     tube([(.2238, s * .272, 0), (.2205, s * .290, 0)], .039, 16, "BRONZE")
 grow(made, lambda f, s, u: (f * 2, s * 2, u * BODY))
 finish("TeslaBody", (0, 0, 0))
-save("tesla.blend")
+save("tesla4.blend" if TIER == 4 else "tesla.blend")

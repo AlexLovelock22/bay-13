@@ -314,7 +314,7 @@ func _get_ready() -> void:
 	var surfaces := []
 	var nodes := _stand.get_children()
 	for n in nodes.size():
-		if nodes[n].mesh == RCModels.meshes["TeslaArcs"]: # nothing there to crush
+		if nodes[n].mesh in [RCModels.meshes["TeslaArcs"], RCModels.meshes["Tesla4Arcs"]]: # nothing there to crush
 			continue
 		for i: int in nodes[n].mesh.get_surface_count():
 			surfaces.append([nodes[n].mesh.surface_get_arrays(i), nodes[n].position, n * 100 + i])

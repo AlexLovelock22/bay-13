@@ -69,6 +69,8 @@ Just finished, and the newest things to break:
   seconds, starting 3 after it was last hit. A shield with anything left soaks up a whole shot, so every plate takes at least
   two of anything, and nothing spreads to the parts round it, and guns gain only 1.3 times a
   tier on plates (`GAIN`), not the 1.69 they do on everything else. Healing only mends the plate, so go by `soundness()`, not `wholeness()`, for whether a robot needs it. Their models are in `parts/plates.glb` (`tools/export_plates.py`), not `parts.glb`, and their panes are `build/plate_pane.gdshader`.
+- **Tesla blades** start at tier 4, and both have their own model: TB-16, with two arcs on shorter arms, and TB-20, with three. What differs is `blade` in `RCTiers.OWN` (arcs,
+  how much shorter the arms are, and cells), and the arcs' ends have to meet the model's emitters. Tier 4's model is in `parts/tesla4.glb` (`tools/export_tesla4.py`), not `parts.glb`.
 - **Moving things about the yard**: containers, drums, scrap, boulders and rock ledges are in `maps/yard_layout.json`, not in code (`RCYard.things`), and the player moves them in
   the test area with E (`build/mover.gd`), and gets more from the prop case, Q (`build/prop_case.gd`). L has sliders for the ground, grass, stones and bushes (`build/yard_look.gd`),
   kept in `maps/yard_look.json`: that's the player's own work too. Moving a base takes more: `base` in `RCRiver.SITES`,
@@ -106,8 +108,7 @@ Just finished, and the newest things to break:
 
 Agreed, but not started. Ask before starting one:
 
-1. Models for each tier: tesla blades are left. Tesla blades could have more arcs with each tier.
-2. Balance, as a step of its own: nobody's played much with T4 and T5 thrusters, teslas and rails since tiers came in, and they're a good deal stronger. Gun fights
+1. Balance, as a step of its own: nobody's played much with T4 and T5 thrusters, teslas and rails since tiers came in, and they're a good deal stronger. Gun fights
    (`tools/gun_fights.py`) from before 29 December 2026 had shots going through robots, so run them again, and `tools/balance.gd`.
 3. Speed. The processor is what holds matches back, not the graphics card. In order: drawing on its own thread (`--render-thread separate`
    saved 0.5 to 1.4 ms a frame, but `build/report.gd`'s timing calls stall it, and it needs a long test); the robots' driving and aiming code

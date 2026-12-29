@@ -49,7 +49,7 @@ const THRUSTERS := { Part.THRUSTER: Vector3i(5, 3, 3), Part.MINI_THRUSTER: Vecto
 const RODS := { Part.ROD_2: 2, Part.ROD_3: 3, Part.ROD_4: 4, Part.ROD_ELBOW: 3 }
 const ELBOW_MIDDLE := Vector2(2.5, -0.5) # what its curve goes round: forward and up, in cells
 const ELBOW_RADIUS := 2.5
-## A tesla blade's cells, by how far out from the block it's on: how many to each side of its own. Its arcs fill the middle.
+## A tier 5 tesla blade's cells (tier 4's are in RCTiers.OWN), by how far out from the block it's on: how many to each side of its own. Its arcs fill the middle.
 const TESLA_ROOM: Array[int] = [1, 3, 4, 5, 5, 3]
 const TESLA_SPLAY := deg_to_rad(40.5) # its arms, as in tools/make_tesla.py
 
@@ -279,8 +279,9 @@ static func footprint(block: Block) -> Array[Vector3i]:
 					cells.append(block.cell + forward * x + out * z)
 		Part.TESLA:
 			var across := Vector3i((rotation_basis(block.rot) * Vector3(0, 1, 0)).round())
-			for along in TESLA_ROOM.size():
-				for side in range(-TESLA_ROOM[along], TESLA_ROOM[along] + 1):
+			var room: Array = RCTiers.blade(block.kind).room
+			for along in room.size():
+				for side in range(-room[along], room[along] + 1):
 					cells.append(block.cell + out * along + across * side)
 		_:
 			cells.append(block.cell)
@@ -471,8 +472,9 @@ static func box_of(block: Block) -> AABB:
 			middle = Vector3(rotation_up(block.rot)) / 2.0
 			size = Vector3.ONE + Vector3(rotation_up(block.rot)).abs()
 		Part.TESLA:
-			middle = Vector3(rotation_up(block.rot)) * (TESLA_ROOM.size() - 1) / 2.0
-			size = (rotation_basis(block.rot) * Vector3(1, TESLA_ROOM.max() * 2 + 1, TESLA_ROOM.size())).abs().round()
+			var room: Array = RCTiers.blade(block.kind).room
+			middle = Vector3(rotation_up(block.rot)) * (room.size() - 1) / 2.0
+			size = (rotation_basis(block.rot) * Vector3(1, room.max() * 2 + 1, room.size())).abs().round()
 		Part.PILOT:
 			size = Vector3(SEAT)
 			middle = (size - Vector3.ONE) / 2.0
@@ -605,11 +607,12 @@ static func hulls(kind: int, rot: int) -> Array:
 				list.append(_box(box.get_center() / CELL, box.size / CELL / 2.0).map(func(plane: Plane) -> Plane: return Plane(b * plane.normal, plane.d)))
 		Part.TESLA: # its base, housing and links, and two arms (tools/make_tesla.py)
 			var solids := [_box(Vector3(0, 0, -0.1), Vector3(0.46, 0.46, 0.4)), _box(Vector3(0, 0, 0.8), Vector3(0.46, 1.05, 0.7)), _box(Vector3(0, 0, 1.0), Vector3(0.2, 2.0, 0.22))]
+			var less: float = RCTiers.blade(kind).less / CELL / 2.0
 			for side: float in [-1.0, 1.0]:
 				var along := Vector3(0, side * sin(TESLA_SPLAY), cos(TESLA_SPLAY))
-				var middle := Vector3(0, side * 2.0, 1.1) + along * 1.84
+				var middle := Vector3(0, side * 2.0, 1.1) + along * (1.84 - less)
 				var arm: Array[Plane] = []
-				for face: Array in [[along, 2.14], [Vector3(0, along.z, -along.y), 0.38], [Vector3(1, 0, 0), 0.46]]:
+				for face: Array in [[along, 2.14 - less], [Vector3(0, along.z, -along.y), 0.38], [Vector3(1, 0, 0), 0.46]]:
 					for k: float in [1.0, -1.0]:
 						arm.append(Plane(face[0] * k, (face[0] * k).dot(middle) + face[1]))
 				solids.append(arm)

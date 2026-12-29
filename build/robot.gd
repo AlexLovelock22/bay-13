@@ -474,9 +474,10 @@ static func _moved(box: AABB, by: Vector3i) -> AABB:
 func _add_blade(block: Block) -> void:
 	var place := RCGrid.model_transform(block).translated_local(RCModels.FLOOR)
 	var solids := [[Transform3D(Basis(), Vector3(0, 0.55, 0)), Vector3(1.04, 0.90, 0.46)]]
+	var less: float = RCTiers.blade(block.kind).less
 	for side: float in [1.0, -1.0]:
 		var turned := Basis(Vector3.BACK, -side * RCGrid.TESLA_SPLAY)
-		solids.append([Transform3D(turned, Vector3(side, 0.8, 0) + turned.y * 0.92), Vector3(0.40, 2.12, 0.46)])
+		solids.append([Transform3D(turned, Vector3(side, 0.8, 0) + turned.y * (0.92 - less / 2.0)), Vector3(0.40, 2.12 - less, 0.46)])
 	var made := []
 	for solid: Array in solids:
 		var there: Transform3D = place * solid[0]

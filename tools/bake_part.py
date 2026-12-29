@@ -1,7 +1,7 @@
 """Paints a weapon: unwraps art/<name>.blend and bakes worn paint, grime, edge wear, panel lines and markings
 -> parts/<name>_color.png (alpha: how much the robot's paint colour shows), <name>_orm.png, <name>_normal.png.
 
-    blender -b art/smg.blend --python tools/bake_part.py -- smg          (or smg1, smg2, smg3, smg5, plasma, plasma1, plasma2, plasma3, plasma5, rail, rail2, rail3, rail5, wheel, wheel1, wheel2, wheel3, wheel5, hover, hover1, hover2, hover3, hover5, buildgun, seat, leg, leg3, leg5, thruster1, thruster2, thruster3, thruster4, thruster5, rod, nano, nano3, nano4, tesla, plate1, plate2, plate3, plate4, plate5)
+    blender -b art/smg.blend --python tools/bake_part.py -- smg          (or smg1, smg2, smg3, smg5, plasma, plasma1, plasma2, plasma3, plasma5, rail, rail2, rail3, rail5, wheel, wheel1, wheel2, wheel3, wheel5, hover, hover1, hover2, hover3, hover5, buildgun, seat, leg, leg3, leg5, thruster1, thruster2, thruster3, thruster4, thruster5, rod, nano, nano3, nano4, tesla, tesla4, plate1, plate2, plate3, plate4, plate5)
 
 The look of each material is in paint(), the same for every weapon. The markings come from tools/<name>_markings.py.
 Saves the .blend with its new UVs.
@@ -12,7 +12,7 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT, ART = os.path.join(ROOT, "parts"), os.path.join(ROOT, "art")
 NAME = sys.argv[sys.argv.index("--") + 1]
-SIZE = {"plasma": 4096, "plasma1": 1536, "plasma2": 2048, "plasma3": 2560, "plasma5": 3072, "smg": 2048, "smg1": 2048, "smg2": 2048, "smg3": 2048, "smg5": 2560, "rail": 3072, "rail2": 2048, "rail3": 2560, "rail5": 3072, "wheel": 3072, "wheel1": 2048, "wheel2": 2048, "wheel3": 3072, "wheel5": 3584, "hover": 2048, "hover1": 1024, "hover2": 1536, "hover3": 1536, "hover5": 2560, "buildgun": 2048, "seat": 3072, "leg": 4096, "leg3": 3072, "leg5": 4096, "thruster1": 1536, "thruster2": 2048, "thruster3": 2560, "thruster4": 3072, "thruster5": 3584, "rod": 2048, "nano": 3072, "nano3": 2560, "nano4": 3072, "tesla": 4096, "plate1": 1024, "plate2": 1536, "plate3": 1536, "plate4": 1536, "plate5": 1536}[NAME]
+SIZE = {"plasma": 4096, "plasma1": 1536, "plasma2": 2048, "plasma3": 2560, "plasma5": 3072, "smg": 2048, "smg1": 2048, "smg2": 2048, "smg3": 2048, "smg5": 2560, "rail": 3072, "rail2": 2048, "rail3": 2560, "rail5": 3072, "wheel": 3072, "wheel1": 2048, "wheel2": 2048, "wheel3": 3072, "wheel5": 3584, "hover": 2048, "hover1": 1024, "hover2": 1536, "hover3": 1536, "hover5": 2560, "buildgun": 2048, "seat": 3072, "leg": 4096, "leg3": 3072, "leg5": 4096, "thruster1": 1536, "thruster2": 2048, "thruster3": 2560, "thruster4": 3072, "thruster5": 3584, "rod": 2048, "nano": 3072, "nano3": 2560, "nano4": 3072, "tesla": 4096, "tesla4": 3584, "plate1": 1024, "plate2": 1536, "plate3": 1536, "plate4": 1536, "plate5": 1536}[NAME]
 LIT = ("GLOW", "AMBER", "PLASMA", "PANE")                                  # these aren't baked
 objs = [o for o in bpy.data.objects if o.type == "MESH" and not o.name.startswith("OTHER")]   # those are only there to shade the rest
 # Where the markings go on SHELL: rolled round the plasma's drum (axis height, from, to), or laid on the others from
@@ -25,7 +25,7 @@ CLEAN = IS_WHEEL or IS_HOVER
 WORN = 0.0 if CLEAN or NAME in ("buildgun", "seat", "leg", "leg3", "leg5", "rod") or NAME.startswith(("thruster", "plate")) else 1.0                                    # how much paint is chipped off
 FINE = {"smg1": 0.75, "smg2": 0.81, "smg3": 0.87, "plasma1": 0.75, "plasma2": 0.81, "plasma3": 0.87, "rail2": 0.81, "rail3": 0.90, "nano3": 0.87, "leg3": 0.87, "thruster1": 0.8, "thruster2": 0.85, "thruster3": 0.9, "wheel1": 0.81, "wheel2": 0.81, "hover1": 0.75, "hover2": 0.8, "hover3": 0.85}.get(NAME, 1.0)                                        # how big its wear is: small parts get finer chips and grime
 WHEEL = 1.50                                                              # seen along its axle: the width of its markings
-FLAT = {"smg": (0.185, -0.50, 1.10, 0.50), "smg1": (0.132, -0.225, 0.375, 0.375), "smg2": (0.145, -0.35, 0.80, 0.40), "smg3": (0.158, -0.40, 1.00, 0.45), "smg5": (0.185, -0.50, 1.10, 1.00), "rail": (0.205, -0.55, 2.14, 0.60), "rail2": (0.166, -0.42, 1.75, 0.456), "rail3": (0.191, -0.48, 1.93, 0.522), "rail5": (0.205, -0.55, 2.14, 0.60), "buildgun": (0.0, -0.45, 0.45, 0.50), "seat": (0.5, -0.25, 0.75, 1.50), "leg": (-0.665, -0.38, 1.52, 2.47), "leg3": (-0.525, -0.30, 1.20, 1.95), "leg5": (-0.77, -0.44, 1.76, 2.86), "thruster1": (0.0, -0.475, 0.275, 0.50), "thruster2": (0.10, -0.42, 0.63, 0.70), "thruster3": (0.19, -0.528, 0.792, 0.88), "thruster4": (0.275, -0.7665, 0.8085, 1.05), "thruster5": (0.385, -0.762, 1.143, 1.27), "rod": (-0.170, -0.25, 0.25, 0.60), "nano": (0.30, -0.50, 1.30, 1.00), "nano3": (0.255, -0.425, 1.105, 0.85), "nano4": (0.282, -0.47, 1.222, 0.94), "tesla": (0.0, 0.0, 2.0, 0.50)}
+FLAT = {"smg": (0.185, -0.50, 1.10, 0.50), "smg1": (0.132, -0.225, 0.375, 0.375), "smg2": (0.145, -0.35, 0.80, 0.40), "smg3": (0.158, -0.40, 1.00, 0.45), "smg5": (0.185, -0.50, 1.10, 1.00), "rail": (0.205, -0.55, 2.14, 0.60), "rail2": (0.166, -0.42, 1.75, 0.456), "rail3": (0.191, -0.48, 1.93, 0.522), "rail5": (0.205, -0.55, 2.14, 0.60), "buildgun": (0.0, -0.45, 0.45, 0.50), "seat": (0.5, -0.25, 0.75, 1.50), "leg": (-0.665, -0.38, 1.52, 2.47), "leg3": (-0.525, -0.30, 1.20, 1.95), "leg5": (-0.77, -0.44, 1.76, 2.86), "thruster1": (0.0, -0.475, 0.275, 0.50), "thruster2": (0.10, -0.42, 0.63, 0.70), "thruster3": (0.19, -0.528, 0.792, 0.88), "thruster4": (0.275, -0.7665, 0.8085, 1.05), "thruster5": (0.385, -0.762, 1.143, 1.27), "rod": (-0.170, -0.25, 0.25, 0.60), "nano": (0.30, -0.50, 1.30, 1.00), "nano3": (0.255, -0.425, 1.105, 0.85), "nano4": (0.282, -0.47, 1.222, 0.94), "tesla": (0.0, 0.0, 2.0, 0.50), "tesla4": (0.0, 0.0, 2.0, 0.50)}
 
 
 def image(name, size=SIZE):
@@ -110,7 +110,7 @@ def paint(m, marks, dents):
                 left = math_("LESS_THAN", facing, 0.0)
                 from_side = math_("ADD", math_("ADD", math_("DIVIDE", math_("SUBTRACT", xyz[2], axis), wide), .5), left)
                 from_above = math_("ADD", math_("DIVIDE", xyz[0], wide), 2.5)
-                if NAME == "tesla":                                      # its top, its underneath, and nothing on its sides
+                if NAME.startswith("tesla"):                                      # its top, its underneath, and nothing on its sides
                     up = new("ShaderNodeSeparateXYZ", Vector=geo.outputs["True Normal"]).outputs[2]
                     from_above = math_("ADD", math_("DIVIDE", xyz[0], wide), math_("SUBTRACT", math_("ADD", 1.5, math_("GREATER_THAN", up, .7)), math_("LESS_THAN", up, -.7)))
                     above = 1.0
@@ -144,7 +144,7 @@ def paint(m, marks, dents):
         base, worn_, rough_, metal_ = {"FRAME": ((.085, .089, .096), (.36, .36, .36), .46, .55), "STEEL": ((.24, .235, .225), (.50, .49, .47), .36, .85),
                                        "TRIM": ((.022, .023, .026), (.10, .10, .10), .55, .3), "RUBBER": ((.022, .022, .022), (.05, .05, .05), .75, 0.0),
                                        "LEATHER": ((.062, .044, .033), (.14, .105, .08), .50, 0.0), "BRONZE": ((.150, .082, .043), (.40, .25, .15), .40, .85)}[name]
-        if NAME == "tesla" and name == "BRONZE":                         # its windings are copper
+        if NAME.startswith("tesla") and name == "BRONZE":                         # its windings are copper
             base, worn_, rough_ = (.34, .135, .055), (.62, .33, .19), .34
         if CLEAN and name == "RUBBER":
             base, worn_, rough_ = (.056, .056, .058), (.095, .095, .097), .78

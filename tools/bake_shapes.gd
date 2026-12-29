@@ -61,7 +61,7 @@ func _faces(kind: int) -> Array[PackedVector3Array]:
 		offset = Vector3(-RCWheelSize.of(kind).middle * RCGrid.CELL, 0, 0)
 	var list: Array[PackedVector3Array] = []
 	for piece: String in RCTiers.pieces(kind):
-		if piece != "TeslaArcs": # only light
+		if not piece.ends_with("Arcs"): # only light
 			var size := Vector3(1, TREAD, TREAD) if piece.ends_with("Tyre") else Vector3.ONE
 			list.append(_turned(RCModels.full[piece], Transform3D(Basis.from_scale(size), offset + RCModels.rest(kind, piece))))
 	if type == Part.WHEEL: # as RCRobot moves them

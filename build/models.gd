@@ -45,7 +45,7 @@ const HOVER_PIVOT := Vector3(0, 0, 0.06)
 ## Too small for anyone to miss their shadows, on a robot that moves.
 ## So are all the pieces of a wheel's suspension.
 const NO_SHADOW := [
-	"PlasmaMount", "PlasmaBase", "Smg1Mount", "Smg1Base", "Smg2Mount", "Smg2Base", "Smg3Mount", "Smg3Base", "HoverRotor", "Hover1Rotor", "Hover2Rotor", "Hover3Rotor", "Hover5Rotor", "Hover5Under", "LegStrutRod", "LegAnkle", "Leg3StrutRod", "Leg3Ankle", "Leg5StrutRod", "Leg5Ankle", "ThrusterFlame", "NanoFan", "Nano3Fan", "Nano4Fan", "TeslaArcs"]
+	"PlasmaMount", "PlasmaBase", "Smg1Mount", "Smg1Base", "Smg2Mount", "Smg2Base", "Smg3Mount", "Smg3Base", "HoverRotor", "Hover1Rotor", "Hover2Rotor", "Hover3Rotor", "Hover5Rotor", "Hover5Under", "LegStrutRod", "LegAnkle", "Leg3StrutRod", "Leg3Ankle", "Leg5StrutRod", "Leg5Ankle", "ThrusterFlame", "NanoFan", "Nano3Fan", "Nano4Fan", "TeslaArcs", "Tesla4Arcs"]
 const BEVEL := 0.05 # metres: corners nearer than this are the two sides of one bevel (_with_far)
 const FAR_BLOCK := 0.1 # how wrong Godot should think the simpler blocks are, in metres: on others' robots they take over at about 35 m
 const BLOCKS := ["Cube", "Wedge", "Corner", "InnerCorner"] # these wear by where they are
@@ -222,6 +222,7 @@ static func _load_meshes() -> void:
 		NANOFOURSKIN = _skin(preload("res://parts/nano4_color.png"), preload("res://parts/nano4_orm.png"), preload("res://parts/nano4_normal.png")),
 		NANOSKIN = _skin(preload("res://parts/nano_color.png"), preload("res://parts/nano_orm.png"), preload("res://parts/nano_normal.png")),
 		TESLASKIN = _skin(preload("res://parts/tesla_color.png"), preload("res://parts/tesla_orm.png"), preload("res://parts/tesla_normal.png")),
+		TESLAFOURSKIN = _skin(preload("res://parts/tesla4_color.png"), preload("res://parts/tesla4_orm.png"), preload("res://parts/tesla4_normal.png")),
 		PLATEONESKIN = _skin(preload("res://parts/plate1_color.png"), preload("res://parts/plate1_orm.png"), preload("res://parts/plate1_normal.png")),
 		PLATETWOSKIN = _skin(preload("res://parts/plate2_color.png"), preload("res://parts/plate2_orm.png"), preload("res://parts/plate2_normal.png")),
 		PLATETHREESKIN = _skin(preload("res://parts/plate3_color.png"), preload("res://parts/plate3_orm.png"), preload("res://parts/plate3_normal.png")),
@@ -281,13 +282,16 @@ static func _load_meshes() -> void:
 		glows[piece] = _nano_glow
 	_tesla_glow = glowing(BLUE, TESLA_GLOW * LIGHTS)
 	glows["TeslaBlade"] = _tesla_glow
+	glows["Tesla4Blade"] = _tesla_glow
 	for piece: String in ["Plate1", "Plate2", "Plate3", "Plate4", "Plate5"]:
 		glows[piece] = wheel_glow
 		glows[piece + "Left"] = wheel_glow
 	full = _dressed(preload("res://parts/parts.glb"), by_slot, glows)
 	full.merge(_dressed(preload("res://parts/plates.glb"), by_slot, glows)) # the electroplates (tools/export_plates.py)
+	full.merge(_dressed(preload("res://parts/tesla4.glb"), by_slot, glows)) # tier 4's tesla blade (tools/export_tesla4.py)
 	full["ThrusterFlame"] = _flame_mesh()
-	full["TeslaArcs"] = _arc_mesh()
+	full["TeslaArcs"] = _arc_mesh(ARCS)
+	full["Tesla4Arcs"] = _arc_mesh(RCTiers.blade(RCTiers.kind(Part.TESLA, 4)).arcs)
 	for piece: String in BLOCKS:
 		if full[piece] is ArrayMesh: # the packaged server has none of the models
 			full[piece] = _with_far(full[piece])
@@ -450,17 +454,18 @@ static func _flame_mesh() -> ArrayMesh:
 	st.set_material(look)
 	return st.commit()
 
-## Three thick arcs, each with two threads wound round it that the shader makes into lightning.
-static func _arc_mesh() -> ArrayMesh:
+## A blade's thick arcs, each with two threads wound round it that the shader makes into lightning.
+static func _arc_mesh(arcs: Array) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for which in ARCS.size():
-		var bend := ARCS[which].x / sin(ARC_HALF)
-		var middle := Vector3(0, ARCS[which].y - bend * cos(ARC_HALF), 0)
+	for arc: Vector3 in arcs:
+		var which := ARCS.size() - 1 if arc == arcs[-1] else arcs.find(arc) # the shader has the thickness of each: the last is always the thickest
+		var bend := arc.x / sin(ARC_HALF)
+		var middle := Vector3(0, arc.y - bend * cos(ARC_HALF), 0)
 		for thread in 3:
 			var steps := 72 if thread else 56
 			var sides := 3 if thread else 12
-			var thick := 0.007 if thread else ARCS[which].z
+			var thick := 0.007 if thread else arc.z
 			for step in steps:
 				for side in sides:
 					for corner: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)]:
@@ -497,7 +502,7 @@ static func _color_glow(glow: StandardMaterial3D, color: Color) -> void:
 
 # Whether the lights of a model are ones each robot has to itself.
 static func _has_own(model: String) -> bool:
-	return model.begins_with("Hover") or model.begins_with("Nano") or _is_nozzle(model) or model == "TeslaBlade"
+	return model.begins_with("Hover") or model.begins_with("Nano") or _is_nozzle(model) or model in ["TeslaBlade", "Tesla4Blade"]
 
 static func _is_nozzle(model: String) -> bool:
 	return model.ends_with("Nozzle") # only thrusters have one
@@ -536,7 +541,7 @@ func _own_mesh(model: String) -> Mesh:
 		own = { _nozzle_glow: nozzle_glow }
 	elif model.begins_with("Nano") and nano_glow != _nano_glow:
 		own = { _nano_glow: nano_glow }
-	elif model == "TeslaBlade" and tesla_glow != _tesla_glow:
+	elif model in ["TeslaBlade", "Tesla4Blade"] and tesla_glow != _tesla_glow:
 		own = { _tesla_glow: tesla_glow }
 	if own:
 		mesh = mesh.duplicate()
@@ -550,7 +555,7 @@ func multi(model: String) -> MultiMesh:
 		var made := MultiMesh.new()
 		made.transform_format = MultiMesh.TRANSFORM_3D
 		made.use_colors = true
-		made.use_custom_data = model in BLOCKS or model in ["ThrusterFlame", "TeslaArcs"] or model.begins_with("Plate")
+		made.use_custom_data = model in BLOCKS or model in ["ThrusterFlame", "TeslaArcs", "Tesla4Arcs"] or model.begins_with("Plate")
 		made.custom_aabb = _bounds
 		made.mesh = _own_mesh(model)
 		_multi[model] = made
@@ -742,7 +747,7 @@ func _draw_parts(design: RCDesign, driving: bool, parts: Array, but_blocks := fa
 					_spots.get_or_add(block, []).append([model, colors[model].size() - 1])
 			if model == "ThrusterFlame":
 				places[model].append(Color(0, 0, 0, 0))
-			if model == "TeslaArcs": # they only wake up to fight
+			if model in ["TeslaArcs", "Tesla4Arcs"]: # they only wake up to fight
 				places[model].append(Color(0.0 if driving else 1.0, fposmod(places[model].size() * 0.618, 1.0), 0, 0))
 			if block.type == Part.PLATE:
 				places[model].append(Color(_drained.get(block, 0.0), 0, 0))
