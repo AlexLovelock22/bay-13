@@ -820,16 +820,23 @@ func _on_copy() -> void:
 		_fill()
 		_measure()
 
-# For testing: what everyone starts with, and the robot they start with out on the pad. The others stay.
+# For testing: as if they'd never played, from the tutorial on. The settings stay.
 func _start_over() -> void:
 	_rename()
-	_builder.keep()
-	var made := RCGarage.starter()
-	RCStash.start_over()
-	if made:
-		_builder.build(made)
-	_fill()
-	_measure()
+	_shade.show()
+	var many := RCGarage.keys().size()
+	_sure.ask("Start over?", "%s, and all your parts, bolts, tech points and blueprints. You'll be a new player again, from the tutorial on." % ("Your robot goes" if many == 1 else "All %d of your robots go" % many), func() -> void:
+		_shade.hide()
+		_builder.keep()
+		RCGarage.start_over()
+		RCStash.start_over() # it counts what's on the robots, so they go first
+		_builder.part = RCGrid.Part.CUBE
+		_builder.was_swapped()
+		_pictures.clear()
+		_fill()
+		_measure()
+		RCTutorial.set_unseen()
+		$"../Tutorial".start(), _shade.hide, ["Not now", "Yes, start over"])
 
 func _on_delete() -> void:
 	_rename()

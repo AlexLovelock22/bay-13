@@ -1,12 +1,14 @@
 class_name RCTutorial
 extends CanvasLayer
-## Shown the first time the game's opened, and again from the settings: unlock a part, print some, go and pick it up in build mode, and come
-## back to the garage. It's all done for real, on the real menus. What to use is lit up and nothing else can be clicked or pressed, so
+## Shown the first time the game's opened, and again from the settings: unlock the first parts, print some, put a wheel and a gun back on
+## the robot in build mode, and come back to the garage. It's all done for real, on the real menus. What to use is lit up and nothing else can be clicked or pressed, so
 ## there's no way to get lost. Every step waits for the thing itself to happen, however that's done.
 
 const SIDE := 30.0 # between the card and what it's about
 const EDGE := 24.0 # and the edge of the screen
 const FLY := ["fly_ahead", "fly_back", "fly_left", "fly_right", "fly_up", "fly_down"]
+
+const Part = RCGrid.Part
 
 var _shade := Shade.new()
 var _card := RCPlate.new()
@@ -17,8 +19,7 @@ var _keys := RCKeyHints.new()
 var _next: Button
 var _steps: Array[Dictionary] = []
 var _at := -1 # the step it's on, or -1 if it isn't running
-var _part := RCGrid.Part.ROD_2 # the one they unlock and print
-var _can_unlock := true
+var _part: int = Part.WHEEL # the one they're unlocking, or printing
 var _had := 0 # how many of those there were
 
 @onready var _garage: RCGarageMenu = $"../Garage"
@@ -72,6 +73,11 @@ static func _set_seen() -> void:
 	DirAccess.make_dir_recursive_absolute(RCPlayer.folder())
 	set_seen_in(RCPlayer.folder())
 
+## They're starting over. It's there again next time if they don't get through it.
+static func set_unseen() -> void:
+	if was_seen():
+		DirAccess.remove_absolute(_file())
+
 static func set_seen_in(folder: String) -> void:
 	var file := ConfigFile.new()
 	file.set_value("tutorial", "seen", true)
@@ -85,24 +91,31 @@ static func set_seen_in(folder: String) -> void:
 func _make_steps() -> void:
 	var tab := func(which: String) -> Callable:
 		return func() -> Dictionary: return { use = [_tab(which)] }
-	var named := func() -> String: return RCGrid.NAMES[_part].to_lower()
 	_steps = [
 		{ title = "WELCOME TO BAY 13", page = "garage", next = "Show me round",
-			says = "This is your garage, where every robot you build is kept.\n\nHere's how to get new parts and where to build with them. It takes about a minute." },
+			says = "This is your garage, where every robot you build is kept.\n\nHere's how to get new parts and where to build with them. It takes a couple of minutes." },
 		{ title = "OPEN THE BLUEPRINTS", page = "garage", at = tab.call("blueprints"), side = "below", keys = ["blueprints"], hints = [[["blueprints"], "Blueprints"]],
-			says = "You start with the basics, and the rest is locked. The blueprints are where you unlock new parts.",
+			begin = func() -> void:
+				for one: int in [Part.WHEEL, Part.CUBE, Part.LASER] + RCStash.WITH[Part.CUBE]:
+					RCStash.sealed[one] = true,
+			says = "The blueprints are where you unlock new parts. Your first few are free.",
 			done = func() -> bool: return _garage._page == "blueprints" },
-		{ title = "UNLOCK A PART", page = "blueprints", side = "left", at = _at_blueprint,
-			begin = func() -> void: _garage._blueprints._choose(_part),
-			says = func() -> String: return ("Unlocking costs tech points of the part's own tier: yours are in the top corner. Amber parts are ready to unlock, and grey ones need the part before them first.\n\nHold the mouse down on the %s until it's powered up." if _can_unlock \
-				else "Unlocking costs tech points of the part's own tier: yours are in the top corner. Hold the mouse down on an amber part to unlock it. Grey ones need the part before them first.\n\nYou've unlocked the %s already, so we'll use that.") % named.call(),
-			next = func() -> String: return "" if _can_unlock else "Next",
-			done = func() -> bool: return _can_unlock and RCStash.is_known(_part) and _garage._blueprints._parts[_part].fill < 0.0 },
+		_unlocking(Part.WHEEL, "UNLOCK THE WHEEL", "Hold the mouse down on the wheel until it's powered up."),
+		_unlocking(Part.CUBE, "UNLOCK THE CUBE", "Now the cube, which most robots are made of. The wedge and both corners come with it."),
+		_unlocking(Part.LASER, "UNLOCK THE SMG", "And something to fight with. Amber parts are ready to unlock, and grey ones need the part before them first."),
+		{ title = "TECH POINTS", page = "blueprints", side = "left", next = "Next",
+			begin = func() -> void: _garage._blueprints._choose(RCTiers.at(Part.WHEEL, 2)), # so both tiers that'll do for it are lit
+			at = func() -> Dictionary: return { look = [_rect(_garage._blueprints._points)] },
+			says = "Those were free, but the rest cost tech points. Battles pay them, and you spend them here. The better the parts on your robot, the higher its tier, and you're paid that tier's points. Each tier pays twice as many as the last.\n\nPoints unlock parts of their own tier or the next one up. So T1 points get you T1 and T2 parts, and that's how you move up." },
 		{ title = "TAKE IT TO THE FORGE", page = "blueprints", side = "left", keys = ["forge"], hints = [[["forge"], "Forge"]],
+			begin = func() -> void:
+				_part = Part.WHEEL
+				_garage._blueprints._choose(_part)
+				_garage._blueprints._look_at(_garage._blueprints._place_of(_part)),
 			at = func() -> Dictionary: return { use = [_rect(_garage._blueprints._next), _tab("forge")] },
-			says = func() -> String: return "You have %d. The Forge prints more." % RCStash.many(_part) if RCStash.many(_part) else "It's yours for good now, but you don't have any yet. The Forge prints them.",
+			says = "Unlocking a part means you can make it. The Forge is where you do that, so let's go and make a wheel.",
 			done = func() -> bool: return _garage._page == "forge" },
-		{ title = "PRINT SOME", page = "forge", side = "left", at = _at_forge,
+		{ title = "PRINT A WHEEL", page = "forge", side = "left", at = _at_forge,
 			begin = func() -> void:
 				_garage._forge._set_mode("print")
 				_garage._forge._choose(_part)
@@ -114,24 +127,30 @@ func _make_steps() -> void:
 			next = func() -> String: return "" if RCStash.bolts >= RCStash.bolt_cost(_part) or RCStash.many(_part) > _had else "Next",
 			done = func() -> bool: return RCStash.many(_part) > _had and not _garage._forge._machine.is_running() },
 		{ title = "BACK TO THE GARAGE", page = "forge", at = tab.call("garage"), side = "below", keys = ["garage"], hints = [[["garage"], "Garage"]],
-			says = func() -> String: return ("You have %d now. " % RCStash.many(_part) if RCStash.many(_part) else "") + "%s takes you back to the garage from anywhere in the bay." % RCKeys.says("garage"),
+			says = func() -> String: return "Now to put it on your robot. %s takes you back to the garage from anywhere in the bay." % RCKeys.says("garage"),
 			done = func() -> bool: return _garage._page == "garage" },
 		{ title = "GO AND BUILD", page = "garage", side = "left", keys = ["edit"], hints = [[["edit"], "Build"]],
 			at = func() -> Dictionary: return { use = [_rect(_garage._build)] },
+			begin = _get_robot,
 			says = "This is the robot that's out on the pad. To work on it, go into build mode.",
 			done = func() -> bool: return not _garage.is_open() },
 		{ title = "THIS IS BUILD MODE", side = "corner", keys = ["inventory"] + FLY,
 			hints = [[["fly_ahead", "fly_left", "fly_back", "fly_right"], "Fly"], [["fly_up", "fly_down"], "Up / down"], [["inventory"], "Inventory"]],
-			says = func() -> String: return "Here you put parts on your robot. Have a look round: the mouse turns you.\n\nThen press %s to open your inventory, to select a part to build with." % RCKeys.says("inventory"),
-			done = func() -> bool: return _builder._hud.inventory.is_open() },
-		{ title = "PICK A PART", side = "beside",
-			begin = func() -> void: _builder._hud.inventory._shelf.show_part(_to_pick()),
-			at = func() -> Dictionary: return { use = [_rect(_builder._hud.inventory._shelf.tiles[_to_pick()])] },
-			says = func() -> String: return ("Here's the %s you printed." if _to_pick() == _part and RCStash.many(_part) > _had else "Everything you can build with is in here, like the %s.") % RCGrid.NAMES[_to_pick()].to_lower() + " Click it to pick it up.",
-			done = func() -> bool: return not _builder._hud.inventory.is_open() },
-		{ title = "READY TO BUILD", side = "corner", leaving = true, keys = ["garage"] + FLY,
+			begin = func() -> void: _builder.take_off(Part.WHEEL),
+			says = func() -> String: return ("Here you put parts on your robot. Have a look round: the mouse turns you.\n\n" + ("One of its wheels has come off. Press %s to open your inventory and get the one you made." % RCKeys.says("inventory") if _builder.wanted else "")),
+			next = func() -> String: return "" if _builder.wanted else "Next",
+			done = _has_opened },
+		_picking("PICK THE WHEEL", "Everything you can build with is in here. Click the wheel to pick it up."),
+		_placing("PUT IT ON", "The glowing wheel shows where it goes. Fly round to it, and look at the side of the block it goes on.\n\nWhen yours lines up with it, click."),
+		{ title = "NOW A GUN", side = "corner", keys = ["inventory"] + FLY, hints = [[["inventory"], "Inventory"]],
+			skip = func() -> bool: return not _builder.take_off(Part.LASER), # it comes off here
+			says = func() -> String: return "Just right. One of its SMGs has come off too, so press %s again." % RCKeys.says("inventory"),
+			done = _has_opened },
+		_picking("PICK THE SMG", "Guns have a section of their own. Click the SMG to pick it up."),
+		_placing("PUT IT ON", "This one stands on top. Look at the top of the block under the glowing SMG, and click when yours lines up with it."),
+		{ title = "READY TO GO", side = "corner", leaving = true, keys = ["garage"] + FLY,
 			hints = [[["garage"], "Garage"]],
-			says = func() -> String: return "The %s is in your hands now, ready to go on. That can wait for later.\n\nPress %s to go back to the garage. Your robot saves itself." % [RCGrid.NAMES[RCTiers.part_of(_builder.part)].to_lower(), RCKeys.says("garage")],
+			says = func() -> String: return "That's all there is to building: pick a part, look at where it goes, and click.\n\nPress %s to go back to the garage. Your robot saves itself." % RCKeys.says("garage"),
 			done = func() -> bool: return _garage.is_open() and _garage._coming >= 1.0 },
 		{ title = "THAT'S EVERYTHING", page = "garage", side = "below", keys = ["test_area", "multiplayer"], next = "Finish",
 			at = func() -> Dictionary: return { use = [_tab("battle"), _tab("test")] },
@@ -140,9 +159,41 @@ func _make_steps() -> void:
 			done = func() -> bool: return _lobby.is_open() or _drive.active },
 	]
 
-## What they printed, or a cube if there isn't one to spare.
-func _to_pick() -> int:
-	return RCGrid.Part.CUBE if _builder._hud.inventory._shelf.tiles[_part].disabled else _part
+## One of the free ones, to be unlocked.
+func _unlocking(part: int, title: String, says: String) -> Dictionary:
+	return { title = title, page = "blueprints", side = "left", at = _at_blueprint, says = says,
+		begin = func() -> void:
+			_part = part
+			_garage._blueprints._choose(part)
+			_garage._blueprints._look_at(_garage._blueprints._place_of(part)),
+		done = func() -> bool: return RCStash.is_known(part) and _garage._blueprints._parts[part].fill < 0.0 }
+
+## Taking the part that's come off out of the inventory, and then putting it back on.
+func _picking(title: String, says: String) -> Dictionary:
+	return { title = title, side = "beside", says = says, skip = _is_whole,
+		begin = func() -> void: _builder._hud.inventory._shelf.show_part(_builder.wanted.kind),
+		at = func() -> Dictionary: return { use = [_rect(_builder._hud.inventory._shelf.tiles[_builder.wanted.kind])] },
+		done = func() -> bool: return not _builder._hud.inventory.is_open() }
+
+func _placing(title: String, says: String) -> Dictionary:
+	return { title = title, side = "corner", says = says, skip = _is_whole, keys = FLY, places = true,
+		hints = [[["fly_ahead", "fly_left", "fly_back", "fly_right"], "Fly"], [["fly_up", "fly_down"], "Up / down"], [["place"], "Place"]], done = _is_whole }
+
+func _is_whole() -> bool:
+	return _builder.wanted == null
+
+func _has_opened() -> bool:
+	return _builder.wanted != null and _builder._hud.inventory.is_open()
+
+## One with a wheel and a gun to take off: whatever's out, or else the one everyone starts with.
+func _get_robot() -> void:
+	if _builder.can_take_off(Part.WHEEL) and _builder.can_take_off(Part.LASER):
+		return
+	var key := RCGarage.starter()
+	if key:
+		_builder.build(key)
+		_garage._fill()
+		_garage._measure()
 
 ## Whether the mouse is free to click on things. Flying round the bay, it isn't.
 static func _has_mouse(one: Dictionary) -> bool:
@@ -170,23 +221,6 @@ func _purse() -> Rect2:
 	var bar := _garage._bar
 	return bar.get_global_transform_with_canvas() * Rect2(bar.size.x - RCTopBar.PURSE - 6, 0.0 if bar.purse_fits() else RCTopBar.DEEP + 4.0, RCTopBar.PURSE + 6, 47)
 
-## The cheapest one they could unlock and print now. If they've unlocked one and not printed it, that'll do instead, and if there's
-## nothing left to unlock, so will anything.
-func _pick_part() -> void:
-	var parts := RCStash.TREE.keys().filter(func(part: int) -> bool: return RCStash.tech_cost(part) > 0)
-	parts.sort_custom(func(a: int, b: int) -> bool: return RCStash.tech_cost(a) < RCStash.tech_cost(b))
-	_can_unlock = false
-	_part = RCGrid.Part.WHEEL
-	for part: int in parts:
-		if RCStash.state(part) == RCStash.KNOWN:
-			_part = part
-			return
-	for part: int in parts:
-		if RCStash.state(part) == RCStash.OPEN and RCStash.can_pay(part):
-			_part = part
-			_can_unlock = true
-			return
-
 # --- Going through them ---
 
 func is_running() -> bool:
@@ -197,6 +231,7 @@ func meet() -> void:
 	if RCPlayer.is_nobody():
 		if is_running(): # they haven't seen it all, so it's there again next time
 			_at = -1
+			_tidy()
 			_builder.locked = false
 			hide()
 	elif not was_seen() and DisplayServer.get_name() != "headless":
@@ -207,7 +242,7 @@ func start() -> void:
 		return
 	_garage.open()
 	_garage.show_page("garage")
-	_pick_part()
+	_builder.put_back()
 	_go_to(0)
 
 func _go_on() -> void:
@@ -217,6 +252,8 @@ func _go_on() -> void:
 		_end()
 
 func _go_to(step: int) -> void:
+	while _steps[step].has("skip") and _steps[step].skip.call():
+		step += 1
 	_at = step
 	var one := _steps[step]
 	if one.has("page") and _garage._page != one.page:
@@ -235,8 +272,15 @@ func _go_to(step: int) -> void:
 	_shade.lit.clear()
 	_place(INF)
 
+## Nothing's left locked, or off the robot.
+func _tidy() -> void:
+	RCStash.sealed.clear()
+	RCStash.version += 1
+	_builder.put_back()
+
 func _end() -> void:
 	_at = -1
+	_tidy()
 	_builder.locked = false
 	hide()
 	_set_seen()
@@ -301,6 +345,10 @@ func _input(event: InputEvent) -> void:
 	if not is_running() or not visible or not event.is_pressed():
 		return
 	var one := _steps[_at]
+	if one.has("places") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not event.is_echo() and RCKeys.is_it(event, "place"):
+		_builder.place_wanted() # the bay won't, as it's locked
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseButton:
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			get_viewport().set_input_as_handled()

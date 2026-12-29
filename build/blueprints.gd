@@ -510,8 +510,12 @@ func _tell() -> void:
 	_points.queue_redraw()
 
 func _learn() -> void:
+	var more: Array = RCStash.WITH.get(_chosen, []) if RCStash.sealed.has(_chosen) else []
 	if not RCStash.learn(_chosen):
 		return
+	for one: int in more:
+		_parts[one].fill = 0.0
+		_show_state(one)
 	var place := _place_of(_chosen)
 	if place == _chosen:
 		_parts[place].fill = 0.0

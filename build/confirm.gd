@@ -6,6 +6,8 @@ var _title := RCUi.text(28, Color.WHITE, 700)
 var _about := RCInventory._text(18, RCInventory.QUIET)
 var _yes: Callable
 var _no: Callable
+var _keep: Button
+var _go: Button
 
 func _ready() -> void:
 	hide()
@@ -19,16 +21,18 @@ func _ready() -> void:
 	answers.add_theme_constant_override("separation", 12)
 	answers.alignment = BoxContainer.ALIGNMENT_END
 	rows.add_child(answers)
-	var keep := RCSettings._button(answers, "Keep it", func() -> void: _answer(_no))
-	RCSettings._paint(keep, false)
-	var go := RCSettings._button(answers, "Yes, delete it", func() -> void: _answer(_yes))
-	redden(go, 1.0)
-	for button: Button in [keep, go]:
+	_keep = RCSettings._button(answers, "Keep it", func() -> void: _answer(_no))
+	RCSettings._paint(_keep, false)
+	_go = RCSettings._button(answers, "Yes, delete it", func() -> void: _answer(_yes))
+	redden(_go, 1.0)
+	for button: Button in [_keep, _go]:
 		button.custom_minimum_size = Vector2(170, 40)
 	resized.connect(_centre)
 	get_viewport().size_changed.connect(_centre)
 
-func ask(title: String, about: String, yes: Callable, no: Callable) -> void:
+func ask(title: String, about: String, yes: Callable, no: Callable, answers := ["Keep it", "Yes, delete it"]) -> void:
+	_keep.text = answers[0]
+	_go.text = answers[1]
 	_title.text = title
 	_about.text = about
 	_yes = yes

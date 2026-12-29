@@ -5,7 +5,7 @@ extends RefCounted
 
 const SLOTS := 40
 const NAME_LENGTH := 24
-const STARTER := "res://robots/starter.json" # what everyone has in their garage to begin with. Enough parts for it come with it (RCStash.TREE)
+const STARTER := "res://robots/starter.json" # what everyone has in their garage to begin with. The parts for it come with it, but for one wheel (RCStash.TREE)
 const OLD := "user://robot.json" # the only robot there was, before garages. It's copied in and left where it is
 
 static var changes := 0 ## Goes up whenever a robot's saved or deleted, for whoever keeps them anywhere else (build/account.gd).
@@ -80,11 +80,34 @@ static func add_empty() -> String:
 
 ## The robot everyone starts with, as it was: the one that's still here, or a new one. "" if there's no room for it.
 static func starter() -> String:
-	var parts := _starter()
 	for key in keys():
-		if parts_of(key) == parts:
+		if is_starter(key):
 			return key
-	return add(_free_name("Starter", false), parts)
+	return add(_free_name("Starter", false), _starter())
+
+static func is_starter(key: String) -> bool:
+	return _sorted(parts_of(key)) == _sorted(_starter())
+
+# Taking a part off and putting it back changes only their order.
+static func _sorted(parts: Array) -> Array:
+	var made := parts.duplicate()
+	made.sort_custom(_goes_first)
+	return made
+
+## Every robot goes with the deleted ones, and there's just the one everyone starts with, out on the pad. False, with one still here, if it couldn't be saved.
+static func start_over() -> bool:
+	var old := Array(keys())
+	for key: String in old.slice(1):
+		remove(key)
+	_names[old[0]] = "" # or the new one would be Starter 2
+	var made := _add("Starter", _starter())
+	if made:
+		remove(old[0])
+		choose(made)
+	return made != ""
+
+static func _goes_first(a: Variant, b: Variant) -> bool:
+	return str(a) < str(b)
 
 static func copy(key: String) -> String:
 	return add(_free_name(name_of(key).left(NAME_LENGTH - 8) + " copy", false), parts_of(key), key)

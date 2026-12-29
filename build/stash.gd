@@ -10,12 +10,13 @@ extends RefCounted
 
 const Part = RCGrid.Part
 enum { MADE, KNOWN, OPEN, SHUT } ## They have some; they have its blueprint but none; its blueprint could be unlocked; something else comes first.
-## Part -> what it comes after, what its blueprint costs in tech points, what each one costs in bolts, and how many everyone starts with: what RCGarage.STARTER needs, and no more.
+## Part -> what it comes after, what its blueprint costs in tech points, what each one costs in bolts, and how many everyone starts with: what RCGarage.STARTER needs, but for one wheel,
+## which the tutorial has them print and put on (START_BOLTS is enough for that, and 300 over).
 const TREE := {
 	Part.PILOT: [-1, 0, 0, 0],
 	Part.CUBE: [Part.PILOT, 0, 0, 0], Part.WEDGE: [Part.CUBE, 0, 0, 0], Part.CORNER: [Part.WEDGE, 0, 0, 0], Part.INNER_CORNER: [Part.WEDGE, 0, 0, 0], Part.PLATE: [Part.CORNER, 16, 300, 0],
 	Part.ROD_2: [Part.CUBE, 4, 20, 0], Part.ROD_3: [Part.ROD_2, 6, 30, 0], Part.ROD_4: [Part.ROD_3, 8, 40, 0], Part.ROD_ELBOW: [Part.ROD_2, 8, 50, 0],
-	Part.WHEEL: [Part.PILOT, 0, 120, 8], Part.LEG: [Part.WHEEL, 20, 420, 0],
+	Part.WHEEL: [Part.PILOT, 0, 120, 7], Part.LEG: [Part.WHEEL, 20, 420, 0],
 	Part.HOVER: [Part.PILOT, 0, 160, 0], Part.MINI_THRUSTER: [Part.HOVER, 12, 180, 0], Part.THRUSTER: [Part.MINI_THRUSTER, 18, 380, 0],
 	Part.LASER: [Part.PILOT, 0, 220, 6], Part.PLASMA: [Part.LASER, 16, 380, 0], Part.RAIL: [Part.PLASMA, 24, 520, 0],
 	Part.NANO: [Part.LASER, 16, 360, 0],
@@ -29,7 +30,7 @@ const FIRST := { Part.CUBE: 8, Part.WEDGE: 4, Part.CORNER: 4, Part.INNER_CORNER:
 const BACK := 0.5 # how much of what a part cost comes back for scrapping it
 const MOST := 999
 const START_TECH := 0 # tier 1 ones
-const START_BOLTS := 300
+const START_BOLTS := 420
 
 static var tech := PackedInt32Array([START_TECH, 0, 0, 0, 0]) # tech points, tier 1's first
 static var bolts := START_BOLTS
@@ -40,6 +41,9 @@ static var _own := {} # kind -> how many
 static var _needs := {} # kind -> the most of it on any one robot
 static var _uses := {} # kind -> how many are on each robot that has any
 static var _loaded := false
+## The tutorial's having them unlock these, though they're free and everyone has them: till they do, they show as if they weren't. It's never saved.
+static var sealed := {}
+const WITH := { Part.CUBE: [Part.WEDGE, Part.CORNER, Part.INNER_CORNER] } # and what's unlocked along with one
 
 static func after(kind: int) -> int:
 	var part := RCTiers.part_of(kind)
@@ -76,7 +80,7 @@ static func is_endless(kind: int) -> bool:
 
 static func is_known(part: int) -> bool:
 	load_it()
-	return RCTiers.exists(part) and (tech_cost(part) == 0 or _known.has(part))
+	return RCTiers.exists(part) and not sealed.has(part) and (tech_cost(part) == 0 or _known.has(part))
 
 ## How many they own.
 static func many(part: int) -> int:
@@ -98,6 +102,11 @@ static func best(part: int) -> int:
 static func learn(part: int) -> bool:
 	if not state(part) in [OPEN] or not can_pay(part):
 		return false
+	if sealed.has(part):
+		for one: int in [part] + WITH.get(part, []):
+			sealed.erase(one)
+		version += 1
+		return true
 	_do({ what = "unlock", kind = part })
 	return true
 
@@ -153,7 +162,7 @@ static func give(more_tech: PackedInt32Array, more_bolts: int) -> void:
 	points.resize(tech.size())
 	_do({ what = "give", points = points.map(func(more: Variant) -> int: return int(more) if more else 0), bolts = more_bolts })
 
-## For testing: the points, bolts and parts everyone starts with, and nothing else. Their robots stay, but mostly without the parts they need.
+## For testing: the points, bolts and parts everyone starts with, and nothing else.
 static func start_over() -> void:
 	tech = PackedInt32Array([START_TECH, 0, 0, 0, 0])
 	bolts = START_BOLTS
@@ -272,6 +281,7 @@ static func _read_change(from: Variant) -> Dictionary:
 
 ## Somebody else is playing: it'll look in their folder when it's next asked.
 static func forget() -> void:
+	sealed.clear()
 	tech = PackedInt32Array([START_TECH, 0, 0, 0, 0])
 	bolts = START_BOLTS
 	_known.clear()
@@ -286,6 +296,8 @@ static func forget() -> void:
 static func _first_parts() -> void:
 	_own.clear()
 	count_needs()
+	if RCGarage.keys().all(RCGarage.is_starter): # they're new
+		_needs.clear()
 	for part: int in TREE:
 		if not is_endless(part) and RCTiers.exists(part):
 			_own[part] = maxi(TREE[part][3], _needs.get(part, 0))

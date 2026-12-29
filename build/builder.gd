@@ -70,6 +70,8 @@ var _gliding := Vector3.ZERO # m/s, on its way to a new place
 var _slide_in := 0.0
 var _slid := false # whether the arrow key being held has moved it yet: all of it is undone at once
 var _fitted := {} # kind -> how many are on it
+var wanted: Block # one the tutorial took off, for them to put back: there's a hologram where it goes
+var _hologram: Node3D
 var _testing := false # building the F2 robot rather than one from the garage
 var _file: String: # the robot that's being built
 	get: return (RCPlayer.folder() + "test_robot.json" if RCPlayer.is_signed_in() else TEST_SAVE) if _testing else RCGarage.path(RCGarage.current())
@@ -231,6 +233,7 @@ func _show_ghost(ghost: Node3D, block: Block, material: Material) -> void:
 var _ok := _light(Color(0.05, 0.45, 0.10), true)
 var _bad := _light(Color(0.55, 0.05, 0.05), true)
 var _mirrored := _light(Color(0.05, 0.30, 0.38), true)
+var _wanting := _light(Color.BLACK, true)
 var _blocking := ShaderMaterial.new()
 
 ## Parts in the way of what's being placed fade to red, with a ring for the room a weapon needs.
@@ -508,6 +511,8 @@ func _process(delta: float) -> void:
 		_dirty = false
 		_last_view = _camera.global_transform
 		_aim()
+	if wanted:
+		_wanting.albedo_color = Color(0.10, 0.62, 0.85) * (0.55 + 0.35 * sin(Time.get_ticks_msec() * 0.005))
 	if active:
 		_hold(delta)
 		_show_blocking(delta)
@@ -678,6 +683,63 @@ func _shimmer(block: Block, taking: bool) -> void:
 	fade.tween_property(look, "albedo_color", Color.BLACK, 0.24 if taking else 0.42).set_ease(Tween.EASE_IN if taking else Tween.EASE_OUT)
 	fade.chain().tween_callback(light.queue_free)
 
+# --- For the tutorial: one part comes off, and only that can go back on ---
+
+## Whether there's one of those on it that could be put back on. They may not have as many as are on it.
+func can_take_off(type: int) -> bool:
+	return design.blocks.values().any(func(block: Block) -> bool: return block.type == type and left_of(block.kind) + 1 + mini(RCStash.many(block.kind) - _fitted.get(block.kind, 0), 0) > 0)
+
+## Takes the nearest one off. The robot's only saved once it's back on, so nothing's missing if the game's closed before that. False if there's none.
+func take_off(type: int) -> bool:
+	put_back()
+	if not can_take_off(type):
+		return false
+	keep()
+	for block: Block in design.blocks.values():
+		if block.type == type and (not wanted or _place_of(block).distance_to(_camera.global_position) < _place_of(wanted).distance_to(_camera.global_position)):
+			wanted = block
+	turns = 0
+	design.remove(wanted.cell)
+	_shimmer(wanted, true)
+	_edited()
+	_save_in = -1.0
+	_wanting.no_depth_test = true # it may be round the far side
+	_hologram = _make_ghost()
+	_show_ghost(_hologram, wanted, _wanting)
+	_hologram.get_child(3).hide()
+	return true
+
+## Puts it back on for them, if it's still off.
+func put_back() -> void:
+	if wanted:
+		design.add(wanted)
+		_want_none()
+		_rebuild()
+		_hud.refresh()
+
+func _want_none() -> void:
+	wanted = null
+	if _hologram:
+		_hologram.queue_free()
+		_hologram = null
+
+## They've clicked: puts it on if that's where they're looking.
+func place_wanted() -> bool:
+	if _dirty:
+		_aim()
+	if not wanted or not _target or _target_reason or _target.kind != wanted.kind or _target.cell != wanted.cell or RCGrid.rotation_up(_target.rot) != RCGrid.rotation_up(wanted.rot):
+		_gun.play("deny")
+		_hud.deny()
+		return false
+	_target = wanted # turned just as it was
+	_want_none()
+	var both := mirror
+	mirror = false
+	_place()
+	mirror = both
+	_undo.pop_back() # there's nothing to undo
+	return true
+
 func _place_of(block: Block) -> Vector3:
 	return global_transform * RCGrid.cell_to_godot(Vector3(block.cell))
 
@@ -844,6 +906,7 @@ func robot_name() -> String:
 	return "Test robot" if _testing else RCGarage.name_of(RCGarage.current())
 
 func _open_robot() -> void:
+	_want_none()
 	_undo.clear()
 	_redo.clear()
 	design.accent = 0

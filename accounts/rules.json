@@ -3,7 +3,7 @@
 	"most": 999,
 	"back": 0.5,
 	"start_tech": 0,
-	"start_bolts": 300,
+	"start_bolts": 420,
 	"kinds": {
 		"0": {
 			"name": "Pilot Seat",
@@ -331,7 +331,7 @@
 			"after": 0,
 			"tech": 0,
 			"bolts": 120,
-			"start": 8
+			"start": 7
 		},
 		"102": {
 			"name": "Wheel T2",
