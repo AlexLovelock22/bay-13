@@ -90,7 +90,7 @@ static var OWN := {
 		gun = { hinge = Vector3(0, 0.392, -0.112), muzzle = Vector3(0, 0.157, 0.823), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 0.85, body = "Nano3Body", fan = "Nano3Fan", size = 0.85 } },
 	RCGrid.Part.NANO + STEP * 3: { pieces = ["PlasmaBase", "Nano4Turret", "PlasmaMount"], reach = 2.05, ring = 2.35, # the NH-04: tier 5's NH-05 without its feeds
 		gun = { hinge = Vector3(0, 0.375, -0.10), muzzle = Vector3(0, 0.174, 1.034), base_turns = true, glow = Color(0.0, 0.50, 0.72), glow_strength = 0.85, body = "Nano4Body", fan = "Nano4Fan", size = 0.94 } },
-	RCGrid.Part.PLATE: { pieces = ["Plate1"] }, # the EP-01, a slant (tools/make_plates.py). Their shapes are in RCElectroplate
+	RCGrid.Part.PLATE: { pieces = ["Plate1"] }, # the EP-01, a squat one (tools/make_plates.py). Their shapes are in RCElectroplate
 	RCGrid.Part.PLATE + STEP: { pieces = ["Plate2"] }, # the EP-02, a curl
 	RCGrid.Part.PLATE + STEP * 2: { pieces = ["Plate3"] }, # the EP-03, an elbow
 	RCGrid.Part.PLATE + STEP * 3: { pieces = ["Plate4"] }, # the EP-04, a taper

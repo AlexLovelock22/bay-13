@@ -1,4 +1,4 @@
-"""Builds an electroplate from scratch -> art/plate1.blend (EP-01, the slant), plate2 (EP-02, the curl), plate3 (EP-03, the elbow),
+"""Builds an electroplate from scratch -> art/plate1.blend (EP-01, the squat one), plate2 (EP-02, the curl), plate3 (EP-03, the elbow),
 plate4 (EP-04, the taper) or plate5 (EP-05, the spike).
 
     blender -b --python tools/make_plates.py -- 3                      the model (REPLACES art/plate3.blend). Or 1, 2, 4, 5
@@ -20,7 +20,7 @@ R2 = math.sqrt(2)                                                        # how l
 UP = math.sqrt(4.25)                                                     # and two out and half a one up
 # The outline, and the creases: how far up the flat plate, how far across that really is, and how far down
 SHAPES = {
-    1: ([(-1, -R2), (1, -R2), (2, 0), (3, 1), (1, 1), (0, 0)], [(-R2, -1, 1), (0, 0, 0), (1, 1, 0)]),
+    1: ([(0, -R2), (2.5, -R2), (2.5, 1.5), (1.5, 1.5), (0, 0)], [(-R2, -1, 1), (0, 0, 0), (1.5, 1.5, 0)]),
     2: ([(0, -R2 - 2), (1, -R2 - 2), (3, -R2), (3, .4), (2.4, 1), (0, 1)], [(-R2 - 2, -1, 3), (-R2, -1, 1), (0, 0, 0), (1, 1, 0)]),
     3: ([(0, .5 - R2), (.5, -R2), (5.4, -R2), (6, .6 - R2), (6, 0), (5, 1), (3, 1), (2, 2), (0, 2)], [(-R2, -1, 1), (0, 0, 0), (2, 2, 0)]),
     4: ([(-1, .4 - R2), (-.6, -R2), (4.4, -R2), (5, .6 - R2), (5, 1), (1, 2), (-1, 2)], [(-R2, -1, 1), (0, 0, 0), (2, 2, 0)]),

@@ -4,10 +4,10 @@ class_name RCElectroplate
 ## It comes left and right, which no amount of turning makes the same. A block's rot says which: LEFT more than the right one's.
 
 const LEFT := 24
-## Tier -> how many shots of an SMG of its own tier, up close, its shield takes. The one after that breaks the plate. The small ones take fewer, by how big they are
-## next to the tier 5 one (72% and 32%). Guns of other tiers take GAIN times as many for each tier
+## Tier -> how many shots of an SMG of its own tier, up close, its shield takes. The one after that breaks the plate. The small ones take fewer,
+## but lower tiers' SMGs fire faster too (RCTiers.LASER_PACE): one gun takes 3 seconds over a tier 1 plate, then 3.2, 4.1, 4.3 and 4.6. Guns of other tiers take GAIN times as many for each tier
 ## they're below it, and as many fewer above (toughness).
-const HITS := { 1: 2.0, 2: 4.0, 3: 5.0, 4: 5.0, 5: 5.0 }
+const HITS := { 1: 4.0, 2: 4.0, 3: 5.0, 4: 5.0, 5: 5.0 }
 const GAIN := 1.3 # less than the 1.69 everything else goes by, so plates are fair in matches of other tiers. SMGs fire 1.125 times as slowly each tier, so any less and better ones would hardly be better
 const BARE := 0.95 # and the plate itself, once that's down: a bit under one, so that one's always enough
 const SHOT := 62.42 # what a tier 1 SMG does (RCTuning.laser_damage)
@@ -23,9 +23,10 @@ const ROUND := 0.6 # how round its corners are in its model, and how far along a
 const MOST := 0.5
 ## Tier -> its outline, along it and up it from the main crease, and its creases: how far up the flat plate each is, how far across that
 ## really is, and how far down. The tier 5 one's top leans up from the crease, and the
+## tier 1 one goes half a block past its mount, so that a left and a right one either side of a row of blocks meet over the middle of it, and the
 ## tier 2 one goes on down past its slope, flat against the robot's side.
 const SHAPES := {
-	1: { rim = [Vector2(-1, -R2), Vector2(1, -R2), Vector2(2, 0), Vector2(3, 1), Vector2(1, 1), Vector2(0, 0)], folds = [Vector3(-R2, -1, 1), Vector3(0, 0, 0), Vector3(1, 1, 0)] },
+	1: { rim = [Vector2(0, -R2), Vector2(2.5, -R2), Vector2(2.5, 1.5), Vector2(1.5, 1.5), Vector2(0, 0)], folds = [Vector3(-R2, -1, 1), Vector3(0, 0, 0), Vector3(1.5, 1.5, 0)] },
 	2: { rim = [Vector2(0, -R2 - 2), Vector2(1, -R2 - 2), Vector2(3, -R2), Vector2(3, 0.4), Vector2(2.4, 1), Vector2(0, 1)], folds = [Vector3(-R2 - 2, -1, 3), Vector3(-R2, -1, 1), Vector3(0, 0, 0), Vector3(1, 1, 0)] },
 	3: { rim = [Vector2(0, 0.5 - R2), Vector2(0.5, -R2), Vector2(5.4, -R2), Vector2(6, 0.6 - R2), Vector2(6, 0), Vector2(5, 1), Vector2(3, 1), Vector2(2, 2), Vector2(0, 2)], folds = [Vector3(-R2, -1, 1), Vector3(0, 0, 0), Vector3(2, 2, 0)] },
 	4: { rim = [Vector2(-1, 0.4 - R2), Vector2(-0.6, -R2), Vector2(4.4, -R2), Vector2(5, 0.6 - R2), Vector2(5, 1), Vector2(1, 2), Vector2(-1, 2)], folds = [Vector3(-R2, -1, 1), Vector3(0, 0, 0), Vector3(2, 2, 0)] },
