@@ -547,6 +547,7 @@ static func _takes_parts(type: int) -> bool:
 	return RCGrid.is_structural(type) or RCGrid.is_rod(type) # the seat counts as the first
 
 func _aim() -> void:
+	design.most = RCLevels.budget()
 	var view := _camera.global_transform
 	var from := RCGrid.godot_to_cell(view.origin - position)
 	var dir := RCGrid.TO_GODOT.transposed() * -view.basis.z

@@ -7,6 +7,7 @@ const Part = RCGrid.Part
 var blocks := {}  # own cell -> Block, in the order they were placed
 var covered := {} # cell -> Array of the Blocks touching it
 var weapons := {}  # own cell -> Block, just the weapons
+var most := RCGrid.MAX_CPU # how much CPU it can have. The builder makes that its player's (RCLevels)
 var blocked_by: Array[Block] = [] # the parts in the way, if that was why_not's last reason
 var worth_saying := false # whether that reason isn't plain to see, so they should be told it
 var seat: Block # the pilot seat, or null while it's off
@@ -201,9 +202,9 @@ func _why_not_here(block: Block, attach_to: Vector3i) -> String:
 		worth_saying = true
 		return "Robots can only use one kind of gun (this one has %ss)" % RCGrid.NAMES[gun_type()]
 	var total: int = cpu + block.cpu
-	if total > RCGrid.MAX_CPU:
+	if total > most:
 		worth_saying = true
-		return "Not enough CPU (%d / %d)" % [total, RCGrid.MAX_CPU]
+		return "Not enough CPU (%d / %d)%s" % [total, most, ". Higher levels have more" if most < RCGrid.MAX_CPU else ""]
 	if blocks.has(block.cell): # two wedges could share a cell by shape, but parts are told apart by their cell
 		blocked_by = _in_the_way(block)
 		return "That cell is occupied"

@@ -6,6 +6,7 @@
 	"start_bolts": 420,
 	"first_tech": 4,
 	"first_bolts": 220,
+	"quick_steps": 19,
 	"kinds": {
 		"0": {
 			"name": "Pilot Seat",

@@ -38,6 +38,7 @@ const FIRST_BOLTS := 220 # and an SMG
 static var tech := PackedInt32Array([START_TECH, 0, 0, 0, 0]) # tech points, tier 1's first
 static var bolts := START_BOLTS
 static var taught := false # they've been paid for that
+static var climbed := 0 ## How many steps they've made through the levels (build/levels.gd).
 static var pending: Array[Dictionary] = [] ## What the server hasn't been heard to do yet, oldest first. Each has a number of its own, so asking twice does it once.
 static var version := 0 # goes up whenever any of it changes, for anything that shows it
 static var _known := {} # kinds
@@ -159,12 +160,12 @@ static func count_needs() -> void:
 static func how_many() -> int:
 	return TREE.keys().map(RCTiers.first).filter(is_known).size()
 
-## Tech points are so many of each tier, tier 1's first.
-static func give(more_tech: PackedInt32Array, more_bolts: int) -> void:
+## Tech points are so many of each tier, tier 1's first. Fought is whether it's for a match they saw through.
+static func give(more_tech: PackedInt32Array, more_bolts: int, fought := false, won := false) -> void:
 	load_it()
 	var points := Array(more_tech)
 	points.resize(tech.size())
-	_do({ what = "give", points = points.map(func(more: Variant) -> int: return int(more) if more else 0), bolts = more_bolts })
+	_do({ what = "give", points = points.map(func(more: Variant) -> int: return int(more) if more else 0), bolts = more_bolts, fought = fought, won = won })
 
 ## They've won the tutorial's fight. False if they've been paid for it before.
 static func teach() -> bool:
@@ -178,6 +179,7 @@ static func teach() -> bool:
 static func start_over() -> void:
 	tech = PackedInt32Array([START_TECH, 0, 0, 0, 0])
 	bolts = START_BOLTS
+	climbed = 0
 	_known.clear()
 	_own.clear()
 	for part: int in TREE:
@@ -187,10 +189,11 @@ static func start_over() -> void:
 	count_needs()
 	_do(_all("reset"))
 
-## For testing: every blueprint, and so many more of everything that runs out, for nothing. It goes to the server as one change, as starting over does.
+## For testing: every blueprint and level, and so many more of everything that runs out, for nothing. It goes to the server as one change, as starting over does.
 static func stock_up(count: int) -> void:
 	load_it()
 	var change := _all("reset")
+	change.climbed = maxi(climbed, 459) # level 100
 	for part: int in TREE:
 		for tier in range(1, RCTiers.COUNT + 1):
 			var kind := RCTiers.kind(part, tier)
@@ -233,12 +236,15 @@ static func _apply(change: Dictionary) -> void:
 			for i in tech.size():
 				tech[i] += change.points[i]
 			bolts += change.bolts
+			if change.get("fought"):
+				climbed += RCLevels.step(climbed, change.won)
 		"taught":
 			taught = true
 			tech[0] += FIRST_TECH
 			bolts += FIRST_BOLTS
 		"reset":
 			taught = false
+			climbed = change.get("climbed", 0)
 			_take(change.points, change.bolts, change.known, change.own)
 
 static func _take(points_: Array, bolts_: int, known: Array, own: Dictionary) -> void:
@@ -260,19 +266,20 @@ static func _all(what: String) -> Dictionary:
 		if _own[kind] > 0 and RCTiers.exists(kind) and not is_endless(kind):
 			own[kind] = mini(_own[kind], MOST)
 	return { what = what, points = Array(tech).map(func(many_: int) -> int: return clampi(many_, 0, 1000000)), bolts = clampi(bolts, 0, 1000000000),
-		known = _known.keys().filter(RCTiers.exists), own = own }
+		known = _known.keys().filter(RCTiers.exists), own = own, climbed = climbed }
 
 ## That one's been dealt with, or "" for none of them. Now is what the server says they have, or empty if it hasn't said.
 static func answered(request: String, now: Dictionary) -> void:
 	load_it()
 	pending = pending.filter(func(change: Dictionary) -> bool: return change.request != request)
-	var was := [tech.duplicate(), bolts, _known.duplicate(), _own.duplicate()]
+	var was := [tech.duplicate(), bolts, climbed, _known.duplicate(), _own.duplicate()]
 	if now:
 		taught = bool(now.get("taught", taught))
+		climbed = int(now.get("climbed", climbed))
 		_take(now.tech, int(now.bolts), now.known, now.own)
 		for change in pending:
 			_apply(change)
-	_save(was != [tech, bolts, _known, _own])
+	_save(was != [tech, bolts, climbed, _known, _own])
 
 # One from the file, with its numbers whole again. Empty if it makes no sense.
 static func _read_change(from: Variant) -> Dictionary:
@@ -290,6 +297,7 @@ static func _read_change(from: Variant) -> Dictionary:
 		return {}
 	made.points = from.points.map(func(many_: Variant) -> int: return int(many_))
 	made.bolts = int(from.get("bolts", 0))
+	made.merge({ fought = from.get("fought") == true, won = from.get("won") == true } if made.what == "give" else { climbed = int(from.get("climbed", 0)) })
 	if made.what != "give":
 		if not from.get("known") is Array or not from.get("own") is Dictionary:
 			return {}
@@ -310,6 +318,7 @@ static func forget() -> void:
 	_uses.clear()
 	pending.clear()
 	taught = false
+	climbed = 0
 	_loaded = false
 	version += 1
 
@@ -355,6 +364,7 @@ static func load_it() -> void:
 		tech = PackedInt32Array([maxi(int(data.get("tech", START_TECH)), 0), 0, 0, 0, 0])
 	bolts = maxi(int(data.get("bolts", START_BOLTS)), 0)
 	taught = bool(data.get("taught", false))
+	climbed = maxi(int(data.get("climbed", 0)), 0)
 	for part: Variant in data.get("known", []):
 		if RCTiers.is_kind(int(part)):
 			_known[RCTiers.settled(int(part))] = true
@@ -381,7 +391,7 @@ static func _save(shows := true) -> void:
 		return
 	DirAccess.make_dir_recursive_absolute(RCPlayer.folder())
 	var file := FileAccess.open(_file() + ".new", FileAccess.WRITE)
-	if not file or not file.store_string(JSON.stringify({ version = 4, points = Array(tech), bolts = bolts, known = _known.keys(), own = _own, taught = taught, pending = pending })):
+	if not file or not file.store_string(JSON.stringify({ version = 4, points = Array(tech), bolts = bolts, known = _known.keys(), own = _own, taught = taught, climbed = climbed, pending = pending })):
 		push_warning("Couldn't save what you've unlocked: %s" % error_string(FileAccess.get_open_error()))
 		return
 	file.close()

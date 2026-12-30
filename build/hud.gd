@@ -75,7 +75,6 @@ func _ready() -> void:
 	plate.content_margin_right = 12
 	_name.add_theme_stylebox_override("normal", plate)
 	RCUi.loosen(_name)
-	_gauge.most = RCGrid.MAX_CPU
 	for piece: Control in [_name, _gauge, _cpu, _parts, _mirror]:
 		row.add_child(piece)
 	_mirror.custom_minimum_size.x = 82
@@ -148,9 +147,11 @@ func refresh() -> void:
 		_name.text = named
 		_pop(_name)
 		_rank.start_over()
+	var most := RCLevels.budget()
+	_gauge.most = most
 	_gauge.value = builder.design.cpu
-	_gauge.color = RCUi.AMBER if builder.design.cpu > RCGrid.MAX_CPU * 0.9 else RCUi.CYAN
-	_cpu.text = "CPU %d / %d" % [builder.design.cpu, RCGrid.MAX_CPU]
+	_gauge.color = RCUi.RED if builder.design.cpu > most else RCUi.AMBER if builder.design.cpu > most * 0.9 else RCUi.CYAN
+	_cpu.text = "CPU %d / %d" % [builder.design.cpu, most]
 	_rank.show_rank(builder.design.rank, RCTiers.rank(builder.part) if builder.left_of(builder.part) else 0)
 	_parts.text = "PARTS %d" % builder.design.blocks.size()
 	var mirror := "MIRROR ON" if builder.mirror else "MIRROR OFF"

@@ -14,11 +14,11 @@ public sealed record Naming(string Name);
 public sealed record Unlocking(Guid Request, int Kind);
 public sealed record Printing(Guid Request, int Kind, int Many);
 public sealed record Taught(Guid Request);
-public sealed record Resetting(Guid Request, int[] Points, long Bolts, int[] Known, Dictionary<int, int> Own) { internal Having All => new(Points, Bolts, Known, Own); }
-public sealed record Giving(Guid Request, int[] Points, long Bolts);
+public sealed record Resetting(Guid Request, int[] Points, long Bolts, int[] Known, Dictionary<int, int> Own, int Climbed = 0) { internal Having All => new(Points, Bolts, Known, Own, Climbed); }
+public sealed record Giving(Guid Request, int[] Points, long Bolts, bool Fought = false, bool Won = false);
 public sealed record Entering(string Pass);
 public sealed record Looking(long Account);
-public sealed record Paying(Guid Request, long Account, int[] Points, long Bolts);
+public sealed record Paying(Guid Request, long Account, int[] Points, long Bolts, bool Fought = false, bool Won = false);
 
 /// What can be asked of it. The game asks in JSON, and browsers only for the pages under /signin.
 public static class App {
@@ -145,7 +145,7 @@ public static class App {
 		me.MapPost("/scrap", (Printing asked, HttpContext on, Store store) => store.Scrap(Account(on), Numbered(asked.Request), asked.Kind, asked.Many));
 		me.MapPost("/taught", (Taught asked, HttpContext on, Store store) => store.Teach(Account(on), Numbered(asked.Request)));
 		if (settings.Pretend) { // the game's testing buttons. Never on a live server: anyone could ask
-			me.MapPost("/give", (Giving asked, HttpContext on, Store store) => store.Give(Account(on), Numbered(asked.Request), asked.Points, asked.Bolts));
+			me.MapPost("/give", (Giving asked, HttpContext on, Store store) => store.Give(Account(on), Numbered(asked.Request), asked.Points, asked.Bolts, "give", asked.Fought, asked.Won));
 			me.MapPost("/reset", (Resetting asked, HttpContext on, Store store) => store.Reset(Account(on), Numbered(asked.Request), asked.All));
 		}
 		me.MapGet("/robots", (HttpContext on, Garage garage) => garage.List(Account(on)));
@@ -178,7 +178,7 @@ public static class App {
 		match.MapPost("/look", async (Looking asked, Store store, Chat chat) => await Shown(await store.Look(asked.Account), chat, null));
 		static async Task<IResult> Shown(Stash who, Chat chat, Platoons.Group? platoon) {
 			var (hushed, blocked) = await chat.Manners(who.Id);
-			return Results.Ok(new { who.Id, who.Name, who.Bolts, who.Tech, who.Known, who.Own, who.Uid, platoon, hushed, blocked });
+			return Results.Ok(new { who.Id, who.Name, who.Bolts, who.Tech, who.Known, who.Own, who.Uid, who.Climbed, platoon, hushed, blocked });
 		}
 		match.MapPost("/orders", (Checking asked, Staff staff) => staff.Orders(asked));
 		match.MapPost("/report", async (Reporting asked, Chat chat) => {
@@ -186,7 +186,7 @@ public static class App {
 			return Results.NoContent();
 		});
 		match.MapPost("/pay", async (Paying asked, Store store) => {
-			await store.Give(asked.Account, Numbered(asked.Request), asked.Points, asked.Bolts, "pay");
+			await store.Give(asked.Account, Numbered(asked.Request), asked.Points, asked.Bolts, "pay", asked.Fought, asked.Won);
 			return Results.NoContent();
 		});
 		match.MapPost("/battle", async (Battle asked, Battles battles) => {

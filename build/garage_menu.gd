@@ -17,6 +17,8 @@ var _over_parts := RCTopBar.new() # the same again over the inventory, which is 
 var _to_parts := false # on the way from here to the inventory
 var _swap := Callable() # between the inventory and a page: what to do once the one that's going has slid off
 var _swap_in := 0.0
+var _level := 0 # theirs when it last looked, and whose it was
+var _leveller := ""
 var _bar_stays := false # they came from there, so the bar's up already
 var _forge: RCForge
 var _blueprints := RCBlueprints.new()
@@ -221,6 +223,7 @@ func _show_over_parts(delta: float) -> void:
 	if on:
 		_over_parts.waiting = _lobby.waiting()
 		_over_parts.asks = _people.asks()
+		_over_parts.cpu = _builder.design.cpu
 		_over_parts.tier = _builder.design.tier()
 	if _to_parts: # it was here already
 		_over_parts.coming = 1.0
@@ -250,7 +253,6 @@ func _make_info() -> void:
 	_name.text_submitted.connect(func(_text: String) -> void: _name.release_focus())
 	_name.focus_exited.connect(_rename)
 	rows.add_child(_name)
-	_cpu.most = RCGrid.MAX_CPU
 	_cpu.custom_minimum_size.x = 300
 	rows.add_child(_cpu)
 	for about: String in ["CPU", "Robo ranking", "Parts", "Health", "Weight", "Weapons", "Moves on"]:
@@ -551,6 +553,8 @@ func _process(delta: float) -> void:
 		var covered := _is_covered()
 		_bar.waiting = _lobby.waiting()
 		_bar.asks = _people.asks()
+		_bar.cpu = _builder.design.cpu
+		_look_at_level()
 		_people.set_tier(_builder.design.tier())
 		_people.waiting = _lobby.waiting()
 		_blueprints.earns = _builder.design.tier()
@@ -773,6 +777,17 @@ func _step(by: int) -> void:
 	var to := clampi(robots.find(RCGarage.current()) + by, 0, robots.size() - 1)
 	_pick(robots[to])
 
+# Says so when they've gone up.
+func _look_at_level() -> void:
+	var now := RCLevels.level()
+	if now == _level and _leveller == RCPlayer.id():
+		return
+	if _level and now > _level and _leveller == RCPlayer.id():
+		_builder._hud.say("LEVEL %d: robots of up to %d CPU" % [now, RCLevels.cpu(now)])
+	_level = now
+	_leveller = RCPlayer.id()
+	_tell()
+
 ## What there is to know about the one that's out.
 func _tell() -> void:
 	var design := _builder.design
@@ -785,9 +800,11 @@ func _tell() -> void:
 		health += block.health if block != design.seat else RCTiers.seat_health(design.rank)
 		weight += block.mass
 		many[block.kind] = many.get(block.kind, 0) + 1
+	var most := RCLevels.budget()
+	_cpu.most = most
 	_cpu.value = design.cpu
-	_cpu.color = RCUi.AMBER if design.cpu > RCGrid.MAX_CPU * 0.9 else RCUi.CYAN
-	_facts["CPU"].text = "%d / %d" % [design.cpu, RCGrid.MAX_CPU]
+	_cpu.color = RCUi.RED if design.cpu > most else RCUi.AMBER if design.cpu > most * 0.9 else RCUi.CYAN
+	_facts["CPU"].text = "%d / %d" % [design.cpu, most]
 	_facts["Robo ranking"].text = "T%d   %s" % [design.tier(), RCTiers.says_far(design.rank)]
 	_facts["Robo ranking"].add_theme_color_override("font_color", RCTiers.colour(design.tier()))
 	_facts["Parts"].text = str(design.blocks.size())
@@ -807,7 +824,7 @@ func _tell() -> void:
 	_facts["Weapons"].text = "\n".join(guns) if guns else "None"
 	_facts["Moves on"].text = "\n".join(moves) if moves else "Nothing"
 	var loose := design.disconnected().size() if design.seat else 0
-	_wrong.text = "No pilot seat: it can't be driven" if not design.seat else "%d parts aren't connected to the pilot seat" % loose if loose > 1 else "1 part isn't connected to the pilot seat" if loose else ""
+	_wrong.text = "No pilot seat: it can't be driven" if not design.seat else "%d parts aren't connected to the pilot seat" % loose if loose > 1 else "1 part isn't connected to the pilot seat" if loose else RCLevels.too_big(design.cpu)
 	_wrong.visible = _wrong.text != ""
 	_info.reset_size()
 

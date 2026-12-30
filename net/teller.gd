@@ -41,13 +41,13 @@ func use(address: String, key: String) -> String:
 			if one is Dictionary and one.get("battle") is String:
 				owed.append({ battle = one.battle })
 			elif one is Dictionary and one.get("request") is String and one.get("points") is Array:
-				owed.append({ request = one.request, account = int(one.account), points = one.points.map(func(many: Variant) -> int: return int(many)), bolts = int(one.bolts) })
+				owed.append({ request = one.request, account = int(one.account), points = one.points.map(func(many: Variant) -> int: return int(many)), bolts = int(one.bolts), fought = one.get("fought") == true, won = one.get("won") == true })
 	return ""
 
 func is_on() -> bool:
 	return _at != ""
 
-## Whose pass that is and what they have, as { id, name, known, own, hushed, blocked }, with platoon if they've come with one, or { why } if they can't come in.
+## Whose pass that is and what they have, as { id, name, known, own, hushed, blocked, cpu }, with platoon if they've come with one, or { why } if they can't come in.
 func enter(pass_: String) -> Dictionary:
 	return _read(await _ask("/match/enter", { "pass": pass_ }))
 
@@ -65,7 +65,7 @@ static func _read(got: Array) -> Dictionary:
 		if got[0] == 401:
 			printerr("The accounts service won't take this server's match_key")
 		return { why = "The server can't reach your account. Try again in a while." }
-	var who := { id = int(said.id), name = str(said.name), known = {}, own = {}, hushed = said.get("hushed") == true, blocked = {} }
+	var who := { id = int(said.id), name = str(said.name), known = {}, own = {}, hushed = said.get("hushed") == true, blocked = {}, cpu = RCLevels.cpu(RCLevels.at(int(said.climbed)).x) if said.has("climbed") else RCGrid.MAX_CPU }
 	for other: Variant in said.get("blocked", []):
 		who.blocked[int(other)] = true
 	for kind: Variant in said.known:
@@ -77,8 +77,10 @@ static func _read(got: Array) -> Dictionary:
 		who.platoon = { id = str(with.get("id", "")), many = with.members.size() }
 	return who
 
-## What a robot has that they don't, to tell them, or "" if it's all theirs.
+## What a robot has that they don't, to tell them, or that it's too big for their level, or "" if it's all theirs.
 static func lacks(who: Dictionary, design: RCDesign) -> String:
+	if design.cpu > who.cpu:
+		return "That robot's %d CPU, and your level lets you have %d." % [design.cpu, who.cpu]
 	var fitted := {}
 	for block: RCGrid.Block in design.blocks.values():
 		fitted[block.kind] = fitted.get(block.kind, 0) + 1
@@ -95,7 +97,7 @@ func pay(account: int, pay_: PackedInt32Array) -> void:
 	if not pay_ or not RCPay.bolts(pay_) and not pay_[RCPay.POINTS]:
 		return
 	owed.append({ request = _number(), account = account,
-		points = Array(RCPay.tech(pay_)), bolts = RCPay.bolts(pay_) })
+		points = Array(RCPay.tech(pay_)), bolts = RCPay.bolts(pay_), fought = pay_[RCPay.POINTS] > 0, won = pay_[RCPay.WON] > 0 }) # there are only points for seeing it through
 	_keep()
 
 ## What happened in a match (RCMatch.fought).

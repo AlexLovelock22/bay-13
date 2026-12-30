@@ -6,9 +6,9 @@ using Npgsql;
 namespace Bay13.Accounts;
 
 /// What someone has, as the game's told it.
-public sealed record Stash(long Id, string Name, long Bolts, int[] Tech, int[] Known, Dictionary<int, int> Own, Guid Uid, bool Taught);
+public sealed record Stash(long Id, string Name, long Bolts, int[] Tech, int[] Known, Dictionary<int, int> Own, Guid Uid, bool Taught, int Climbed);
 /// All of what somebody has, as the game keeps it.
-public sealed record Having(int[] Points, long Bolts, int[] Known, Dictionary<int, int> Own);
+public sealed record Having(int[] Points, long Bolts, int[] Known, Dictionary<int, int> Own, int Climbed = 0);
 
 /// Everything that's said to the database, along with Garage and Battles. Nothing else touches it.
 public sealed class Store(NpgsqlDataSource data, Rules rules) {
@@ -157,9 +157,10 @@ public sealed class Store(NpgsqlDataSource data, Rules rules) {
 		int[] tech;
 		Guid uid;
 		bool taught;
-		await using (var row = await Say(on, "select named, bolts, tech, uid, taught from accounts where id = $1 for update", account).ExecuteReaderAsync()) {
+		int climbed;
+		await using (var row = await Say(on, "select named, bolts, tech, uid, taught, climbed from accounts where id = $1 for update", account).ExecuteReaderAsync()) {
 			if (!await row.ReadAsync()) throw new Trouble("There's no such account");
-			(name, bolts, tech, uid, taught) = (row.GetString(0), row.GetInt64(1), row.GetFieldValue<int[]>(2), row.GetGuid(3), row.GetBoolean(4));
+			(name, bolts, tech, uid, taught, climbed) = (row.GetString(0), row.GetInt64(1), row.GetFieldValue<int[]>(2), row.GetGuid(3), row.GetBoolean(4), row.GetInt32(5));
 		}
 		var known = new List<int>();
 		await using (var row = await Say(on, "select kind from blueprints where account = $1 order by kind", account).ExecuteReaderAsync())
@@ -167,7 +168,7 @@ public sealed class Store(NpgsqlDataSource data, Rules rules) {
 		var own = new Dictionary<int, int>();
 		await using (var row = await Say(on, "select kind, many from owned where account = $1 order by kind", account).ExecuteReaderAsync())
 			while (await row.ReadAsync()) own[row.GetInt32(0)] = row.GetInt32(1);
-		return new Stash(account, name, bolts, tech, [.. known], own, uid, taught);
+		return new Stash(account, name, bolts, tech, [.. known], own, uid, taught, climbed);
 	}
 
 	public async Task Rename(long account, string to) {
@@ -223,9 +224,9 @@ public sealed class Store(NpgsqlDataSource data, Rules rules) {
 
 	/// Only for a server on this computer (App.cs): whatever they say they have, they have.
 	public Task<Stash> Reset(long account, Guid request, Having to) => Once(account, request, "reset", null, 0, async (on, has) => {
-		if (!IsPay(to.Points, to.Bolts) || to.Known == null || to.Own == null || to.Known.Any(kind => !rules.Kinds.ContainsKey(kind))
+		if (!IsPay(to.Points, to.Bolts) || to.Climbed is < 0 or > 1_000_000 || to.Known == null || to.Own == null || to.Known.Any(kind => !rules.Kinds.ContainsKey(kind))
 			|| to.Own.Any(one => !rules.Kinds.TryGetValue(one.Key, out var about) || about.Endless || one.Value < 0 || one.Value > rules.Most)) throw new Trouble("That can't be what you have");
-		await Say(on, "update accounts set bolts = $2, tech = $3, taught = false where id = $1", account, to.Bolts, to.Points).ExecuteNonQueryAsync();
+		await Say(on, "update accounts set bolts = $2, tech = $3, taught = false, climbed = $4 where id = $1", account, to.Bolts, to.Points, to.Climbed).ExecuteNonQueryAsync();
 		await Say(on, "delete from blueprints where account = $1", account).ExecuteNonQueryAsync();
 		await Say(on, "delete from owned where account = $1", account).ExecuteNonQueryAsync();
 		await Say(on, "insert into blueprints (account, kind) select $1, unnest($2)", account, to.Known.Distinct().ToArray()).ExecuteNonQueryAsync();
@@ -233,11 +234,13 @@ public sealed class Store(NpgsqlDataSource data, Rules rules) {
 		return (has.Bolts - to.Bolts, null, has.Tech.Sum() - to.Points.Sum(), to);
 	});
 
+	/// Fought is whether it was a match they saw through, which is a step or two towards their next level (build/levels.gd).
 	/// What a match paid, when it's the match server that says so. "give" is the game's testing buttons, only for a server on this computer (App.cs).
-	public Task<Stash> Give(long account, Guid request, int[] points, long bolts, string what = "give") => Once(account, request, what, null, 0, async (on, has) => {
+	public Task<Stash> Give(long account, Guid request, int[] points, long bolts, string what = "give", bool fought = false, bool won = false) => Once(account, request, what, null, 0, async (on, has) => {
 		if (!IsPay(points, bolts)) throw new Trouble("That can't be given");
-		await Say(on, "update accounts set bolts = bolts + $2, tech = $3 where id = $1", account, bolts, has.Tech.Zip(points, (had, more) => had + more).ToArray()).ExecuteNonQueryAsync();
-		return (-bolts, null, -points.Sum(), new { points, bolts });
+		var steps = !fought ? 0 : won && has.Climbed < rules.QuickSteps ? 2 : 1;
+		await Say(on, "update accounts set bolts = bolts + $2, tech = $3, climbed = climbed + $4 where id = $1", account, bolts, has.Tech.Zip(points, (had, more) => had + more).ToArray(), steps).ExecuteNonQueryAsync();
+		return (-bolts, null, -points.Sum(), new { points, bolts, steps });
 	});
 
 	bool IsPay(int[] points, long bolts) => points?.Length == rules.Tiers && points.All(many => many is >= 0 and <= 1_000_000) && bolts is >= 0 and <= 1_000_000_000;

@@ -156,7 +156,7 @@ func _stock() -> void:
 				known.append(kind)
 				if not RCStash.is_endless(kind):
 					own[kind] = RCStash.MOST
-	await _say(HTTPClient.METHOD_POST, "/me/reset", { request = RCTeller._number(), points = [0, 0, 0, 0, 0], bolts = 1000, known = known, own = own }, _me)
+	await _say(HTTPClient.METHOD_POST, "/me/reset", { request = RCTeller._number(), points = [0, 0, 0, 0, 0], bolts = 1000, known = known, own = own, climbed = 459 }, _me)
 
 func _stop(why: String) -> void:
 	print(why)

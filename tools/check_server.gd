@@ -63,7 +63,7 @@ func _sign_in(at: String, stock: bool) -> String:
 					if not RCStash.is_endless(kind):
 						own[kind] = RCStash.MOST
 		var id := Crypto.new().generate_random_bytes(16).hex_encode()
-		await _ask(at + "/me/reset", { request = "-".join([id.substr(0, 8), id.substr(8, 4), id.substr(12, 4), id.substr(16, 4), id.substr(20)]), points = [0, 0, 0, 0, 0], bolts = 1000, known = known, own = own }, me)
+		await _ask(at + "/me/reset", { request = "-".join([id.substr(0, 8), id.substr(8, 4), id.substr(12, 4), id.substr(16, 4), id.substr(20)]), points = [0, 0, 0, 0, 0], bolts = 1000, known = known, own = own, climbed = 459 }, me)
 	return str((await _ask(at + "/me/pass", {}, me)).get("pass", ""))
 
 func _ask(to: String, body: Dictionary, more := []) -> Dictionary:

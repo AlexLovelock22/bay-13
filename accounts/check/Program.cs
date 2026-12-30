@@ -234,6 +234,13 @@ async Task Everything(Settings settings, PretendSteam steam, Store store) {
 	Is("a match can", (await Pay(id2, once, 50)).IsSuccessStatusCode && (await Pay(id2, once, 50)).IsSuccessStatusCode);
 	var richer = await Mine(other);
 	Is("once, however often it asks", Bolts(richer) == Bolts(has) + 50 && Tech(richer, 2) == Tech(has, 2) + 4);
+	async Task<int> Steps(bool fought, bool won) => (await store.Give(id2, Guid.NewGuid(), [0, 0, 0, 0, 0], 0, "pay", fought, won)).Climbed;
+	Is("matches raise a level: one for seeing it through, and two for winning", (await store.Look(id2)).Climbed == 0 && await Steps(true, false) == 1 && await Steps(true, true) == 3 && await Steps(false, true) == 3);
+	for (var i = 0; i < 8; i++) await Steps(true, true);
+	Is("till level 20, when they're all one", await Steps(true, true) == 20 && await Steps(true, true) == 21 && rules.QuickSteps == 19);
+	once = Guid.NewGuid();
+	Task<HttpResponseMessage> Won() => match.PostAsJsonAsync("/match/pay", new { request = once, account = id2, points = new[] { 0, 0, 0, 0, 0 }, bolts = 0, fought = true, won = true });
+	Is("the match server says so, once", (await Won()).IsSuccessStatusCode && (await Won()).IsSuccessStatusCode && (await store.Look(id2)).Climbed == 22);
 	Is("but not less than nothing, or nobody", (await Pay(id2, Guid.NewGuid(), -5)).StatusCode == HttpStatusCode.Conflict && (await Pay(999999, Guid.NewGuid(), 5)).StatusCode == HttpStatusCode.Conflict);
 	Is("and it can look again", Bolts(await (await match.PostAsJsonAsync("/match/look", new { account = id2 })).Content.ReadFromJsonAsync<JsonElement>()) == Bolts(richer));
 	var often = true;

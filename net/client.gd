@@ -265,7 +265,7 @@ func _bank() -> void:
 	_unpaid = false
 	var bolts := RCPay.bolts(pay)
 	if not accounted and (bolts or pay[RCPay.POINTS]):
-		RCStash.give(RCPay.tech(pay), bolts)
+		RCStash.give(RCPay.tech(pay), bolts, pay[RCPay.POINTS] > 0, pay[RCPay.WON] > 0)
 
 ## What to say about the server restarting, or "". It's said for a while each time it's told, and all through the last minute.
 func notice() -> String:

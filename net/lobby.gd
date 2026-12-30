@@ -265,8 +265,8 @@ func _mode() -> Dictionary:
 func _tell() -> void:
 	var design: RCDesign = $"../Builder".design
 	_robot.text = RCGarage.name_of(RCGarage.current())
-	_robot_about.text = "T%d    %d / %d CPU    %d parts" % [design.tier(), design.cpu, RCGrid.MAX_CPU, design.blocks.size()] if design.seat else "It needs a pilot seat before it can fight"
-	_robot_about.add_theme_color_override("font_color", RCInventory.QUIET if design.seat else RCUi.RED)
+	_robot_about.text = "T%d    %d / %d CPU    %d parts" % [design.tier(), design.cpu, RCLevels.budget(), design.blocks.size()] if design.seat else "It needs a pilot seat before it can fight"
+	_robot_about.add_theme_color_override("font_color", RCInventory.QUIET if design.seat and design.cpu <= RCLevels.budget() else RCUi.RED)
 	_robot_kind.texture = RCMatchHud.CLASSES.get(design.weapon_type())
 	var x := 116.0 if _robot_kind.texture else 52.0
 	_robot.position.x = x
@@ -429,6 +429,8 @@ func play_together() -> String:
 		return ""
 	if not $"../Builder".design.seat:
 		return "Your robot needs a pilot seat first."
+	if RCLevels.too_big($"../Builder".design.cpu):
+		return RCLevels.too_big($"../Builder".design.cpu)
 	return await _friends.go() if _friends.is_leading() else await _friends.be_ready(not _friends.mine().get("ready", false))
 
 func _on_set_off() -> void:
@@ -524,6 +526,10 @@ func _connect_to(address: String, ours := false, returning := false) -> void:
 		return
 	if _is_stranger():
 		_account.start()
+		return
+	if not returning and RCLevels.too_big(builder.design.cpu):
+		_says.text = RCLevels.too_big(builder.design.cpu)
+		RCSound.menu("no")
 		return
 	var file := ConfigFile.new()
 	for setting: Array in [["address", _address.text], ["fill", _bots], ["mode", _play_what]]:

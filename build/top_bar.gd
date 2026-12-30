@@ -17,10 +17,15 @@ const NAMES := { garage = "GARAGE", inventory = "INVENTORY", forge = "FORGE", bl
 const CONTROLS := { garage = "garage", inventory = "inventory", forge = "forge", blueprints = "blueprints", battle = "multiplayer", test = "test_area", friends = "friends" }
 const SWEEP := 7.0 # seconds between one glint across BATTLE and the next
 
-const PURSE := 222.0 # how wide the money's housing is
+const PURSE := 222.0 # how wide the money's housing is, and the one with your level and CPU in the other corner
 
 var here := "garage" ## The one you're on.
 var waiting := false ## In the queue for a match.
+var cpu := 0: ## The robot that's out has this much.
+	set(to):
+		if cpu != to:
+			cpu = to
+			queue_redraw()
 var asks := 0: ## How many people want to be friends.
 	set(to):
 		if asks != to:
@@ -48,6 +53,8 @@ var _time := 0.0
 var _fps := 0
 var _purse := [0.0, 0.0] # tech points and bolts as they're shown: they run up and down
 var _gain := [0.0, 0.0] # each jumps as it changes
+var _level := 0
+var _rise := 0.0 # jumps as you go up a level
 var _stash := -1
 var _keys := {}
 var _version := -1
@@ -71,6 +78,7 @@ static func _spaced(weight: int, by: int) -> FontVariation:
 func catch_up() -> void:
 	_light = Vector2.ZERO
 	_stash = -1
+	_level = 0
 
 # --- Where things are ---
 
@@ -96,9 +104,13 @@ static func has_room(wide: float) -> bool:
 func _lean(x: float, y: float) -> float:
 	return x + (y - DEEP) * (1.0 if x < size.x / 2.0 else -1.0)
 
+# Where the game's name starts, under your level, or beside it if that's hung under the tabs.
+func _named_at() -> float:
+	return 26.0 if purse_fits() else PURSE + 66.0
+
 ## The gear's, by the game's name.
 func gear() -> Rect2:
-	return Rect2(92.0, RAIL + 2.0 if purse_fits() else DEEP + 6.0, 82.0, 36.0)
+	return Rect2(_named_at() + 66.0, DEEP + 6.0, 82.0, 36.0)
 
 func _shape(from: float, to: float, top: float, bottom: float) -> PackedVector2Array:
 	return PackedVector2Array([Vector2(_lean(from, top), top), Vector2(_lean(to, top), top), Vector2(_lean(to, bottom), bottom), Vector2(_lean(from, bottom), bottom)])
@@ -187,6 +199,13 @@ func _process(delta: float) -> void:
 		else:
 			_purse = [float(RCStash.points(tier)), float(RCStash.bolts)]
 		_stash = RCStash.version
+		if _level and RCLevels.level() > _level:
+			_rise = 1.0
+		_level = RCLevels.level()
+		moving = true
+	if _rise > 0.0:
+		_rise = move_toward(_rise, 0.0, delta * 0.7)
+		moving = true
 	for i in 2:
 		var amount: float = [RCStash.points(tier), RCStash.bolts][i]
 		if _purse[i] != amount or _gain[i] > 0.0:
@@ -235,6 +254,7 @@ func _draw() -> void:
 	_draw_light()
 	_draw_ends()
 	_draw_purse()
+	_draw_level()
 	_draw_battle(c)
 
 static func _down_to(color: Color) -> PackedColorArray:
@@ -329,12 +349,31 @@ func _draw_purse() -> void:
 		draw_string(RCUi.font(700), at + Vector2(20, 2), RCCoin.spaced(roundi(_purse[i])), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)
 		draw_string(RCUi.font(600), at + Vector2(20, 14), ["T%d POINTS" % tier, "CORES"][i], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.62, 0.68, 0.72))
 
-## The game's name painted by one end of the rail, and how fast it's running if they want to know.
+## Your level and how far it is to the next, and how much of the CPU it gives you is on the robot that's out. The purse's twin, in the other corner.
+func _draw_level() -> void:
+	var y := 0.0 if purse_fits() else DEEP + 4.0
+	var low := y + 45.0
+	var shape := PackedVector2Array([Vector2(0, y), Vector2(PURSE + 45, y), Vector2(PURSE, low), Vector2(0, low)])
+	draw_polygon(PackedVector2Array([Vector2(0, low), Vector2(PURSE, low), Vector2(PURSE - 12, low + 13), Vector2(0, low + 13)]), _down_to(Color(0, 0, 0, 0.5)))
+	RCUi.metal(self, shape, RCUi.FRAME.lightened(0.13), RCUi.FRAME.darkened(0.2), 0.0)
+	draw_polyline(PackedVector2Array([shape[1], shape[2], shape[3]]), RCUi.EDGE, 2.0, true)
+	var now := RCLevels.at(RCStash.climbed)
+	var most := RCLevels.cpu(now.x)
+	var takes := RCLevels.takes(now.x)
+	for one: Array in [[str(now.x), "LEVEL", 22.0, 54.0, float(now.y) / takes if takes else 1.0, RCUi.AMBER, Color.WHITE.lerp(RCUi.AMBER, _rise)],
+		["%d / %d" % [cpu, most], "CPU", 98.0, 112.0, minf(float(cpu) / most, 1.0), RCUi.RED if cpu > most else RCUi.AMBER if cpu > most * 0.9 else RCUi.CYAN, RCUi.RED if cpu > most else Color.WHITE]]:
+		var x: float = one[2]
+		draw_string(RCUi.font(700), Vector2(x, y + 21), one[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, one[6])
+		draw_string(RCUi.font(600), Vector2(x, y + 32), one[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.62, 0.68, 0.72))
+		draw_rect(Rect2(x, y + 36, one[3], 3), RCUi.RECESS)
+		draw_rect(Rect2(x, y + 36, one[3] * one[4], 3), one[5])
+
+## The game's name painted under one end of the rail, and how fast it's running if they want to know.
 func _draw_ends() -> void:
-	for one: Array in [["BAY 13", 26.0, HORIZONTAL_ALIGNMENT_LEFT, Color(0.90, 0.92, 0.93), 17], ["%d FPS" % _fps, 184.0, HORIZONTAL_ALIGNMENT_LEFT, Color(0.70, 0.76, 0.80), 13]]:
+	for one: Array in [["BAY 13", _named_at(), HORIZONTAL_ALIGNMENT_LEFT, Color(0.90, 0.92, 0.93), 17], ["%d FPS" % _fps, _named_at() + 158.0, HORIZONTAL_ALIGNMENT_LEFT, Color(0.70, 0.76, 0.80), 13]]:
 		if one[0].ends_with("FPS") and not RCSettings.value("fps"):
 			continue
-		var at := Vector2(one[1], RAIL + 24.0 if purse_fits() else DEEP + 28.0) # under the tabs if there's no room beside them
+		var at := Vector2(one[1], DEEP + 28.0)
 		draw_string_outline(_wide_font, at, one[0], one[2], 200, one[4], 5, Color(0, 0, 0, 0.55))
 		draw_string(_wide_font, at, one[0], one[2], 200, one[4], one[3])
 	var box := gear()

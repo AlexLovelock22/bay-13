@@ -273,7 +273,6 @@ func _ready() -> void:
 	var label := RCUi.text(17, QUIET, 600)
 	label.text = "ROBOT CPU"
 	budget.add_child(label)
-	_budget.most = RCGrid.MAX_CPU
 	_budget.size_flags_horizontal = SIZE_EXPAND_FILL
 	budget.add_child(_budget)
 	_budget_text.custom_minimum_size.x = 210
@@ -475,7 +474,8 @@ func _describe(part: int) -> void:
 		_about.text += " Carries %d kg." % RCGrid.LEG_CARRY
 	_about.add_theme_color_override("font_color", RCUi.AMBER if _locked(part) else QUIET)
 	_budget.extra = 0.0 if _locked(part) else float(RCTiers.cpu(part))
-	_budget_text.text = "%d / %d" % [_cpu, RCGrid.MAX_CPU] + ("   +%d" % _budget.extra if _budget.extra else "")
+	_budget.most = RCLevels.budget()
+	_budget_text.text = "%d / %d" % [_cpu, RCLevels.budget()] + ("   +%d" % _budget.extra if _budget.extra else "")
 	# The words write themselves out and the numbers run up.
 	if _reading:
 		_reading.kill()
