@@ -6,7 +6,7 @@ extends RefCounted
 ## Signing in (build/account.gd) gives them a folder for that account instead. Where they can sign in, they have to: till then there's nobody (is_nobody).
 
 const FILE := "user://player.cfg"
-const ACCOUNTS := "" # the live accounts service, once there is one: https://... Until then only a server.cfg can say where one is, and nobody else is asked to sign in
+const ACCOUNTS := "https://bay13-accounts.sconch.cc" # the live accounts service, which everyone has to sign in to. A server.cfg can say another. With "" nobody's asked to
 const LOBBY := "user://multiplayer.cfg" # where the name was kept before there was this
 
 static var _id := ""

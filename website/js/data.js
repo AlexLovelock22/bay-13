@@ -1,7 +1,6 @@
 // Where the leaderboard, battle log and pilots get what they show: the accounts service's /public pages (accounts/Public.cs).
-// Till there's a live one it's all made up here, and every page that uses it says so. To go live, put its address in SERVICE, starting with https://
-// and with nothing after the name. The samples and their warnings go away by themselves.
-const SERVICE = "";
+// SERVICE is its address, as ACCOUNTS in build/player.gd is. With "" it's all made up here instead, and every page that uses it says so.
+const SERVICE = "https://bay13-accounts.sconch.cc";
 export const isSample = !SERVICE;
 export const warning = isSample ? `<div class="sample"><b>SAMPLE DATA</b><span>Nobody here is real, and none of these matches happened. They show what this page will look like once real ones are kept.</span></div>` : "";
 
