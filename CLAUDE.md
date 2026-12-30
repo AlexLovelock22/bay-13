@@ -113,7 +113,7 @@ Just finished, and the newest things to break:
   `Development server.bat` runs everything on this computer. The live server is Sconch's, and only gets what's released.
 - **Losing the line** (`lose`, `come_back` and `give_up` in `net/match.gd`): somebody signed in has their place kept for `HELD` seconds, with a bot driving. Nothing it does counts for them. `_people()` is who
   can be told things, and `_persons()` everyone whose place it is, there or not. The game remembers where it was in `net/way_back.gd`, and the lobby asks (`_ask_back`). Leaving on purpose (`your_seat`) keeps nothing.
-- **Staff** (`accounts/Staff.cs`): `/staff` on the accounts service has reports, who's on, kicks, bans and restart warnings. Its owner is `BAY13_OWNER`, a Steam ID, and says who else is staff; on the development
+- **Staff** (`accounts/Staff.cs`): `/staff` on the accounts service has reports, who's on, kicks, bans and restart warnings. Its owner is `OURS` in `accounts/Settings.cs`, a Steam ID (or `BAY13_OWNER`), and says who else is staff; on the development
   server it's test player 1. Players report from the settings during a match (`net/complaint.gd`). The match server asks what to do every 8 seconds (`look_out` in `net/teller.gd`).
 - **Restarts** (`net/server.gd`): players are warned 15, 5 and 1 minutes before one that's set on the staff page, or daily by `BAY13_RESTART`, and matches end then, paid for. That doesn't restart anything itself. When
   Docker stops the server, `run.sh` in `docker/Dockerfile` leaves a file it looks for (`BAY13_STOP`), and it ends and pays for every match first.

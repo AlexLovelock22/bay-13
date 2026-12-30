@@ -124,7 +124,7 @@ with Steam in their browser, and are called what they're called on Steam from th
 - The live service's address is `ACCOUNTS` in `build/player.gd`, so everyone has to sign in to play the released game.
 - **Every match is kept**: who was in it, how they did, and who left early. http://localhost:8480/battles shows them on the development server. On the live one it needs a password (`BAY13_PAGE_KEY`), and there's no page without.
 - **Staff** see reports, kick and ban players, and warn everyone of a restart at `/staff`: http://localhost:8480/staff on the development server, where test player 1 is the owner. On the live one the owner is
-  whoever's Steam ID is in `BAY13_OWNER`, and there's no page without. They say who else is staff.
+  whoever's Steam ID is `OURS` in `accounts/Settings.cs`, or in `BAY13_OWNER` if that's set. They say who else is staff.
 - To change the database, add a file to `accounts/sql`. Never change one that's been released.
 - `powershell -ExecutionPolicy Bypass -File tools\dev.ps1 -Check` checks it all, in a database of its own.
 

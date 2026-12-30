@@ -120,7 +120,7 @@ It needs the database first. It keeps no files of its own.
 
 To see who's been playing, give `Bay13-Accounts` a **Matches page password** (`BAY13_PAGE_KEY`, at least 16 letters), and open its address with `/battles` after it. Any user name will do.
 
-For the staff page, put the Steam ID of whoever runs the game in `Bay13-Accounts`' **Owner** (`BAY13_OWNER`, the 17 numbers in their profile's address), and open its address with `/staff` after it. They sign in with
+The staff page is at `Bay13-Accounts`' address with `/staff` after it. Its owner is in the code (`OURS` in `accounts/Settings.cs`), unless **Owner** (`BAY13_OWNER`) has another Steam ID in it. They sign in with
 Steam to see reports, kick and ban players, and say who else is staff.
 
 `Bay13-Server` ends every match and pays for it when it's stopped, which takes a few seconds, so don't have anything kill it sooner than Docker's usual 10. If its updates are at a set time, put that in **Restart

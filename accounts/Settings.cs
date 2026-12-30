@@ -17,6 +17,9 @@ public sealed class Settings {
 	/// The password for the page of everyone's matches (/battles), or "" for no page. With Pretend it needs none.
 	public string PageKey { get; init; } = "";
 
+	/// Whose game it is, unless BAY13_OWNER says otherwise. It's a public Steam profile, and nobody gets in with it but by signing in to Steam as them.
+	const string OURS = "76561198153052876";
+
 	/// The Steam ID of whoever says who's staff, or "" for no staff page (/staff). With Pretend it's test player 1.
 	public string Owner { get; init; } = "";
 
@@ -31,7 +34,7 @@ public sealed class Settings {
 		};
 		return new Settings {
 			Database = database.ConnectionString, Address = new Uri(Get("ADDRESS").TrimEnd('/')),
-			Pretend = Get("PRETEND", "no") == "yes", Proxied = Get("PROXIED", "no") == "yes", MatchKey = Get("MATCH_KEY", ""), PageKey = Get("PAGE_KEY", ""), Owner = Get("OWNER", ""),
+			Pretend = Get("PRETEND", "no") == "yes", Proxied = Get("PROXIED", "no") == "yes", MatchKey = Get("MATCH_KEY", ""), PageKey = Get("PAGE_KEY", ""), Owner = Get("OWNER", OURS),
 		}.Checked();
 	}
 
