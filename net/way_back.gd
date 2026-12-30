@@ -6,7 +6,11 @@ extends RefCounted
 const FILE := "user://way_back.cfg"
 const EVERY := 10.0 # seconds between writing down that you're still in it
 
+static var off := false ## For anyone who isn't the player, as these files are theirs (tools/pretend_friend.gd).
+
 static func keep(address: String) -> void:
+	if off:
+		return
 	var file := ConfigFile.new()
 	file.set_value("match", "address", address)
 	file.set_value("match", "who", RCPlayer.id())
@@ -15,7 +19,7 @@ static func keep(address: String) -> void:
 
 ## It's over, or you don't want it.
 static func drop() -> void:
-	if FileAccess.file_exists(FILE):
+	if not off and FileAccess.file_exists(FILE):
 		DirAccess.remove_absolute(FILE)
 
 ## Where it is, or "" if there isn't one that would still have you.

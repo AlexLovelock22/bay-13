@@ -4,7 +4,7 @@ extends Node
 ## top, named Link), and hear the other's messages as its signals.
 ## The server believes nothing it's told without checking it first (net/server.gd).
 
-const VERSION := 16 # goes up whenever what's said changes, or the map does: a game and a server with different ones can't play together
+const VERSION := 17 # goes up whenever what's said changes, or the map does: a game and a server with different ones can't play together
 const PORT := 8442 # UDP
 const USUAL := "mc.sconch.cc:8442" # the server PLAY joins, unless a server.cfg says otherwise
 const LOADING := 30000 # ms the other side can say nothing: a game stops dead while it loads the map, longest the first time ever
@@ -37,6 +37,8 @@ signal pass_heard(peer: int, pass_: String)
 signal rest_heard(peer: int, on: bool)
 signal seat_heard(peer: int, wanted: bool)
 signal word_heard(peer: int, number: int, reason: int)
+signal words_heard(peer: int, everyone: bool, said: String)
+signal words_told(number: int, everyone: bool, said: String)
 signal restart_told(left: float)
 signal account_told(is_paid: bool)
 signal yards_heard(tier: int, fresh: bool, numbers: PackedInt32Array)
@@ -216,6 +218,17 @@ func your_server(left: float) -> void:
 func your_word(number: int, reason: int) -> void:
 	if multiplayer.is_server():
 		word_heard.emit(multiplayer.get_remote_sender_id(), number, reason)
+
+## The other way: something to say, to everyone in the match or only my team.
+@rpc("any_peer", "call_remote", "reliable")
+func your_words(everyone: bool, said: String) -> void:
+	if multiplayer.is_server():
+		words_heard.emit(multiplayer.get_remote_sender_id(), everyone, said)
+
+## Somebody's said that. Number -1 is the server itself: it's why yours weren't passed on.
+@rpc("authority", "call_remote", "reliable")
+func yours_to_hear(number: int, everyone: bool, said: String) -> void:
+	words_told.emit(number, everyone, said)
 
 # --- Robots, as plain numbers ---
 

@@ -120,6 +120,10 @@ It needs the database first. It keeps no files of its own.
 
 To see who's been playing, give `Bay13-Accounts` a **Matches page password** (`BAY13_PAGE_KEY`, at least 16 letters), and open its address with `/battles` after it. Any user name will do.
 
+So players see which of their Steam friends play, give `Bay13-Accounts` a **Steam key** (`BAY13_STEAM_KEY`). Steam gives one out at https://steamcommunity.com/dev/apikey, to accounts that have spent
+at least $5 there: any domain name will do. It's a secret, so it only ever goes in that setting. Without one, or if it stops working, friend codes still do. A container made before this needs it
+adding as a variable.
+
 The staff page is at `Bay13-Accounts`' address with `/staff` after it. Its owner is in the code (`OURS` in `accounts/Settings.cs`), unless **Owner** (`BAY13_OWNER`) has another Steam ID in it. They sign in with
 Steam to see reports, kick and ban players, and say who else is staff.
 

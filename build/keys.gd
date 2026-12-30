@@ -35,7 +35,7 @@ const LIST := {
 		redo = ["Redo", BUILDING, KEY_MASK_CTRL | KEY_Y, KEY_MASK_CTRL | KEY_MASK_SHIFT | KEY_Z],
 	},
 	"OPEN": {
-		inventory = ["Inventory", BUILDING, KEY_Q], garage = ["Garage", BUILDING, KEY_G], edit = ["Edit robot", BUILDING, KEY_E], forge = ["Forge", BUILDING, KEY_F], blueprints = ["Blueprints", BUILDING, KEY_B], accent = ["Accent colour", BUILDING, KEY_C], delete = ["Delete robot", BUILDING, KEY_DELETE],
+		inventory = ["Inventory", BUILDING, KEY_Q], garage = ["Garage", BUILDING, KEY_G], edit = ["Edit robot", BUILDING, KEY_E], forge = ["Forge", BUILDING, KEY_F], friends = ["Friends", BUILDING, KEY_P], blueprints = ["Blueprints", BUILDING, KEY_B], accent = ["Accent colour", BUILDING, KEY_C], delete = ["Delete robot", BUILDING, KEY_DELETE],
 		test_robot = ["Test robot", BUILDING, KEY_F2],
 	},
 	"DRIVING": {
@@ -44,6 +44,7 @@ const LIST := {
 		second = ["Zoom / heal all", DRIVING, RMB], reload = ["Reload", DRIVING, KEY_R], spot = ["Spot enemy", DRIVING, KEY_Q], flip = ["Flip upright", DRIVING, KEY_F],
 	},
 	"ANYWHERE": {
+		chat = ["Chat", ALWAYS, KEY_ENTER, KEY_KP_ENTER],
 		hide = ["Hide the screen", ALWAYS, KEY_F1], slim = ["Slim models", ALWAYS, KEY_F3], fullscreen = ["Fullscreen", ALWAYS, KEY_F11],
 	},
 	"VIEW": {
@@ -120,8 +121,10 @@ static func is_it(event: InputEvent, what: String) -> bool:
 				return false # Ctrl+R isn't R, unless Ctrl does something by itself
 	return users(code | with, _info[what][1]).is_empty()
 
-## Whether a control is down now.
+## Whether a control is down now. None are while somebody's typing: those are letters.
 static func held(what: String) -> bool:
+	if RCChatBox.typing:
+		return false
 	for code: int in keys(what):
 		if code and _is_down(code & ~MASKS) and MODIFIERS.keys().all(func(key: int) -> bool: return not code & MODIFIERS[key] or Input.is_key_pressed(key)):
 			return true
@@ -130,7 +133,7 @@ static func held(what: String) -> bool:
 ## From -1 to 1: all or nothing with keys, and anything between with a stick.
 static func axis(plus: String, minus: String) -> float:
 	var much := float(held(plus)) - float(held(minus))
-	if STICK.has(plus):
+	if STICK.has(plus) and not RCChatBox.typing:
 		much += RCGamepad.left().dot(STICK[plus])
 	return clampf(much, -1.0, 1.0)
 

@@ -313,7 +313,7 @@ func _input(event: InputEvent) -> void:
 			close()
 		elif has_node("../Builder") and ($"../Builder"._hud.inventory.is_open() or $"../Builder"._hud.accents.is_open()):
 			return # closes that instead
-		elif has_node("../Lobby") and ($"../Lobby".is_open() or $"../Garage".is_busy()):
+		elif RCChatBox.typing and not pad or has_node("../Lobby") and ($"../Lobby".is_open() or $"../Garage".is_busy()):
 			return
 		else:
 			open()
@@ -378,11 +378,11 @@ func _build() -> void:
 		button.custom_minimum_size.x = 184
 		_paint(button, false)
 	back = bottom.get_child(-1)
-	_report = _button(bottom, "Report a player", func() -> void: _complaint.open($"../Drive".client))
+	_report = _button(bottom, "Report or mute", func() -> void: _complaint.open($"../Drive".client))
 	_report.custom_minimum_size.x = 184
 	bottom.move_child(_report, 0)
 	RCConfirm.redden(_report, 0.4)
-	_report.mouse_entered.connect(func() -> void: _about.text = "Tells the game's staff about somebody you've met in this match, so they can have a look.")
+	_report.mouse_entered.connect(func() -> void: _about.text = "Tells the game's staff about somebody you've met in this match, so they can have a look, or hides what they say in chat.")
 	bottom.get_child(1).mouse_entered.connect(func() -> void: _about.text = "Shows you round the garage again: unlocking parts, printing them, and getting in and out of build mode.")
 	bottom.get_child(2).mouse_entered.connect(func() -> void: _about.text = reports)
 	_root.add_child(_keys)

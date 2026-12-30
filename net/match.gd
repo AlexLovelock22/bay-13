@@ -20,6 +20,9 @@ const SETTLED := 60.0 # seconds after joining: by then their game has loaded
 signal fought(battle: Dictionary) ## It's over, or everyone's left it: what happened, for the accounts service to keep (accounts/Battles.cs).
 signal earned(account: int, pay: PackedInt32Array) ## Somebody's round is over, or they've left it: this is what they get (RCPay).
 
+const SAID := 100 # lines it remembers
+const QUOTED := 30 # and how many of somebody's go with a report
+
 class Player:
 	var number := 0 # what everyone calls them
 	var peer := 0 # 0 for a bot, or while they've lost the line
@@ -64,10 +67,12 @@ var arena: RCArena
 var players: Array[Player] = []
 var home := 1 # the tier it's for. Its bots are that
 var coming := {} # peer -> tier: they've been told there's room, and aren't in yet
+var sides := {} # peer -> team, for those of them in a platoon, who have to be together
 var spent := 0 # microseconds it's taken to run, for the server to see how busy it is
 var _link: RCLink
 var _peer: ENetMultiplayerPeer
 var _met := {} # number -> account of everyone who's been in it, for when they're reported
+var _said: Array[Dictionary] = [] # what's been said lately, for the same: { by, team, at, said }. Team is -1 if it was to everyone
 var _next_number := 0
 var _time := 0.0
 var _until_send := 0.0
@@ -128,10 +133,27 @@ func room() -> int:
 
 ## Whether a robot of that tier can play here. Everyone's within one tier of everyone else. Nobody comes in for the end of one.
 func takes(tier: int) -> bool:
+	return takes_all([tier])
+
+func takes_all(those: Array) -> bool:
 	if _over and _persons():
 		return false
-	var tiers: Array = coming.values() + _persons().map(func(p: Player) -> int: return p.tier) + [home, tier]
+	var tiers: Array = coming.values() + _persons().map(func(p: Player) -> int: return p.tier) + [home] + those
 	return tiers.max() - tiers.min() <= 1
+
+## The side that many people could be on together, or -1 if there isn't one. With one given, it's whether they could be on that.
+func side_for(many: int, side := -1) -> int:
+	if room() < many:
+		return -1
+	if side < 0:
+		side = _smaller_team()
+	var there := _on_team(side, true).size() + sides.values().count(side)
+	return side if is_empty() or there + many <= ceili(_most / 2.0) else -1
+
+## They aren't coming after all, or they're here.
+func expect_no_more(peer: int) -> void:
+	coming.erase(peer)
+	sides.erase(peer)
 
 ## How many people have a robot of that tier.
 func playing(tier: int) -> int:
@@ -156,11 +178,13 @@ func set_fill(to: int) -> void:
 func score() -> Vector2i:
 	return _score / BASE if _has_bases() else _score
 
-func enter(peer: int, named: String, design: RCDesign, account := 0) -> void:
-	coming.erase(peer)
+## Team is for whoever's with a platoon. Anyone else goes where they're needed.
+func enter(peer: int, named: String, design: RCDesign, account := 0, team := -1) -> void:
+	expect_no_more(peer)
 	if not _persons(): # it stopped when the last one left
 		_begin_round()
-	var team := _smaller_team()
+	if team < 0:
+		team = _smaller_team()
 	_make_room(team)
 	if _has_bases(): # before they hear they're in, so they know what they're in
 		_link.yards_held.rpc_id(peer, home, true, _stands())
@@ -315,6 +339,29 @@ func leave(peer: int) -> void:
 func account_of(number: int) -> int:
 	return _met.get(number, 0)
 
+## Passes on what somebody's said to everyone, or only their team. Hears is given a peer and whose words they are, and says if they want them.
+func say(peer: int, everyone: bool, said: String, hears: Callable) -> void:
+	var those := _people()
+	var at := those.find_custom(func(p: Player) -> bool: return p.peer == peer)
+	if at < 0:
+		return
+	var by := those[at]
+	_said.append({ by = by.account, team = -1 if everyone else by.entry.team, at = int(Time.get_unix_time_from_system()), said = said })
+	if _said.size() > SAID:
+		_said.pop_front()
+	for other in those:
+		if (everyone or other.entry.team == by.entry.team) and hears.call(other.peer, by.account):
+			_link.yours_to_hear.rpc_id(other.peer, by.number, everyone, said)
+
+## What an account's said here that this one could hear, for when they're reported.
+func quote(peer: int, about: int) -> Array:
+	var those := _people()
+	var at := those.find_custom(func(p: Player) -> bool: return p.peer == peer)
+	if at < 0 or not about:
+		return []
+	return _said.filter(func(one: Dictionary) -> bool: return one.by == about and one.team in [-1, those[at].entry.team]).slice(-QUOTED).map(func(one: Dictionary) -> Dictionary:
+		return { at = one.at, said = ("Game: " if one.team < 0 else "Team: ") + one.said })
+
 ## It ends now, as it stands: the server's going to restart.
 func finish() -> void:
 	if is_empty() or _over:
@@ -338,6 +385,7 @@ func _let_go(player: Player) -> void:
 			fought.emit(_battle())
 		for other in players.duplicate():
 			_remove(other)
+		_said.clear()
 
 func _remove(player: Player) -> void:
 	players.erase(player)
@@ -354,9 +402,9 @@ func _persons() -> Array[Player]:
 func _on_team(team: int, people_only := false) -> Array[Player]:
 	return players.filter(func(p: Player) -> bool: return p.entry.team == team and (p.person or not people_only))
 
-# The one with fewer people on it, or if they're the same the one that's behind.
+# The one with fewer people on it, or on their way to it, or if they're the same the one that's behind.
 func _smaller_team() -> int:
-	var more := _on_team(RCArena.YOURS, true).size() - _on_team(RCArena.FOES, true).size()
+	var more := _on_team(RCArena.YOURS, true).size() - _on_team(RCArena.FOES, true).size() + sides.values().count(RCArena.YOURS) - sides.values().count(RCArena.FOES)
 	if more == 0:
 		more = _score[RCArena.YOURS] - _score[RCArena.FOES]
 	return RCArena.YOURS if more <= 0 else RCArena.FOES

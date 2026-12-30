@@ -17,6 +17,9 @@ public sealed class Settings {
 	/// The password for the page of everyone's matches (/battles), or "" for no page. With Pretend it needs none.
 	public string PageKey { get; init; } = "";
 
+	/// Asks Steam who people's friends are, or "" if they can only be added by code. Whoever has it can ask Steam things as whoever it was given to.
+	public string SteamKey { get; init; } = "";
+
 	/// Whose game it is, unless BAY13_OWNER says otherwise. It's a public Steam profile, and nobody gets in with it but by signing in to Steam as them.
 	const string OURS = "76561198153052876";
 
@@ -34,7 +37,7 @@ public sealed class Settings {
 		};
 		return new Settings {
 			Database = database.ConnectionString, Address = new Uri(Get("ADDRESS").TrimEnd('/')),
-			Pretend = Get("PRETEND", "no") == "yes", Proxied = Get("PROXIED", "no") == "yes", MatchKey = Get("MATCH_KEY", ""), PageKey = Get("PAGE_KEY", ""), Owner = Get("OWNER", OURS),
+			Pretend = Get("PRETEND", "no") == "yes", Proxied = Get("PROXIED", "no") == "yes", MatchKey = Get("MATCH_KEY", ""), PageKey = Get("PAGE_KEY", ""), SteamKey = Get("STEAM_KEY", ""), Owner = Get("OWNER", OURS),
 		}.Checked();
 	}
 
@@ -45,6 +48,7 @@ public sealed class Settings {
 		if (Address.AbsolutePath != "/") throw new Trouble("BAY13_ADDRESS can't have anything after the name");
 		if (MatchKey != "" && MatchKey.Length < 32) throw new Trouble("BAY13_MATCH_KEY has to be at least 32 letters long: openssl rand -hex 32 makes one");
 		if (PageKey != "" && PageKey.Length < 16) throw new Trouble("BAY13_PAGE_KEY has to be at least 16 letters long");
+		if (SteamKey != "" && (SteamKey.Length != 32 || !SteamKey.All(char.IsAsciiHexDigit))) throw new Trouble("BAY13_STEAM_KEY has to be the 32 letters and numbers from https://steamcommunity.com/dev/apikey");
 		if (Owner != "" && (Owner.Length != 17 || !Owner.All(char.IsAsciiDigit))) throw new Trouble("BAY13_OWNER has to be a Steam ID, which is 17 numbers");
 		return this;
 	}

@@ -297,6 +297,197 @@ async Task Everything(Settings settings, PretendSteam steam, Store store) {
 	await staffed.DisposeAsync();
 	(settings, here, game, match) = before_staff;
 
+	Console.WriteLine("Friends");
+	var pals = (settings, here, game, match); // on a copy of its own too
+	var friendsPort = Free();
+	settings = new Settings { Database = own.ConnectionString, Address = new Uri($"http://localhost:{friendsPort}"), Pretend = true, MatchKey = settings.MatchKey, SteamKey = PretendSteam.KEY }.Checked();
+	(here, game) = (settings.At(""), new HttpClient { BaseAddress = settings.Address });
+	match = As(settings.MatchKey);
+	var befriending = App.Build(settings, steam);
+	befriending.Urls.Add(here);
+	await befriending.StartAsync();
+	var (ann, bob, cat) = (As(await Be(11)), As(await Be(12)), As(await Be(13)));
+	async Task<JsonElement> Friends(HttpClient whose, long seen = 0) => await whose.GetFromJsonAsync<JsonElement>($"/me/friends?seen={seen}");
+	Task<HttpResponseMessage> Say(HttpClient whose, string what, object with) => whose.PostAsJsonAsync("/me/friends/" + what, with);
+	int Size(JsonElement all, string which) => all.GetProperty(which).GetArrayLength();
+	var (annId, bobId, catId) = ((await Mine(ann)).GetProperty("id").GetInt64(), (await Mine(bob)).GetProperty("id").GetInt64(), (await Mine(cat)).GetProperty("id").GetInt64());
+	var anns = await Friends(ann);
+	var bobs = await Friends(bob);
+	var bobsCode = bobs.GetProperty("code").GetString()!;
+	Is("everyone has a code of their own, and it stays", bobsCode.Length == 8 && bobsCode != anns.GetProperty("code").GetString() && (await Friends(bob)).GetProperty("code").GetString() == bobsCode);
+	Is("a wrong code finds nobody, and nor does your own", (await Say(ann, "add", new { code = "AAAA" })).StatusCode == HttpStatusCode.Conflict && (await Say(bob, "add", new { code = bobsCode })).StatusCode == HttpStatusCode.Conflict);
+	Is("strangers can't be asked by number", (await Say(ann, "add", new { id = bobId })).StatusCode == HttpStatusCode.Conflict);
+	var hearing = Friends(bob, bobs.GetProperty("version").GetInt64());
+	await Task.Delay(300);
+	Is("a game that's waiting isn't answered till there's news", !hearing.IsCompleted);
+	await Say(ann, "add", new { code = bobsCode[..4].ToLower() + "-" + bobsCode[4..] });
+	Is("being asked is, and it's heard at once", await Task.WhenAny(hearing, Task.Delay(3000)) == hearing && (await hearing).GetProperty("asking")[0].GetProperty("id").GetInt64() == annId);
+	Is("they aren't friends until it's a yes", Size(await Friends(ann), "friends") == 0 && Size(await Friends(ann), "asked") == 1);
+	await Say(ann, "add", new { code = bobsCode });
+	Is("asking twice asks once, and isn't a yes", Size(await Friends(bob), "asking") == 1 && Size(await Friends(ann), "friends") == 0);
+	await Say(bob, "add", new { id = annId });
+	Is("then they both are", Size(await Friends(ann), "friends") == 1 && Size(await Friends(bob), "friends") == 1 && Size(await Friends(bob), "asking") == 0);
+	async Task<bool> Sees(string doing, int tier) {
+		for (var i = 0; i < 30; i++) {
+			var one = (await Friends(ann)).GetProperty("friends")[0];
+			if (one.GetProperty("doing").GetString() == doing && one.GetProperty("tier").GetInt32() == tier) return true;
+			await Task.Delay(200);
+		}
+		return false;
+	}
+	Is("a friend can be seen in their garage", await Sees("garage", 0));
+	await match.PostAsJsonAsync("/match/orders", new { who = new[] { new { account = bobId, tier = 3 } }, after = 0 });
+	Is("and in a match", await Sees("match", 3));
+	Is("nothing says what they sign in with", !(await ann.GetStringAsync("/me/friends")).Contains("subject") && !(await ann.GetStringAsync("/me/friends")).Contains("pretend"));
+	await Say(cat, "add", new { code = bobsCode });
+	await Say(bob, "block", new { id = catId });
+	Is("blocking hides them from one, and the other can't tell", Size(await Friends(bob), "asking") == 0 && Size(await Friends(bob), "blocked") == 1 && Size(await Friends(cat), "asked") == 1);
+	await Say(cat, "add", new { code = bobsCode });
+	Is("however often they ask", Size(await Friends(bob), "asking") == 0);
+	await Say(bob, "block", new { id = annId });
+	Is("blocking a friend ends it", Size(await Friends(ann), "friends") == 0 && Size(await Friends(bob), "friends") == 0);
+	await Say(bob, "unblock", new { id = annId });
+	Is("and it can be undone", Size(await Friends(bob), "blocked") == 1 && (await Say(ann, "add", new { code = bobsCode })).IsSuccessStatusCode && Size(await Friends(bob), "asking") == 1);
+	await Say(bob, "remove", new { id = annId });
+	Is("no is no", Size(await Friends(bob), "asking") == 0 && Size(await Friends(ann), "asked") == 0);
+	await match.PostAsJsonAsync("/match/battle", new { request = Guid.NewGuid(), ended = DateTimeOffset.UtcNow.ToUnixTimeSeconds(), tier = 1, mode = "deathmatch", seconds = 60, finished = true, score = new[] { 1, 0 },
+		who = new[] { annId, catId }.Select((account, team) => new { account, named = "", team, tier = 1, seconds = 60, kills = 0, deaths = 0, damage = 1, healed = 0, worth = 0.1, stayed = true, died_at = Array.Empty<int>(), killed_at = Array.Empty<int>() }) });
+	Is("people they've played with can be asked without a code", Size(await Friends(ann), "lately") == 1 && (await Say(ann, "add", new { id = catId })).IsSuccessStatusCode && Size(await Friends(cat), "asking") == 1);
+
+	Console.WriteLine("Steam friends");
+	var (dan, eve, fay) = (As(await Be(14)), As(await Be(15)), As(await Be(16)));
+	var (danId, eveId, fayId) = ((await Mine(dan)).GetProperty("id").GetInt64(), (await Mine(eve)).GetProperty("id").GetInt64(), (await Mine(fay)).GetProperty("id").GetInt64());
+	await using (var link = NpgsqlDataSource.Create(own.ConnectionString))
+		foreach (var (whose, onSteam) in new[] { (danId, "76561197777700001"), (eveId, "76561197777700002"), (fayId, "76561197777700003") })
+			await using (var say = link.CreateCommand($"insert into identities (provider, subject, account) values ('steam', '{onSteam}', {whose})")) await say.ExecuteNonQueryAsync();
+	steam.Pals["76561197777700001"] = ["76561197777700002", "76561197777700009"];
+	steam.Pals["76561197777700002"] = null;
+	async Task<JsonElement> Known(HttpClient whose) => await whose.GetFromJsonAsync<JsonElement>("/me/friends/steam");
+	var dans = await Known(dan);
+	Is("those who play are found, and nobody else", dans.GetProperty("state").GetString() == "ok" && dans.GetProperty("people").EnumerateArray().Single().GetProperty("id").GetInt64() == eveId);
+	Is("without saying their Steam IDs", !dans.ToString().Contains("7656119"));
+	Is("a private list says so", (await Known(eve)).GetProperty("state").GetString() == "private");
+	Is("they can be asked without a code", (await Say(dan, "add", new { id = eveId })).IsSuccessStatusCode && Size(await Friends(eve), "asking") == 1);
+	Is("but nobody who isn't one", (await Say(dan, "add", new { id = fayId })).StatusCode == HttpStatusCode.Conflict);
+	var times = steam.Listed;
+	await Known(dan);
+	Is("Steam isn't asked every time", steam.Listed == times);
+	await Say(dan, "block", new { id = eveId });
+	Is("not those they've blocked", Size(await Known(dan), "people") == 0);
+	steam.Down = true;
+	Is("if Steam's down it says so, and codes still work", (await Known(fay)).GetProperty("state").GetString() == "down" && (await Say(fay, "add", new { code = bobsCode })).IsSuccessStatusCode);
+	steam.Down = false;
+	await Say(fay, "remove", new { id = bobId });
+	Is("nobody can ask without signing in", (await game.GetAsync("/me/friends/steam")).StatusCode == HttpStatusCode.Unauthorized);
+	var started = true;
+	try { new Settings { Database = "", Address = settings.Address, SteamKey = "hello" }.Checked(); }
+	catch (Trouble) { started = false; }
+	Is("a key that can't be one stops it starting", !started);
+
+	Console.WriteLine("Platoons");
+	Task<HttpResponseMessage> March(HttpClient whose, string what, object? with = null) => whose.PostAsJsonAsync("/me/platoon/" + what, with ?? new { });
+	async Task<bool> Fails(Task<HttpResponseMessage> what) => (await what).StatusCode == HttpStatusCode.Conflict;
+	async Task<JsonElement> Platoon(HttpClient whose) => (await Friends(whose)).GetProperty("platoon");
+	Is("only friends can be asked", await Fails(March(ann, "invite", new { id = bobId })));
+	await Say(ann, "add", new { code = bobsCode });
+	await Say(bob, "add", new { id = annId });
+	await Say(cat, "add", new { id = annId });
+	await Sees("match", 3);
+	Is("a friend can", (await March(ann, "invite", new { id = bobId })).IsSuccessStatusCode && Size(await Friends(bob), "invited") == 1);
+	var platoon = (await Friends(bob)).GetProperty("invited")[0].GetProperty("platoon").GetString();
+	Is("it can't start by itself", await Fails(March(ann, "go")));
+	Is("nobody else can join it", await Fails(March(cat, "answer", new { platoon, yes = true })));
+	await March(bob, "answer", new { platoon, yes = true });
+	Is("then they're both in it", (await Platoon(ann)).GetProperty("members").GetArrayLength() == 2 && (await Platoon(bob)).GetProperty("leader").GetInt64() == annId);
+	await March(ann, "ready", new { tier = 3, ready = false });
+	await March(bob, "ready", new { tier = 1, ready = false });
+	Is("it waits for everyone", await Fails(March(ann, "go")));
+	await March(bob, "ready", new { tier = 1, ready = true });
+	Is("and for robots of about the same tier", await Fails(March(ann, "go")));
+	await March(bob, "ready", new { tier = 2, ready = true });
+	Is("only its leader starts it", await Fails(March(bob, "go")));
+	async Task<JsonElement> Arrives(HttpClient whose) => (await (await Enter(await Pass(whose))).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("platoon");
+	Is("nobody's sent till it's started", (await Arrives(bob)).ValueKind == JsonValueKind.Null);
+	Is("then everyone's told", (await March(ann, "go")).IsSuccessStatusCode && (await Platoon(bob)).GetProperty("went").GetInt32() == 1);
+	var (anns_, bobs_) = (await Arrives(ann), await Arrives(bob));
+	Is("and the match server knows they belong together", anns_.GetProperty("id").GetString() == bobs_.GetProperty("id").GetString() && bobs_.GetProperty("members").GetArrayLength() == 2);
+	Is("only the once", (await Arrives(bob)).ValueKind == JsonValueKind.Null && await Fails(March(ann, "go")));
+	await Friends(cat); // people are only on for a while after they've asked
+	for (var i = 0; i < 40 && await Fails(March(ann, "invite", new { id = catId })); i++) await Task.Delay(250);
+	platoon = (await Friends(cat)).GetProperty("invited")[0].GetProperty("platoon").GetString();
+	await March(cat, "answer", new { platoon, yes = true });
+	await March(ann, "leave");
+	Is("when the leader goes, whoever's been there longest leads", (await Platoon(cat)).GetProperty("leader").GetInt64() == bobId && (await Platoon(ann)).ValueKind == JsonValueKind.Null);
+	Is("who can send others away", await Fails(March(cat, "dismiss", new { id = bobId })) && (await March(bob, "dismiss", new { id = catId })).IsSuccessStatusCode && (await Platoon(cat)).ValueKind == JsonValueKind.Null);
+	Is("and nobody's left in one alone", (await Platoon(bob)).ValueKind == JsonValueKind.Null);
+	Console.WriteLine("Chat");
+	Task<HttpResponseMessage> Tell(HttpClient whose, string kind, string said, long to = 0) => whose.PostAsJsonAsync("/me/chat", new { kind, said, to });
+	async Task<JsonElement> Hears(HttpClient whose, long after = 0) => await whose.GetFromJsonAsync<JsonElement>($"/me/chat?after={after}");
+	string[] Said(JsonElement heard) => [.. heard.GetProperty("lines").EnumerateArray().Select(one => one.GetProperty("said").GetString()!)];
+	long Last(JsonElement heard) => heard.GetProperty("last").GetInt64();
+	await Say(bob, "unblock", new { id = catId });
+	var (anns0, cats0) = (Last(await Hears(ann)), Last(await Hears(cat)));
+	var listening = Hears(ann, anns0);
+	await Task.Delay(100);
+	Is("nobody hears anything till it's said", !listening.IsCompleted);
+	await Tell(bob, "lobby", "  <b>hello</b>\n\u202Eall  ");
+	Is("the lobby hears it at once, as plain letters", Said(await listening.WaitAsync(TimeSpan.FromSeconds(3))).SequenceEqual(["<b>hello</b> all"]));
+	Is("and whoever comes in later sees it too", Said(await Hears(cat)).Length == 1);
+	Is("not nothing, or too much, or twice", await Fails(Tell(bob, "lobby", " \u200B ")) && await Fails(Tell(bob, "lobby", new string('a', 201))) && await Fails(Tell(bob, "lobby", "<b>hello</b> all")) && await Fails(Tell(bob, "nowhere", "a")));
+	await Say(cat, "block", new { id = bobId });
+	Is("not from somebody they've blocked", Said(await Hears(cat)).Length == 0);
+	await Say(cat, "unblock", new { id = bobId });
+	Is("messages are only for friends", await Fails(Tell(bob, "dm", "psst", catId)) && await Fails(Tell(bob, "platoon", "anyone?")));
+	Is("a friend can be sent one", (await Tell(bob, "dm", "psst", annId)).IsSuccessStatusCode && Said(await Hears(ann, anns0)).Contains("psst"));
+	Is("and nobody else hears it", !Said(await Hears(cat, cats0)).Contains("psst") && (await cat.GetFromJsonAsync<JsonElement>($"/me/chat/with/{bobId}")).GetProperty("lines").GetArrayLength() == 0);
+	async Task<long> Unread() => (await Friends(ann)).GetProperty("friends").EnumerateArray().First(one => one.GetProperty("id").GetInt64() == bobId).GetProperty("unread").GetInt64();
+	Is("it's kept, and counted till it's read", await Unread() == 1 && Said(await ann.GetFromJsonAsync<JsonElement>($"/me/chat/with/{bobId}")).SequenceEqual(["psst"]) && (await ann.PostAsJsonAsync("/me/chat/read", new { id = bobId })).IsSuccessStatusCode && await Unread() == 0);
+	Is("a platoon hears its own, and nobody else does", await Marches());
+	async Task<bool> Marches() {
+		await Friends(bob);
+		for (var i = 0; i < 40 && !(await March(ann, "invite", new { id = bobId })).IsSuccessStatusCode; i++) await Task.Delay(250);
+		await March(bob, "answer", new { platoon = (await Friends(bob)).GetProperty("invited")[0].GetProperty("platoon").GetString(), yes = true });
+		var said = (await Tell(ann, "platoon", "this way")).IsSuccessStatusCode;
+		return said && Said(await Hears(bob)).Contains("this way") && !Said(await Hears(cat)).Contains("this way");
+	}
+	var many = 0;
+	for (var i = 0; i < 7; i++) many += (await Tell(cat, "lobby", $"spam {i}")).IsSuccessStatusCode ? 1 : 0;
+	Is("nobody can say too much at once", many == 5);
+	Task<HttpResponseMessage> Complain(HttpClient whose, long id, string reason) => whose.PostAsJsonAsync("/me/report", new { id, reason });
+	Is("somebody can be reported for what they say", (await Complain(ann, bobId, "chat")).IsSuccessStatusCode && (await Complain(cat, bobId, "chat")).IsSuccessStatusCode && await Fails(Complain(ann, annId, "chat")));
+	var (chief, _) = await Staffed(1);
+	var page_ = await chief.GetStringAsync("/staff");
+	Is("and staff see it, with nothing in it run", page_.Contains("Offensive chat") && page_.Contains("Lobby: &lt;b&gt;hello&lt;/b&gt; all") && page_.Contains("Message: psst") && !page_.Contains("<b>hello"));
+	Is("but not what whoever reported them couldn't hear", page_.Split("Message: psst").Length == 2 && !page_.Contains("this way"));
+	await Do(chief, "ban", ("account", $"{bobId}"), ("days", "1"), ("only", "chat"));
+	var hushed = await Tell(bob, "lobby", "still here");
+	Is("they can be banned from only chat", hushed.StatusCode == HttpStatusCode.Conflict && (await hushed.Content.ReadAsStringAsync()).Contains("banned from chat") && (await Enter(await Pass(bob))).IsSuccessStatusCode);
+	Is("the match server hears of it when they come, and while they're there", (await (await Enter(await Pass(bob))).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("hushed").GetBoolean()
+		&& (await (await match.PostAsJsonAsync("/match/orders", new { who = new[] { new { account = bobId, tier = 1 }, new { account = annId, tier = 1 } }, after = 0 })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("hushed").EnumerateArray().Single().GetInt64() == bobId);
+	await Do(chief, "unban", ("account", $"{bobId}"), ("only", "chat"));
+	await Say(cat, "block", new { id = bobId });
+	var cats_ = await (await Enter(await Pass(cat))).Content.ReadFromJsonAsync<JsonElement>();
+	Is("and of whoever somebody's blocked", !cats_.GetProperty("hushed").GetBoolean() && cats_.GetProperty("blocked").EnumerateArray().Single().GetInt64() == bobId);
+	await Say(cat, "unblock", new { id = bobId });
+	await match.PostAsJsonAsync("/match/report", new { by = annId, about = catId, reason = "chat", tier = 2, said = new[] { new { at = DateTimeOffset.UtcNow.ToUnixTimeSeconds(), said = "Team: <i>rude</i>" } } });
+	Is("what's said in a match comes with the report", (await chief.GetStringAsync("/staff")).Contains("Team: &lt;i&gt;rude&lt;/i&gt;"));
+	Is("and let back", (await Tell(bob, "lobby", "sorry")).IsSuccessStatusCode);
+	await Do(chief, "ban", ("account", $"{bobId}"), ("days", "1"));
+	Is("somebody who can't play can't talk either", await Fails(Tell(bob, "lobby", "me again")));
+	await Do(chief, "unban", ("account", $"{bobId}"));
+	Is("nobody can without signing in", (await game.GetAsync("/me/chat")).StatusCode == HttpStatusCode.Unauthorized && (await game.GetAsync("/me/friends")).StatusCode == HttpStatusCode.Unauthorized);
+	var stopping = System.Diagnostics.Stopwatch.StartNew();
+	var held = ann.GetAsync($"/me/friends?seen={(await Friends(ann)).GetProperty("version").GetInt64()}");
+	var held2 = ann.GetAsync($"/me/chat?after={Last(await Hears(ann))}");
+	await Task.Delay(200);
+	await befriending.StopAsync();
+	Is("games that are waiting don't hold it up when it stops", stopping.Elapsed < TimeSpan.FromSeconds(5));
+	try { await held; await held2; } catch (HttpRequestException) { }
+	await befriending.DisposeAsync();
+	await using (var on = NpgsqlDataSource.Create(own.ConnectionString)) // or it's in the way of what's checked below
+		await using (var clear = on.CreateCommand("delete from battles")) await clear.ExecuteNonQueryAsync();
+	(settings, here, game, match) = pals;
+
 	Console.WriteLine("Their robots");
 	int[][] parts = [[3, 0, 0], [0, 0, 1, 0, 0, 0], [1, 0, 0, 1, 0, 0]];
 	async Task<(HttpStatusCode, long)> Put(HttpClient whose, string key, object what, long seen, string name = "Robot 1") {
@@ -429,10 +620,20 @@ static int Free() {
 
 /// Says yes only to what's signed "good".
 sealed class PretendSteam : HttpMessageHandler {
+	public const string KEY = "0123456789ABCDEF0123456789ABCDEF";
+	public readonly Dictionary<string, string[]?> Pals = []; // whose friends are who. Null: they're private
+	public int Listed;
 	public bool Down;
 	public string? Called = "Rabscuttle"; // null: it won't say
 	protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage asked, CancellationToken stop) {
 		if (Down) throw new HttpRequestException("down");
+		if (asked.RequestUri!.Host == "api.steampowered.com") {
+			Listed++;
+			if (!asked.Headers.TryGetValues("x-webapi-key", out var keys) || keys.Single() != KEY) return new HttpResponseMessage(HttpStatusCode.Forbidden);
+			var them = Pals.GetValueOrDefault(HttpUtility.ParseQueryString(asked.RequestUri.Query)["steamid"]!, []);
+			return them == null ? new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("{}") }
+				: new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { friendslist = new { friends = them.Select(one => new { steamid = one, relationship = "friend", friend_since = 0 }) } }) };
+		}
 		if (asked.Method == HttpMethod.Get)
 			return Called == null ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : new HttpResponseMessage(HttpStatusCode.OK) {
 				Content = new StringContent($"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><profile>\n\t<steamID64>1</steamID64>\n\t<steamID><![CDATA[{Called}]]></steamID>\n</profile>") };

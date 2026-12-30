@@ -32,6 +32,11 @@ const STOPPING := 6.0 # seconds to pay everyone in when it's told to stop. Docke
 const BUSY := 0.55 # how much of its time matches can take. The physics engine and everything else have the rest
 const PERSON := 0.25 # how much work someone playing is, next to a bot: their own computer drives their robot
 const LOOK_EVERY := 2.0 # seconds between seeing how long they do
+const GATHER := 15.0 # seconds a platoon waits for the last of it to get here
+const LATE := 90.0 # and that anyone in it can still be put with the others
+const BURST := 5 # lines somebody can say in OVER seconds, as at home (accounts/Chat.cs)
+const OVER := 10.0
+const SAME := 30.0 # seconds before they can say the same again
 const EMPTY := 60.0 # seconds with nobody in it before it closes, with --until-empty
 
 ## Someone in the queue.
@@ -40,6 +45,16 @@ class Guest:
 	var tier := 1
 	var place := 0 # as they were last told
 	var waited := 0.0
+	var robot := 1 # their robot's tier. The queue they're in is their platoon's best one's
+	var platoon: Platoon
+
+## Friends who've set off together (accounts/Platoons.cs). They wait for each other, and then go into the same match on the same side.
+class Platoon:
+	var many := 0 # how many of them there are to wait for
+	var wait := GATHER # seconds left of that
+	var into: RCMatch # where they went, for anyone who's late
+	var side := -1
+	var age := 0.0
 
 var matches: Array[RCMatch] = []
 var asked := {} # options from whatever started it (tools/host.gd). The ones on the command line win
@@ -54,6 +69,9 @@ var _playing := {} # peer -> their match
 var _teller := RCTeller.new()
 var _passes := {} # peer -> what they've shown to say who they are, till it's been used
 var _who := {} # peer -> whose account they're playing as (RCTeller.enter)
+var _platoons := {} # id -> those who've set off lately
+var _with := {} # peer -> the one they came with
+var _paces := {} # peer -> when they last said anything, in ms, and what, as [times, words]
 var _checking := {} # peers the accounts service is being asked about
 var _wait := 30.0
 var _fill := TEAM # what the sides are made up to with bots, if there's time for that many
@@ -110,6 +128,10 @@ func _ready() -> void:
 		_daily = ""
 	_stop_file = OS.get_environment("BAY13_STOP")
 	_teller.unwanted.connect(_send_away)
+	_teller.hushed.connect(func(asked_: Array, those: Array) -> void:
+		for one: Dictionary in _who.values():
+			if one.id in asked_:
+				one.hushed = one.id in those)
 	_teller.restarting.connect(func(at: int) -> void: _set_due(float(at) if at else _next(_daily)))
 	_teller.paid.connect(func(account: int) -> void:
 		for peer: int in _who:
@@ -150,12 +172,13 @@ func _ready() -> void:
 			var from: RCMatch = _playing[peer]
 			_forget(peer)
 			from.leave(peer))
+	_link.words_heard.connect(_on_words)
 	_link.word_heard.connect(func(peer: int, number: int, reason: int) -> void:
 		if not _playing.has(peer) or not _who.has(peer) or reason < 0 or reason >= RCComplaint.REASONS.size():
 			return
 		var about: int = _playing[peer].account_of(number)
 		if about and about != _who[peer].id:
-			_teller.report(_who[peer].id, about, RCComplaint.REASONS.keys()[reason], _playing[peer].home))
+			_teller.report(_who[peer].id, about, RCComplaint.REASONS.keys()[reason], _playing[peer].home, _playing[peer].quote(peer, about)))
 	_link.spot_heard.connect(func(peer: int, number: int) -> void:
 		if _playing.has(peer):
 			_playing[peer].on_spot(peer, number))
@@ -203,6 +226,11 @@ func _on_hello(peer: int, version: int, named: String, numbers: PackedInt32Array
 					_who.erase(other)
 					_refuse(other, "You've joined from somewhere else.")
 			_who[peer] = who
+			if who.has("platoon") and who.platoon.many <= matches[0]._most:
+				if not _platoons.has(who.platoon.id):
+					_platoons[who.platoon.id] = Platoon.new()
+					_platoons[who.platoon.id].many = who.platoon.many
+				_with[peer] = _platoons[who.platoon.id]
 			_link.your_account.rpc_id(peer, false)
 	if not why and _is_closed():
 		why = "The server's about to restart. Try again in a few minutes."
@@ -218,21 +246,36 @@ func _on_hello(peer: int, version: int, named: String, numbers: PackedInt32Array
 		elif kept >= 0: # they'd rather start another
 			matches[kept].give_up(_who[peer].id)
 	var called: RCMatch = _called[peer][0] if _called.has(peer) else null
+	var side: int = called.sides.get(peer, -1) if called else -1
+	var platoon: Platoon = _with.get(peer)
 	_forget(peer)
+	if platoon and not why and not called:
+		var tiers := _of(platoon).map(func(g: Guest) -> int: return g.robot) + [design.tier()]
+		if tiers.max() - tiers.min() > 1: # no match would take them all
+			why = "Your robot has to be within one tier of the rest of your platoon's."
+			platoon.many -= 1
 	if why:
 		_refuse(peer, why)
 		return
 	named = named.strip_escapes().strip_edges().left(RCLink.NAME_LENGTH)
 	var tier := design.tier()
-	var into := called if called and called.takes(tier) else _going(tier) if not _in_queue(tier) else null
+	var into := called if called and called.takes(tier) else null
+	if not into and platoon and platoon.into and not platoon.into.is_empty() and platoon.into.takes(tier): # the others didn't wait
+		side = platoon.into.side_for(1, platoon.side)
+		into = platoon.into if side >= 0 else null
+	if not into and not platoon and not _in_queue(tier):
+		into = _going(tier)
 	if into:
 		_playing[peer] = into
-		into.enter(peer, named if named else "Player", design, _who[peer].id if _who.has(peer) else 0)
+		into.enter(peer, named if named else "Player", design, _who[peer].id if _who.has(peer) else 0, side)
 	else:
 		var guest := Guest.new()
 		guest.peer = peer
 		guest.tier = tier
+		guest.robot = tier
+		guest.platoon = platoon
 		_queue.append(guest)
+		_line_up(platoon)
 		print("Someone is waiting for T%d: %d in its queue" % [tier, _in_queue(tier).size()])
 	_tell_places()
 	_until_news = 0.0
@@ -264,6 +307,32 @@ func _refuse(peer: int, why: String) -> void:
 	print("Someone was turned away: %s" % why)
 	_link.refuse.rpc_id(peer, why)
 	_peer.get_peer(peer).peer_disconnect_later()
+
+# Something to say to the match they're in.
+func _on_words(peer: int, everyone: bool, said: String) -> void:
+	if not _playing.has(peer) or said.length() > RCChat.LONGEST * 2: # the game never sends that
+		return
+	said = RCChat.clean(said).left(RCChat.LONGEST)
+	if not said:
+		return
+	var why := "You've been banned from chat." if _who.has(peer) and _who[peer].hushed else _hurry(peer, said)
+	if why:
+		_link.yours_to_hear.rpc_id(peer, -1, everyone, why)
+		return
+	_playing[peer].say(peer, everyone, said, func(other: int, account: int) -> bool: return not account or not _who.has(other) or not _who[other].blocked.has(account))
+
+func _hurry(peer: int, said: String) -> String:
+	var now := Time.get_ticks_msec()
+	var pace: Array = _paces.get(peer, [[], ""])
+	pace[0] = pace[0].filter(func(at: int) -> bool: return now - at < SAME * 1000.0)
+	if pace[0].filter(func(at: int) -> bool: return now - at < OVER * 1000.0).size() >= BURST:
+		return "You're saying too much at once. Wait a few seconds."
+	if pace[0] and pace[1] == said:
+		return "You've just said that."
+	pace[0].append(now)
+	pace[1] = said
+	_paces[peer] = pace
+	return ""
 
 # --- Sending people away, and restarting ---
 
@@ -365,7 +434,9 @@ func _on_gone(peer: int) -> void:
 	if from:
 		from.lose(peer)
 	_who.erase(peer)
+	_with.erase(peer)
 	_passes.erase(peer)
+	_paces.erase(peer)
 	_checking.erase(peer)
 	_tell_places()
 
@@ -376,14 +447,48 @@ func _forget(peer: int) -> void:
 	_watching.erase(peer)
 	_playing.erase(peer)
 	if _called.has(peer):
-		_called[peer][0].coming.erase(peer)
+		_called[peer][0].expect_no_more(peer)
 		_called.erase(peer)
 	_queue = _queue.filter(func(g: Guest) -> bool: return g.peer != peer)
+	_line_up(_with.get(peer))
 
 # --- Finding a match ---
 
 func _in_queue(tier: int) -> Array[Guest]:
 	return _queue.filter(func(g: Guest) -> bool: return g.tier == tier)
+
+# Those of it who are in the queue.
+func _of(platoon: Platoon) -> Array[Guest]:
+	return _queue.filter(func(g: Guest) -> bool: return g.platoon == platoon)
+
+# They all wait in the queue for the best of their robots.
+func _line_up(platoon: Platoon) -> void:
+	if not platoon:
+		return
+	var them := _of(platoon)
+	for guest in them:
+		guest.tier = them.map(func(g: Guest) -> int: return g.robot).max()
+
+# Everyone in that queue who's ready to go, as whoever has to go together: most by themselves. A platoon isn't till it's all here.
+func _groups(tier: int) -> Array[Array]:
+	var made: Array[Array] = []
+	var seen: Array[Platoon] = []
+	for guest in _in_queue(tier):
+		if not guest.platoon:
+			made.append([guest])
+		elif not guest.platoon in seen:
+			seen.append(guest.platoon)
+			var them := _of(guest.platoon)
+			if them.size() >= guest.platoon.many or guest.platoon.wait <= 0.0:
+				guest.platoon.wait = 0.0
+				made.append(them)
+	return made
+
+static func _count(groups: Array[Array]) -> int:
+	return groups.reduce(func(sum: int, group: Array) -> int: return sum + group.size(), 0)
+
+func _fits(group: Array, into: RCMatch) -> bool:
+	return into.takes_all(group.map(func(g: Guest) -> int: return g.robot)) and into.side_for(group.size()) >= 0
 
 # A match for that tier that's going and has room, or null.
 func _going(tier: int) -> RCMatch:
@@ -392,41 +497,55 @@ func _going(tier: int) -> RCMatch:
 			return one
 	return null
 
-# One for the tier above or below that this one could go in with: whichever has most people.
-func _next_door(tier: int) -> RCMatch:
+# One that's going that they'd all fit in: for their own tier, or if not, whichever next to it has most people.
+func _match_for(group: Array, own: bool) -> RCMatch:
 	var best: RCMatch
 	for one in matches:
-		if not one.is_empty() and one.home != tier and one.room() > 0 and one.takes(tier) and (not best or one.room() < best.room()):
+		if not one.is_empty() and (one.home == group[0].tier) == own and _fits(group, one) and (not best or not own and one.room() < best.room()):
 			best = one
 	return best
 
-func _call(guest: Guest, to: RCMatch) -> void:
-	_queue.erase(guest)
-	_called[guest.peer] = [to, 0.0]
-	to.coming[guest.peer] = guest.tier
-	_link.tell_queue.rpc_id(guest.peer, 0)
+func _call(group: Array, to: RCMatch) -> void:
+	var platoon: Platoon = group[0].platoon
+	if platoon:
+		platoon.into = to
+		platoon.side = to.side_for(group.size())
+	for guest: Guest in group:
+		_queue.erase(guest)
+		_called[guest.peer] = [to, 0.0]
+		to.coming[guest.peer] = guest.robot
+		if platoon:
+			to.sides[guest.peer] = platoon.side
+		_link.tell_queue.rpc_id(guest.peer, 0)
 
 func _keep_queue(delta: float) -> void:
 	var before := _queue.size()
 	for guest in _queue:
 		guest.waited += delta
+	for id: String in _platoons.keys():
+		var platoon: Platoon = _platoons[id]
+		platoon.wait -= delta
+		platoon.age += delta
+		if platoon.age > LATE:
+			_platoons.erase(id)
 	for tier in range(1, RCTiers.COUNT + 1):
-		var into := _going(tier)
-		while into and _in_queue(tier):
-			_call(_in_queue(tier)[0], into)
-			into = _going(tier)
-		var waiting := _in_queue(tier)
+		for group in _groups(tier):
+			var into := _match_for(group, true)
+			if into:
+				_call(group, into)
+		var waiting := _groups(tier)
 		var spare := matches.find_custom(func(one: RCMatch) -> bool: return one.is_empty())
 		if not waiting:
 			_until.erase(tier)
 			continue
 		if spare < 0: # nothing to count down to. They're in as soon as anyone goes, here or next door
 			_until.erase(tier)
-			into = _next_door(tier)
-			if into:
-				_call(waiting[0], into)
+			for group in waiting:
+				var into := _match_for(group, false)
+				if into:
+					_call(group, into)
 			continue
-		_until[tier] = 0.0 if waiting.size() >= matches[spare].room() else _until.get(tier, _wait) - delta
+		_until[tier] = 0.0 if _count(waiting) >= matches[spare].room() else _until.get(tier, _wait) - delta
 		if _until[tier] <= 0.0:
 			_until.erase(tier)
 			_start(tier, waiting, matches[spare])
@@ -435,23 +554,28 @@ func _keep_queue(delta: float) -> void:
 		_until_news = 0.0
 
 # The countdown's done.
-func _start(tier: int, waiting: Array[Guest], spare: RCMatch) -> void:
-	if waiting.size() < SHORT:
-		var next := _next_door(tier)
-		if next:
-			for guest in waiting.slice(0, next.room()):
-				_call(guest, next)
+func _start(tier: int, waiting: Array[Array], spare: RCMatch) -> void:
+	if _count(waiting) < SHORT:
+		var found := false
+		for group in waiting:
+			var next := _match_for(group, false)
+			if next:
+				_call(group, next)
+				found = true
+		if found:
 			return # if that left anyone behind, they start counting again
 		for other: int in [tier - 1, tier + 1]:
-			var there := _in_queue(other)
-			if there and there.size() < SHORT:
-				if there.size() > waiting.size() or there.size() == waiting.size() and other < tier:
+			var there := _groups(other)
+			if there and _count(there) < SHORT:
+				if _count(there) > _count(waiting) or _count(there) == _count(waiting) and other < tier:
 					tier = other # it's for whichever there are more of
 				waiting.append_array(there)
 				break
 	spare.home = tier
-	for guest in waiting.slice(0, spare.room()):
-		_call(guest, spare)
+	for together: bool in [true, false]: # platoons first, while there's still a side with room for them
+		for group in waiting:
+			if group.size() > 1 == together and _fits(group, spare):
+				_call(group, spare)
 	_share()
 
 func _tell_places() -> void:

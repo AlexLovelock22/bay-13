@@ -7,6 +7,7 @@ extends Node
 
 signal paid(account: int) ## It's in their account now.
 signal unwanted(account: int, why: String) ## They're to be sent away.
+signal hushed(asked: Array, those: Array) ## Of the accounts it asked about, those who can't say anything.
 signal restarting(at: int) ## When, in seconds since 1970, or 0 if it isn't.
 
 const OWED := "user://owed.json"
@@ -46,7 +47,7 @@ func use(address: String, key: String) -> String:
 func is_on() -> bool:
 	return _at != ""
 
-## Whose pass that is and what they have, as { id, name, known, own }, or { why } if they can't come in.
+## Whose pass that is and what they have, as { id, name, known, own, hushed, blocked }, with platoon if they've come with one, or { why } if they can't come in.
 func enter(pass_: String) -> Dictionary:
 	return _read(await _ask("/match/enter", { "pass": pass_ }))
 
@@ -64,11 +65,16 @@ static func _read(got: Array) -> Dictionary:
 		if got[0] == 401:
 			printerr("The accounts service won't take this server's match_key")
 		return { why = "The server can't reach your account. Try again in a while." }
-	var who := { id = int(said.id), name = str(said.name), known = {}, own = {} }
+	var who := { id = int(said.id), name = str(said.name), known = {}, own = {}, hushed = said.get("hushed") == true, blocked = {} }
+	for other: Variant in said.get("blocked", []):
+		who.blocked[int(other)] = true
 	for kind: Variant in said.known:
 		who.known[int(kind)] = true
 	for kind: String in said.own:
 		who.own[int(kind)] = int(said.own[kind])
+	var with: Variant = said.get("platoon")
+	if with is Dictionary and with.get("members") is Array:
+		who.platoon = { id = str(with.get("id", "")), many = with.members.size() }
 	return who
 
 ## What a robot has that they don't, to tell them, or "" if it's all theirs.
@@ -98,9 +104,9 @@ func tell(battle: Dictionary) -> void:
 		owed.append({ battle = JSON.stringify(battle.merged({ request = _number() })) }) # as it'll be sent, or whole numbers come back from the file as others
 		_keep()
 
-## Somebody says another player's spoiling it.
-func report(by: int, about: int, reason: String, tier: int) -> void:
-	var got := await _ask("/match/report", { by = by, about = about, reason = reason, tier = tier })
+## Somebody says another player's spoiling it. Said is what they'd said, as { at, said } of each.
+func report(by: int, about: int, reason: String, tier: int, said: Array) -> void:
+	var got := await _ask("/match/report", { by = by, about = about, reason = reason, tier = tier, said = said })
 	if got[0] != 204:
 		printerr("A report couldn't be passed on (%d)" % got[0])
 
@@ -111,7 +117,8 @@ func look_out(delta: float, who: Callable) -> void:
 		return
 	_until_orders = ORDERS_EVERY
 	_asking = true
-	var got := await _ask("/match/orders", { who = who.call(), after = _kicked })
+	var here: Array = who.call()
+	var got := await _ask("/match/orders", { who = here, after = _kicked })
 	_asking = false
 	if got[0] != 200:
 		return # it's no reason to stop anyone playing
@@ -120,6 +127,7 @@ func look_out(delta: float, who: Callable) -> void:
 		unwanted.emit(int(one.account), "You've been taken out of the match by the game's staff.")
 	for account: Variant in got[1].get("banned", []):
 		unwanted.emit(int(account), "You've been banned from playing online.")
+	hushed.emit(here.map(func(one: Dictionary) -> int: return one.account), got[1].get("hushed", []).map(func(account: Variant) -> int: return int(account)))
 	restarting.emit(int(got[1].get("restart", 0)))
 
 ## Waits till everything that's owed has been sent, or for so many seconds. What hasn't been is still in the file.

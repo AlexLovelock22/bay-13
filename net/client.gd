@@ -20,6 +20,7 @@ signal tower_dealt(tower: RCCells, amount: float, where: Vector3) ## The same fo
 signal round_begun
 signal round_over
 signal banked ## The server's put some pay into your account.
+signal words_heard(number: int, everyone: bool, said: String) ## Somebody's said something. -1: the server has, to you.
 signal warned ## The server's said when it's restarting: see notice().
 signal ended(why: String) ## It couldn't get in, or it's over. Why is empty if you left yourself.
 
@@ -51,6 +52,7 @@ var accounted := false ## It knows, and what you earn goes into that by itself.
 var payless := false ## You're signed in, but this server doesn't know about accounts, so nothing's earned.
 var met := {} ## number -> { named, team } of everyone you've played with who isn't a bot, even if they've left.
 var reported := {} ## Those you've told the staff about.
+var muted := {} ## And those you don't want to hear any more of in this match.
 var restart_in := INF ## Seconds until the server restarts, if it's going to.
 var _warned := 0.0 # seconds left of saying so
 var stopped := false # it's all you'll get this round: a bot's had your robot for some of it
@@ -118,6 +120,9 @@ func go(address: String, as_name: String, robot: RCDesign) -> void:
 		accounted = true
 		if is_paid:
 			banked.emit())
+	_link.words_told.connect(func(number: int, everyone: bool, said: String) -> void:
+		if not muted.has(number):
+			words_heard.emit(number, everyone, said))
 	_link.queue_heard.connect(func(position: int) -> void:
 		waiting = position > 0
 		_waited = 0.0
@@ -278,6 +283,11 @@ func report(number: int, reason: int) -> void:
 	if _connected():
 		_link.your_word.rpc_id(1, number, reason)
 
+## To everyone in the match, or only your team. You hear it like everybody else.
+func say(everyone: bool, said: String) -> void:
+	if _connected():
+		_link.your_words.rpc_id(1, everyone, said)
+
 func robots() -> int:
 	return _others.size() + 1
 
@@ -300,6 +310,7 @@ func _on_joined(number: int, as_name: String, their_team: int, their_place: Tran
 		begun.emit()
 		return
 	met.erase(number)
+	muted.erase(number)
 	reported.erase(number) # it may have been somebody else's
 	if person:
 		met[number] = { named = as_name, team = their_team }

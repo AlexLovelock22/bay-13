@@ -20,7 +20,8 @@ var _swap_in := 0.0
 var _bar_stays := false # they came from there, so the bar's up already
 var _forge: RCForge
 var _blueprints := RCBlueprints.new()
-var _page := "garage" # or "forge" or "blueprints", over the bay
+var _people: RCFriendsPage
+var _page := "garage" # or "forge", "blueprints" or "friends", over the bay
 var _info := RCPlate.new()
 var _low := VBoxContainer.new() # what's along the bottom
 var _strip := RCBayStrip.new()
@@ -117,11 +118,14 @@ func _make_pages() -> void:
 		page.go.connect(show_page)
 		page.started_over.connect(_start_over)
 	_forge.scrapped.connect(_builder.forget_undone)
+	_people = RCFriendsPage.new($"../Friends", $"../Chat")
+	_people.play = func() -> String: return await _lobby.play_together()
+	_root.add_child(_people)
 
 func _page_now() -> Control:
-	return { forge = _forge, blueprints = _blueprints }.get(_page)
+	return { forge = _forge, blueprints = _blueprints, friends = _people }.get(_page)
 
-## Goes to the garage, the forge or the blueprints, and to a part there if one's given.
+## Goes to the garage, the forge, the blueprints or your friends, and to a part there if one's given.
 func show_page(to: String, part := -1, follows := false) -> void:
 	if to == _page:
 		return
@@ -139,6 +143,13 @@ func show_page(to: String, part := -1, follows := false) -> void:
 		_page_now().open(part)
 	_save_drawing()
 
+## To somebody on the FRIENDS page, from here or while building.
+func show_person(id: int) -> void:
+	if not _open:
+		open()
+	show_page("friends")
+	_people.pick(id)
+
 ## The bay needn't be drawn while the blueprints cover it.
 func _save_drawing() -> void:
 	get_viewport().disable_3d = _open and _root.visible and _blueprints.covers()
@@ -147,7 +158,7 @@ func _on_tab(tab: String) -> void:
 	if _swap:
 		return
 	match tab:
-		"garage", "forge", "blueprints": show_page(tab)
+		"garage", "forge", "blueprints", "friends": show_page(tab)
 		"inventory": _go_inventory()
 		"battle": _go_battle()
 		"test": _go_drive()
@@ -163,7 +174,7 @@ func _leave_parts(tab: String) -> void:
 	match tab:
 		"garage":
 			_from_parts(tab)
-		"forge", "blueprints":
+		"forge", "blueprints", "friends":
 			_over_parts.here = tab
 			_builder._hud.inventory.clear_off()
 			_swap_soon(func() -> void:
@@ -209,6 +220,7 @@ func _show_over_parts(delta: float) -> void:
 		_over_parts.catch_up()
 	if on:
 		_over_parts.waiting = _lobby.waiting()
+		_over_parts.asks = _people.asks()
 		_over_parts.tier = _builder.design.tier()
 	if _to_parts: # it was here already
 		_over_parts.coming = 1.0
@@ -425,25 +437,30 @@ func _input(event: InputEvent) -> void:
 		return
 	if not is_open() and _in_parts():
 		if not _builder.locked and not _is_covered() and key and key.pressed and not key.echo:
-			for tab: String in ["garage", "forge", "blueprints", "battle"]: # the inventory hears its own key, and the test area its
+			for tab: String in ["garage", "forge", "blueprints", "friends", "battle"]: # the inventory hears its own key, and the test area its
 				if RCKeys.is_it(key, RCTopBar.CONTROLS[tab]):
 					_leave_parts(tab)
 					get_viewport().set_input_as_handled()
 					break
 		return
 	if not is_open():
-		var to := ["garage", "forge", "blueprints"].find_custom(func(one: String) -> bool: return RCKeys.is_it(event, one))
+		var to := ["garage", "forge", "blueprints", "friends"].find_custom(func(one: String) -> bool: return RCKeys.is_it(event, one))
 		if event.is_pressed() and not event.is_echo() and to >= 0 and _builder.active and not _builder.bare and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			open()
-			show_page(["garage", "forge", "blueprints"][to])
+			show_page(["garage", "forge", "blueprints", "friends"][to])
 			get_viewport().set_input_as_handled()
 		return
-	if not key or not key.pressed or _is_covered():
+	if not key or not key.pressed or _is_covered() or RCChatBox.typing:
 		return
 	if _name.has_focus():
 		if key.keycode == KEY_ESCAPE:
 			_name.text = RCGarage.name_of(RCGarage.current())
 			_name.release_focus()
+			get_viewport().set_input_as_handled()
+		return
+	if _people.is_typing(): # the same goes for a friend's code, or a message to one
+		if key.keycode == KEY_ESCAPE:
+			_people.stop_typing()
 			get_viewport().set_input_as_handled()
 		return
 	if RCKeys.is_it(key, "hide") or RCKeys.is_it(key, "slim") or RCKeys.is_it(key, "fullscreen"):
@@ -462,13 +479,17 @@ func _input(event: InputEvent) -> void:
 	if _page != "garage":
 		if key.echo and not key.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]:
 			return
+		if _page == "friends" and _people.is_reporting():
+			if key.keycode == KEY_ESCAPE:
+				_people.stop_reporting()
+			return
 		if RCKeys.is_it(key, "garage") or key.keycode == KEY_ESCAPE or RCKeys.is_it(key, _page):
 			show_page("garage")
 			return
 		if _page_now().key(key):
 			return
 	if not key.echo:
-		for page: String in ["forge", "blueprints"]:
+		for page: String in ["forge", "blueprints", "friends"]:
 			if RCKeys.is_it(key, page):
 				show_page(page)
 				return
@@ -480,7 +501,7 @@ func _input(event: InputEvent) -> void:
 		_step(1)
 	elif key.echo:
 		pass
-	elif RCKeys.is_it(key, "edit") or key.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+	elif RCKeys.is_it(key, "edit"): # Enter's for chat
 		_go_build()
 	elif RCKeys.is_it(key, "inventory"):
 		_go_inventory()
@@ -529,6 +550,9 @@ func _process(delta: float) -> void:
 	if _open:
 		var covered := _is_covered()
 		_bar.waiting = _lobby.waiting()
+		_bar.asks = _people.asks()
+		_people.set_tier(_builder.design.tier())
+		_people.waiting = _lobby.waiting()
 		_blueprints.earns = _builder.design.tier()
 		_bar.tier = RCTiers.tier_of(_blueprints._chosen) if _page == "blueprints" else _blueprints.earns
 		_save_drawing()

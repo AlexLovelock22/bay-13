@@ -72,7 +72,7 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _input(event: InputEvent) -> void:
-	if not visible or not event.is_pressed() or event.is_echo() or _looks.visible or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if not visible or RCChatBox.typing or not event.is_pressed() or event.is_echo() or _looks.visible or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
 	var code := RCKeys.code_of(event)
 	if code == START:

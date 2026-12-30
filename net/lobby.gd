@@ -54,6 +54,7 @@ var _changed := 0.0 # seconds your robot's been a different tier from the queue 
 
 @onready var _drive: RCDrive = $"../Drive"
 @onready var _account: RCAccount = $"../Account"
+@onready var _friends: RCFriends = $"../Friends"
 
 func _ready() -> void:
 	layer = 19
@@ -87,6 +88,10 @@ func _ready() -> void:
 	_play_what = RCModes.called(str(file.get_value("multiplayer", "mode", ""))).key
 	_mark()
 	_account.changed.connect(_on_account)
+	_friends.set_off.connect(_on_set_off)
+	_friends.changed.connect(func() -> void:
+		if is_open() and not _client:
+			_tell())
 	_set_busy(false)
 	get_viewport().size_changed.connect(_place)
 
@@ -266,12 +271,19 @@ func _tell() -> void:
 	_robot_about.position.x = x
 	_board.tier = design.tier()
 	if not _client:
-		_says.text = "Your robot's T%d, so it plays T%d matches. Bots fill any gaps, and you can leave whenever you like." % [design.tier(), design.tier()] if _mode().ready else "This one isn't ready to play yet."
+		_says.text = _platoon_says() if _friends.is_together() and _mode().ready else "Your robot's T%d, so it plays T%d matches. Bots fill any gaps, and you can leave whenever you like." % [design.tier(), design.tier()] if _mode().ready else "This one isn't ready to play yet."
 	_set_busy(_client != null)
 	if _is_stranger() and _mode().ready:
 		_on_account()
 
+func _platoon_says() -> String:
+	var held := _friends.holds_up()
+	return held if held else "Your platoon's ready, and plays T%d matches. Start whenever you like." % _friends.plays() if _friends.is_leading() else "Your platoon's ready. Waiting for %s to start." % _friends.members()[0].name
+
 func _process(delta: float) -> void:
+	if _friends.platoon:
+		var design: RCDesign = $"../Builder".design
+		_friends.bring(design.tier() if design.seat else 0)
 	if waiting():
 		_keep_place(delta)
 	if not _asked and not _client and not is_open():
@@ -323,9 +335,14 @@ func _keep_place(delta: float) -> void:
 		tier = _client.design.tier()
 		_client.come_in()
 	_line.visible = not is_open() # the board says it there
+	tier = _queue_tier()
 	var news := _board.news
 	var many := news.queued(tier) if news else 0
 	_line.text = "T%d queue" % tier + (": %d waiting    %s" % [many, news.says(tier)] if many else "")
+
+# A platoon waits in the queue for its best robot.
+func _queue_tier() -> int:
+	return maxi(_client.design.tier(), _friends.plays())
 
 func waiting() -> bool:
 	return _client and _client.waiting
@@ -395,8 +412,31 @@ func _on_play() -> void:
 		RCSound.menu("no")
 	elif _is_stranger() and _account.state in [RCAccount.ASKING, RCAccount.WAITING]:
 		_account.cancel()
+	elif _friends.is_together():
+		var why := await play_together()
+		if why:
+			_says.text = why
+			RCSound.menu("no")
 	else:
 		_connect_to(str(_usual.get_value("join", "address", RCLink.USUAL)))
+
+## Whoever leads the platoon starts it, and everyone else says whether they're ready. Returns what went wrong, or "".
+func play_together() -> String:
+	if _client:
+		_client.leave()
+		return ""
+	if not $"../Builder".design.seat:
+		return "Your robot needs a pilot seat first."
+	return await _friends.go() if _friends.is_leading() else await _friends.be_ready(not _friends.mine().get("ready", false))
+
+func _on_set_off() -> void:
+	if _drive.active and _drive.client or $"../Tutorial".is_running():
+		return
+	if _client:
+		_client.leave()
+	_connect_to(str(_usual.get_value("join", "address", RCLink.USUAL)))
+	if _client and not is_open():
+		$"../Builder".say("Your platoon's off to a match")
 
 # Nobody plays without signing in, wherever there's an accounts service to sign in to.
 func _is_stranger() -> bool:
@@ -434,7 +474,7 @@ func _on_queued(position: int) -> void:
 			_client.design = builder.design.connected() # it may have changed since
 		_client.come_in()
 		return
-	var tier := _client.design.tier()
+	var tier := _queue_tier()
 	_says.text = "You're in the T%d queue. Bots fill any gaps when it starts. Close this and keep building if you like: you'll be taken in with the robot you have then." % tier
 	_set_busy(true)
 
@@ -520,6 +560,10 @@ func _set_busy(on: bool) -> void:
 	_play.busy = on
 	_play.ready_ = _mode().ready
 	_play.says = "LEAVE THE QUEUE" if waiting() else "CANCEL" if on or _is_stranger() and _account.state in [RCAccount.ASKING, RCAccount.WAITING] else "SIGN IN TO PLAY" if _is_stranger() and _mode().ready else "PLAY" if _mode().ready else "NOT READY YET"
+	if not on and _friends.is_together() and _mode().ready and not _is_stranger():
+		var ready_: bool = _friends.mine().get("ready", false)
+		_play.says = "PLAY" if _friends.is_leading() else "YOU'RE READY" if ready_ else "READY"
+		_play.ready_ = _friends.holds_up() == "" if _friends.is_leading() else not ready_
 	_play.under = "" if on or not _mode().ready else "ENTER"
 	for button in _go:
 		button.disabled = on

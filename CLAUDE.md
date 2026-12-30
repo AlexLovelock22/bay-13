@@ -113,6 +113,19 @@ Just finished, and the newest things to break:
   `Development server.bat` runs everything on this computer. The live server is Sconch's, and only gets what's released.
 - **Losing the line** (`lose`, `come_back` and `give_up` in `net/match.gd`): somebody signed in has their place kept for `HELD` seconds, with a bot driving. Nothing it does counts for them. `_people()` is who
   can be told things, and `_persons()` everyone whose place it is, there or not. The game remembers where it was in `net/way_back.gd`, and the lobby asks (`_ask_back`). Leaving on purpose (`your_seat`) keeps nothing.
+- **Friends** (`accounts/Friends.cs`, `build/friends.gd`, and the FRIENDS page, `build/friends_page.gd`): each game keeps a question waiting at `/me/friends`, answered as soon as there's news. People are added by the code
+  on that page, or by number if they've played together lately. Nobody's told they've been blocked.
+  Which of your Steam friends play is at `/me/friends/steam`, asked for when the page is opened. The service asks Steam (`Friends` in `accounts/Steam.cs`), with the key in `BAY13_STEAM_KEY`: without one, or for a private list, there
+  are only codes. Steam IDs never go to the game. On the development server test players 1 to 9 are each other's Steam friends, and 3's list is private. `Pretend friend.bat` is somebody to try it with. Settings is the gear by the game's name.
+- **Platoons** (never "parties"; `accounts/Platoons.cs`): up to 4 friends who fight on the same side, kept only in the accounts service's memory. Everyone says they're ready, the leader starts, and each game joins the match server by
+  itself (`set_off` in `build/friends.gd`, `play_together` in `net/lobby.gd`). `/match/enter` tells the server who came together, and it waits `GATHER` seconds for them, queues them for their best robot's tier, and only calls
+  them to a match with room for them all on one side (`Platoon`, `_groups` and `_fits` in `net/server.gd`, `side_for` in `net/match.gd`). The game and server say nothing new to each other for it.
+- **Chat** outside matches (`accounts/Chat.cs`, `build/chat.gd`, and `build/chat_box.gd`, the lines at the bottom left, on Enter): the lobby, your platoon, and messages to friends, which are on the FRIENDS page too.
+  Only those messages are saved, for 30 days. While somebody's typing `RCChatBox.typing` is true, and anything that goes by keys in `_input` has to leave them alone. What players type is only shown with `add_text` or as a
+  `Label`, never as BBCode. Muting lasts till the game's closed. A report goes with what the service itself heard them say (`Quote`), and staff can ban from chat alone (`silences`).
+- **Chat in matches** goes through the match server (`_on_words` in `net/server.gd`, `say` in `net/match.gd`): Team only ever goes to that team. It cleans and slows it as the accounts service does (`RCChat.clean`), and is told
+  who's banned from chat, and who's blocked whom (`hushed` and `blocked`), when people come in. It remembers the last 100 lines for reports (`quote`). While `RCChatBox.typing`, `RCKeys.held` and `axis` say nothing's down.
+  Muting somebody there is in the settings, by "Report or mute". This took `VERSION` to 17.
 - **Staff** (`accounts/Staff.cs`): `/staff` on the accounts service has reports, who's on, kicks, bans and restart warnings. Its owner is `OURS` in `accounts/Settings.cs`, a Steam ID (or `BAY13_OWNER`), and says who else is staff; on the development
   server it's test player 1. Players report from the settings during a match (`net/complaint.gd`). The match server asks what to do every 8 seconds (`look_out` in `net/teller.gd`).
 - **Restarts** (`net/server.gd`): players are warned 15, 5 and 1 minutes before one that's set on the staff page, or daily by `BAY13_RESTART`, and matches end then, paid for. That doesn't restart anything itself. When

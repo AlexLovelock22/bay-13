@@ -418,14 +418,12 @@ func robot_name() -> String:
 # --- Controls ---
 
 func _input(event: InputEvent) -> void: # which key is which is in build/keys.gd
-	if not event.is_pressed() or event.is_echo() or not (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton) or get_parent()._settings.is_typing():
+	if not event.is_pressed() or event.is_echo() or not (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton) or get_parent()._settings.is_typing() or RCChatBox.typing:
 		return
 	var looking := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if event is InputEventMouseButton and not looking: # the click that brings the mouse back doesn't shoot
 		return
-	if client and client.over and event is InputEventKey and event.keycode in [KEY_ENTER, KEY_KP_ENTER]:
-		_go_home()
-	elif client and client.over and RCGamepad.is_press(event, [JOY_BUTTON_A]):
+	if client and client.over and RCGamepad.is_press(event, [JOY_BUTTON_A]):
 		_go_home()
 	elif event is InputEventJoypadButton and not looking:
 		return

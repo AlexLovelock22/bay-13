@@ -63,6 +63,7 @@ If it goes through Cloudflare, don't put any browser check or challenge on it: t
    | **Database password** | The same one as before |
    | **Match server's key** | The match key |
    | **Matches page password** | Optional |
+   | **Steam key** | Optional: `UNRAID.md` says how to get one |
    | **Owner** | Leave it empty |
 
 3. **Apply**.

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
@@ -36,6 +37,22 @@ public sealed partial class Steam(HttpClient http) {
 		if (!answer.IsSuccessStatusCode) throw new HttpRequestException($"Steam said {(int)answer.StatusCode}");
 		var lines = (await answer.Content.ReadAsStringAsync()).Split('\n').Select(line => line.Trim());
 		return lines.Contains("is_valid:true") ? who.Groups[1].Value : null;
+	}
+
+	/// The Steam IDs of somebody's friends. Null if they keep them private. Anything else that's wrong is an HttpRequestException.
+	public async Task<string[]?> Friends(string who, string key) {
+		using var ask = new HttpRequestMessage(HttpMethod.Get, $"https://api.steampowered.com/ISteamUser/GetFriendList/v1/?steamid={who}&relationship=friend");
+		ask.Headers.Add("x-webapi-key", key); // not in the address, which can end up in logs
+		using var soon = new CancellationTokenSource(TimeSpan.FromSeconds(5)); // somebody's looking at the page
+		try {
+			using var answer = await http.SendAsync(ask, soon.Token);
+			if (answer.StatusCode == HttpStatusCode.Unauthorized) return null;
+			if (!answer.IsSuccessStatusCode) throw new HttpRequestException($"Steam said {(int)answer.StatusCode}{(answer.StatusCode == HttpStatusCode.Forbidden ? ", so BAY13_STEAM_KEY is wrong" : "")}");
+			using var said = JsonDocument.Parse(await answer.Content.ReadAsStringAsync(soon.Token));
+			return said.RootElement.TryGetProperty("friendslist", out var list) ? [.. list.GetProperty("friends").EnumerateArray().Select(one => one.GetProperty("steamid").GetString()!)] : null;
+		} catch (Exception why) when (why is OperationCanceledException or JsonException or KeyNotFoundException or InvalidOperationException) {
+			throw new HttpRequestException("Steam didn't answer as it should", why);
+		}
 	}
 
 	/// What they're called on Steam just now, from their public page, which says so even if the rest of it's private. Null if it can't be

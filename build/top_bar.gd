@@ -11,16 +11,21 @@ const WEDGE := 92.0 # and BATTLE
 const WIDE := 172.0 # each tab
 const HALF := 146.0 # half of BATTLE, where it leaves the housing
 const LEFT := ["garage", "inventory", "forge"] # from the outside in, and then from the middle out
-const RIGHT := ["blueprints", "test", "settings"]
-const TABS := ["garage", "inventory", "forge", "battle", "blueprints", "test", "settings"]
-const NAMES := { garage = "GARAGE", inventory = "INVENTORY", forge = "FORGE", blueprints = "BLUEPRINTS", battle = "BATTLE", test = "TEST AREA", settings = "SETTINGS" }
-const CONTROLS := { garage = "garage", inventory = "inventory", forge = "forge", blueprints = "blueprints", battle = "multiplayer", test = "test_area" }
+const RIGHT := ["blueprints", "test", "friends"]
+const TABS := ["garage", "inventory", "forge", "battle", "blueprints", "test", "friends", "settings"] # settings is only a gear by the game's name
+const NAMES := { garage = "GARAGE", inventory = "INVENTORY", forge = "FORGE", blueprints = "BLUEPRINTS", battle = "BATTLE", test = "TEST AREA", friends = "FRIENDS" }
+const CONTROLS := { garage = "garage", inventory = "inventory", forge = "forge", blueprints = "blueprints", battle = "multiplayer", test = "test_area", friends = "friends" }
 const SWEEP := 7.0 # seconds between one glint across BATTLE and the next
 
 const PURSE := 222.0 # how wide the money's housing is
 
 var here := "garage" ## The one you're on.
 var waiting := false ## In the queue for a match.
+var asks := 0: ## How many people want to be friends.
+	set(to):
+		if asks != to:
+			asks = to
+			queue_redraw()
 var coming := 1.0: ## 0 is out of sight above the screen.
 	set(to):
 		if coming != to:
@@ -91,10 +96,16 @@ static func has_room(wide: float) -> bool:
 func _lean(x: float, y: float) -> float:
 	return x + (y - DEEP) * (1.0 if x < size.x / 2.0 else -1.0)
 
+## The gear's, by the game's name.
+func gear() -> Rect2:
+	return Rect2(92.0, RAIL + 2.0 if purse_fits() else DEEP + 6.0, 82.0, 36.0)
+
 func _shape(from: float, to: float, top: float, bottom: float) -> PackedVector2Array:
 	return PackedVector2Array([Vector2(_lean(from, top), top), Vector2(_lean(to, top), top), Vector2(_lean(to, bottom), bottom), Vector2(_lean(from, bottom), bottom)])
 
 func _tab_at(at: Vector2) -> String:
+	if gear().has_point(at):
+		return "settings"
 	for tab: String in ["battle"] + LEFT + RIGHT:
 		var place := _place(tab)
 		if at.y >= 0.0 and at.y <= (WEDGE + 4.0 if tab == "battle" else DEEP) and at.x >= _lean(place.x, at.y) and at.x <= _lean(place.y, at.y):
@@ -160,7 +171,7 @@ func _process(delta: float) -> void:
 		_drop = lerpf(_drop, drop, 1.0 - exp(-22.0 * delta))
 		moving = true
 	# The light runs along the edge to whatever's pointed at, and back to where you are.
-	var light := _place(_over if _over and _over != "battle" else here)
+	var light := _place(_over if _over and not _over in ["battle", "settings"] else here)
 	if _light == Vector2.ZERO:
 		_light = light
 	if not _light.is_equal_approx(light):
@@ -251,6 +262,10 @@ func _draw_tab(tab: String) -> void:
 	draw_string(_wide_font, Vector2(x + 27, y + 5.5), says, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ink)
 	if key:
 		RCUi.key_cap(self, key, Vector2(x + 27 + long + 9, y), Color(ink, 0.65))
+	if tab == "friends" and asks:
+		var at := Vector2(_lean(place.y, 14.0) - 14.0, 15.0)
+		draw_circle(at, 9.5, RCUi.AMBER, true, -1.0, true)
+		draw_string(RCUi.font(700), at + Vector2(-9, 5), str(asks) if asks < 10 else "9+", HORIZONTAL_ALIGNMENT_CENTER, 18, 13, RCUi.INK)
 
 ## Small ones, all in the same thin line.
 func _icon(tab: String, at: Vector2, color: Color) -> void:
@@ -280,12 +295,16 @@ func _icon(tab: String, at: Vector2, color: Color) -> void:
 			draw_line(at + Vector2(-4, 6), at + Vector2(-4, -8), color, 1.6, true)
 			draw_colored_polygon(PackedVector2Array([at + Vector2(-3, -8), at + Vector2(7, -4.5), at + Vector2(-3, -1)]), color)
 			draw_polyline(PackedVector2Array([at + Vector2(-9, 7), at + Vector2(1, 7), at + Vector2(8, 2.5)]), color, 1.6, true)
-		"settings": # sliders
-			for i in 3:
-				var y := -6.0 + i * 6.0
-				var knob: float = [3.0, -4.0, 1.0][i]
-				draw_line(at + Vector2(-8, y), at + Vector2(8, y), Color(color, color.a * 0.6), 1.4, true)
-				draw_rect(Rect2(at.x + knob - 1.8, at.y + y - 2.8, 3.6, 5.6), color)
+		"friends": # two people, one behind the other
+			for one: Array in [[Vector2(4, -1), 0.6], [Vector2(-3, 0), 1.0]]:
+				var ink := Color(color, color.a * one[1])
+				draw_circle(at + one[0] + Vector2(0, -4), 3.0, ink, true, -1.0, true)
+				draw_arc(at + one[0] + Vector2(0, 7), 5.2, PI, TAU, 14, ink, 1.8, true)
+		"settings": # a gear
+			draw_arc(at, 5.2, 0, TAU, 24, color, 2.4, true)
+			for i in 8:
+				var way := Vector2.UP.rotated(i * TAU / 8.0)
+				draw_line(at + way * 6.0, at + way * 9.0, color, 2.6, true)
 
 ## A strip of light in the housing's bottom edge, shining on what's below.
 func _draw_light() -> void:
@@ -312,12 +331,18 @@ func _draw_purse() -> void:
 
 ## The game's name painted by one end of the rail, and how fast it's running if they want to know.
 func _draw_ends() -> void:
-	for one: Array in [["BAY 13", 26.0, HORIZONTAL_ALIGNMENT_LEFT, Color(0.90, 0.92, 0.93), 17], ["%d FPS" % _fps, 104.0, HORIZONTAL_ALIGNMENT_LEFT, Color(0.70, 0.76, 0.80), 13]]:
+	for one: Array in [["BAY 13", 26.0, HORIZONTAL_ALIGNMENT_LEFT, Color(0.90, 0.92, 0.93), 17], ["%d FPS" % _fps, 184.0, HORIZONTAL_ALIGNMENT_LEFT, Color(0.70, 0.76, 0.80), 13]]:
 		if one[0].ends_with("FPS") and not RCSettings.value("fps"):
 			continue
 		var at := Vector2(one[1], RAIL + 24.0 if purse_fits() else DEEP + 28.0) # under the tabs if there's no room beside them
 		draw_string_outline(_wide_font, at, one[0], one[2], 200, one[4], 5, Color(0, 0, 0, 0.55))
 		draw_string(_wide_font, at, one[0], one[2], 200, one[4], one[3])
+	var box := gear()
+	var ink := Color(0.70, 0.76, 0.80).lerp(Color.WHITE, _warm.settings)
+	var middle := Vector2(box.position.x + 18.0, box.get_center().y + float(_down == "settings"))
+	draw_circle(middle, 13.0, Color(0, 0, 0, 0.35), true, -1.0, true)
+	_icon("settings", middle, ink.lerp(RCUi.CYAN, _warm.settings * 0.7))
+	RCUi.key_cap(self, _keys.get("settings", ""), middle + Vector2(20, 0), Color(ink, 0.75))
 
 func _draw_battle(c: float) -> void:
 	# It comes in after the rest, a little too far, and settles.

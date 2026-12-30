@@ -35,7 +35,7 @@ public static class Pages {
 		header, .row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem } header span, .row .note { flex: 1 }
 		h1 { margin: 0; font-size: 1.6rem; color: #fff } h2 { margin: 2rem 0 .5rem; font-size: 1.2rem; color: #fff } b { color: #fff } a { color: #5adcff } .note { color: #9fb0bd; margin: 0 0 .4rem }
 		.row { padding: .45rem 0 } .row .note { margin: 0; min-width: 9rem } .row + .row { border-top: 1px solid #252e37 }
-		section { margin-bottom: .6rem; padding: .25rem .9rem; background: #141a20; border: 1px solid #35404a } ul { margin: 0 0 .5rem; padding-left: 1.2rem }
+		section { margin-bottom: .6rem; padding: .25rem .9rem; background: #141a20; border: 1px solid #35404a } ul { margin: 0 0 .5rem; padding-left: 1.2rem } blockquote { margin: .2rem 0 .4rem; padding: .2rem .7rem; border-left: 3px solid #35404a; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 16rem; overflow-y: auto }
 		form { display: inline-flex; gap: .3rem } .find { display: flex; margin: .5rem 0; max-width: 34rem } .find input { flex: 1; min-width: 0 }
 		button, select, input { padding: .35rem .7rem; border: 1px solid #35404a; background: #1b232b; color: #d6e0e8; font: inherit } button { cursor: pointer } button:hover { background: #2a3540 } button.bad { background: #7a2620; border-color: #a83a30; color: #fff }
 		</style></head><body><main>{{inside}}</main></body></html>

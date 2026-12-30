@@ -10,7 +10,7 @@ const SLIDE := 0.05 # the same along a slider
 const PUSHED := 0.55 # how far over a stick has to be
 const TURN := 130.0 # degrees a second, round the robot
 const PAN := 1000.0 # pixels a second, over the blueprints
-const PAGES := ["garage", "inventory", "forge", "blueprints"] # as LB and RB go through them
+const PAGES := ["garage", "inventory", "forge", "blueprints", "friends"] # as LB and RB go through them
 const WAYS := { JOY_BUTTON_DPAD_LEFT: Vector2.LEFT, JOY_BUTTON_DPAD_RIGHT: Vector2.RIGHT, JOY_BUTTON_DPAD_UP: Vector2.UP, JOY_BUTTON_DPAD_DOWN: Vector2.DOWN }
 const HIDDEN: Array[Input.CursorShape] = [Input.CURSOR_ARROW, Input.CURSOR_POINTING_HAND, Input.CURSOR_IBEAM]
 
@@ -59,6 +59,8 @@ func _menu() -> String:
 	if _lobby.is_open():
 		return "lobby"
 	if _garage._open:
+		if _garage._page == "friends" and _garage._people.is_reporting():
+			return "complaint"
 		return "sure" if _garage._sure.visible else "accents" if _garage._accents.is_open() else _garage._page
 	if _builder._hud.inventory.is_asking():
 		return "delete"
@@ -69,7 +71,7 @@ func _menu() -> String:
 func _roots() -> Array:
 	match _where.get_slice(" ", 0):
 		"settings": return [_settings._root]
-		"complaint": return [_settings._complaint]
+		"complaint": return [_settings._complaint if _settings.is_open() else _garage._people._complaint]
 		"gate": return [_gate._root]
 		"lobby": return [_lobby._page]
 		"sure": return [_garage._sure]
@@ -140,7 +142,7 @@ func _rect(one: Dictionary) -> Rect2:
 		var tall := RCTopBar.WEDGE if tag == "battle" else RCTopBar.DEEP
 		var place: Vector2 = on._place(tag)
 		var from: float = on._lean(place.x, tall / 2.0)
-		at = Rect2(from, 0.0, on._lean(place.y, tall / 2.0) - from, tall)
+		at = Rect2(from, 0.0, on._lean(place.y, tall / 2.0) - from, tall) if tag != "settings" else on.gear()
 	elif on is RCPartRail:
 		var place: Vector2 = on._place(tag)
 		at = Rect2(0.0, place.x, RCPartRail.WIDE, place.y - place.x)
@@ -180,6 +182,7 @@ func _start() -> Dictionary:
 			"blueprints":
 				who = _garage._blueprints
 				tag = _garage._blueprints._place_of(_garage._blueprints._chosen)
+			"friends": who = _garage._people.first()
 			"forge", "inventory":
 				var shelf := _shelf()
 				var kind: int = _garage._forge._chosen if _where == "forge" else _builder._hud.inventory._held
@@ -292,6 +295,8 @@ func _go_to(one: Dictionary) -> void:
 		if _where == "forge" and not _is_taught():
 			_garage._forge._choose(on.part) # as its keys do
 		_shelf().show_part(on.part)
+	elif _where == "friends":
+		_garage._people.reveal(on)
 	elif on is RCBlueprints:
 		if not _is_taught():
 			on._pick(one.tag)

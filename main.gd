@@ -5,6 +5,8 @@ extends Node3D
 var _asteroids: RCAsteroids
 var _settings := RCSettings.new()
 var _account := RCAccount.new()
+var _friends := RCFriends.new(_account)
+var _chat := RCChat.new(_account, _friends)
 var _fps := RCFpsCounter.new()
 
 func _ready() -> void:
@@ -18,12 +20,17 @@ func _ready() -> void:
 	$WindowGlow.show() # only the reflection probe sees it (layer 11): puts the window's shine on the pad
 	_account.name = "Account"
 	add_child(_account) # before the lobby, which asks it who's signed in
+	_friends.name = "Friends"
+	add_child(_friends)
+	_chat.name = "Chat"
+	add_child(_chat)
 	var lobby := RCLobby.new()
 	lobby.name = "Lobby"
 	add_child(lobby)
 	var garage := RCGarageMenu.new()
 	garage.name = "Garage"
 	add_child(garage)
+	add_child(RCChatBox.new(_chat, _friends)) # it hears the keys before the garage does
 	var report := RCReport.new()
 	report.name = "Report"
 	add_child(report)
@@ -45,6 +52,8 @@ func _ready() -> void:
 		garage.was_added_to()
 		if both:
 			$Builder._hud.say("%s was changed on another computer too, so you've got both" % both))
+	_friends.invited_by.connect(func(named: String) -> void: $Builder._hud.say(RCKeys.fill("%s wants you in their platoon: {friends}" % named)))
+	_friends.asked_by.connect(func(named: String) -> void: $Builder._hud.say("%s wants to be friends" % named))
 	add_child(_fps)
 	add_child(RCPadMenus.new()) # it hears the controller before the menus do
 	add_child(_settings) # last, so it hears the keys first
