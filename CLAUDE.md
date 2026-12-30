@@ -40,7 +40,7 @@ Just finished, and the newest things to break:
   (`build/curtain.gd`).
 - **Levels** (`build/levels.gd`): 100 of them, and each lets a player's robots have more CPU: 600 at level 1, and `RCGrid.MAX_CPU` at 100. All that's kept is how many steps they've climbed (`climbed` in `build/stash.gd`,
   `accounts/Store.cs` and `012_levels.sql`): one for each match seen through, and two for a win up to level 20. The match server goes by it too (`cpu` in `net/teller.gd`). Bots, and designs being read, only go by `MAX_CPU`.
-  Yours, and the CPU the robot that's out has used, are in the top left (`_draw_level` in `build/top_bar.gd`). "+ 20 of everything" in the Forge gives level 100 for testing.
+  Yours, and the CPU the robot that's out has used, are in the top left (`_draw_level` in `build/top_bar.gd`), and `build/level_up.gd` is the LEVEL UP that lands as a match ends, or back in the bay if there wasn't time. "+ 20 of everything" in the Forge gives level 100 for testing, and "Level up" gives one.
 - **Matches by tier**: `net/server.gd` has the queues and says who goes where, and each `net/match.gd` is one match, in a world of its own. Bots are
   most of the server's work, so it times them and has fewer when there are several matches (`_share`). While you aren't playing the game keeps a line
   open (`net/watch.gd`) for the board on the BATTLE screen (`net/queue_board.gd`). `--wait=3` is quicker for testing.
@@ -105,7 +105,7 @@ Just finished, and the newest things to break:
   `user://drawing.cfg`, and it needs a long test before a release. Asking the RenderingServer for anything waits for that thread, so never do it every frame. Only that thread can free what's
   made with a RenderingDevice (`call_on_render_thread`). Pictures of parts wait two frames (`RCInventory.take`). Fonts need `generate_mipmaps`, or letters can go missing. Tools that take pictures start with `--render-thread safe`.
   Other players' robots work out their wheels and legs less often far off or out of view (`follow` in `build/robot.gd`).
-- **Blocks are printed too** (`TREE` in `build/stash.gd`): 15 cores each in tier 1, whatever their shape, and only the pilot seat never runs out. New players own just what `robots/starter.json` is made of, so if that changes, so
+- **Blocks are printed too** (`TREE` in `build/stash.gd`): 15 cores each in tier 1, whatever their shape, and 60, 100, 160 and 240 in the others (`BLOCK_STEPS`, which rods go by too), and only the pilot seat never runs out. New players own just what `robots/starter.json` is made of, so if that changes, so
   must the last number of each in `TREE`. Whoever had robots from when blocks were free was given what those need: `load_it` there, and `accounts/sql/005_blocks.sql`.
 - **Cores** are what parts are printed with. They used to be bolts, and the code, saves and accounts database still call them that: only what players read says cores.
   Their picture is `build/core.png`, made by `tools/make_core.py`. Tech points' are `build/tech_*.png`, one a tier, made by `tools/make_tech_points.py`.
@@ -138,8 +138,8 @@ Just finished, and the newest things to break:
   Docker stops the server, `run.sh` in `docker/Dockerfile` leaves a file it looks for (`BAY13_STOP`), and it ends and pays for every match first.
 - **The website** (`website/`) is plain HTML, CSS and JavaScript, with nothing to build and no libraries. `Website.bat` shows it on this computer. Its 3D is `js/stage.js`, and its parts, robots and numbers come from
   the game: after changing any, run `tools/website_robots.gd`, then `tools/make_website.py` with the file it wrote. The leaderboard, battle log and pilots are the live accounts service's,
-  at `SERVICE` in `js/data.js`. With that empty they're made up, and say so. They read its `/public` pages (`accounts/Public.cs`), which anyone can: names, matches played to the end and the robots
-  used in them (`_ride` in `net/match.gd`, 7 bytes a part), and never Steam IDs. Where a built robot's models go is in `assets/places.json`, which those tools make too. It isn't on the internet yet.
+  at `SERVICE` in `js/data.js`. With that empty they're made up, and say so. They read its `/public` pages (`accounts/Public.cs`), which anyone can: names, matches played to the end, what those paid
+  (`013_wages.sql`), which blueprints people have, and the robots used in them (`_ride` in `net/match.gd`, 7 bytes a part), and never Steam IDs. With `Development server.bat` running, `Website.bat` shows that one's matches instead. Where a built robot's models go is in `assets/places.json`, which those tools make too. It isn't on the internet yet.
 
 ## What's next
 

@@ -1,13 +1,16 @@
 // Where the leaderboard, battle log and pilots get what they show: the accounts service's /public pages (accounts/Public.cs).
 // SERVICE is its address, as ACCOUNTS in build/player.gd is. With "" it's all made up here instead, and every page that uses it says so.
 const SERVICE = "https://bay13-accounts.sconch.cc";
-export const isSample = !SERVICE;
-export const warning = isSample ? `<div class="sample"><b>SAMPLE DATA</b><span>Nobody here is real, and none of these matches happened. They show what this page will look like once real ones are kept.</span></div>` : "";
+// Shown on this computer (Website.bat) with Development server.bat running, it's that one's matches instead.
+const OWN = "http://localhost:8480", isOwn = ["localhost", "127.0.0.1"].includes(location.hostname) && await fetch(`${OWN}/public/battles`, { signal: AbortSignal.timeout(2000) }).then(got => got.ok, () => false);
+export const isSample = !SERVICE && !isOwn;
+export const warning = isSample ? `<div class="sample"><b>SAMPLE DATA</b><span>Nobody here is real, and none of these matches happened. They show what this page will look like once real ones are kept.</span></div>` : isOwn ? `<div class="sample"><b>YOUR SERVER</b><span>These are from the development server on this computer, not the live one.</span></div>` : "";
 
 const NAMES = ["Rivet", "Sprocket", "Gasket", "Dynamo", "Flange", "Camshaft", "Piston", "Grommet", "Ratchet", "Spanner", "Solder", "Toggle", "Washer", "Bearing", "Crankcase", "Magneto", "Shim", "Cotter", "Bodkin", "Tappet"];
 const RIDES = ["starter", "t1_smg_hover", "t1_plasma_cruiser", "t1_plasma_hover", "rail_wheels_t2", "smg_legs_t3", "healer_hover_t3", "tesla_hover_t4", "plasma_legs_t5", "rail_wheels_t5"];
 
-/** A battle: { id, at, tier, mode, seconds, score: [ours, theirs], fighters: [{ pilot, name, bot, team, kills, deaths, damage, healing, left, stayed }] }. left is
+/** A battle: { id, at, tier, mode, seconds, score: [ours, theirs], fighters: [{ pilot, name, bot, team, kills, deaths, damage, healing, left, stayed, cores, points }] }. Cores and points (tech points, of the match's tier)
+ *  are what they were paid, or null if it isn't known. left is
  *  how much of their robot was left when it was destroyed, on average, from 0 to 1, or null if it never was. */
 function samples() {
 	let seed = 13; const r = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -25,7 +28,7 @@ function samples() {
 let made;
 const sample = () => made ??= samples();
 const ask = async what => {
-	const got = await fetch(`${SERVICE}/public/${what}`, { signal: AbortSignal.timeout(10000) });
+	const got = await fetch(`${isOwn ? OWN : SERVICE}/public/${what}`, { signal: AbortSignal.timeout(10000) });
 	if (got.status == 404) return null;
 	if (!got.ok) throw new Error(`${what}: ${got.status}`);
 	return got.json();
@@ -48,6 +51,8 @@ export const pilots = async () => isSample ? sample().pilots.map(tally).filter(p
 export const pilot = async id => isSample ? sample().pilots.filter(p => p.id == id).map(tally)[0] : ask(`pilots/${+id || 0}`);
 /** The robots somebody's used lately, the latest first: { parts, tier, matches, last }, or { robot } for a sample. */
 export const rides = async p => isSample ? [{ robot: p.robot }] : ask(`pilots/${p.id}/robots`);
+/** Every blueprint, as { kind, state }, where state is "known", "next" if it could be unlocked now, or "shut". Null if the service is too old to say. */
+export const tree = async p => isSample ? null : ask(`pilots/${p.id}/tree`).catch(() => null); // which is an error, not a 404, from another site
 /** Shows a page's battles or pilots, or says that they can't be had. */
 export const showing = async (where, show) => {
 	try { await show(); } catch (why) { console.error(why); where.innerHTML = `<h2>Can't get the matches</h2><p class="lead">The server they're kept on isn't answering. The game may still be fine: try this page again in a few minutes.</p>`; }

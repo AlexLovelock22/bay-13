@@ -26,6 +26,9 @@ const TREE := {
 ## each tier (RCPay.TECH_GROWS), so a part's a long way off for someone in the tier below it, and half as far once they're in its own.
 const TECH_STEPS: Array[float] = [0.0, 3.0, 8.0, 24.0, 80.0]
 const BOLT_STEPS: Array[float] = [1.0, 1.5, 2.5, 4.0, 6.0]
+## Blocks and rods go up by more, as a robot's mostly those and they'd be next to nothing otherwise: a good match pays about 460, which is 7 tier 2 cubes.
+const BLOCK_STEPS: Array[float] = [1.0, 4.0, 20.0 / 3.0, 32.0 / 3.0, 16.0]
+const RODS: Array[int] = [Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW]
 const FIRST := { Part.CUBE: 8, Part.WEDGE: 4, Part.CORNER: 4, Part.INNER_CORNER: 4, Part.WHEEL: 12, Part.HOVER: 14, Part.LASER: 14 }
 const BLOCKS: Array[int] = [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER]
 const BACK := 0.5 # how much of what a part cost comes back for scrapping it
@@ -77,7 +80,9 @@ static func can_pay(kind: int) -> bool:
 	return points(RCTiers.tier_of(kind)) >= split(kind)[1]
 
 static func bolt_cost(kind: int) -> int:
-	return RCTiers.own(kind, "bolts", roundi(TREE[RCTiers.part_of(kind)][2] * BOLT_STEPS[RCTiers.tier_of(kind) - 1]))
+	var part := RCTiers.part_of(kind)
+	var steps := BLOCK_STEPS if part in BLOCKS or part in RODS else BOLT_STEPS
+	return RCTiers.own(kind, "bolts", roundi(TREE[part][2] * steps[RCTiers.tier_of(kind) - 1]))
 
 ## Only the pilot seat: there's no end to those.
 static func is_endless(kind: int) -> bool:

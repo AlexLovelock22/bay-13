@@ -777,13 +777,11 @@ func _step(by: int) -> void:
 	var to := clampi(robots.find(RCGarage.current()) + by, 0, robots.size() - 1)
 	_pick(robots[to])
 
-# Says so when they've gone up.
+# How much CPU they can have goes by it. build/level_up.gd says when they've gone up.
 func _look_at_level() -> void:
 	var now := RCLevels.level()
 	if now == _level and _leveller == RCPlayer.id():
 		return
-	if _level and now > _level and _leveller == RCPlayer.id():
-		_builder._hud.say("LEVEL %d: robots of up to %d CPU" % [now, RCLevels.cpu(now)])
 	_level = now
 	_leveller = RCPlayer.id()
 	_tell()

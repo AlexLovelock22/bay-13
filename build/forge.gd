@@ -175,6 +175,10 @@ static func make_test_row(page: Control, row: HBoxContainer, over: Callable) -> 
 	var buttons := [["+ Points and cores", RCStash.give.bind(PackedInt32Array([50, 50, 50, 50, 50]), 5000)], ["Start over", over]]
 	if OS.is_debug_build(): # not in the game that people have
 		buttons.insert(1, ["+ 20 of everything", RCStash.stock_up.bind(20)])
+		buttons.insert(2, ["Level up", func() -> void: # as many matches as it takes
+			var at := RCLevels.at(RCStash.climbed)
+			for i in RCLevels.takes(at.x) - at.y:
+				RCStash.give(PackedInt32Array([0, 0, 0, 0, 0]), 0, true)])
 	for one: Array in buttons:
 		var button := RCSettings._button(row, one[0], one[1])
 		button.custom_minimum_size = Vector2(120, 28)

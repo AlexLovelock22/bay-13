@@ -208,6 +208,7 @@ public static class App {
 		shown.MapGet("/pilots", (Public all) => all.Pilots());
 		shown.MapGet("/pilots/{id:long:min(1)}", async (long id, Public all) => (await all.Pilots(id)).FirstOrDefault() is Public.Pilot one ? Results.Ok(one) : Results.NotFound());
 		shown.MapGet("/pilots/{id:long:min(1)}/robots", (long id, Public all) => all.Rides(id));
+		shown.MapGet("/pilots/{id:long:min(1)}/tree", async (long id, Public all) => (await all.Pilots(id)).Count > 0 ? Results.Ok(await all.Tree(id)) : Results.NotFound());
 	}
 
 	/// Everyone's matches, for whoever runs it. Browsers ask for the password themselves, and any name will do.

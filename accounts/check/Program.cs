@@ -590,7 +590,7 @@ async Task Everything(Settings settings, PretendSteam steam, Store store) {
 	var number = Guid.NewGuid();
 	var ride = new byte[7 * 1600]; // the biggest there can be
 	new Random(13).NextBytes(ride);
-	object Fighter(long account, string named, int team, int kills, bool stayed, int[] died) => new { account, named, team, tier = 1, seconds = 300, kills, deaths = died.Length, damage = 4321, healed = 0, worth = 2.5, stayed, died_at = died, killed_at = new[] { 80 }, robot = account == 0 ? null : ride };
+	object Fighter(long account, string named, int team, int kills, bool stayed, int[] died) => new { account, named, team, tier = 1, seconds = 300, kills, deaths = died.Length, damage = 4321, healed = 0, worth = 2.5, stayed, died_at = died, killed_at = new[] { 80 }, robot = account == 0 ? null : ride, bolts = 321, points = 6 };
 	Task<HttpResponseMessage> Fought(Guid request, HttpClient? by = null, int[]? score = null) => (by ?? telling).PostAsJsonAsync("/match/battle", new { request, ended = DateTimeOffset.UtcNow.ToUnixTimeSeconds(), tier = 1, mode = "deathmatch", seconds = 300, finished = true,
 		score = score ?? [15, 9], who = new[] { Fighter(id2, "ignored", 0, 7, true, [90, 70]), Fighter(999_999, "gone", 1, 1, false, []), Fighter(0, "Bot <1>", 1, 3, true, [20]) } });
 	Is("only the match server can tell of one", (await Fought(number, looking)).StatusCode == HttpStatusCode.Unauthorized);
@@ -608,7 +608,7 @@ async Task Everything(Settings settings, PretendSteam steam, Store store) {
 	Is("with who was in them", newest.GetProperty("score")[0].GetInt32() == 15 && fighters.Length == 3 && fighters[0].GetProperty("pilot").GetInt64() == id2 && fighters[0].GetProperty("name").GetString() != "ignored"
 		&& Math.Abs(fighters[0].GetProperty("left").GetDouble() - 0.8) < 0.001 && fighters.Any(one => one.GetProperty("name").GetString() == "Someone who has left" && one.GetProperty("pilot").ValueKind == JsonValueKind.Null)
 		&& fighters.Single(one => one.GetProperty("bot").GetBoolean()).GetProperty("pilot").ValueKind == JsonValueKind.Null);
-	Is("and nothing else about them", fighters[0].EnumerateObject().Select(one => one.Name).Order().SequenceEqual(new[] { "bot", "damage", "deaths", "healing", "kills", "left", "name", "pilot", "stayed", "team" }));
+	Is("and nothing else about them", fighters[0].EnumerateObject().Select(one => one.Name).Order().SequenceEqual(new[] { "bot", "cores", "damage", "deaths", "healing", "kills", "left", "name", "pilot", "points", "stayed", "team" }));
 	var numbered = newest.GetProperty("id").GetInt64();
 	async Task<int> Found(string asked) => (await anyone.GetFromJsonAsync<JsonElement>("/public/battles?" + asked)).GetArrayLength();
 	Is("by tier, by player and by age", await Found("tier=1") == 1 && await Found("tier=2") == 0 && await Found($"pilot={id2}") == 1 && await Found("pilot=999999") == 0 && await Found($"before={numbered}") == 0);
@@ -616,6 +616,12 @@ async Task Everything(Settings settings, PretendSteam steam, Store store) {
 	var pilot = await anyone.GetFromJsonAsync<JsonElement>($"/public/pilots/{id2}");
 	Is("and how somebody's done", pilot.GetProperty("wins").GetInt64() == 1 && pilot.GetProperty("matches").GetInt64() == 1 && pilot.GetProperty("kills").GetInt64() == 7 && pilot.GetProperty("deaths").GetInt64() == 2
 		&& pilot.GetProperty("damage").GetInt64() == 4321 && (await anyone.GetFromJsonAsync<JsonElement>("/public/pilots")).GetArrayLength() == 1 && (await anyone.GetAsync("/public/pilots/999999")).StatusCode == HttpStatusCode.NotFound);
+	Is("and what they were paid, but not bots", fighters[0].GetProperty("cores").GetInt64() == 321 && fighters[0].GetProperty("points").GetInt32() == 6 && pilot.GetProperty("cores").GetInt64() == 321 && pilot.GetProperty("points")[0].GetInt64() == 6
+		&& fighters.Single(one => one.GetProperty("bot").GetBoolean()).GetProperty("cores").ValueKind == JsonValueKind.Null);
+	var overview = await looking.GetStringAsync($"/battles?player={id2}");
+	Is("their own page says so too, with their tech tree", overview.Contains("+321 cores, +6 T1 TP") && overview.Contains("Tech tree") && overview.Contains("Unlocked") && (await looking.GetStringAsync("/battles?player=999999")).Contains("no such player"));
+	var tree = (await anyone.GetFromJsonAsync<JsonElement>($"/public/pilots/{id2}/tree")).EnumerateArray().ToDictionary(one => one.GetProperty("kind").GetInt32(), one => one.GetProperty("state").GetString());
+	Is("and any website can read the tree", tree[1] == "known" && tree.Values.Contains("next") && tree.Values.Contains("shut") && !tree.ContainsKey(0) && (await anyone.GetAsync("/public/pilots/999999/tree")).StatusCode == HttpStatusCode.NotFound);
 	var rides = await anyone.GetFromJsonAsync<JsonElement>($"/public/pilots/{id2}/robots");
 	Is("and what in", rides.GetArrayLength() == 1 && rides[0].GetProperty("parts").GetBytesFromBase64().SequenceEqual(ride) && rides[0].GetProperty("matches").GetInt64() == 1);
 	Is("a full match of the biggest robots fits", (await telling.PostAsJsonAsync("/match/battle", new { request = Guid.NewGuid(), ended = 1, tier = 5, mode = "deathmatch", seconds = 1, finished = false, score = new[] { 0, 0 },

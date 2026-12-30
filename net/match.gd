@@ -534,7 +534,8 @@ func _row(player: Player, stayed: bool) -> Dictionary:
 	_count_healing(player)
 	return { account = player.account, named = player.named, team = player.entry.team, tier = player.tier, seconds = roundi(player.played), kills = player.kills, deaths = player.deaths,
 		damage = roundi(player.harm), healed = roundi(player.healed), worth = snappedf(player.work, 0.01), stayed = stayed, died_at = player.died_at.duplicate(), killed_at = player.killed_at.duplicate(),
-		robot = _ride(player.design) if player.person else null }
+		robot = _ride(player.design) if player.person else null,
+		bolts = RCPay.bolts(player.pay) if player.settled and player.pay else null, points = player.pay[RCPay.POINTS] if player.settled and player.pay else null }
 
 # A robot as the website gets it, 7 bytes a part: where it is, its kind (two of them), its colour and which way round it is. website/js/stage.js reads it.
 static func _ride(design: PackedInt32Array) -> String:
