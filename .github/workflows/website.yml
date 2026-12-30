@@ -1,0 +1,39 @@
+# Publishes the website (website/) on GitHub Pages whenever it changes on main. It's plain files, so there's nothing to build.
+# In the repository's Settings, Pages, the source has to be "GitHub Actions". That's where its own address goes too.
+name: Website
+on:
+  push:
+    branches: [main]
+    paths: ["website/**", .github/workflows/website.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: website
+
+jobs:
+  website:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      # All of it, without the big files. Only the website's folder would leave git lfs asking for every other file one by one
+      - uses: actions/checkout@v7
+
+      - name: Its pictures
+        run: |
+          git lfs pull --include="website/**"
+          if grep -rlI "^version https://git-lfs" website; then echo "::error::Those are still stand-ins for the real files"; exit 1; fi
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: website
+
+      - id: publish
+        uses: actions/deploy-pages@v5
