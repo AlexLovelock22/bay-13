@@ -17,6 +17,7 @@
   <Config Name="Wait" Target="BAY13_WAIT" Default="30" Mode="" Description="Seconds the first in a tier's queue waits for others before a match starts" Type="Variable" Display="always" Required="false" Mask="false">30</Config>
   <Config Name="Players" Target="BAY13_PLAYERS" Default="12" Mode="" Description="The most people in each match: 12 at most" Type="Variable" Display="always" Required="false" Mask="false">12</Config>
   <Config Name="Minutes" Target="BAY13_MINUTES" Default="15" Mode="" Description="Or by being ahead after this long" Type="Variable" Display="always" Required="false" Mask="false">15</Config>
+  <Config Name="Restart time" Target="BAY13_RESTART" Default="" Mode="" Description="Optional: when its automatic updates are, such as 04:00, in UTC. Players are warned from 15 minutes before, and their matches end then and are paid for" Type="Variable" Display="always" Required="false" Mask="false"/>
   <Config Name="Accounts" Target="BAY13_ACCOUNTS" Default="" Mode="" Description="The https:// address of Bay13-Accounts. Then only people signed in with Steam can play. Blank: anyone can" Type="Variable" Display="always" Required="false" Mask="false"/>
   <Config Name="Accounts key" Target="BAY13_MATCH_KEY" Default="" Mode="" Description="The same one as Bay13-Accounts has" Type="Variable" Display="always" Required="false" Mask="true"/>
 </Container>

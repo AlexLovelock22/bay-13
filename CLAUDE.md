@@ -111,6 +111,12 @@ Just finished, and the newest things to break:
 - **Accounts** (`accounts/`, in C#): signing in with Steam, and what players have, in PostgreSQL. The game (`build/account.gd`) signs in and keeps robots there as well as on the player's computer, and always goes by the copy on the computer. Unlocking, printing and salvaging happen at once in `build/stash.gd`, which queues them (`pending`) for the server: it has the last word, and what it refuses is undone. The match server asks it who's joining and what they own, and has it pay them (`net/teller.gd`): on a server that knows where it is, nobody plays without signing in. Without one, anyone can, unchecked, and the game banks the pay itself (`_bank` in `net/client.gd`). `tools/check_server.gd` signs in with `--accounts=http://localhost:8480 --stock`. Signed out, there's nobody (`RCPlayer.is_nobody`): nothing's read or saved, the pad's empty, and `build/gate.gd` is all there is. New accounts start afresh: what was on a computer before accounts stays there, unused. Where it is comes from `accounts` in `server.cfg`, or `ACCOUNTS` in `build/player.gd` for the live one, so released games need signing in to from v15.1. A copy of the project for testing with a `server.cfg` in it needs signing in to as well: leave that out.
   Every match is kept there too (`fought` in `net/match.gd`, `accounts/Battles.cs`), bots included, and `/battles` on the service shows them all. Only servers that know where the accounts are tell it.
   `Development server.bat` runs everything on this computer. The live server is Sconch's, and only gets what's released.
+- **Losing the line** (`lose`, `come_back` and `give_up` in `net/match.gd`): somebody signed in has their place kept for `HELD` seconds, with a bot driving. Nothing it does counts for them. `_people()` is who
+  can be told things, and `_persons()` everyone whose place it is, there or not. The game remembers where it was in `net/way_back.gd`, and the lobby asks (`_ask_back`). Leaving on purpose (`your_seat`) keeps nothing.
+- **Staff** (`accounts/Staff.cs`): `/staff` on the accounts service has reports, who's on, kicks, bans and restart warnings. Its owner is `BAY13_OWNER`, a Steam ID, and says who else is staff; on the development
+  server it's test player 1. Players report from the settings during a match (`net/complaint.gd`). The match server asks what to do every 8 seconds (`look_out` in `net/teller.gd`).
+- **Restarts** (`net/server.gd`): players are warned 15, 5 and 1 minutes before one that's set on the staff page, or daily by `BAY13_RESTART`, and matches end then, paid for. That doesn't restart anything itself. When
+  Docker stops the server, `run.sh` in `docker/Dockerfile` leaves a file it looks for (`BAY13_STOP`), and it ends and pays for every match first.
 - **The website** (`website/`) is plain HTML, CSS and JavaScript, with nothing to build and no libraries. `Website.bat` shows it on this computer. Its 3D is `js/stage.js`, and its parts, robots and numbers come from
   the game: after changing any, run `tools/website_robots.gd`, then `tools/make_website.py` with the file it wrote. The leaderboard, battle log and pilots are the live accounts service's,
   at `SERVICE` in `js/data.js`. With that empty they're made up, and say so. They read its `/public` pages (`accounts/Public.cs`), which anyone can: names, matches played to the end and the robots
@@ -126,11 +132,11 @@ Agreed, but not started. Ask before starting one:
    (`MAX_CPU` in `build/rc_grid.gd` is the same for everyone now). There are to be 100: one or two
    a match up to 20, then 2 matches each, 3 from level 30, 4 from 40 and so on. What CPU each gives isn't decided. Then balance in tiers 2 to 5: nobody's played much with T4 and T5 thrusters, teslas and
    rails since tiers came in, and they're a good deal stronger. Gun fights (`tools/gun_fights.py`) from before 29 December 2026 had shots going through robots, so run them again, and `tools/balance.gd`.
-2. Getting back into a match, telling everyone when the server's about to restart, and kick, ban and report.
+2. Done, in v16: getting back into a match, restart warnings, and kick, ban and report.
 3. The tutorial going on into a first fight, and explaining tiers, robo ranking, cores and tech points.
 4. Music. 5. Parties. 6. Daily and weekly challenges. 7. Battle Arena: polish, bots that take ground, its scores and pay, and the towers' models. 8. Maybe more to build with.
 
-The live accounts service is being set up on Sconch's server (`docker/NEW_DOCKERS.md`). Till it's up nobody can sign in to a released game. It has no backups yet: it needs them before real players.
+The live accounts service is on Sconch's server (`docker/NEW_DOCKERS.md`). Make sure it's backed up before there are real players.
 
 More speed, if it's wanted: fights are held back by the processor, by aiming guns (`act` in `build/arena.gd`, about 0.4 ms a frame in a 10 v 10), then robots' small parts, the tags
 over them and far mountains (1.3 million triangles, about 0.2 ms). Measure again first. Texture sizes: talk about it before doing any.

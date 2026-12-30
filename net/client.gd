@@ -6,6 +6,8 @@ extends Node
 const PATIENCE := 12.0 # seconds before giving up on getting in
 const TRY_AGAIN := 1.5
 const BLAME := 0.15 # seconds to wait before saying who hurt you: others are shown a little in the past, so their shots land here late
+const WARN := 15.0 # seconds you're told about a restart for
+const GOODBYE := 0.3 # seconds the line's kept open after saying you're leaving
 const SILENCE := 5.0 # seconds without a word before the server's taken to be gone
 
 signal begun ## You're in: team, place and design are set.
@@ -18,6 +20,7 @@ signal tower_dealt(tower: RCCells, amount: float, where: Vector3) ## The same fo
 signal round_begun
 signal round_over
 signal banked ## The server's put some pay into your account.
+signal warned ## The server's said when it's restarting: see notice().
 signal ended(why: String) ## It couldn't get in, or it's over. Why is empty if you left yourself.
 
 var named := ""
@@ -46,6 +49,10 @@ var _unpaid := false # it isn't in your stash yet
 var pass_ := "" ## Shows the server whose account you're playing as. "" if you aren't signed in.
 var accounted := false ## It knows, and what you earn goes into that by itself.
 var payless := false ## You're signed in, but this server doesn't know about accounts, so nothing's earned.
+var met := {} ## number -> { named, team } of everyone you've played with who isn't a bot, even if they've left.
+var reported := {} ## Those you've told the staff about.
+var restart_in := INF ## Seconds until the server restarts, if it's going to.
+var _warned := 0.0 # seconds left of saying so
 var stopped := false # it's all you'll get this round: a bot's had your robot for some of it
 var spotted := {} # enemy's number -> seconds left of seeing them through walls
 var _number := -1
@@ -53,7 +60,10 @@ var _whole_round := 0.0 # seconds in this one, if you were here when it began
 var _hurts: Array[Array] = [] # [when, how much] each, until it's known who did it
 var _strikes: Array[Array] = [] # [when, whose shot] each, those that landed on you
 var _link := RCLink.new()
+var returning := false ## You only want to get back into the match you lost the line to.
 var _peer: ENetMultiplayerPeer
+var _where := "" # as it was given
+var _until_kept := 0.0 # seconds until RCWayBack's told again
 var _address := ""
 var _port := RCLink.PORT
 var _waited := 0.0
@@ -72,12 +82,15 @@ var _reloads := 0
 func go(address: String, as_name: String, robot: RCDesign) -> void:
 	named = as_name
 	design = robot
+	_where = address
 	_address = address.strip_edges()
 	if _address.count(":") == 1:
 		_port = int(_address.get_slice(":", 1))
 		_address = _address.get_slice(":", 0)
 	get_tree().root.add_child(_link)
-	_link.refused.connect(leave, CONNECT_DEFERRED)
+	_link.refused.connect(func(why: String) -> void:
+		RCWayBack.drop()
+		leave(why), CONNECT_DEFERRED)
 	_link.player_joined.connect(_on_joined)
 	_link.player_left.connect(_on_left)
 	_link.states_heard.connect(_on_states)
@@ -110,11 +123,15 @@ func go(address: String, as_name: String, robot: RCDesign) -> void:
 		_waited = 0.0
 		queued.emit(position))
 	_link.news_heard.connect(news_heard.emit)
+	_link.restart_told.connect(func(seconds: float) -> void:
+		restart_in = seconds if seconds >= 0.0 else INF
+		_warned = WARN
+		warned.emit())
 	_link.shoved.connect(func(impulse: Vector3, offset: Vector3) -> void:
 		if mine and mine.robot:
 			mine.robot.body.apply_impulse(impulse, offset))
 	multiplayer.connected_to_server.connect(_on_connected)
-	multiplayer.server_disconnected.connect(leave.bind("Lost the server."), CONNECT_DEFERRED)
+	multiplayer.server_disconnected.connect(_lose, CONNECT_DEFERRED)
 	_try()
 
 func _try() -> void:
@@ -127,6 +144,10 @@ func _try() -> void:
 		return
 	multiplayer.multiplayer_peer = _peer
 
+## Whether the server's on this computer.
+func is_near() -> bool:
+	return _address in ["127.0.0.1", "localhost"]
+
 func _connected() -> bool:
 	return _peer and _peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
 
@@ -138,6 +159,8 @@ func come_in() -> void:
 	if pass_:
 		_link.your_pass.rpc_id(1, pass_)
 		pass_ = ""
+	if returning:
+		_link.your_seat.rpc_id(1, true)
 	_link.say_hello.rpc_id(1, RCLink.VERSION, named, RCLink.pack(design))
 
 func _process(delta: float) -> void:
@@ -146,6 +169,8 @@ func _process(delta: float) -> void:
 		if mine and mine.robot:
 			hurt.emit(blow[1], _who_hurt_you())
 	left = maxf(left - delta, 0.0)
+	restart_in = maxf(restart_in - delta, 0.0)
+	_warned -= delta
 	for number: int in spotted.keys():
 		spotted[number] -= delta
 		if spotted[number] <= 0.0:
@@ -153,7 +178,15 @@ func _process(delta: float) -> void:
 	if inside:
 		_quiet += minf(delta, 0.1) # however long this computer stalls, that's not the server's doing
 		if _quiet > SILENCE:
-			leave("Lost the server.")
+			_lose()
+			return
+		_until_kept -= delta
+		if _until_kept <= 0.0 and accounted:
+			_until_kept = RCWayBack.EVERY
+			if over:
+				RCWayBack.drop()
+			else:
+				RCWayBack.keep(_where)
 	if inside or _over or waiting or not _address: # it hasn't been told where to go yet
 		return
 	_waited += delta
@@ -163,9 +196,28 @@ func _process(delta: float) -> void:
 	elif _tried > TRY_AGAIN and not _connected(): # it may still be starting
 		_try()
 
+# Not your doing, so there may be a way back.
+func _lose() -> void:
+	if _over:
+		return
+	if inside and accounted and not over:
+		RCWayBack.keep(_where)
+	_finish("The server's restarting. Try again in a few minutes." if restart_in <= 0.0 else "Lost the server.")
+
 func leave(why := "") -> void:
 	if _over:
 		return
+	if inside:
+		RCWayBack.drop()
+		if _connected():
+			_link.your_seat.rpc_id(1, false)
+			_peer.host.flush()
+			var line := _peer # hanging up in the same breath, it wouldn't be heard
+			get_tree().create_timer(GOODBYE).timeout.connect(func() -> void: line.close())
+			_peer = null
+	_finish(why)
+
+func _finish(why: String) -> void:
 	_over = true
 	inside = false
 	_bank()
@@ -210,6 +262,22 @@ func _bank() -> void:
 	if not accounted and (bolts or pay[RCPay.POINTS]):
 		RCStash.give(RCPay.tech(pay), bolts)
 
+## What to say about the server restarting, or "". It's said for a while each time it's told, and all through the last minute.
+func notice() -> String:
+	if restart_in > 60.0 and _warned <= 0.0 or over:
+		return ""
+	if restart_in == INF:
+		return "The server isn't restarting after all"
+	if restart_in <= 0.0:
+		return "The server's restarting now"
+	var time := "%d minutes" % ceili(restart_in / 60.0) if restart_in > 90.0 else "%d seconds" % ceili(restart_in)
+	return "The server restarts in %s. Matches end then, and you're paid for this one" % time
+
+func report(number: int, reason: int) -> void:
+	reported[number] = true
+	if _connected():
+		_link.your_word.rpc_id(1, number, reason)
+
 func robots() -> int:
 	return _others.size() + 1
 
@@ -218,7 +286,7 @@ func ping() -> int:
 
 # --- Who's here ---
 
-func _on_joined(number: int, as_name: String, their_team: int, their_place: Transform3D, numbers: PackedInt32Array, yours: bool) -> void:
+func _on_joined(number: int, as_name: String, their_team: int, their_place: Transform3D, numbers: PackedInt32Array, yours: bool, person: bool) -> void:
 	var robot := RCLink.unpack(numbers)
 	if not robot:
 		return
@@ -231,6 +299,10 @@ func _on_joined(number: int, as_name: String, their_team: int, their_place: Tran
 		inside = true
 		begun.emit()
 		return
+	met.erase(number)
+	reported.erase(number) # it may have been somebody else's
+	if person:
+		met[number] = { named = as_name, team = their_team }
 	var other := { "named": as_name, "team": their_team, "place": their_place, "design": robot }
 	_others[number] = other
 	if arena:

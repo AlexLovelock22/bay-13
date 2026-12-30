@@ -34,7 +34,7 @@ public static class App {
 		});
 		builder.Services.ConfigureHttpJsonOptions(json => json.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower);
 		var rules = new Rules();
-		builder.Services.AddSingleton(settings).AddSingleton(rules).AddSingleton(NpgsqlDataSource.Create(settings.Database)).AddSingleton<Store>().AddSingleton<Garage>().AddSingleton<Battles>().AddSingleton<Public>();
+		builder.Services.AddSingleton(settings).AddSingleton(rules).AddSingleton(NpgsqlDataSource.Create(settings.Database)).AddSingleton<Store>().AddSingleton<Garage>().AddSingleton<Battles>().AddSingleton<Public>().AddSingleton<Staff>();
 		builder.Services.AddOutputCache();
 		builder.Services.AddSingleton(new Steam(new HttpClient(steam ?? new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(10) }));
 		builder.Services.AddRateLimiter(limits => {
@@ -70,6 +70,7 @@ public static class App {
 		Showing(app);
 		if (settings.MatchKey != "") Matches(app, settings);
 		if (settings.PageKey != "" || settings.Pretend) Looking(app, settings);
+		if (settings.Owner != "" || settings.Pretend) app.Services.GetRequiredService<Staff>().Map(app);
 		return app;
 	}
 
@@ -166,9 +167,15 @@ public static class App {
 	static void Matches(WebApplication app, Settings settings) {
 		var match = app.MapGroup("/match").AddEndpointFilter(async (asked, next) =>
 			IsMatches(asked.HttpContext, settings) ? await next(asked) : Results.Json(new { error = "That's only for the match server" }, statusCode: 401));
-		match.MapPost("/enter", async (Entering asked, Store store) =>
-			await store.Enter(asked.Pass ?? "") is Stash who ? Results.Ok(who) : Results.Json(new { error = "That pass has been used, or it's too old" }, statusCode: 410));
+		match.MapPost("/enter", async (Entering asked, Store store, Staff staff) =>
+			await store.Enter(asked.Pass ?? "") is not Stash who ? Results.Json(new { error = "That pass has been used, or it's too old" }, statusCode: 410)
+				: await staff.Bars(who.Id) is string why ? Results.Json(new { error = why }, statusCode: 403) : Results.Ok(who));
 		match.MapPost("/look", (Looking asked, Store store) => store.Look(asked.Account));
+		match.MapPost("/orders", (Checking asked, Staff staff) => staff.Orders(asked));
+		match.MapPost("/report", async (Reporting asked, Staff staff) => {
+			await staff.Report(asked);
+			return Results.NoContent();
+		});
 		match.MapPost("/pay", async (Paying asked, Store store) => {
 			await store.Give(asked.Account, Numbered(asked.Request), asked.Points, asked.Bolts, "pay");
 			return Results.NoContent();

@@ -99,6 +99,8 @@ var _panel := RCPlate.new()
 var _about := RCInventory._text(16, RCInventory.QUIET)
 var _fps := RCInventory._text(18, RCInventory.ACCENT)
 var _keys := RCKeysMenu.new()
+var _complaint := RCComplaint.new()
+var _report: Button
 var _buttons := {} # key -> its buttons, in order
 var _preset_buttons := {}
 var _sliders := {} # key -> its slider and the label that says what it's at
@@ -250,6 +252,7 @@ func open() -> void:
 	if _account_shown:
 		_account_shown.call()
 	_mark()
+	_report.visible = has_node("../Drive") and RCComplaint.can($"../Drive".client)
 	_show_tab(_tab)
 	$"../Camera".held = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -260,6 +263,7 @@ func close() -> void:
 	_save() # in case a slider's still being dragged
 	_root.hide()
 	_keys.hide()
+	_complaint.hide()
 	RCSound.menu("close")
 	$"../Camera".held = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -303,7 +307,9 @@ func _input(event: InputEvent) -> void:
 	if not key and not pad: # build/pad_menus.gd has the rest of the controller's
 		return
 	if pad or key.pressed and not key.echo and key.keycode == KEY_ESCAPE:
-		if is_open():
+		if is_open() and _complaint.visible:
+			_complaint.hide()
+		elif is_open():
 			close()
 		elif has_node("../Builder") and ($"../Builder"._hud.inventory.is_open() or $"../Builder"._hud.accents.is_open()):
 			return # closes that instead
@@ -372,11 +378,17 @@ func _build() -> void:
 		button.custom_minimum_size.x = 184
 		_paint(button, false)
 	back = bottom.get_child(-1)
-	bottom.get_child(0).mouse_entered.connect(func() -> void: _about.text = "Shows you round the garage again: unlocking parts, printing them, and getting in and out of build mode.")
-	bottom.get_child(1).mouse_entered.connect(func() -> void: _about.text = reports)
+	_report = _button(bottom, "Report a player", func() -> void: _complaint.open($"../Drive".client))
+	_report.custom_minimum_size.x = 184
+	bottom.move_child(_report, 0)
+	RCConfirm.redden(_report, 0.4)
+	_report.mouse_entered.connect(func() -> void: _about.text = "Tells the game's staff about somebody you've met in this match, so they can have a look.")
+	bottom.get_child(1).mouse_entered.connect(func() -> void: _about.text = "Shows you round the garage again: unlocking parts, printing them, and getting in and out of build mode.")
+	bottom.get_child(2).mouse_entered.connect(func() -> void: _about.text = reports)
 	_root.add_child(_keys)
 	_keys.left.connect(close)
 	_root.add_child(_tabs) # over the pages
+	_root.add_child(_complaint)
 	_panel.resized.connect(_centre)
 	_tabs.resized.connect(_centre)
 	get_viewport().size_changed.connect(_centre)

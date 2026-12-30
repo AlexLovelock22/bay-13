@@ -25,6 +25,10 @@ const SHY := 5.0 # seconds someone can be connected without saying who they are
 const SHORT := 4 # fewer in a queue than this, and it goes in with the next tier's if it can
 const AGAIN := 1.0 # seconds someone in the queue has to wait before they can say they've changed their robot
 const NEWS_EVERY := 1.0 # seconds
+const WARNED: Array[int] = [1, 5, 15] # minutes before it restarts that everyone's told
+const LAST_CALL := 120.0 # seconds before it that nobody new gets a match
+const CLOSED := 180.0 # and after it, in case it hasn't quite restarted yet
+const STOPPING := 6.0 # seconds to pay everyone in when it's told to stop. Docker gives it 10
 const BUSY := 0.55 # how much of its time matches can take. The physics engine and everything else have the rest
 const PERSON := 0.25 # how much work someone playing is, next to a bot: their own computer drives their robot
 const LOOK_EVERY := 2.0 # seconds between seeing how long they do
@@ -59,13 +63,20 @@ var _until_look := LOOK_EVERY
 var _ticks := 0 # since it last looked
 var _empty := 0.0
 var _until_empty := false
+var _returning := {} # peer -> true: they only want the place they had
 var _until_news := 0.0
+var _due := 0.0 # when it's restarting, in seconds since 1970, or 0
+var _due_told := INF # how many minutes there were when that was last said
+var _daily := "" # the time of day it's always restarted at, as 04:00, or ""
+var _stop_file := "" # it's there when this is to stop (docker/run.sh)
+var _until_stop := 0.0
+var _stopping := false
 var _told := PackedInt32Array() # the last news
 
 func _ready() -> void:
 	Engine.physics_ticks_per_second = 120
 	Engine.max_fps = 120 # the guns are worked out every frame
-	var options := { "port": str(RCLink.PORT), "mode": "deathmatch", "matches": str(RCTiers.COUNT), "players": str(MOST_PLAYERS), "fill": str(TEAM), "wait": "30", "kills": "15", "minutes": "15", "accounts": "", "match_key": "" }
+	var options := { "port": str(RCLink.PORT), "mode": "deathmatch", "matches": str(RCTiers.COUNT), "players": str(MOST_PLAYERS), "fill": str(TEAM), "wait": "30", "kills": "15", "minutes": "15", "restart": "", "accounts": "", "match_key": "" }
 	var file := RCLink.config()
 	var names := options.keys()
 	for option: String in names:
@@ -93,6 +104,13 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	add_child(_teller)
+	_daily = str(options.restart).strip_edges()
+	if _daily and _next(_daily) == 0.0:
+		printerr("restart has to be a time of day, such as 04:00, and not %s" % _daily)
+		_daily = ""
+	_stop_file = OS.get_environment("BAY13_STOP")
+	_teller.unwanted.connect(_send_away)
+	_teller.restarting.connect(func(at: int) -> void: _set_due(float(at) if at else _next(_daily)))
 	_teller.paid.connect(func(account: int) -> void:
 		for peer: int in _who:
 			if _who[peer].id == account and _playing.has(peer):
@@ -125,14 +143,25 @@ func _ready() -> void:
 	_link.rest_heard.connect(func(peer: int, on: bool) -> void:
 		if _playing.has(peer):
 			_playing[peer].on_rest(peer, on))
+	_link.seat_heard.connect(func(peer: int, wanted: bool) -> void:
+		if wanted and _strangers.has(peer):
+			_returning[peer] = true
+		elif not wanted and _playing.has(peer):
+			var from: RCMatch = _playing[peer]
+			_forget(peer)
+			from.leave(peer))
+	_link.word_heard.connect(func(peer: int, number: int, reason: int) -> void:
+		if not _playing.has(peer) or not _who.has(peer) or reason < 0 or reason >= RCComplaint.REASONS.size():
+			return
+		var about: int = _playing[peer].account_of(number)
+		if about and about != _who[peer].id:
+			_teller.report(_who[peer].id, about, RCComplaint.REASONS.keys()[reason], _playing[peer].home))
 	_link.spot_heard.connect(func(peer: int, number: int) -> void:
 		if _playing.has(peer):
 			_playing[peer].on_spot(peer, number))
 	for i in clampi(int(options.matches), 1, MOST_MATCHES): # all of them now, as making one holds the others up
 		var one := RCMatch.new(_link, _peer, most, _fill, limit, clampf(float(options.minutes), 0.2, 600.0), mode.key)
-		one.earned.connect(func(peer: int, pay: PackedInt32Array) -> void:
-			if _who.has(peer):
-				_teller.pay(_who[peer].id, pay))
+		one.earned.connect(_teller.pay)
 		one.fought.connect(_teller.tell)
 		matches.append(one)
 		add_child(one)
@@ -163,14 +192,31 @@ func _on_hello(peer: int, version: int, named: String, numbers: PackedInt32Array
 		var who := await _find_out(peer)
 		if not _checking.erase(peer): # they've gone
 			return
-		why = who.why if who.has("why") else RCTeller.lacks(who, design)
+		why = who.why if who.has("why") else "" if _returning.has(peer) else RCTeller.lacks(who, design)
 		if not why:
 			named = who.name
 			for other: int in _who.keys():
 				if other != peer and _who[other].id == who.id:
+					if _playing.has(other): # or their old line, that hasn't been given up on yet
+						_playing[other].lose(other)
+					_forget(other)
+					_who.erase(other)
 					_refuse(other, "You've joined from somewhere else.")
 			_who[peer] = who
 			_link.your_account.rpc_id(peer, false)
+	if not why and _is_closed():
+		why = "The server's about to restart. Try again in a few minutes."
+	if not why:
+		var kept := matches.find_custom(func(one: RCMatch) -> bool: return _who.has(peer) and one.holds(_who[peer].id))
+		if _returning.has(peer):
+			if kept >= 0:
+				_forget(peer)
+				_playing[peer] = matches[kept]
+				matches[kept].come_back(peer, _who[peer].id)
+				return
+			why = "That match has finished, or it couldn't wait any longer."
+		elif kept >= 0: # they'd rather start another
+			matches[kept].give_up(_who[peer].id)
 	var called: RCMatch = _called[peer][0] if _called.has(peer) else null
 	_forget(peer)
 	if why:
@@ -190,6 +236,8 @@ func _on_hello(peer: int, version: int, named: String, numbers: PackedInt32Array
 		print("Someone is waiting for T%d: %d in its queue" % [tier, _in_queue(tier).size()])
 	_tell_places()
 	_until_news = 0.0
+	if _due_told < INF and (_playing.has(peer) or _in_line(peer)):
+		_link.your_server.rpc_id(peer, _left())
 
 # Whose account they're playing as, and what's theirs now, or { why } they can't.
 func _find_out(peer: int) -> Dictionary:
@@ -217,11 +265,105 @@ func _refuse(peer: int, why: String) -> void:
 	_link.refuse.rpc_id(peer, why)
 	_peer.get_peer(peer).peer_disconnect_later()
 
+# --- Sending people away, and restarting ---
+
+func _in_line(peer: int) -> bool:
+	return _queue.any(func(g: Guest) -> bool: return g.peer == peer)
+
+# Their place isn't kept either.
+func _send_away(account: int, why: String) -> void:
+	for one in matches:
+		one.give_up(account)
+	for peer: int in _who.keys():
+		if _who[peer].id != account or _checking.has(peer):
+			continue
+		var from: RCMatch = _playing.get(peer)
+		_forget(peer)
+		if from:
+			from.leave(peer)
+		_who.erase(peer)
+		_refuse(peer, why)
+	_tell_places()
+
+# Everyone here with an account: which tier's match they're in, or 0.
+func _here() -> Array:
+	return _who.keys().map(func(peer: int) -> Dictionary: return { account = _who[peer].id, tier = _playing[peer].home if _playing.has(peer) else 0 })
+
+# When it's next that time of day (UTC), or 0 if it isn't one.
+static func _next(time: String) -> float:
+	var parts := time.split(":")
+	if parts.size() != 2 or not parts[0].is_valid_int() or not parts[1].is_valid_int() or not int(parts[0]) in range(24) or not int(parts[1]) in range(60):
+		return 0.0
+	var now := Time.get_unix_time_from_system()
+	var at := floorf(now / 86400.0) * 86400.0 + int(parts[0]) * 3600.0 + int(parts[1]) * 60.0
+	return at if at > now - CLOSED else at + 86400.0
+
+func _set_due(at: float) -> void:
+	if at != _due:
+		if _due_told < INF: # they'd been told something else
+			_warn(-1.0)
+		_due = at
+		_due_told = INF
+
+func _left() -> float:
+	return _due - Time.get_unix_time_from_system()
+
+# Whether it's too close to it, or hardly past it, for anyone to start.
+func _is_closed() -> bool:
+	return _stopping or _due > 0.0 and _left() < LAST_CALL and _left() > -CLOSED
+
+func _warn(left: float) -> void:
+	for peer: int in _playing.keys() + _queue.map(func(g: Guest) -> int: return g.peer):
+		_link.your_server.rpc_id(peer, left)
+
+func _keep_time(delta: float) -> void:
+	_until_stop -= delta
+	if _until_stop <= 0.0:
+		_until_stop = 0.5
+		if _stop_file and not _stopping and FileAccess.file_exists(_stop_file):
+			_stop()
+	if not _due or _stopping:
+		return
+	var left := _left()
+	if left <= -CLOSED: # it's been and gone
+		_due = _next(_daily)
+		_due_told = INF
+		return
+	if left <= 0.0:
+		if _due_told > 0.0:
+			_due_told = 0.0
+			_warn(0.0)
+			_end_all()
+		return
+	for minutes: int in WARNED:
+		if left <= minutes * 60.0 and _due_told > minutes:
+			_due_told = minutes
+			_warn(left)
+			break # the closest one's first
+
+# Every match ends as it stands, and is paid for. Nobody who's waiting gets one.
+func _end_all() -> void:
+	for one in matches:
+		one.finish()
+	for guest: Guest in _queue.duplicate():
+		_forget(guest.peer)
+		_refuse(guest.peer, "The server's about to restart. Try again in a few minutes.")
+
+# It's being shut down, and there are only seconds.
+func _stop() -> void:
+	_stopping = true
+	print("Stopping: ending every match")
+	_warn(0.0)
+	_end_all()
+	await get_tree().create_timer(1.0).timeout # so everyone hears how it ended
+	await _teller.finish(STOPPING)
+	get_tree().quit()
+
 func _on_gone(peer: int) -> void:
 	var from: RCMatch = _playing.get(peer)
 	_forget(peer)
 	if from:
-		from.leave(peer) # which pays them, so it has to know who they were
+		from.lose(peer)
 	_who.erase(peer)
 	_passes.erase(peer)
 	_checking.erase(peer)
@@ -229,6 +371,7 @@ func _on_gone(peer: int) -> void:
 
 # They're not waiting for anything, or playing.
 func _forget(peer: int) -> void:
+	_returning.erase(peer)
 	_strangers.erase(peer)
 	_watching.erase(peer)
 	_playing.erase(peer)
@@ -402,11 +545,14 @@ func _physics_process(delta: float) -> void:
 		if _called[peer][1] > SHY:
 			_forget(peer)
 			_peer.disconnect_peer(peer)
-	_keep_queue(delta)
+	if not _is_closed():
+		_keep_queue(delta)
+	_keep_time(delta)
+	_teller.look_out(delta, _here)
 	_look(delta)
 	_tell_news(delta)
 	if _until_empty:
-		_empty = 0.0 if _playing or _queue or _called else _empty + delta
+		_empty = 0.0 if _playing or _queue or _called or matches.any(func(one: RCMatch) -> bool: return not one.is_empty()) else _empty + delta
 		if _empty > EMPTY:
 			print("Nobody's here: closing")
 			get_tree().quit()

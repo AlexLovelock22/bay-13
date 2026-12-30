@@ -181,7 +181,7 @@ func _is_moving() -> bool:
 # Everything else that _draw() shows.
 func _showing() -> Array:
 	return [_client.limit, _earned, _due(), _client.score, _client.table, ceili(_client.left), _client.left < 60.0, _news.size(), RCKeys.held("scores"),
-		Engine.get_frames_per_second() if RCSettings.value("fps") else 0.0, _client.ping(), RCKeys.version, _client.lineup(), _in_settings()]
+		Engine.get_frames_per_second() if RCSettings.value("fps") else 0.0, _client.ping(), RCKeys.version, _client.lineup(), _in_settings(), _client.notice()]
 
 ## Their tabs go where the score is. There's only a pointer in a match while they're open.
 static func _in_settings() -> bool:
@@ -237,6 +237,8 @@ func _draw() -> void:
 		_draw_top()
 		if not _client.watching:
 			_draw_earned()
+	if not _in_settings():
+		_draw_notice()
 	_draw_lists()
 	_draw_news()
 	if RCKeys.held("scores"):
@@ -269,6 +271,15 @@ func _draw_top() -> void:
 	else:
 		RCUi.say(self, time, Vector2(0, 48), 32, ink, HORIZONTAL_ALIGNMENT_CENTER, 700)
 		RCUi.say(self, "FIRST TO %d" % _client.limit, Vector2(0, 72), 12, Color(PALE, 0.7))
+
+# The server's going to restart.
+func _draw_notice() -> void:
+	var says := _client.notice()
+	if not says:
+		return
+	var y := 212.0 if _client.bases else 160.0
+	RCUi.panel(self, Rect2(-390, y - 17, 780, 34), RCUi.AMBER, 9.0, 0.92)
+	RCUi.say(self, says, Vector2(0, y + 6), 18, RCUi.AMBER, HORIZONTAL_ALIGNMENT_CENTER, 600, 760)
 
 func _due() -> int:
 	return _client.pay[RCPay.DUE] if _client.pay else 0

@@ -111,8 +111,7 @@ The live server only changes when a release is tagged, and gets the same code.
 
 ### Accounts
 
-`accounts/` is the service that knows who players are and what they have, in C#, with a PostgreSQL database. The game keeps robots, points, cores and parts there. It
-isn't live yet. Players sign in
+`accounts/` is the service that knows who players are and what they have, in C#, with a PostgreSQL database. The game keeps robots, points, cores and parts there. Players sign in
 with Steam in their browser, and are called what they're called on Steam from then on. The game only asks for things, such as printing a part: the service decides, by the prices in `accounts/rules.json`.
 
 - A match server that's been told where it is (`accounts` and `match_key` under `[server]` in its `server.cfg`, or `BAY13_ACCOUNTS` and `BAY13_MATCH_KEY`) only lets in people who are
@@ -124,6 +123,8 @@ with Steam in their browser, and are called what they're called on Steam from th
   A `server.cfg` made before there were accounts needs `accounts="http://localhost:8480"` adding under `[join]`.
 - The live service's address is `ACCOUNTS` in `build/player.gd`, so everyone has to sign in to play the released game.
 - **Every match is kept**: who was in it, how they did, and who left early. http://localhost:8480/battles shows them on the development server. On the live one it needs a password (`BAY13_PAGE_KEY`), and there's no page without.
+- **Staff** see reports, kick and ban players, and warn everyone of a restart at `/staff`: http://localhost:8480/staff on the development server, where test player 1 is the owner. On the live one the owner is
+  whoever's Steam ID is in `BAY13_OWNER`, and there's no page without. They say who else is staff.
 - To change the database, add a file to `accounts/sql`. Never change one that's been released.
 - `powershell -ExecutionPolicy Bypass -File tools\dev.ps1 -Check` checks it all, in a database of its own.
 

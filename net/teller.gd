@@ -6,9 +6,12 @@ extends Node
 ## Pay, and what happened in each match, is kept in a file till it's been sent. Each has a number of its own, so sending it twice does it once.
 
 signal paid(account: int) ## It's in their account now.
+signal unwanted(account: int, why: String) ## They're to be sent away.
+signal restarting(at: int) ## When, in seconds since 1970, or 0 if it isn't.
 
 const OWED := "user://owed.json"
 const TIMEOUT := 4.0 # seconds
+const ORDERS_EVERY := 8.0 # seconds between asking whether anyone's to be sent away
 const AGAIN := 15.0 # seconds before trying again, when it couldn't
 
 var owed: Array[Dictionary] = [] ## What hasn't been paid or told yet, oldest first.
@@ -16,6 +19,9 @@ var _at := ""
 var _key := ""
 var _busy := false
 var _wait := 0.0
+var _until_orders := 0.0
+var _kicked := 0 # the last one it's heard of
+var _asking := false
 
 ## Why it can't be used, or "".
 func use(address: String, key: String) -> String:
@@ -52,6 +58,8 @@ static func _read(got: Array) -> Dictionary:
 	if got[0] == 410:
 		return { why = "Your sign-in ran out on the way here. Try again." }
 	var said: Dictionary = got[1]
+	if got[0] == 403:
+		return { why = str(said.get("error", "You can't play here.")) }
 	if got[0] != 200 or not said.get("known") is Array or not said.get("own") is Dictionary:
 		if got[0] == 401:
 			printerr("The accounts service won't take this server's match_key")
@@ -89,6 +97,37 @@ func tell(battle: Dictionary) -> void:
 	if is_on():
 		owed.append({ battle = JSON.stringify(battle.merged({ request = _number() })) }) # as it'll be sent, or whole numbers come back from the file as others
 		_keep()
+
+## Somebody says another player's spoiling it.
+func report(by: int, about: int, reason: String, tier: int) -> void:
+	var got := await _ask("/match/report", { by = by, about = about, reason = reason, tier = tier })
+	if got[0] != 204:
+		printerr("A report couldn't be passed on (%d)" % got[0])
+
+## Says who's here, as [{ account, tier }], and does what staff have asked for (accounts/Staff.cs).
+func look_out(delta: float, who: Callable) -> void:
+	_until_orders -= delta
+	if _until_orders > 0.0 or _asking or not is_on():
+		return
+	_until_orders = ORDERS_EVERY
+	_asking = true
+	var got := await _ask("/match/orders", { who = who.call(), after = _kicked })
+	_asking = false
+	if got[0] != 200:
+		return # it's no reason to stop anyone playing
+	for one: Dictionary in got[1].get("kicks", []):
+		_kicked = maxi(_kicked, int(one.id))
+		unwanted.emit(int(one.account), "You've been taken out of the match by the game's staff.")
+	for account: Variant in got[1].get("banned", []):
+		unwanted.emit(int(account), "You've been banned from playing online.")
+	restarting.emit(int(got[1].get("restart", 0)))
+
+## Waits till everything that's owed has been sent, or for so many seconds. What hasn't been is still in the file.
+func finish(within: float) -> void:
+	var till := Time.get_ticks_msec() + within * 1000.0
+	_wait = 0.0
+	while (owed or _busy) and is_on() and Time.get_ticks_msec() < till:
+		await get_tree().process_frame
 
 static func _number() -> String:
 	var id := Crypto.new().generate_random_bytes(16).hex_encode()

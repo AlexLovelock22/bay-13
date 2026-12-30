@@ -53,7 +53,7 @@ func _menu() -> String:
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or RCCurtain.is_up():
 		return ""
 	if _settings.is_open():
-		return "settings " + _settings._tab
+		return "complaint" if _settings._complaint.visible else "settings " + _settings._tab
 	if _gate.visible:
 		return "gate"
 	if _lobby.is_open():
@@ -69,6 +69,7 @@ func _menu() -> String:
 func _roots() -> Array:
 	match _where.get_slice(" ", 0):
 		"settings": return [_settings._root]
+		"complaint": return [_settings._complaint]
 		"gate": return [_gate._root]
 		"lobby": return [_lobby._page]
 		"sure": return [_garage._sure]

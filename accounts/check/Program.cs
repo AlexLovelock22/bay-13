@@ -238,6 +238,65 @@ async Task Everything(Settings settings, PretendSteam steam, Store store) {
 		await using var bare = on.CreateCommand($"select count(*) from sessions where encode(token, 'hex') = '{token.ToLower()}'");
 		Is("the database doesn't have what signs them in", (long)(await bare.ExecuteScalarAsync())! == 0);
 	}
+	Console.WriteLine("Staff");
+	var before_staff = (settings, here, game, match); // on a copy of its own, as there's a limit to how much one takes from the same place
+	var staffPort = Free();
+	settings = new Settings { Database = own.ConnectionString, Address = new Uri($"http://localhost:{staffPort}"), Pretend = true, MatchKey = settings.MatchKey }.Checked();
+	(here, game) = (settings.At(""), new HttpClient { BaseAddress = settings.Address });
+	match = As(settings.MatchKey);
+	var staffed = App.Build(settings, steam);
+	staffed.Urls.Add(here);
+	await staffed.StartAsync();
+	async Task<(HttpClient, HttpStatusCode)> Staffed(int who) {
+		var one = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = settings.Address };
+		one.DefaultRequestHeaders.Add("Origin", here);
+		return (one, (await one.PostAsync($"/staff/pretend/{who}", null)).StatusCode);
+	}
+	Task<HttpResponseMessage> Do(HttpClient by, string what, params (string, string)[] with) => by.PostAsync("/staff/" + what, new FormUrlEncodedContent(with.Select(one => KeyValuePair.Create(one.Item1, one.Item2))));
+	Task<HttpResponseMessage> Report(long by, long about, string reason = "cheating") => match.PostAsJsonAsync("/match/report", new { by, about, reason, tier = 2 });
+	async Task<JsonElement> Orders(params long[] on) => await (await match.PostAsJsonAsync("/match/orders", new { who = on.Select(account => new { account, tier = 2 }), after = 0 })).Content.ReadFromJsonAsync<JsonElement>();
+	var guest = As(await Be(3));
+	var id3 = (await Mine(guest)).GetProperty("id").GetInt64();
+	var owner1 = (await Mine(As(await Be(1)))).GetProperty("id").GetInt64();
+	var (boss, let_in) = await Staffed(1);
+	Is("the owner can get to the page", let_in == HttpStatusCode.Redirect && (await boss.GetStringAsync("/staff")).Contains("Restarting"));
+	var (helper, kept_out) = await Staffed(2);
+	Is("nobody else can", kept_out == HttpStatusCode.Forbidden && !(await helper.GetStringAsync("/staff")).Contains("Restarting") && (await Do(helper, "ban", ("account", $"{id3}"), ("days", "0"))).StatusCode == HttpStatusCode.Redirect);
+	Is("or press its buttons from another site", await Elsewhere());
+	async Task<bool> Elsewhere() {
+		var press = new HttpRequestMessage(HttpMethod.Post, "/staff/ban") { Content = new FormUrlEncodedContent([new("account", $"{id3}"), new("days", "0")]) };
+		var from = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = settings.Address };
+		await from.SendAsync(new HttpRequestMessage(HttpMethod.Post, "/staff/pretend/1") { Headers = { { "Origin", here } } });
+		press.Headers.Add("Origin", "https://example.com");
+		return (await from.SendAsync(press)).StatusCode == HttpStatusCode.Forbidden && (await Orders(id3)).GetProperty("banned").GetArrayLength() == 0;
+	}
+	Is("players can't report by themselves", (await guest.PostAsJsonAsync("/match/report", new { by = id2, about = id3, reason = "cheating", tier = 1 })).StatusCode == HttpStatusCode.Unauthorized);
+	await Report(id2, id3);
+	await Report(id2, id3, "other");
+	Is("a report's on the page, once a day", (await boss.GetStringAsync("/staff")) is var said2 && said2.Contains("1 report<") && said2.Contains("Cheating"));
+	Is("but not nonsense, or about themselves", (await Report(id2, id3, "x")).StatusCode == HttpStatusCode.Conflict && (await Report(id2, id2)).StatusCode == HttpStatusCode.Conflict);
+	Is("the owner can make somebody staff", (await Do(boss, "add", ("account", $"{id2}"))).StatusCode == HttpStatusCode.Redirect);
+	(helper, let_in) = await Staffed(2);
+	Is("and then they're in", let_in == HttpStatusCode.Redirect && (await helper.GetStringAsync("/staff")).Contains("Cheating"));
+	Is("but can't add others, or touch the owner", (await Do(helper, "add", ("account", $"{id3}"))).StatusCode == HttpStatusCode.Conflict && (await Do(helper, "ban", ("account", $"{owner1}"), ("days", "1"))).StatusCode == HttpStatusCode.Conflict);
+	pass = await Pass(guest);
+	await Do(helper, "ban", ("account", $"{id3}"), ("days", "7"));
+	var orders = await Orders(id2, id3);
+	Is("a ban sends them away", orders.GetProperty("banned").EnumerateArray().Single().GetInt64() == id3 && orders.GetProperty("kicks").EnumerateArray().Single().GetProperty("account").GetInt64() == id3);
+	var barred = await Enter(pass);
+	Is("and they can't come back in", barred.StatusCode == HttpStatusCode.Forbidden && (await barred.Content.ReadAsStringAsync()).Contains("until"));
+	Is("which deals with the reports", (await boss.GetStringAsync("/staff")).Contains("Nothing to look at"));
+	await Do(boss, "unban", ("account", $"{id3}"));
+	Is("till they're let back", (await Enter(await Pass(guest))).IsSuccessStatusCode);
+	Is("nothing's restarting", (await Orders()).GetProperty("restart").GetInt64() == 0);
+	await Do(helper, "restart", ("minutes", "15"));
+	Is("then it is, and it can be called off", Math.Abs((await Orders()).GetProperty("restart").GetInt64() - DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 900) < 10 && await Off());
+	async Task<bool> Off() { await Do(boss, "restart", ("minutes", "0")); return (await Orders()).GetProperty("restart").GetInt64() == 0; }
+	await Do(boss, "remove", ("account", $"{id2}"));
+	Is("somebody who isn't staff any more is out at once", !(await helper.GetStringAsync("/staff")).Contains("Restarting"));
+	await staffed.DisposeAsync();
+	(settings, here, game, match) = before_staff;
+
 	Console.WriteLine("Their robots");
 	int[][] parts = [[3, 0, 0], [0, 0, 1, 0, 0, 0], [1, 0, 0, 1, 0, 0]];
 	async Task<(HttpStatusCode, long)> Put(HttpClient whose, string key, object what, long seen, string name = "Robot 1") {
@@ -293,8 +352,9 @@ async Task Everything(Settings settings, PretendSteam steam, Store store) {
 		&& (await Reset(there, old)).StatusCode == HttpStatusCode.NotFound
 		&& (await there.PostAsJsonAsync("/match/enter", new { pass = "" })).StatusCode == HttpStatusCode.NotFound);
 	Is("nor everyone's matches", (await there.GetAsync("/battles")).StatusCode == HttpStatusCode.NotFound);
+	Is("nor a staff page, with nobody to own it", (await there.GetAsync("/staff")).StatusCode == HttpStatusCode.NotFound);
 	await live.DisposeAsync();
-	var kept = App.Build(new Settings { Database = own.ConnectionString, Address = new Uri("https://accounts.example.com"), MatchKey = settings.MatchKey, PageKey = "a-long-enough-one" }.Checked(), steam);
+	var kept = App.Build(new Settings { Database = own.ConnectionString, Address = new Uri("https://accounts.example.com"), MatchKey = settings.MatchKey, PageKey = "a-long-enough-one", Owner = WHO }.Checked(), steam);
 	var keptPort = Free();
 	kept.Urls.Add($"http://localhost:{keptPort}");
 	await kept.StartAsync();
@@ -308,6 +368,20 @@ async Task Everything(Settings settings, PretendSteam steam, Store store) {
 		&& await Look(Basic("me:wrong")) == HttpStatusCode.Unauthorized && await Look("***") == HttpStatusCode.Unauthorized);
 	var looking = new HttpClient { BaseAddress = new Uri($"http://localhost:{keptPort}"), DefaultRequestHeaders = { Authorization = new("Basic", Basic("me:a-long-enough-one")) } };
 	var telling = new HttpClient { BaseAddress = looking.BaseAddress, DefaultRequestHeaders = { Authorization = new("Bearer", settings.MatchKey) } };
+	var outside = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = looking.BaseAddress };
+	Is("there, staff sign in with Steam, and nobody can pretend", (await outside.GetStringAsync("/staff")).Contains("Sign in with Steam") && (await outside.PostAsync("/staff/pretend/1", null)).StatusCode == HttpStatusCode.NotFound);
+	var off = await Press(outside, "/staff/signin", "https://accounts.example.com");
+	var home = HttpUtility.ParseQueryString(off.Headers.Location!.Query)["openid.return_to"]!;
+	var way = off.Headers.GetValues("Set-Cookie").Single().Split(';')[0]; // it's only for https, so it has to be carried by hand
+	async Task<HttpResponseMessage> Return(string who, string? carry) {
+		var said = Answer("", who);
+		said["openid.return_to"] = home;
+		var ask = new HttpRequestMessage(HttpMethod.Get, new Uri(home).PathAndQuery + "&" + string.Join("&", said.Select(one => one.Key + "=" + Uri.EscapeDataString(one.Value))));
+		if (carry != null) ask.Headers.Add("Cookie", carry);
+		return await new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { BaseAddress = looking.BaseAddress }.SendAsync(ask);
+	}
+	Is("only in the browser that set out", (await Return(WHO, null)).StatusCode == HttpStatusCode.Gone);
+	Is("and only if they're staff", (await Return("76561190000000002", way)).StatusCode == HttpStatusCode.Forbidden && (await Return(WHO, way)).StatusCode == HttpStatusCode.Redirect);
 	var number = Guid.NewGuid();
 	var ride = new byte[7 * 1600]; // the biggest there can be
 	new Random(13).NextBytes(ride);

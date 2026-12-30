@@ -49,6 +49,7 @@ var _board := RCQueueBoard.new()
 var _banner: RCMatchBanner # how the last one went
 var _watch: RCWatch
 var _signing_in := false
+var _asked := false # whether they want to get back into the match they lost the line to
 var _changed := 0.0 # seconds your robot's been a different tier from the queue you're in
 
 @onready var _drive: RCDrive = $"../Drive"
@@ -273,6 +274,8 @@ func _tell() -> void:
 func _process(delta: float) -> void:
 	if waiting():
 		_keep_place(delta)
+	if not _asked and not _client and not is_open():
+		_ask_back()
 	if not is_open():
 		return
 	var look: ShaderMaterial = _back.material
@@ -286,6 +289,21 @@ func _process(delta: float) -> void:
 	look.set_shader_parameter("blend", _fade)
 	if _board.news:
 		_board.queue_redraw() # it counts down
+
+# The server's only keeping their place for so long.
+func _ask_back() -> void:
+	var garage: RCGarageMenu = $"../Garage"
+	if not garage.can_ask() or _is_stranger() or $"../Tutorial".is_running():
+		return
+	_asked = true
+	var there := RCWayBack.address()
+	if there:
+		garage.ask("Get back into your match?", "You lost the line to it. A bot has your robot for now, and your score's as you left it.", func() -> void:
+			if RCWayBack.address():
+				open() # which shows how it's going
+				_connect_to(there, true, true)
+			else:
+				$"../Builder".say("It couldn't wait any longer."), RCWayBack.drop, ["Not now", "Get back in"])
 
 ## Brings another robot from the garage.
 func _bring(key: String) -> void:
@@ -455,7 +473,7 @@ func _join() -> void:
 	_connect_to(_address.text)
 
 # Ours is one we started, that knows about accounts.
-func _connect_to(address: String, ours := false) -> void:
+func _connect_to(address: String, ours := false, returning := false) -> void:
 	if _client:
 		return
 	var builder: RCBuilder = $"../Builder"
@@ -470,15 +488,23 @@ func _connect_to(address: String, ours := false) -> void:
 		file.set_value("multiplayer", setting[0], setting[1])
 	file.save(FILE)
 	_set_busy(true)
-	_says.text = "Joining..."
+	_says.text = "Getting back into your match..." if returning else "Joining..."
 	_watch.stop() # there's only the one line
 	_client = RCClient.new()
+	_client.returning = returning
 	_client.begun.connect(_on_begun)
 	_client.ended.connect(_on_ended)
 	add_child(_client)
 	_client.queued.connect(_on_queued)
 	_client.news_heard.connect(func(numbers: PackedInt32Array) -> void: _board.news = RCNews.read(numbers))
 	_client.banked.connect(_account.look_soon)
+	_client.warned.connect(func() -> void:
+		if not waiting() or not _client.notice(): # it's on the match's own screen
+			return
+		if is_open():
+			_says.text = _client.notice()
+		else:
+			$"../Builder".say(_client.notice()))
 	if RCPlayer.is_signed_in() and (ours or address == str(_usual.get_value("join", "address", RCLink.USUAL))): # nobody else's server gets to say it's you
 		var client := _client
 		var shows := await _account.bring_pass()
@@ -528,7 +554,12 @@ func _on_ended(why: String) -> void:
 		_put_away_banner()
 		_banner = RCMatchBanner.new(said)
 		add_child(_banner)
+	if _client and _client.returning and why.begins_with("No answer"):
+		why = "Couldn't get back in: the server isn't answering. It may have stopped."
+		if _client.is_near(): # it's not the line, then: it's gone
+			RCWayBack.drop()
 	_client = null
+	_asked = false
 	_account.look_soon(2.0) # you're paid for a match you leave, too
 	_watch.start()
 	_line.hide()

@@ -691,6 +691,11 @@ func idle_step(delta: float, throttle: float, near: bool) -> void:
 	if _calm > 1.0:
 		body.freeze = true
 
+## It was driven on another computer, and is moved here from now on.
+func let_go() -> void:
+	led = false
+	body.freeze = false
+
 func wake() -> void:
 	if led:
 		return

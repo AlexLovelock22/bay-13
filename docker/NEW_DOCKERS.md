@@ -63,6 +63,7 @@ If it goes through Cloudflare, don't put any browser check or challenge on it: t
    | **Database password** | The same one as before |
    | **Match server's key** | The match key |
    | **Matches page password** | Optional |
+   | **Owner** | Optional: Alex's Steam ID, which they'll give you. It opens the staff page |
 
 3. **Apply**.
 4. Check it. Open https://bay13-accounts.sconch.cc/health. It should say `{"ok":true}`.

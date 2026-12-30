@@ -838,6 +838,19 @@ func _start_over() -> void:
 		RCTutorial.set_unseen()
 		$"../Tutorial".start(), _shade.hide, ["Not now", "Yes, start over"])
 
+## Whether there's nothing in the way of a question.
+func can_ask() -> bool:
+	return _open and _coming == 1.0 and _page == "garage" and not is_busy() and not _is_covered() and not RCCurtain.is_up()
+
+func ask(title: String, about: String, yes: Callable, no: Callable, answers: Array) -> void:
+	_rename()
+	_shade.show()
+	_sure.ask(title, about, func() -> void:
+		_shade.hide()
+		yes.call(), func() -> void:
+		_shade.hide()
+		no.call(), answers)
+
 func _on_delete() -> void:
 	_rename()
 	_shade.show()

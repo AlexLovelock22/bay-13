@@ -14,14 +14,15 @@ const SPOTTED := 45.0 # seconds the other team can see someone through walls, af
 const STAND_EVERY := 0.1 # seconds between saying how the towers and bases stand, while that's changing
 const BASE := 10 # more than there are towers (standing)
 const LINGER := 4.0 # seconds they get to go by themselves once the result's been up for long enough, before they're made to
+const HELD := 120.0 # seconds a place is kept for somebody who's lost the line, with a bot driving their robot
 const SETTLED := 60.0 # seconds after joining: by then their game has loaded
 
 signal fought(battle: Dictionary) ## It's over, or everyone's left it: what happened, for the accounts service to keep (accounts/Battles.cs).
-signal earned(peer: int, pay: PackedInt32Array) ## Somebody's round is over, or they've left it: this is what they get (RCPay).
+signal earned(account: int, pay: PackedInt32Array) ## Somebody's round is over, or they've left it: this is what they get (RCPay).
 
 class Player:
 	var number := 0 # what everyone calls them
-	var peer := 0 # 0 for a bot
+	var peer := 0 # 0 for a bot, or while they've lost the line
 	var account := 0 # whose it is, if everyone's signed in
 	var named := ""
 	var slot := 0 # their place in the line their team starts in
@@ -30,6 +31,9 @@ class Player:
 	var entry: RCArena.Entry
 	var bot_robot := "" # what RCBotRobots calls the one it has
 	var bot: RCWanderer
+	var person := false # it's somebody's place, even if a bot's looking after it
+	var away := 0.0 # seconds left of keeping it for them
+	var arriving := false # they're back, but their game's still loading
 	var kills := 0
 	var deaths := 0
 	var healed := 0.0
@@ -63,6 +67,7 @@ var coming := {} # peer -> tier: they've been told there's room, and aren't in y
 var spent := 0 # microseconds it's taken to run, for the server to see how busy it is
 var _link: RCLink
 var _peer: ENetMultiplayerPeer
+var _met := {} # number -> account of everyone who's been in it, for when they're reported
 var _next_number := 0
 var _time := 0.0
 var _until_send := 0.0
@@ -115,17 +120,17 @@ static func raised(design: RCDesign, tier: int) -> RCDesign:
 # --- Who's here ---
 
 func is_empty() -> bool:
-	return not _people() and not coming
+	return not _persons() and not coming
 
 ## How many more people it can have.
 func room() -> int:
-	return _most - _people().size() - coming.size()
+	return _most - _persons().size() - coming.size()
 
 ## Whether a robot of that tier can play here. Everyone's within one tier of everyone else. Nobody comes in for the end of one.
 func takes(tier: int) -> bool:
-	if _over and _people():
+	if _over and _persons():
 		return false
-	var tiers: Array = coming.values() + _people().map(func(p: Player) -> int: return p.tier) + [home, tier]
+	var tiers: Array = coming.values() + _persons().map(func(p: Player) -> int: return p.tier) + [home, tier]
 	return tiers.max() - tiers.min() <= 1
 
 ## How many people have a robot of that tier.
@@ -142,7 +147,7 @@ func bots() -> int:
 func set_fill(to: int) -> void:
 	_fill = to
 	for team in 2:
-		var there := _on_team(team).filter(func(p: Player) -> bool: return p.bot != null)
+		var there := _on_team(team).filter(func(p: Player) -> bool: return not p.person)
 		there.sort_custom(func(a: Player, b: Player) -> bool: return a.entry.robot == null and b.entry.robot != null) # destroyed ones first
 		for bot: Player in there.slice(0, maxi(_on_team(team).size() - to, 0)):
 			_remove(bot)
@@ -153,7 +158,7 @@ func score() -> Vector2i:
 
 func enter(peer: int, named: String, design: RCDesign, account := 0) -> void:
 	coming.erase(peer)
-	if not _people(): # it stopped when the last one left
+	if not _persons(): # it stopped when the last one left
 		_begin_round()
 	var team := _smaller_team()
 	_make_room(team)
@@ -161,25 +166,33 @@ func enter(peer: int, named: String, design: RCDesign, account := 0) -> void:
 		_link.yards_held.rpc_id(peer, home, true, _stands())
 	var player := _add(peer, named, RCLink.pack(design), team)
 	player.account = account
-	_introduce(player, peer) # they hear about themselves first
+	_met[player.number] = account
+	_show_round(player)
 	for other in players:
-		if other != player:
-			_introduce(other, peer)
-			if not other.entry.robot:
-				_link.destroy.rpc_id(peer, other.number, -1)
-			else:
-				var changes := other.entry.robot.all_changes()
-				if changes:
-					_link.change_parts.rpc_id(peer, other.number, changes)
-				if other.spotted > 0.0 and other.entry.team != team:
-					_link.tell_spotted.rpc_id(peer, other.number, other.spotted)
-			if other.peer:
-				_introduce(player, other.peer)
+		if other != player and other.peer:
+			_introduce(player, other.peer)
 	_until_tell = 0.0
 	print("%s joined the T%d match with a T%d robot: %d playing" % [player.named, home, player.tier, _people().size()])
 
+func _show_round(player: Player) -> void:
+	_introduce(player, player.peer) # they hear about themselves first
+	for other in players:
+		if other != player:
+			_introduce(other, player.peer)
+			_tell_state_of(other, player)
+
+func _tell_state_of(other: Player, to: Player) -> void:
+	if not other.entry.robot:
+		_link.destroy.rpc_id(to.peer, other.number, -1)
+		return
+	var changes := other.entry.robot.all_changes()
+	if changes:
+		_link.change_parts.rpc_id(to.peer, other.number, changes)
+	if other.spotted > 0.0 and other.entry.team != to.entry.team:
+		_link.tell_spotted.rpc_id(to.peer, other.number, other.spotted)
+
 func _introduce(who: Player, to: int) -> void:
-	_link.add_player.rpc_id(to, who.number, who.named, who.entry.team, who.entry.place, who.design, who.peer == to)
+	_link.add_player.rpc_id(to, who.number, who.named, who.entry.team, who.entry.place, who.design, who.peer == to, who.person)
 
 func _add(peer: int, named: String, design: PackedInt32Array, team: int) -> Player:
 	var player := Player.new()
@@ -187,7 +200,9 @@ func _add(peer: int, named: String, design: PackedInt32Array, team: int) -> Play
 		_next_number = (_next_number + 1) & 255
 	player.number = _next_number
 	_next_number = (_next_number + 1) & 255 # not used again for a while: there may still be news about whoever had it
+	_met.erase(player.number)
 	player.peer = peer
+	player.person = peer != 0
 	player.named = named
 	player.design = design
 	while players.any(func(p: Player) -> bool: return p.entry.team == team and p.slot == player.slot):
@@ -199,31 +214,130 @@ func _add(peer: int, named: String, design: PackedInt32Array, team: int) -> Play
 		player.entry.follow = RCFollow.new()
 		player.entry.follow.smooth = false
 		player.past = player.entry.follow
-		get_tree().create_timer(SETTLED).timeout.connect(func() -> void:
-			if player in players:
-				_peer.get_peer(peer).set_timeout(0, 4000, 8000)) # from now on, a game that crashed is noticed within 8 s
+		_settle_down(player, peer)
 	else:
 		player.past = RCFollow.new()
 	players.append(player)
 	_fit(player)
 	return player
 
-## They've left, or lost the line. With nobody to see it a match stops, and its robots go.
+# From when their game's sure to have loaded, one that's crashed is noticed within 8 s.
+func _settle_down(player: Player, peer: int) -> void:
+	get_tree().create_timer(SETTLED).timeout.connect(func() -> void:
+		if player in players and player.peer == peer:
+			_peer.get_peer(peer).set_timeout(0, 4000, 8000))
+
+# --- Losing the line, and getting back in ---
+
+## They've lost the line. A bot drives their robot for a while, in case they come back. Nothing it does counts for them, for or against.
+## Only somebody who's signed in can be known again.
+func lose(peer: int) -> void:
+	for player in _people():
+		if player.peer != peer:
+			continue
+		if _over or not player.account:
+			leave(peer)
+			return
+		_count_healing(player)
+		player.peer = 0
+		player.away = HELD
+		player.arriving = false
+		player.resting = false
+		player.dealt.clear()
+		if not player.bot: # it still has it, if they'd only just come back
+			player.bot = RCWanderer.new(player.entry, arena)
+			player.bot.gives_up = false
+			player.entry.follow = null
+			player.entry.controls.flip = false
+			player.past = RCFollow.new()
+			if player.entry.robot:
+				player.entry.robot.let_go()
+			player.epoch = (player.epoch + 1) & 255 # the bot's clock isn't theirs
+			_tell(func(to: int) -> void: _link.bring_back.rpc_id(to, player.number, player.epoch))
+		print("%s lost the line, so a bot has their robot in the T%d match: %d playing" % [player.named, home, _people().size()])
+
+func holds(account: int) -> bool:
+	return not _over and _persons().any(func(p: Player) -> bool: return p.account == account and p.peer == 0)
+
+## Here they are again. The bot goes on till their game has loaded, which is when it first says where they are.
+func come_back(peer: int, account: int) -> void:
+	for player in _persons():
+		if player.account != account or player.peer:
+			continue
+		player.peer = peer
+		player.away = 0.0
+		player.arriving = true
+		if _has_bases():
+			_link.yards_held.rpc_id(peer, home, true, _stands())
+		_show_round(player)
+		_settle_down(player, peer)
+		_until_tell = 0.0
+		print("%s is back in the T%d match: %d playing" % [player.named, home, _people().size()])
+
+# Their game's ready, so it's theirs to drive.
+func _hand_over(player: Player) -> void:
+	player.arriving = false
+	player.bot = null
+	player.entry.lane = "" # nobody goes by what it was up to
+	player.entry.foe = null
+	player.entry.bound = Vector3.INF
+	player.entry.to_go = INF
+	player.entry.heading = Vector2.ZERO
+	player.entry.fights = false
+	player.entry.pressed = 0.0
+	player.reloads = 0
+	player.dealt.clear()
+	player.entry.follow = RCFollow.new()
+	player.entry.follow.smooth = false
+	player.past = player.entry.follow
+	player.epoch = (player.epoch + 1) & 255
+	for other in players: # what they were told while it loaded had no robots to go on
+		_tell_state_of(other, player)
+	if player.entry.robot:
+		_link.send_back.rpc_id(player.peer, player.epoch, player.entry.robot.body.transform)
+	_tell(func(to: int) -> void:
+		if to != player.peer:
+			_link.bring_back.rpc_id(to, player.number, player.epoch))
+
+## They don't want it any more.
+func give_up(account: int) -> void:
+	for player in _persons():
+		if player.account == account and player.peer == 0:
+			_let_go(player)
+
+## They've left.
 func leave(peer: int) -> void:
 	for player in _people():
 		if player.peer == peer:
-			_settle(player)
-			if not _over:
-				_gone.append(_row(player, false))
-			_remove(player)
-			print("%s left the T%d match: %d playing" % [player.named, home, _people().size()])
-	if _people():
+			_let_go(player)
+
+## Whose number that is, or was if they've left. 0 for a bot.
+func account_of(number: int) -> int:
+	return _met.get(number, 0)
+
+## It ends now, as it stands: the server's going to restart.
+func finish() -> void:
+	if is_empty() or _over:
+		return
+	_end_round()
+	for player in _persons():
+		if not player.peer: # there'll be nothing to come back to
+			_let_go(player)
+
+# With nobody to see it, or coming back to it, a match stops, and its robots go.
+func _let_go(player: Player) -> void:
+	_settle(player)
+	if not _over:
+		_gone.append(_row(player, false))
+	_remove(player)
+	print("%s left the T%d match: %d playing" % [player.named, home, _people().size()])
+	if _persons():
 		_add_bots()
 	else:
 		if not _over:
 			fought.emit(_battle())
-		for player in players.duplicate():
-			_remove(player)
+		for other in players.duplicate():
+			_remove(other)
 
 func _remove(player: Player) -> void:
 	players.erase(player)
@@ -233,8 +347,12 @@ func _remove(player: Player) -> void:
 func _people() -> Array[Player]:
 	return players.filter(func(p: Player) -> bool: return p.peer != 0)
 
+# Them, and anyone whose place is being kept.
+func _persons() -> Array[Player]:
+	return players.filter(func(p: Player) -> bool: return p.person)
+
 func _on_team(team: int, people_only := false) -> Array[Player]:
-	return players.filter(func(p: Player) -> bool: return p.entry.team == team and (p.peer != 0 or not people_only))
+	return players.filter(func(p: Player) -> bool: return p.entry.team == team and (p.person or not people_only))
 
 # The one with fewer people on it, or if they're the same the one that's behind.
 func _smaller_team() -> int:
@@ -245,7 +363,7 @@ func _smaller_team() -> int:
 
 # Takes a bot off a team if it's full: one that's destroyed, if there is one.
 func _make_room(team: int) -> void:
-	var bots := _on_team(team).filter(func(p: Player) -> bool: return p.bot != null)
+	var bots := _on_team(team).filter(func(p: Player) -> bool: return not p.person)
 	if _on_team(team).size() < maxi(_fill, 1) or not bots:
 		return
 	for bot: Player in bots:
@@ -260,7 +378,7 @@ func _add_bots() -> void:
 			var i := 1
 			while players.any(func(p: Player) -> bool: return p.named == "Bot %d" % i):
 				i += 1
-			var robot := RCBotRobots.wanted(home, _on_team(team).filter(func(p: Player) -> bool: return p.bot != null).map(func(p: Player) -> String: return p.bot_robot))
+			var robot := RCBotRobots.wanted(home, _on_team(team).filter(func(p: Player) -> bool: return not p.person).map(func(p: Player) -> String: return p.bot_robot))
 			var bot := _add(0, "Bot %d" % i, RCBotRobots.packed(robot, home), team)
 			bot.bot_robot = robot
 			bot.bot = RCWanderer.new(bot.entry, arena)
@@ -280,7 +398,7 @@ func _begin_round() -> void:
 	_lingered = 0.0
 	_until_tell = 0.0
 	for player in players.duplicate():
-		if player.bot:
+		if not player.person:
 			_remove(player)
 	var people := _people()
 	people.sort_custom(func(a: Player, b: Player) -> bool: return a.kills - a.deaths > b.kills - b.deaths)
@@ -321,14 +439,17 @@ func _begin_round() -> void:
 func _count_kill(player: Player, by: int, left: float) -> void:
 	if _over:
 		return
-	player.deaths += 1
+	var counts := not _is_kept(player)
+	if counts:
+		player.deaths += 1
 	if by < 0:
 		return
-	player.died_at.append(roundi(left * 100.0))
+	if counts:
+		player.died_at.append(roundi(left * 100.0))
 	if not _has_bases():
 		_score[1 - player.entry.team] += 1 # whoever it was may have left, but their team still gets it
 	for other in players:
-		if other.number == by:
+		if other.number == by and not _is_kept(other):
 			other.kills += 1
 			other.killed_at.append(roundi(left * 100.0))
 	_until_tell = 0.0
@@ -352,16 +473,20 @@ func _end_round() -> void:
 	print("T%d round over: %d to %d" % [home, score()[RCArena.YOURS], score()[RCArena.FOES]])
 	fought.emit(_battle())
 
+# Whether a bot's looking after it for somebody.
+static func _is_kept(player: Player) -> bool:
+	return player.person and player.bot != null
+
 # What happened in it, bots and those who left early included.
 func _battle() -> Dictionary:
 	return { ended = int(Time.get_unix_time_from_system()), tier = home, mode = _mode, seconds = roundi(_ran), finished = _over, score = [score().x, score().y],
-		who = _gone + players.map(func(p: Player) -> Dictionary: return _row(p, true)) }
+		who = _gone + players.map(func(p: Player) -> Dictionary: return _row(p, not p.person or p.peer != 0)) }
 
 func _row(player: Player, stayed: bool) -> Dictionary:
 	_count_healing(player)
 	return { account = player.account, named = player.named, team = player.entry.team, tier = player.tier, seconds = roundi(player.played), kills = player.kills, deaths = player.deaths,
 		damage = roundi(player.harm), healed = roundi(player.healed), worth = snappedf(player.work, 0.01), stayed = stayed, died_at = player.died_at.duplicate(), killed_at = player.killed_at.duplicate(),
-		robot = _ride(player.design) if player.peer else null }
+		robot = _ride(player.design) if player.person else null }
 
 # A robot as the website gets it, 7 bytes a part: where it is, its kind (two of them), its colour and which way round it is. website/js/stage.js reads it.
 static func _ride(design: PackedInt32Array) -> String:
@@ -422,7 +547,7 @@ func _note_tower(who: RCRobot, amount: float, where: Vector3, i: int) -> void:
 	for player in players:
 		if player.entry.robot == who:
 			_note(-1 - i, amount, where, player)
-			if not _over:
+			if not _over and not _is_kept(player):
 				player.work += amount / who.full_health()
 				player.harm += amount
 
@@ -449,6 +574,10 @@ func _keep_time(delta: float) -> void:
 
 func _count_healing(player: Player) -> void:
 	if player.entry.robot and player.entry.robot.guns:
+		if _is_kept(player):
+			player.entry.robot.guns.healed = 0.0
+			player.entry.robot.guns.mended = 0.0
+			return
 		player.healed += player.entry.robot.guns.healed
 		player.entry.robot.guns.healed = 0.0
 		player.work += player.entry.robot.guns.mended
@@ -459,7 +588,7 @@ func _count_harm(player: Player, robot: RCRobot) -> void:
 	var now := robot.wholeness()
 	if now < player.whole and not _over:
 		for other in players:
-			if other.number == robot.hurt_by and other.entry.team != player.entry.team:
+			if other.number == robot.hurt_by and not _is_kept(other) and other.entry.team != player.entry.team:
 				other.work += player.whole - now
 				other.harm += (player.whole - now) * robot.full_health()
 	player.whole = now
@@ -476,7 +605,7 @@ func _tell_pay() -> void:
 		var there := player.played >= _ran * RCPay.THERE
 		var won := _score[player.entry.team] > _score[1 - player.entry.team]
 		var pay := RCPay.reckon(player.played, player.kills, player.work, there, won, _over, player.tier)
-		if not player.stopped and not player.settled:
+		if not player.stopped and not player.settled and not _is_kept(player):
 			player.pay = pay
 		_link.wages.rpc_id(player.peer, pay, _over)
 		if _over:
@@ -486,7 +615,8 @@ func _tell_pay() -> void:
 func _settle(player: Player) -> void:
 	if not player.settled:
 		player.settled = true
-		earned.emit(player.peer, player.pay)
+		if player.account:
+			earned.emit(player.account, player.pay)
 
 func on_rest(peer: int, on: bool) -> void:
 	for player in _people():
@@ -513,10 +643,16 @@ func _fit(player: Player) -> void:
 	player.rails = mini(robot.weapons.size(), RCWeapons.MAX_RAILS)
 	player.shots = 1.0
 	player.bites = 1.0
-	if player.peer:
-		robot.guns.hit.connect(func(destroyed: bool, shielded: bool) -> void: _link.count_hit.rpc_id(player.peer, destroyed, shielded))
-		robot.guns.dealt.connect(_note_damage.bind(player))
-		robot.shoved.connect(func(impulse: Vector3, offset: Vector3) -> void: _link.shove.rpc_id(player.peer, impulse, offset))
+	if player.person: # none of it's for the bot that has it while they're away
+		robot.guns.hit.connect(func(destroyed: bool, shielded: bool) -> void:
+			if not _is_kept(player):
+				_link.count_hit.rpc_id(player.peer, destroyed, shielded))
+		robot.guns.dealt.connect(func(to: RCRobot, amount: float, place: Vector3) -> void:
+			if not _is_kept(player):
+				_note_damage(to, amount, place, player))
+		robot.shoved.connect(func(impulse: Vector3, offset: Vector3) -> void:
+			if not _is_kept(player):
+				_link.shove.rpc_id(player.peer, impulse, offset))
 	robot.wounded.connect(_spot.bind(player))
 	robot.destroyed.connect(_on_destroyed.bind(player, robot))
 
@@ -677,6 +813,9 @@ func _ready_guns(player: Player, delta: float) -> void:
 func on_state(peer: int, bytes: PackedByteArray) -> void:
 	for player in players:
 		if player.peer == peer:
+			if player.arriving:
+				_hand_over(player)
+				return
 			var state := RCState.from_bytes(bytes)
 			if state and state.epoch == player.epoch:
 				_check(player, state, bytes)
@@ -713,14 +852,19 @@ func _physics_process(delta: float) -> void:
 
 func _step(delta: float) -> void:
 	_time += delta
-	if not _people(): # nobody to see it, so it can rest
+	if not _persons(): # nobody to see it, so it can rest
 		return
 	_keep_time(delta)
 	var going := not _over and (_left <= _minutes * 60.0 - RCServer.HOLD)
 	if going:
 		_ran += delta
+	for player in _persons():
+		if not player.peer:
+			player.away -= delta
+			if player.away <= 0.0 or _over: # there's nothing to come back to
+				_let_go(player)
 	for player in players:
-		if going:
+		if going and not _is_kept(player):
 			player.played += delta
 		if player.bot and (_over or going):
 			player.bot.step(delta)
@@ -765,7 +909,7 @@ func _pass_on() -> void:
 			_link.send_states.rpc_id(player.peer, states)
 
 func _process(delta: float) -> void:
-	if not _people():
+	if not _persons():
 		return
 	var from := Time.get_ticks_usec()
 	arena.draw(delta)

@@ -17,6 +17,9 @@ public sealed class Settings {
 	/// The password for the page of everyone's matches (/battles), or "" for no page. With Pretend it needs none.
 	public string PageKey { get; init; } = "";
 
+	/// The Steam ID of whoever says who's staff, or "" for no staff page (/staff). With Pretend it's test player 1.
+	public string Owner { get; init; } = "";
+
 	public static Settings Read() {
 		string Get(string name, string? otherwise = null) {
 			var said = Environment.GetEnvironmentVariable("BAY13_" + name)?.Trim();
@@ -28,7 +31,7 @@ public sealed class Settings {
 		};
 		return new Settings {
 			Database = database.ConnectionString, Address = new Uri(Get("ADDRESS").TrimEnd('/')),
-			Pretend = Get("PRETEND", "no") == "yes", Proxied = Get("PROXIED", "no") == "yes", MatchKey = Get("MATCH_KEY", ""), PageKey = Get("PAGE_KEY", ""),
+			Pretend = Get("PRETEND", "no") == "yes", Proxied = Get("PROXIED", "no") == "yes", MatchKey = Get("MATCH_KEY", ""), PageKey = Get("PAGE_KEY", ""), Owner = Get("OWNER", ""),
 		}.Checked();
 	}
 
@@ -39,6 +42,7 @@ public sealed class Settings {
 		if (Address.AbsolutePath != "/") throw new Trouble("BAY13_ADDRESS can't have anything after the name");
 		if (MatchKey != "" && MatchKey.Length < 32) throw new Trouble("BAY13_MATCH_KEY has to be at least 32 letters long: openssl rand -hex 32 makes one");
 		if (PageKey != "" && PageKey.Length < 16) throw new Trouble("BAY13_PAGE_KEY has to be at least 16 letters long");
+		if (Owner != "" && (Owner.Length != 17 || !Owner.All(char.IsAsciiDigit))) throw new Trouble("BAY13_OWNER has to be a Steam ID, which is 17 numbers");
 		return this;
 	}
 

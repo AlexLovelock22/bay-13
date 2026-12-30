@@ -4,7 +4,7 @@ extends Node
 ## top, named Link), and hear the other's messages as its signals.
 ## The server believes nothing it's told without checking it first (net/server.gd).
 
-const VERSION := 15 # goes up whenever what's said changes, or the map does: a game and a server with different ones can't play together
+const VERSION := 16 # goes up whenever what's said changes, or the map does: a game and a server with different ones can't play together
 const PORT := 8442 # UDP
 const USUAL := "mc.sconch.cc:8442" # the server PLAY joins, unless a server.cfg says otherwise
 const LOADING := 30000 # ms the other side can say nothing: a game stops dead while it loads the map, longest the first time ever
@@ -15,7 +15,7 @@ signal hello_heard(peer: int, version: int, named: String, design: PackedInt32Ar
 signal state_heard(peer: int, state: PackedByteArray)
 signal claim_heard(peer: int, kind: int, from: Vector3, dir: Vector3, number: int, seen: float, part: Vector3i)
 signal refused(why: String)
-signal player_joined(number: int, named: String, team: int, place: Transform3D, design: PackedInt32Array, yours: bool)
+signal player_joined(number: int, named: String, team: int, place: Transform3D, design: PackedInt32Array, yours: bool, person: bool)
 signal player_left(number: int)
 signal states_heard(states: PackedByteArray)
 signal put_back(epoch: int, place: Transform3D)
@@ -35,6 +35,9 @@ signal watch_heard(peer: int, version: int)
 signal news_heard(news: PackedInt32Array)
 signal pass_heard(peer: int, pass_: String)
 signal rest_heard(peer: int, on: bool)
+signal seat_heard(peer: int, wanted: bool)
+signal word_heard(peer: int, number: int, reason: int)
+signal restart_told(left: float)
 signal account_told(is_paid: bool)
 signal yards_heard(tier: int, fresh: bool, numbers: PackedInt32Array)
 
@@ -81,8 +84,8 @@ func refuse(why: String) -> void:
 	refused.emit(why)
 
 @rpc("authority", "call_remote", "reliable")
-func add_player(number: int, named: String, team: int, place: Transform3D, design: PackedInt32Array, yours: bool) -> void:
-	player_joined.emit(number, named, team, place, design, yours)
+func add_player(number: int, named: String, team: int, place: Transform3D, design: PackedInt32Array, yours: bool, person: bool) -> void:
+	player_joined.emit(number, named, team, place, design, yours, person)
 
 @rpc("authority", "call_remote", "reliable")
 func remove_player(number: int) -> void:
@@ -195,6 +198,24 @@ func your_pass(pass_: String) -> void:
 func your_rest(on: bool) -> void:
 	if multiplayer.is_server():
 		rest_heard.emit(multiplayer.get_remote_sender_id(), on)
+
+## The other way: before the first hello, that I only want to get back into the match I lost the line to. During one, not wanted: I'm leaving, so
+## don't keep my place.
+@rpc("any_peer", "call_remote", "reliable")
+func your_seat(wanted: bool) -> void:
+	if multiplayer.is_server():
+		seat_heard.emit(multiplayer.get_remote_sender_id(), wanted)
+
+## The server's restarting in this many seconds, and matches end then. Below 0, it isn't any more.
+@rpc("authority", "call_remote", "reliable")
+func your_server(left: float) -> void:
+	restart_told.emit(left)
+
+## The other way: somebody should have a look at this player. Reason is one of RCComplaint.REASONS.
+@rpc("any_peer", "call_remote", "reliable")
+func your_word(number: int, reason: int) -> void:
+	if multiplayer.is_server():
+		word_heard.emit(multiplayer.get_remote_sender_id(), number, reason)
 
 # --- Robots, as plain numbers ---
 
