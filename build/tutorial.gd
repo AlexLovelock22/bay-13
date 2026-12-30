@@ -1,7 +1,7 @@
 class_name RCTutorial
 extends CanvasLayer
 ## Shown the first time the game's opened, and again from the settings: unlock the first parts, print some, put a wheel and a gun back on
-## the robot in build mode, and come back to the garage. It's all done for real, on the real menus. What to use is lit up and nothing else can be clicked or pressed, so
+## the robot in build mode, come back to the garage, and have a first fight (build/first_fight.gd). It's all done for real, on the real menus. What to use is lit up and nothing else can be clicked or pressed, so
 ## there's no way to get lost. Every step waits for the thing itself to happen, however that's done.
 
 const SIDE := 30.0 # between the card and what it's about
@@ -21,6 +21,8 @@ var _steps: Array[Dictionary] = []
 var _at := -1 # the step it's on, or -1 if it isn't running
 var _part: int = Part.WHEEL # the one they're unlocking, or printing
 var _had := 0 # how many of those there were
+var _had_pay := false # for that fight, before it began
+var _fought := false # they're back from their first fight
 
 @onready var _garage: RCGarageMenu = $"../Garage"
 @onready var _builder: RCBuilder = $"../Builder"
@@ -34,6 +36,7 @@ func _ready() -> void:
 	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_make_card()
 	_make_steps()
+	_drive.fought.connect(func() -> void: _on_fought.call_deferred()) # once it's all put away
 	if not RCPlayer.is_nobody() and not was_seen() and DisplayServer.get_name() != "headless":
 		start.call_deferred() # once the garage is open
 
@@ -56,7 +59,7 @@ func _make_card() -> void:
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot.add_child(gap)
-	_next = RCSettings._button(foot, "", _go_on)
+	_next = RCSettings._button(foot, "", _on_next)
 	_next.custom_minimum_size = Vector2(170, 42)
 	_next.add_theme_font_size_override("font_size", 18)
 	RCSettings._paint(_next, true)
@@ -75,6 +78,7 @@ static func _set_seen() -> void:
 
 ## They're starting over. It's there again next time if they don't get through it.
 static func set_unseen() -> void:
+	RCTips.forget()
 	if was_seen():
 		DirAccess.remove_absolute(_file())
 
@@ -87,13 +91,14 @@ static func set_seen_in(folder: String) -> void:
 # --- The steps ---
 
 ## Each has a title and what it says, and can have: the page it's on, what's lit up (`use` can be clicked, `look` can't), which
-## side of the first of those the card goes, the controls that work, keys to show, `next` for a button, and `done`.
+## side of the first of those the card goes, the controls that work, keys to show, `next` for a button, `press` for what that does if it isn't just
+## going on, `click` if a click does too, and `done`.
 func _make_steps() -> void:
 	var tab := func(which: String) -> Callable:
 		return func() -> Dictionary: return { use = [_tab(which)] }
 	_steps = [
 		{ title = "WELCOME TO BAY 13", page = "garage", next = "Show me round",
-			says = "This is your garage, where every robot you build is kept.\n\nHere's how to get new parts and where to build with them. It takes a couple of minutes." },
+			says = "This is your garage, where every robot you build is kept.\n\nHere's how to get new parts and where to build with them. Then there's a first fight. It takes a few minutes." },
 		{ title = "OPEN THE BLUEPRINTS", page = "garage", at = tab.call("blueprints"), side = "below", keys = ["blueprints"], hints = [[["blueprints"], "Blueprints"]],
 			begin = func() -> void:
 				for one: int in [Part.WHEEL, Part.CUBE, Part.LASER] + RCStash.WITH[Part.CUBE]:
@@ -148,14 +153,28 @@ func _make_steps() -> void:
 			done = _has_opened },
 		_picking("PICK THE SMG", "Guns have a section of their own. Click the SMG to pick it up."),
 		_placing("PUT IT ON", "This one stands on top. Look at the top of the block under the glowing SMG, and click when yours lines up with it."),
+		{ title = "ROBO RANKING", side = "corner", click = true, next = "Next", keys = FLY, hints = [[["place"], "Next"]],
+			at = func() -> Dictionary: return { look = [_rect(_builder._hud._rank)] },
+			says = "The line along the bottom is your robot's robo ranking. Every part adds to it, and better parts add more.\n\nFill it and your robot's a tier up, from T1 to T5. You only fight robots of your own tier, so it's always a fair fight." },
 		{ title = "READY TO GO", side = "corner", leaving = true, keys = ["garage"] + FLY,
 			hints = [[["garage"], "Garage"]],
 			says = func() -> String: return "That's all there is to building: pick a part, look at where it goes, and click.\n\nPress %s to go back to the garage. Your robot saves itself." % RCKeys.says("garage"),
 			done = func() -> bool: return _garage.is_open() and _garage._coming >= 1.0 },
+		{ title = "YOUR FIRST FIGHT", page = "garage", next = "Let's go",
+			begin = func() -> void:
+				_fought = false
+				_had_pay = RCStash.taught
+				_get_robot(),
+			press = func() -> void: _drive.go(null, _garage.close, true),
+			says = func() -> String: return "Time to use it. This one's against easy bots, and nothing you lose is gone for good: your robot's always whole again afterwards.%s\n\nHad enough? %s brings you back." % ["" if RCStash.taught else " Win, and you're paid for it.", RCKeys.says("leave").capitalize()],
+			done = func() -> bool: return _fought },
+		{ title = "WHAT BATTLES PAY", page = "garage", side = "below", next = "Next",
+			at = func() -> Dictionary: return { look = [_purse()] },
+			says = func() -> String: return ("You're paid for that one just the once. Real battles pay every time, win or lose." if RCStash.taught and not _had_pay else "Practice only pays the first time you win. Real battles pay every time, win or lose.") + "\n\nCores are for the time you play, and the damage you do. They print parts.\n\nTech points unlock new parts, but you only get them if you stay to the end. They're the same tier as the robot you play." },
 		{ title = "THAT'S EVERYTHING", page = "garage", side = "below", keys = ["test_area", "multiplayer"], next = "Finish",
 			at = func() -> Dictionary: return { use = [_tab("battle"), _tab("test")] },
 			hints = [[["test_area"], "Test area"], [["multiplayer"], "Battle"]],
-			says = "Build something, try it out in the test area, then take it into battle.\n\nAll the keys are in the settings, and so is this tutorial.",
+			says = "Build something, try it out in the test area, then take it into battle. There are always bots to fill the gaps, so you never have to wait for a full match.\n\nAll the keys are in the settings, and so is this tutorial.",
 			done = func() -> bool: return _lobby.is_open() or _drive.active },
 	]
 
@@ -244,6 +263,18 @@ func start() -> void:
 	_garage.show_page("garage")
 	_builder.put_back()
 	_go_to(0)
+
+func _on_next() -> void:
+	if _steps[_at].has("press"):
+		_steps[_at].press.call()
+	else:
+		_go_on()
+
+func _on_fought() -> void:
+	if not is_running() or _drive.active: # they've gone into a match
+		return
+	_garage.open()
+	_fought = true
 
 func _go_on() -> void:
 	if _at + 1 < _steps.size():
@@ -349,6 +380,10 @@ func _input(event: InputEvent) -> void:
 		_builder.place_wanted() # the bay won't, as it's locked
 		get_viewport().set_input_as_handled()
 		return
+	if one.has("click") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not event.is_echo() and RCKeys.is_it(event, "place"):
+		_on_next()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseButton:
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			get_viewport().set_input_as_handled()
@@ -363,7 +398,7 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			return
 	if not key.echo and _next.is_visible_in_tree() and key.keycode in [KEY_ENTER, KEY_KP_ENTER]:
-		_go_on()
+		_on_next()
 	if not one.has("page") and key.keycode == KEY_ESCAPE:
 		return
 	get_viewport().set_input_as_handled()
@@ -458,5 +493,6 @@ class Pips extends Control:
 		custom_minimum_size.y = 6
 
 	func _draw() -> void:
+		var each := minf(26.0, size.x / many)
 		for i in many:
-			draw_rect(Rect2(i * 26.0, 0, 21, 5), RCUi.CYAN if i < at else RCUi.AMBER if i == at else RCUi.EDGE)
+			draw_rect(Rect2(i * each, 0, each - 5.0, 5), RCUi.CYAN if i < at else RCUi.AMBER if i == at else RCUi.EDGE)

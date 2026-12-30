@@ -25,7 +25,7 @@ To open the project itself, rather than play the game:
 ## Controls
 
 These are what they start as. Esc, then Controls, shows them on a picture of your keyboard, and lets you change them.
-The first time the game opens, a short tutorial shows you round. Esc, then Tutorial, starts it again.
+The first time the game opens, a short tutorial shows you round, then has you fight a few easy bots. Esc, then Tutorial, starts it again.
 Volumes, mouse sensitivity and field of view are on Esc too.
 
 | Building | |

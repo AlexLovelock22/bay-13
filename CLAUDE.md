@@ -126,6 +126,9 @@ Just finished, and the newest things to break:
 - **Chat in matches** goes through the match server (`_on_words` in `net/server.gd`, `say` in `net/match.gd`): Team only ever goes to that team. It cleans and slows it as the accounts service does (`RCChat.clean`), and is told
   who's banned from chat, and who's blocked whom (`hushed` and `blocked`), when people come in. It remembers the last 100 lines for reports (`quote`). While `RCChatBox.typing`, `RCKeys.held` and `axis` say nothing's down.
   Muting somebody there is in the settings, by "Report or mute". This took `VERSION` to 17.
+- **The tutorial** (`build/tutorial.gd`) ends with a first fight (`build/first_fight.gd`), on the player's own computer with no server, with a drive, a wall to shoot, one bot, then 3 against 3 to 5 kills.
+  Its bots have the starter robot and `RCWanderer.easy`, and turn up near wherever the player is. `RCDrive.go(null, ..., true)` starts it. Winning pays `FIRST_BOLTS` and `FIRST_TECH` (`build/stash.gd`), once an account (`taught`, and `/me/taught`). What people meet later on, a robot of the next tier and their first pay, is
+  explained once each on a card that goes by itself (`build/tips.gd`).
 - **Staff** (`accounts/Staff.cs`): `/staff` on the accounts service has reports, who's on, kicks, bans and restart warnings. Its owner is `OURS` in `accounts/Settings.cs`, a Steam ID (or `BAY13_OWNER`), and says who else is staff; on the development
   server it's test player 1. Players report from the settings during a match (`net/complaint.gd`). The match server asks what to do every 8 seconds (`look_out` in `net/teller.gd`).
 - **Restarts** (`net/server.gd`): players are warned 15, 5 and 1 minutes before one that's set on the staff page, or daily by `BAY13_RESTART`, and matches end then, paid for. That doesn't restart anything itself. When
@@ -146,7 +149,7 @@ Agreed, but not started. Ask before starting one:
    a match up to 20, then 2 matches each, 3 from level 30, 4 from 40 and so on. What CPU each gives isn't decided. Then balance in tiers 2 to 5: nobody's played much with T4 and T5 thrusters, teslas and
    rails since tiers came in, and they're a good deal stronger. Gun fights (`tools/gun_fights.py`) from before 29 December 2026 had shots going through robots, so run them again, and `tools/balance.gd`.
 2. Done, in v16: getting back into a match, restart warnings, and kick, ban and report.
-3. The tutorial going on into a first fight, and explaining tiers, robo ranking, cores and tech points.
+3. Done, for v17: the tutorial going on into a first fight, and explaining tiers, robo ranking, cores and tech points.
 4. Music. 5. Parties. 6. Daily and weekly challenges. 7. Battle Arena: polish, bots that take ground, its scores and pay, and the towers' models. 8. Maybe more to build with.
 
 The live accounts service is on Sconch's server (`docker/NEW_DOCKERS.md`). Make sure it's backed up before there are real players.

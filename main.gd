@@ -39,6 +39,7 @@ func _ready() -> void:
 	garage.open(true)
 	add_child(tutorial) # it hears the keys before the garage and the bay do
 	_account.arrived.connect(tutorial.meet)
+	add_child(RCTips.new())
 	var gate := RCGate.new()
 	gate.name = "Gate"
 	add_child(gate) # it hears the keys before all of those

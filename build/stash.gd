@@ -32,9 +32,12 @@ const BACK := 0.5 # how much of what a part cost comes back for scrapping it
 const MOST := 9999 # of one part: a robot can be over a thousand cubes
 const START_TECH := 0 # tier 1 ones
 const START_BOLTS := 420
+const FIRST_TECH := 4 # what winning the tutorial's fight pays, once: tier 1 points, enough for the cheapest blueprint,
+const FIRST_BOLTS := 220 # and an SMG
 
 static var tech := PackedInt32Array([START_TECH, 0, 0, 0, 0]) # tech points, tier 1's first
 static var bolts := START_BOLTS
+static var taught := false # they've been paid for that
 static var pending: Array[Dictionary] = [] ## What the server hasn't been heard to do yet, oldest first. Each has a number of its own, so asking twice does it once.
 static var version := 0 # goes up whenever any of it changes, for anything that shows it
 static var _known := {} # kinds
@@ -163,6 +166,14 @@ static func give(more_tech: PackedInt32Array, more_bolts: int) -> void:
 	points.resize(tech.size())
 	_do({ what = "give", points = points.map(func(more: Variant) -> int: return int(more) if more else 0), bolts = more_bolts })
 
+## They've won the tutorial's fight. False if they've been paid for it before.
+static func teach() -> bool:
+	load_it()
+	if taught:
+		return false
+	_do({ what = "taught" })
+	return true
+
 ## For testing: the points, bolts and parts everyone starts with, and nothing else.
 static func start_over() -> void:
 	tech = PackedInt32Array([START_TECH, 0, 0, 0, 0])
@@ -222,7 +233,12 @@ static func _apply(change: Dictionary) -> void:
 			for i in tech.size():
 				tech[i] += change.points[i]
 			bolts += change.bolts
+		"taught":
+			taught = true
+			tech[0] += FIRST_TECH
+			bolts += FIRST_BOLTS
 		"reset":
+			taught = false
 			_take(change.points, change.bolts, change.known, change.own)
 
 static func _take(points_: Array, bolts_: int, known: Array, own: Dictionary) -> void:
@@ -252,6 +268,7 @@ static func answered(request: String, now: Dictionary) -> void:
 	pending = pending.filter(func(change: Dictionary) -> bool: return change.request != request)
 	var was := [tech.duplicate(), bolts, _known.duplicate(), _own.duplicate()]
 	if now:
+		taught = bool(now.get("taught", taught))
 		_take(now.tech, int(now.bolts), now.known, now.own)
 		for change in pending:
 			_apply(change)
@@ -266,6 +283,8 @@ static func _read_change(from: Variant) -> Dictionary:
 		made.kind = int(from.kind)
 		if made.what != "unlock":
 			made.many = int(from.get("many", 0))
+		return made
+	if made.what == "taught":
 		return made
 	if not made.what in ["give", "reset"] or not from.get("points") is Array or from.points.size() != tech.size():
 		return {}
@@ -290,6 +309,7 @@ static func forget() -> void:
 	_needs.clear()
 	_uses.clear()
 	pending.clear()
+	taught = false
 	_loaded = false
 	version += 1
 
@@ -334,6 +354,7 @@ static func load_it() -> void:
 	else: # from before they had tiers
 		tech = PackedInt32Array([maxi(int(data.get("tech", START_TECH)), 0), 0, 0, 0, 0])
 	bolts = maxi(int(data.get("bolts", START_BOLTS)), 0)
+	taught = bool(data.get("taught", false))
 	for part: Variant in data.get("known", []):
 		if RCTiers.is_kind(int(part)):
 			_known[RCTiers.settled(int(part))] = true
@@ -360,7 +381,7 @@ static func _save(shows := true) -> void:
 		return
 	DirAccess.make_dir_recursive_absolute(RCPlayer.folder())
 	var file := FileAccess.open(_file() + ".new", FileAccess.WRITE)
-	if not file or not file.store_string(JSON.stringify({ version = 4, points = Array(tech), bolts = bolts, known = _known.keys(), own = _own, pending = pending })):
+	if not file or not file.store_string(JSON.stringify({ version = 4, points = Array(tech), bolts = bolts, known = _known.keys(), own = _own, taught = taught, pending = pending })):
 		push_warning("Couldn't save what you've unlocked: %s" % error_string(FileAccess.get_open_error()))
 		return
 	file.close()

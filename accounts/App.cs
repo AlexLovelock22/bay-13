@@ -13,6 +13,7 @@ public sealed record Claiming(string Id, string Secret);
 public sealed record Naming(string Name);
 public sealed record Unlocking(Guid Request, int Kind);
 public sealed record Printing(Guid Request, int Kind, int Many);
+public sealed record Taught(Guid Request);
 public sealed record Resetting(Guid Request, int[] Points, long Bolts, int[] Known, Dictionary<int, int> Own) { internal Having All => new(Points, Bolts, Known, Own); }
 public sealed record Giving(Guid Request, int[] Points, long Bolts);
 public sealed record Entering(string Pass);
@@ -142,6 +143,7 @@ public static class App {
 		me.MapPost("/unlock", (Unlocking asked, HttpContext on, Store store) => store.Unlock(Account(on), Numbered(asked.Request), asked.Kind));
 		me.MapPost("/print", (Printing asked, HttpContext on, Store store) => store.Print(Account(on), Numbered(asked.Request), asked.Kind, asked.Many));
 		me.MapPost("/scrap", (Printing asked, HttpContext on, Store store) => store.Scrap(Account(on), Numbered(asked.Request), asked.Kind, asked.Many));
+		me.MapPost("/taught", (Taught asked, HttpContext on, Store store) => store.Teach(Account(on), Numbered(asked.Request)));
 		if (settings.Pretend) { // the game's testing buttons. Never on a live server: anyone could ask
 			me.MapPost("/give", (Giving asked, HttpContext on, Store store) => store.Give(Account(on), Numbered(asked.Request), asked.Points, asked.Bolts));
 			me.MapPost("/reset", (Resetting asked, HttpContext on, Store store) => store.Reset(Account(on), Numbered(asked.Request), asked.All));

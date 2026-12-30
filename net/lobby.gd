@@ -5,6 +5,8 @@ extends CanvasLayer
 ## (net/queue_board.gd). There's also Advanced, for joining any other server and starting one
 ## on this computer. It's always there while the game's being made. In the game people have, it takes the old code: SECRET.
 
+signal paid(pay: PackedInt32Array) ## For the match they're just back from (RCPay).
+
 const FILE := "user://multiplayer.cfg"
 const SECRET: Array[Key] = [KEY_UP, KEY_UP, KEY_DOWN, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_LEFT, KEY_RIGHT]
 const SETTLE := 3.0 # seconds your robot has to have been another tier before you change queues
@@ -587,6 +589,10 @@ func _clear_the_way() -> void:
 		_drive.stop()
 	_hide()
 
+## Whether how the last match went is still being said.
+func has_banner() -> bool:
+	return is_instance_valid(_banner)
+
 func _put_away_banner() -> void:
 	if is_instance_valid(_banner):
 		_banner.queue_free()
@@ -598,6 +604,8 @@ func _on_ended(why: String) -> void:
 		_put_away_banner()
 		_banner = RCMatchBanner.new(said)
 		add_child(_banner)
+		if said.pay:
+			paid.emit(said.pay)
 	if _client and _client.returning and why.begins_with("No answer"):
 		why = "Couldn't get back in: the server isn't answering. It may have stopped."
 		if _client.is_near(): # it's not the line, then: it's gone

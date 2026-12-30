@@ -6,7 +6,7 @@ using Npgsql;
 namespace Bay13.Accounts;
 
 /// What someone has, as the game's told it.
-public sealed record Stash(long Id, string Name, long Bolts, int[] Tech, int[] Known, Dictionary<int, int> Own, Guid Uid);
+public sealed record Stash(long Id, string Name, long Bolts, int[] Tech, int[] Known, Dictionary<int, int> Own, Guid Uid, bool Taught);
 /// All of what somebody has, as the game keeps it.
 public sealed record Having(int[] Points, long Bolts, int[] Known, Dictionary<int, int> Own);
 
@@ -156,9 +156,10 @@ public sealed class Store(NpgsqlDataSource data, Rules rules) {
 		long bolts;
 		int[] tech;
 		Guid uid;
-		await using (var row = await Say(on, "select named, bolts, tech, uid from accounts where id = $1 for update", account).ExecuteReaderAsync()) {
+		bool taught;
+		await using (var row = await Say(on, "select named, bolts, tech, uid, taught from accounts where id = $1 for update", account).ExecuteReaderAsync()) {
 			if (!await row.ReadAsync()) throw new Trouble("There's no such account");
-			(name, bolts, tech, uid) = (row.GetString(0), row.GetInt64(1), row.GetFieldValue<int[]>(2), row.GetGuid(3));
+			(name, bolts, tech, uid, taught) = (row.GetString(0), row.GetInt64(1), row.GetFieldValue<int[]>(2), row.GetGuid(3), row.GetBoolean(4));
 		}
 		var known = new List<int>();
 		await using (var row = await Say(on, "select kind from blueprints where account = $1 order by kind", account).ExecuteReaderAsync())
@@ -166,7 +167,7 @@ public sealed class Store(NpgsqlDataSource data, Rules rules) {
 		var own = new Dictionary<int, int>();
 		await using (var row = await Say(on, "select kind, many from owned where account = $1 order by kind", account).ExecuteReaderAsync())
 			while (await row.ReadAsync()) own[row.GetInt32(0)] = row.GetInt32(1);
-		return new Stash(account, name, bolts, tech, [.. known], own, uid);
+		return new Stash(account, name, bolts, tech, [.. known], own, uid, taught);
 	}
 
 	public async Task Rename(long account, string to) {
@@ -213,11 +214,18 @@ public sealed class Store(NpgsqlDataSource data, Rules rules) {
 		return (-worth, 0);
 	});
 
+	/// They've won the tutorial's fight, or say they have: it's in their own game, so it's only paid once, and what it pays is up to the rules.
+	public Task<Stash> Teach(long account, Guid request) => Once(account, request, "taught", null, 0, async (on, has) => {
+		if (has.Taught) throw new Trouble("You've been paid for the tutorial already");
+		await Say(on, "update accounts set bolts = bolts + $2, tech[1] = tech[1] + $3, taught = true where id = $1", account, (long)rules.FirstBolts, rules.FirstTech).ExecuteNonQueryAsync();
+		return (-rules.FirstBolts, 1, -rules.FirstTech, null);
+	});
+
 	/// Only for a server on this computer (App.cs): whatever they say they have, they have.
 	public Task<Stash> Reset(long account, Guid request, Having to) => Once(account, request, "reset", null, 0, async (on, has) => {
 		if (!IsPay(to.Points, to.Bolts) || to.Known == null || to.Own == null || to.Known.Any(kind => !rules.Kinds.ContainsKey(kind))
 			|| to.Own.Any(one => !rules.Kinds.TryGetValue(one.Key, out var about) || about.Endless || one.Value < 0 || one.Value > rules.Most)) throw new Trouble("That can't be what you have");
-		await Say(on, "update accounts set bolts = $2, tech = $3 where id = $1", account, to.Bolts, to.Points).ExecuteNonQueryAsync();
+		await Say(on, "update accounts set bolts = $2, tech = $3, taught = false where id = $1", account, to.Bolts, to.Points).ExecuteNonQueryAsync();
 		await Say(on, "delete from blueprints where account = $1", account).ExecuteNonQueryAsync();
 		await Say(on, "delete from owned where account = $1", account).ExecuteNonQueryAsync();
 		await Say(on, "insert into blueprints (account, kind) select $1, unnest($2)", account, to.Known.Distinct().ToArray()).ExecuteNonQueryAsync();

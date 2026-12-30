@@ -18,6 +18,7 @@ const APART := 26.0
 const SIZE := 12
 const CAP_SIZE := 11
 
+var for_pads := false ## Whether those have a controller's buttons too, when one's being used.
 var only := [] ## Rows to show in place of those, whatever the settings say.
 var _down := {} # key -> how far down it is, 0 to 1
 var _widths: Array[float] = []
@@ -37,7 +38,7 @@ func _lay_out() -> void:
 	_down.clear()
 	_widths.clear()
 	_rows.clear()
-	var pad := RCGamepad.used and not only # the tutorial and moving things about the yard are for the keyboard
+	var pad := RCGamepad.used and (not only or for_pads) # the tutorial and moving things about the yard are for the keyboard
 	for row: Array in rows:
 		var wide := -17.0
 		var hints := []

@@ -16,6 +16,7 @@ const STYLES := {
 }
 const TAP := 38.0 # metres: an SMG's trigger is held nearer than this, and tapped further off, as its first few shots go straight
 const SLOPPY := Vector2(0.045, 0.024) # how far off it aims, for how far away they are: the worst of them, and the best
+const EASY := 2.5 # times as far off, and as long between bursts
 const GIVE_UP := 6.0 # seconds it goes on with no guns left, or in the river, before it blows itself up, to come back whole
 const SEAT := Vector2(0.15, 0.45) # how many of a sniper's shots are for the pilot seat, if it's showing, the same way
 const BLAST_SEAT := Vector2(0.05, 0.25) # and of a plasma bot's volleys. Aimed at the middle they do more damage than an SMG, but all over the place, and hardly kill anyone
@@ -32,6 +33,7 @@ const PATH := 15.0 # metres in front of any of its team that a healer keeps clea
 const STOPPED := 2.5 # m/s: any of its team slower than this and in its way, it goes round
 const ACROSS := { "middle": ["deck"], "bottom": ["south_bridge"], "top": ["north_bridge"] } # where each way over goes through (RCRiver.paths)
 
+var easy := false # on somebody who's never fought before (build/first_fight.gd): it aims worse and waits longer
 var gives_up := true # whether it can blow itself up, for GIVE_UP
 var _entry: RCArena.Entry
 var _arena: RCArena
@@ -893,7 +895,7 @@ func _shoot(delta: float) -> void:
 		if not healing:
 			if guns.has_rails() or _lobs():
 				wanted = _part_of(target, eye)
-			wanted += _off * away * lerpf(SLOPPY.x, SLOPPY.y, _skill) * _style.aim
+			wanted += _off * away * lerpf(SLOPPY.x, SLOPPY.y, _skill) * _style.aim * (EASY if easy else 1.0)
 			aim = wanted
 			wanted += (target.body.linear_velocity - _robot.body.linear_velocity) * 0.8 / lerpf(REACTION.x, REACTION.y, _skill) # or it'd always be behind them
 		if _lobs(): # shells take time to get there, and drop
@@ -918,7 +920,7 @@ func _shoot(delta: float) -> void:
 	if _burst > 0.0:
 		_burst -= delta
 		if _burst <= 0.0:
-			_rest = _pause(away_now)
+			_rest = _pause(away_now) * (EASY if easy else 1.0)
 	else:
 		_rest -= delta
 		if _rest <= 0.0 and on:

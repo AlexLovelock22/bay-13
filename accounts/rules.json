@@ -4,6 +4,8 @@
 	"back": 0.5,
 	"start_tech": 0,
 	"start_bolts": 420,
+	"first_tech": 4,
+	"first_bolts": 220,
 	"kinds": {
 		"0": {
 			"name": "Pilot Seat",

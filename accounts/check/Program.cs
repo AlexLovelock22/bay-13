@@ -205,6 +205,13 @@ async Task Everything(Settings settings, PretendSteam steam, Store store) {
 	theirs = await Mine(third);
 	Is("it can give them more", Bolts(theirs) == 800 && Tech(theirs, 1) == 10 && Tech(theirs, 5) == 7);
 	Is("and start them over", (await Reset(third, old, bolts: 5)).IsSuccessStatusCode && Bolts(await Mine(third)) == 5);
+	once = Guid.NewGuid();
+	var third_ = theirs.GetProperty("id").GetInt64(); // straight to the store but for the one, as there's a limit to how much is asked from the same place
+	var untaught = await store.Look(third_);
+	theirs = await (await third.PostAsJsonAsync("/me/taught", new { request = once })).Content.ReadFromJsonAsync<JsonElement>();
+	Is("winning the tutorial's fight pays", rules.FirstBolts > 0 && Bolts(theirs) == untaught.Bolts + rules.FirstBolts && Tech(theirs, 1) == untaught.Tech[0] + rules.FirstTech && !untaught.Taught && theirs.GetProperty("taught").GetBoolean());
+	async Task<bool> Refused(Guid request) { try { await store.Teach(third_, request); return false; } catch (Trouble) { return true; } }
+	Is("once, however often it's asked", !await Refused(once) && (await Task.WhenAll(Refused(Guid.NewGuid()), Refused(Guid.NewGuid()))).All(one => one) && (await store.Look(third_)).Bolts == Bolts(theirs));
 	Is("signing in again finds the same account", Bolts(await Mine(As(await Be(2)))) == Bolts(has));
 
 	Console.WriteLine("Matches");

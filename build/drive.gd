@@ -12,6 +12,8 @@ extends Node3D
 @export var camera_distance := 1.0
 @export var camera_height := 0.6
 
+signal fought ## They're back from the tutorial's fight, whether or not they saw it through.
+
 var active := false
 var client: RCClient # if this is a match on a server
 var arena: RCArena # made the first time it's needed, for testing and matches both
@@ -23,6 +25,7 @@ var weapons: RCWeapons: # and its guns
 var heard: RCRobot: # the one whose engines you hear: yours, or the one you're watching
 	get: return watcher.robot() if is_watching() else robot if robot or not _after else _after.robot()
 var watcher: RCSpectator # in a match: a bot can take your place in it
+var fight: RCFirstFight # the tutorial's, in place of the targets
 var _after: RCKillCam # and who you see when you've been destroyed
 var _hits: RCHitView # F4: what shots really hit
 var _fx: RCEffects
@@ -94,7 +97,7 @@ func _ready() -> void:
 # --- Coming and going ---
 
 ## The same as start, behind a curtain, which is only there a moment if the map's been loaded already. What's to be done first is done once that's across.
-func go(online: RCClient = null, first := Callable()) -> void:
+func go(online: RCClient = null, first := Callable(), teaching := false) -> void:
 	if active and not online or not _builder.has_seat():
 		return
 	if online: # it hears nothing until it has a map to put it on
@@ -105,15 +108,15 @@ func go(online: RCClient = null, first := Callable()) -> void:
 	var work := func() -> void:
 		if first: # in the same breath, or the garage thinks nobody's gone anywhere and opens again
 			first.call()
-		start(online)
+		start(online, teaching)
 		if online:
 			online.process_mode = Node.PROCESS_MODE_INHERIT
 			get_tree().multiplayer_poll = true
-	RCCurtain.across("Breaker's Yard", online.mode().name.capitalize() if online else "Test area", PackedStringArray() if arena else RCMapFiles.LIST,
+	RCCurtain.across("Breaker's Yard", online.mode().name.capitalize() if online else "Your first fight" if teaching else "Test area", PackedStringArray() if arena else RCMapFiles.LIST,
 		{ "Putting the yard together": _make_arena, "Everyone's robots" if online else "Your robot": work }, "yard")
 
 ## In the test area, or in a match on a server. Both are on RCModes.MAP.
-func start(online: RCClient = null) -> void:
+func start(online: RCClient = null, teaching := false) -> void:
 	if active or not _builder.has_seat():
 		return
 	_builder.set_active(false)
@@ -143,6 +146,11 @@ func start(online: RCClient = null) -> void:
 		watcher = RCSpectator.new(self, client)
 		sights.add_child(watcher)
 		_after = RCKillCam.new(client)
+	elif teaching:
+		_mine = arena.join(_builder.design.connected(), RCArena.YOURS, arena.test_start(), controls)
+		fight = RCFirstFight.new(self, _mine)
+		fight.won.connect(_go_home)
+		sights.add_child(fight)
 	else:
 		_mine = arena.join(_builder.design.connected(), RCArena.YOURS, arena.test_start(), controls)
 		arena.put_targets(_builder.design.connected())
@@ -226,6 +234,10 @@ func stop() -> void:
 		sights.remove_child(_tower_hud)
 		_tower_hud.queue_free()
 		_tower_hud = null
+	var taught := fight != null
+	if fight:
+		fight.free()
+		fight = null
 	arena.leave(_mine)
 	_mine = null
 	_fx.me = null
@@ -243,6 +255,8 @@ func stop() -> void:
 	_camera.global_transform = _was_view
 	_camera.set_active(true)
 	_builder.set_active(true)
+	if taught:
+		fought.emit()
 
 # The player's robot is new, or back after being destroyed.
 func _on_spawned(entry: RCArena.Entry) -> void:
@@ -496,6 +510,8 @@ func _physics_process(delta: float) -> void:
 		controls.climb = 0.0
 	if client:
 		client.step(delta, robot, controls)
+	elif fight:
+		fight.step(delta)
 	arena.step(delta)
 
 func _process(delta: float) -> void:
