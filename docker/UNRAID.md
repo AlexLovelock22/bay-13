@@ -41,8 +41,9 @@ For players' accounts, which the accounts service below looks after. **Nobody ca
 official PostgreSQL, so there's nothing of ours in it to build. It can't be reached from the internet or the home network, only by containers on a Docker network of its own.
 **Don't open a port for it.**
 
-1. **Keep Docker networks.** In Settings, Docker, with Advanced View on, **Preserve user defined networks** should be **Yes**. Docker has to be
-   stopped to change it, which stops everything else in it for a moment.
+1. **Keep Docker networks, when it suits you.** In Settings, Docker, with Advanced View on, **Preserve user defined networks** should be **Yes**. Docker has to be
+   stopped to change it, so if it says No, carry on and leave it till you've stopped Docker anyway. Till then, the network made below may be gone after Docker restarts: make it
+   again, and start the containers that use it.
 
 2. **Make the network and get the template.** In Unraid's terminal:
 
