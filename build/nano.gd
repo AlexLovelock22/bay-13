@@ -210,11 +210,11 @@ func update(delta: float, seen: Dictionary, view: Transform3D, aim_point: Vector
 			if beam.tower:
 				attacking = true
 				var cells: Dictionary = _tower_harm.get_or_add(beam.tower, {})
-				cells[beam.cell] = cells.get(beam.cell, 0.0) + tune.nano_damage * RCTiers.strength(beam.gun.block.kind) * delta
+				cells[beam.cell] = cells.get(beam.cell, 0.0) + tune.nano_damage * RCTiers.harm(beam.gun.block.kind) * delta
 			if beam.foe:
 				attacking = true
 				var hurt: Dictionary = _harm.get_or_add(beam.foe, {})
-				hurt[beam.foe_part] = hurt.get(beam.foe_part, 0.0) + tune.nano_damage * RCTiers.strength(beam.gun.block.kind) / RCElectroplate.toughness(beam.foe_part, beam.gun.block.tier) * delta
+				hurt[beam.foe_part] = hurt.get(beam.foe_part, 0.0) + tune.nano_damage * RCTiers.harm(beam.gun.block.kind) * delta
 		else:
 			beam.tail = beam.tail and not beam.patient
 			beam.on = beam.patient != null and beam.gun != null and _lined_up(beam)

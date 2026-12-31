@@ -106,7 +106,7 @@ func _make_steps() -> void:
 			says = "The blueprints are where you unlock new parts. Your first few are free.",
 			done = func() -> bool: return _garage._page == "blueprints" },
 		_unlocking(Part.WHEEL, "UNLOCK THE WHEEL", "Hold the mouse down on the wheel until it's powered up."),
-		_unlocking(Part.CUBE, "UNLOCK THE CUBE", "Now the cube, which most robots are made of. The wedge and both corners come with it."),
+		_unlocking(Part.CUBE, "UNLOCK THE CUBE", "Your robot's made of light chassis, which is free. These cubes are armour: nearly three times as tough. The wedge and both corners come with them."),
 		_unlocking(Part.LASER, "UNLOCK THE SMG", "And something to fight with. Amber parts are ready to unlock, and grey ones need the part before them first."),
 		{ title = "TECH POINTS", page = "blueprints", side = "below", next = "Next",
 			begin = func() -> void: _garage._blueprints._choose(RCTiers.at(Part.WHEEL, 2)), # so both tiers that'll do for it are lit

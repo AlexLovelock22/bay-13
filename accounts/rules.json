@@ -192,13 +192,45 @@
 			"bolts": 0,
 			"start": 0
 		},
+		"20": {
+			"name": "Light Chassis Cube",
+			"tier": 1,
+			"after": -1,
+			"tech": 0,
+			"bolts": 0,
+			"start": 0
+		},
+		"21": {
+			"name": "Light Chassis Wedge",
+			"tier": 1,
+			"after": -1,
+			"tech": 0,
+			"bolts": 0,
+			"start": 0
+		},
+		"22": {
+			"name": "Light Chassis Corner",
+			"tier": 1,
+			"after": -1,
+			"tech": 0,
+			"bolts": 0,
+			"start": 0
+		},
+		"23": {
+			"name": "Light Chassis Inner Corner",
+			"tier": 1,
+			"after": -1,
+			"tech": 0,
+			"bolts": 0,
+			"start": 0
+		},
 		"1": {
 			"name": "Cube T1",
 			"tier": 1,
 			"after": 0,
 			"tech": 0,
 			"bolts": 15,
-			"start": 107
+			"start": 0
 		},
 		"101": {
 			"name": "Cube T2",
@@ -238,7 +270,7 @@
 			"after": 1,
 			"tech": 0,
 			"bolts": 15,
-			"start": 38
+			"start": 0
 		},
 		"106": {
 			"name": "Wedge T2",
@@ -278,7 +310,7 @@
 			"after": 6,
 			"tech": 0,
 			"bolts": 15,
-			"start": 18
+			"start": 0
 		},
 		"107": {
 			"name": "Corner T2",
@@ -318,7 +350,7 @@
 			"after": 6,
 			"tech": 0,
 			"bolts": 15,
-			"start": 20
+			"start": 0
 		},
 		"108": {
 			"name": "Inner Corner T2",
@@ -365,7 +397,7 @@
 			"tier": 2,
 			"after": 19,
 			"tech": 48,
-			"bolts": 375,
+			"bolts": 450,
 			"start": 0
 		},
 		"219": {
@@ -373,7 +405,7 @@
 			"tier": 3,
 			"after": 119,
 			"tech": 128,
-			"bolts": 563,
+			"bolts": 750,
 			"start": 0
 		},
 		"319": {
@@ -381,7 +413,7 @@
 			"tier": 4,
 			"after": 219,
 			"tech": 384,
-			"bolts": 675,
+			"bolts": 1200,
 			"start": 0
 		},
 		"419": {
@@ -389,7 +421,7 @@
 			"tier": 5,
 			"after": 319,
 			"tech": 1280,
-			"bolts": 900,
+			"bolts": 1800,
 			"start": 0
 		},
 		"13": {
@@ -517,7 +549,7 @@
 			"tier": 2,
 			"after": 2,
 			"tech": 36,
-			"bolts": 150,
+			"bolts": 180,
 			"start": 0
 		},
 		"202": {
@@ -525,7 +557,7 @@
 			"tier": 3,
 			"after": 102,
 			"tech": 96,
-			"bolts": 225,
+			"bolts": 300,
 			"start": 0
 		},
 		"302": {
@@ -533,7 +565,7 @@
 			"tier": 4,
 			"after": 202,
 			"tech": 288,
-			"bolts": 270,
+			"bolts": 480,
 			"start": 0
 		},
 		"402": {
@@ -541,7 +573,7 @@
 			"tier": 5,
 			"after": 302,
 			"tech": 960,
-			"bolts": 360,
+			"bolts": 720,
 			"start": 0
 		},
 		"210": {
@@ -549,7 +581,7 @@
 			"tier": 3,
 			"after": 202,
 			"tech": 160,
-			"bolts": 788,
+			"bolts": 1050,
 			"start": 0
 		},
 		"310": {
@@ -557,7 +589,7 @@
 			"tier": 4,
 			"after": 210,
 			"tech": 480,
-			"bolts": 945,
+			"bolts": 1680,
 			"start": 0
 		},
 		"410": {
@@ -565,7 +597,7 @@
 			"tier": 5,
 			"after": 310,
 			"tech": 1600,
-			"bolts": 1260,
+			"bolts": 2520,
 			"start": 0
 		},
 		"3": {
@@ -581,7 +613,7 @@
 			"tier": 2,
 			"after": 3,
 			"tech": 42,
-			"bolts": 200,
+			"bolts": 240,
 			"start": 0
 		},
 		"203": {
@@ -589,7 +621,7 @@
 			"tier": 3,
 			"after": 103,
 			"tech": 112,
-			"bolts": 300,
+			"bolts": 400,
 			"start": 0
 		},
 		"303": {
@@ -597,7 +629,7 @@
 			"tier": 4,
 			"after": 203,
 			"tech": 336,
-			"bolts": 360,
+			"bolts": 640,
 			"start": 0
 		},
 		"403": {
@@ -605,7 +637,7 @@
 			"tier": 5,
 			"after": 303,
 			"tech": 1120,
-			"bolts": 480,
+			"bolts": 960,
 			"start": 0
 		},
 		"12": {
@@ -621,7 +653,7 @@
 			"tier": 2,
 			"after": 12,
 			"tech": 36,
-			"bolts": 225,
+			"bolts": 270,
 			"start": 0
 		},
 		"212": {
@@ -629,7 +661,7 @@
 			"tier": 3,
 			"after": 112,
 			"tech": 96,
-			"bolts": 338,
+			"bolts": 450,
 			"start": 0
 		},
 		"312": {
@@ -637,7 +669,7 @@
 			"tier": 4,
 			"after": 212,
 			"tech": 288,
-			"bolts": 405,
+			"bolts": 720,
 			"start": 0
 		},
 		"411": {
@@ -645,7 +677,7 @@
 			"tier": 5,
 			"after": 312,
 			"tech": 1440,
-			"bolts": 1140,
+			"bolts": 2280,
 			"start": 0
 		},
 		"4": {
@@ -661,7 +693,7 @@
 			"tier": 2,
 			"after": 4,
 			"tech": 42,
-			"bolts": 275,
+			"bolts": 330,
 			"start": 0
 		},
 		"204": {
@@ -669,7 +701,7 @@
 			"tier": 3,
 			"after": 104,
 			"tech": 112,
-			"bolts": 413,
+			"bolts": 550,
 			"start": 0
 		},
 		"304": {
@@ -677,7 +709,7 @@
 			"tier": 4,
 			"after": 204,
 			"tech": 336,
-			"bolts": 495,
+			"bolts": 880,
 			"start": 0
 		},
 		"404": {
@@ -685,7 +717,7 @@
 			"tier": 5,
 			"after": 304,
 			"tech": 1120,
-			"bolts": 660,
+			"bolts": 1320,
 			"start": 0
 		},
 		"5": {
@@ -701,7 +733,7 @@
 			"tier": 2,
 			"after": 5,
 			"tech": 48,
-			"bolts": 475,
+			"bolts": 570,
 			"start": 0
 		},
 		"205": {
@@ -709,7 +741,7 @@
 			"tier": 3,
 			"after": 105,
 			"tech": 128,
-			"bolts": 713,
+			"bolts": 950,
 			"start": 0
 		},
 		"305": {
@@ -717,7 +749,7 @@
 			"tier": 4,
 			"after": 205,
 			"tech": 384,
-			"bolts": 855,
+			"bolts": 1520,
 			"start": 0
 		},
 		"405": {
@@ -725,7 +757,7 @@
 			"tier": 5,
 			"after": 305,
 			"tech": 1280,
-			"bolts": 1140,
+			"bolts": 2280,
 			"start": 0
 		},
 		"109": {
@@ -733,7 +765,7 @@
 			"tier": 2,
 			"after": 105,
 			"tech": 72,
-			"bolts": 650,
+			"bolts": 780,
 			"start": 0
 		},
 		"209": {
@@ -741,7 +773,7 @@
 			"tier": 3,
 			"after": 109,
 			"tech": 192,
-			"bolts": 975,
+			"bolts": 1300,
 			"start": 0
 		},
 		"309": {
@@ -749,7 +781,7 @@
 			"tier": 4,
 			"after": 209,
 			"tech": 576,
-			"bolts": 1170,
+			"bolts": 2080,
 			"start": 0
 		},
 		"409": {
@@ -757,7 +789,7 @@
 			"tier": 5,
 			"after": 309,
 			"tech": 1920,
-			"bolts": 1560,
+			"bolts": 3120,
 			"start": 0
 		},
 		"217": {
@@ -765,7 +797,7 @@
 			"tier": 3,
 			"after": 204,
 			"tech": 128,
-			"bolts": 675,
+			"bolts": 900,
 			"start": 0
 		},
 		"317": {
@@ -773,7 +805,7 @@
 			"tier": 4,
 			"after": 217,
 			"tech": 384,
-			"bolts": 810,
+			"bolts": 1440,
 			"start": 0
 		},
 		"417": {
@@ -781,7 +813,7 @@
 			"tier": 5,
 			"after": 317,
 			"tech": 1280,
-			"bolts": 1080,
+			"bolts": 2160,
 			"start": 0
 		},
 		"318": {
@@ -789,7 +821,7 @@
 			"tier": 4,
 			"after": 304,
 			"tech": 384,
-			"bolts": 900,
+			"bolts": 1600,
 			"start": 0
 		},
 		"418": {
@@ -797,7 +829,7 @@
 			"tier": 5,
 			"after": 318,
 			"tech": 1280,
-			"bolts": 1200,
+			"bolts": 2400,
 			"start": 0
 		}
 	}

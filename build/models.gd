@@ -604,7 +604,7 @@ static func _keep(made: MultiMesh) -> void:
 
 ## Where a part's model sits at rest, from the part's own place.
 static func rest(kind: int, model: String) -> Vector3:
-	var type := RCTiers.part_of(kind)
+	var type := RCTiers.body(kind)
 	if RCGrid.is_blade(type):
 		return FLOOR
 	if type == Part.HOVER and model != RCTiers.pieces(kind)[0]: # its rotors
@@ -623,7 +623,7 @@ static func pieces_of(block: Block, driving := false) -> Array:
 	return _pieces(block.kind, driving)
 
 static func _pieces(kind: int, driving: bool) -> Array:
-	var type := RCTiers.part_of(kind)
+	var type := RCTiers.body(kind)
 	if driving and type == Part.WHEEL:
 		return RCWheelSize.of(kind).pieces # driving moves the suspension's, so it needs them separate
 	if driving and RCGrid.is_thruster(type):

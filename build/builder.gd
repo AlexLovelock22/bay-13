@@ -27,11 +27,11 @@ var home := false # the garage (build/garage_menu.gd) is open: just the robot, a
 var robot := Node3D.new()  # everything the robot is drawn with; hidden while driving, which draws its own
 var models: RCModels
 var design := RCDesign.new()
-var part: int = Part.CUBE # its kind: the part and its tier (RCTiers)
+var part: int = Part.LIGHT # its kind: the part and its tier (RCTiers)
 var turns := 0
 var left := false # which electroplate: they come left and right (RCElectroplate)
 var _told_hand := false # said how to swap them, since one was last in hand
-var _part_before: int = Part.CUBE # what was in hand before the pilot seat
+var _part_before: int = Part.LIGHT # what was in hand before the pilot seat
 var mirror := true
 var aim_distance := INF # how far ahead the robot is, for the pad's grid glow
 
@@ -587,7 +587,7 @@ func _aim() -> void:
 					nearest = away
 					_target_anchor = end[0]
 					out = end[1]
-		_target = Block.new(_target_anchor + out, part, design.accent, _rotation_for(RCTiers.part_of(part), out))
+		_target = Block.new(_target_anchor + out, part, design.accent, _rotation_for(RCTiers.body(part), out))
 		if RCTiers.part_of(part) == Part.PILOT:
 			_target = Block.new(RCDesign.seat_cell(_target_anchor, out), part, design.accent)
 		_target_reason = design.why_not(_target, _target_anchor)

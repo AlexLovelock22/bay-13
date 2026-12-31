@@ -8,7 +8,6 @@ extends Node3D
 ##
 ## WORK IN PROGRESS: how the towers and reactors look and play isn't finished.
 
-const STRONGER := 1.1 # each tier's crystals have this many times the last one's health: about as much more as guns do in a second
 const DIRECT := 2.5 # what a plasma shell hits takes this many times as much: on a robot its blast gets lots of parts at once
 const BLASTED := 0.2 # and what's near takes this many times: there are lots of crystals near
 const HELD_BY := 2 # how many inner ones each outer one holds on to
@@ -78,7 +77,7 @@ func _init(stage: RCStage, whose: int, each: float, tier: int, round_: float, de
 	_whose = whose
 	out = round_ * times
 	_lay_out(deep * times, apart * times)
-	most = roundf(each * pow(STRONGER, tier - 1))
+	most = roundf(each * RCTiers.HARDER[RCGrid.Part.LASER][tier]) # so they always take as many shots
 	health.resize(places.size())
 	health.fill(most)
 	_shown.resize(places.size())

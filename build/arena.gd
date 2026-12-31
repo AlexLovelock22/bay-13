@@ -554,7 +554,7 @@ func land(kind: int, shooter: RCRobot, from: Vector3, dir: Vector3, struck: Dict
 			struck_you.emit(shooter)
 		return -1
 	if type == Part.PLASMA:
-		return blast(struck.position, shooter, strength, struck.get("robot"), struck.get("block"), struck.get("tower"), struck.get("cell", -1), RCTiers.splash(kind), RCTiers.tier_of(kind))
+		return blast(struck.position, shooter, strength, struck.get("robot"), struck.get("block"), struck.get("tower"), struck.get("cell", -1), RCTiers.splash(kind))
 	var tower: RCCells = struck.get("tower")
 	if tower:
 		var amount := tune.rail_damage if type == Part.RAIL else tune.tesla_damage if type == Part.TESLA else laser_damage(from.distance_to(struck.position)) * (1.0 + tune.laser_shared)
@@ -565,23 +565,23 @@ func land(kind: int, shooter: RCRobot, from: Vector3, dir: Vector3, struck: Dict
 		return -1
 	var destroyed: int
 	if type == Part.RAIL:
-		destroyed = target.pierce(struck.block, struck.position, dir, tune.rail_damage * strength, tune.rail_depth, shooter, RCTiers.tier_of(kind))
+		destroyed = target.pierce(struck.block, struck.position, dir, tune.rail_damage * strength, tune.rail_depth, shooter)
 	elif type == Part.TESLA:
-		destroyed = target.surge(struck.block, struck.position, dir, tune.tesla_damage * strength, tune.tesla_held, tune.tesla_depth, tune.tesla_spread, shooter, RCTiers.tier_of(kind))
+		destroyed = target.surge(struck.block, struck.position, dir, tune.tesla_damage * strength, tune.tesla_held, tune.tesla_depth, tune.tesla_spread, shooter)
 	else:
 		var hit := laser_damage(from.distance_to(struck.position)) * strength
-		destroyed = target.surge(struck.block, struck.position, dir, hit * (1.0 + tune.laser_shared), 1.0 / (1.0 + tune.laser_shared), 0.0, tune.laser_reach, shooter, RCTiers.tier_of(kind))
+		destroyed = target.surge(struck.block, struck.position, dir, hit * (1.0 + tune.laser_shared), 1.0 / (1.0 + tune.laser_shared), 0.0, tune.laser_reach, shooter)
 	if target.alive:
 		target.push(shove, struck.position - target.body.global_position)
 	return destroyed
 
 ## A plasma shell going off. Returns how many parts it destroyed, or -1 if it hurt nothing.
-func blast(where: Vector3, shooter: RCRobot, strength := 1.0, struck: RCRobot = null, part: RCGrid.Block = null, on: RCCells = null, cell := -1, splash := strength, tier := 0) -> int:
+func blast(where: Vector3, shooter: RCRobot, strength := 1.0, struck: RCRobot = null, part: RCGrid.Block = null, on: RCCells = null, cell := -1, splash := strength) -> int:
 	var destroyed := -1
 	for target in entries:
 		if target.robot and not _covered(target.robot.middle(), where, shooter):
 			destroyed = maxi(destroyed, target.robot.blast(where, tune.plasma_radius, tune.plasma_damage * splash, 3.0, 0.4, shooter,
-				part if target.robot == struck else null, tune.plasma_direct * strength, tier))
+				part if target.robot == struck else null, tune.plasma_direct * strength))
 	for one in cells:
 		destroyed = maxi(destroyed, one.blast(where, tune.plasma_radius, tune.plasma_damage * splash, shooter, cell if one == on else -1, tune.plasma_direct * strength))
 	return destroyed

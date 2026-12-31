@@ -4,8 +4,9 @@ class_name RCElectroplate
 ## It comes left and right, which no amount of turning makes the same. A block's rot says which: LEFT more than the right one's.
 
 const LEFT := 24
-const SHIELD := 5.0 / 6.0 # how much of its health (RCTiers.BOOK) is its shield. The rest is the plate itself, once that's down
-const EVEN := 1.0 # how much less each tier's guns do to plates of the tier below. None: tiers are near enough that it needs no help
+## Tier -> how much of its health (RCTiers.BOOK) is its shield. The rest is the plate itself, once that's down, which is as strong as a block. An SMG of its own tier takes
+## between 5 and 7 shots to get through one.
+const SHIELDS := { 1: 1522.0, 2: 4323.0, 3: 9698.0, 4: 17311.0, 5: 24420.0 }
 const CHARGE := 20.0 # seconds a shield takes to charge from nothing
 const PAUSE := 3.0 # and it only starts this long after it was last hit
 const THICK := 0.25 # cells
@@ -69,13 +70,8 @@ static func pane_edge(tier: int) -> Dictionary:
 	return { sides = sides, turns = turns, ways = ways, corners = many }
 
 ## How much of its health is its shield.
-static func shield_share(_tier: int) -> float:
-	return SHIELD
-
-## How many times as much of a gun's damage it takes to do the same to an electroplate, as that gun is of another tier. Gun is its tier, or 0 for
-## damage that isn't to be changed. 1 for every other part.
-static func toughness(block: RCGrid.Block, gun: int) -> float:
-	return pow(EVEN, gun - block.tier) if gun > 0 and block.type == RCGrid.Part.PLATE else 1.0
+static func shield_share(tier: int) -> float:
+	return SHIELDS[tier] / RCTiers.BOOK[RCGrid.Part.PLATE][tier][RCTiers.ITS_HEALTH]
 
 static func is_left(rot: int) -> bool:
 	return rot >= LEFT

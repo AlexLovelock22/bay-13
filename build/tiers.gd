@@ -6,57 +6,65 @@ class_name RCTiers
 
 const COUNT := 5
 const STEP := 100
-const FASTER := 1.1 # thrusters push this many times as hard each tier
 const P := RCGrid.Part
-## What every part is like, from the Robocraft Master Data Sheet (BALANCING.md): part -> tier -> its CPU, its health as the sheet has it, and its kg.
-## Better parts are mostly bigger ones, which take more of a robot's CPU. What isn't in the sheet carries on the way its tiers were going: tier 5
-## guns, wheels, hoverblades and legs, as theirs are "mega" ones many times the size of ours, a tier 1 electroplate, and tier 5 healers and blades.
-## Blocks have no tiers there, so ours gain what a wheel's health does for its CPU. The weight of what moves a robot is ours, as how it handles goes by that.
+## What every part is like, from Robocraft as it was in April 2015 (BALANCING.md): part -> tier -> its CPU, its health and its kg. It had ten tiers, and
+## ours are its 2nd, 4th, 6th, 8th and 10th. Rods, and tier 3 legs, weren't in it: rods go by what blocks have, and those legs carry on the way the others go.
+## A plate's health is its shield and what's under it (RCElectroplate.SHIELDS).
 const BOOK := {
-	P.CUBE: BLOCK, P.WEDGE: BLOCK, P.CORNER: BLOCK, P.INNER_CORNER: BLOCK,
-	P.ROD_2: { 1: [2, 3600, 2], 2: [2, 3850, 2], 3: [2, 4100, 2], 4: [2, 4350, 2], 5: [2, 4600, 2] },
-	P.ROD_3: { 2: [3, 5770, 3], 3: [3, 6150, 3], 4: [3, 6520, 3], 5: [3, 6890, 3] },
-	P.ROD_4: { 4: [4, 8690, 4], 5: [4, 9190, 4] },
-	P.ROD_ELBOW: { 3: [3, 6150, 3], 4: [3, 6520, 3], 5: [3, 6890, 3] },
-	P.WHEEL: { 1: [20, 37600, 20], 2: [30, 60300, 20], 3: [40, 85600, 20], 4: [50, 113500, 20], 5: [60, 144000, 20] },
-	P.HOVER: { 1: [22, 21450, 15], 2: [24, 27600, 15], 3: [26, 34450, 15], 4: [28, 42000, 15], 5: [30, 54000, 15] },
-	P.LEG: { 3: [86, 213280, 40], 4: [98, 248920, 40], 5: [110, 286000, 40] },
-	P.MINI_THRUSTER: { 1: [10, 5000, 8], 2: [12, 7800, 9], 3: [14, 11200, 11], 4: [16, 15200, 12] },
-	P.THRUSTER: { 5: [18, 19800, 14] },
-	P.LASER: { 1: [14, 14000, 28], 2: [18, 18000, 36], 3: [22, 22000, 44], 4: [26, 31200, 52], 5: [30, 36000, 60] },
-	P.PLASMA: { 1: [18, 18000, 36], 2: [22, 22000, 44], 3: [26, 26000, 52], 4: [30, 36000, 60], 5: [34, 40800, 68] },
-	P.RAIL: { 2: [22, 22000, 44], 3: [26, 26000, 52], 4: [30, 36000, 60], 5: [34, 40800, 68] },
-	P.NANO: { 3: [22, 22000, 44], 4: [26, 31200, 52], 5: [30, 36000, 60] },
-	P.TESLA: { 4: [24, 43200, 48], 5: [28, 61600, 56] },
-	P.PLATE: { 1: [18, 54000, 18], 2: [22, 66000, 22], 3: [32, 96000, 32], 4: [44, 114400, 44], 5: [56, 145600, 56] },
+	P.LIGHT: { 1: [1, 55, 5.0] }, P.LIGHT_WEDGE: { 1: [1, 55, 2.5] }, P.LIGHT_CORNER: { 1: [1, 55, 1.65] }, P.LIGHT_INNER: { 1: [1, 55, 3.35] },
+	P.CUBE: { 1: [1, 149, 7.0], 2: [1, 318, 9.0], 3: [1, 570, 11.0], 4: [1, 849, 13.0], 5: [1, 1026, 15.0] },
+	P.WEDGE: { 1: [1, 149, 3.5], 2: [1, 318, 4.5], 3: [1, 570, 5.5], 4: [1, 849, 6.5], 5: [1, 1026, 7.5] },
+	P.CORNER: { 1: [1, 149, 2.3], 2: [1, 318, 3.0], 3: [1, 570, 3.6], 4: [1, 849, 4.3], 5: [1, 1026, 4.95] },
+	P.INNER_CORNER: { 1: [1, 149, 4.7], 2: [1, 318, 6.0], 3: [1, 570, 7.4], 4: [1, 849, 8.7], 5: [1, 1026, 10.05] },
+	P.ROD_2: { 1: [2, 255, 1.5], 2: [2, 545, 2.0], 3: [2, 977, 2.0], 4: [2, 1455, 2.5], 5: [2, 1759, 3.0] },
+	P.ROD_3: { 2: [3, 817, 3.0], 3: [3, 1465, 3.0], 4: [3, 2182, 4.0], 5: [3, 2637, 4.5] },
+	P.ROD_4: { 4: [4, 2912, 5.0], 5: [4, 3519, 6.0] },
+	P.ROD_ELBOW: { 3: [3, 1465, 3.0], 4: [3, 2182, 4.0], 5: [3, 2637, 4.5] },
+	P.WHEEL: { 1: [21, 225, 14.0], 2: [23, 705, 14.0], 3: [25, 1858, 14.0], 4: [27, 4060, 14.0], 5: [29, 7211, 14.0] },
+	P.HOVER: { 1: [21, 321, 5.0], 2: [23, 1003, 7.5], 3: [25, 2645, 10.0], 4: [27, 5779, 12.5], 5: [29, 10264, 15.0] },
+	P.LEG: { 3: [38, 5700, 10.0], 4: [42, 12447, 12.5], 5: [46, 22108, 15.0] },
+	P.MINI_THRUSTER: { 1: [11, 164, 5.0], 2: [13, 514, 7.5], 3: [15, 1356, 10.0], 4: [17, 2964, 12.5] },
+	P.THRUSTER: { 5: [19, 5264, 15.0] },
+	P.LASER: { 1: [12, 575, 5.0], 2: [16, 1801, 7.5], 3: [20, 4747, 10.0], 4: [24, 10373, 12.5], 5: [28, 18423, 15.0] },
+	P.PLASMA: { 1: [16, 575, 5.0], 2: [20, 1801, 7.5], 3: [24, 4747, 10.0], 4: [28, 10373, 12.5], 5: [32, 18423, 15.0] },
+	P.RAIL: { 2: [20, 1801, 7.5], 3: [24, 4747, 10.0], 4: [28, 10373, 12.5], 5: [32, 18423, 15.0] },
+	P.NANO: { 3: [20, 4747, 10.0], 4: [24, 10373, 12.5], 5: [28, 18423, 15.0] },
+	P.TESLA: { 4: [20, 4060, 12.5], 5: [24, 7211, 15.0] },
+	P.PLATE: { 1: [24, 1671, 9.0], 2: [32, 4641, 14.0], 3: [40, 10268, 30.0], 4: [48, 18160, 42.0], 5: [56, 25446, 83.0] },
 }
-const BLOCK := { 1: [1, 2100, 10], 2: [1, 2245, 10], 3: [1, 2390, 10], 4: [1, 2536, 10], 5: [1, 2681, 10] }
 enum { ITS_CPU, ITS_HEALTH, ITS_KG }
-const WORTH := 112.0 / 2100.0 # what one of the sheet's health is here. Theirs has a cube at 2100
-## The pilot seat isn't in it: by then robots had none. It takes about three shots from an SMG of its robot's tier.
+## Blocks that are a part of their own, but the same shape as another. What's on a robot goes by that shape (RCGrid.Block.type), and what players have by the part.
+const LIKE := { P.LIGHT: P.CUBE, P.LIGHT_WEDGE: P.WEDGE, P.LIGHT_CORNER: P.CORNER, P.LIGHT_INNER: P.INNER_CORNER }
+## The pilot seat's our own: it takes about three shots from an SMG of its robot's tier, as it can't be covered up as well as theirs could.
 const SEAT := 2.8
-const SEAT_KG := 40.0
-## How much harder each tier of gun hits than the first there is of it. It's for each shot, as in the sheet, but for healers, which
-## go by what they heal in a second. What the first does is in RCTuning, all of it as the sheet has it (WORTH).
+const SEAT_KG := 28.0
+## How much harder each tier of gun hits than the first there is of it. What the first does is in RCTuning, all of it as it was then. It's for each
+## shot, but for healers, which go by what they heal in a second. What they do to enemies is HARMS.
 const HARDER := {
-	P.LASER: { 1: 1.0, 2: 1.357, 3: 1.865, 4: 3.054, 5: 3.767 },
-	P.PLASMA: { 1: 1.0, 2: 1.166, 3: 1.384, 4: 1.834, 5: 2.117 },
-	P.RAIL: { 2: 1.0, 3: 1.236, 4: 1.623, 5: 2.225 },
-	P.NANO: { 3: 1.0, 4: 1.521, 5: 2.13 },
-	P.TESLA: { 4: 1.0, 5: 1.364 },
+	P.LASER: { 1: 1.0, 2: 3.218, 3: 7.726, 4: 14.389, 5: 20.902 }, # 234, 753, 1808, 3367 and 4891
+	P.PLASMA: { 1: 1.0, 2: 2.845, 3: 6.830, 4: 12.721, 5: 20.328 }, # 847, 2410, 5785, 10775 and 17218
+	P.RAIL: { 2: 1.0, 3: 2.400, 4: 4.470, 5: 6.493 }, # 4258, 10218, 19033 and 27647
+	P.NANO: { 3: 1.0, 4: 1.863, 5: 3.383 }, # 1226, 2284 and 4147
+	P.TESLA: { 4: 1.0, 5: 1.640 }, # 28910 and 47400
 }
-## How many shots a second six SMGs of each tier fire between them, from the sheet. RCTuning.laser_refire is for a tier 5 one, the slowest.
-const RATE: Array[float] = [12.5, 10.0, 8.0, 6.0, 5.0]
+const HARMS := { 3: 1.0, 4: 1.862, 5: 2.705 } # 1808, 3367 and 4891, as an SMG's shot
+## What's round where a plasma shell strikes takes as much of a block's health in every tier. The one it strikes takes all of HARDER, and what's left goes on.
+const SPLASH := { 1: 1.0, 2: 2.134, 3: 3.826, 4: 5.698, 5: 6.886 }
+const PUSHES := { 1: 1.0, 2: 1.941, 3: 2.882, 4: 3.824, 5: 1.715 } # how hard thrusters push, next to tier 1's. Tier 5's big one starts from more (RCModels.THRUSTERS)
+## How many shots a second six SMGs of each tier fire between them. Theirs all fired 9.3, but ours start quick and light and get slower and heavier.
+## RCTuning.laser_refire is for a tier 5 one, the slowest.
+const RATE: Array[float] = [10.0, 9.4, 8.8, 8.3, 7.8]
 const SHAKIER := 1.33 # and each shot shakes the view this many times as much. Tier 5's is RCWeapons.LASER_SHAKE
-## Each tier has its colour: white, cyan, pink, red and charcoal. PAINT is what blocks and rods of it are painted, linear, and COLOURS is
+## Each tier has its colour: grey for blocks and near white in menus, then cyan, pink, red and charcoal. PAINT is what blocks and rods of it are painted, linear, and COLOURS is
 ## what menus say it in, which is lighter for charcoal, to be read on their dark plates.
-const PAINT: Array[Color] = [Color(0.75, 0.75, 0.78), Color(0.04, 0.55, 0.78), Color(0.90, 0.24, 0.49), Color(0.58, 0.02, 0.015), Color(0.052, 0.055, 0.062)]
+const PAINT: Array[Color] = [Color(0.20, 0.21, 0.225), Color(0.04, 0.55, 0.78), Color(0.90, 0.24, 0.49), Color(0.58, 0.02, 0.015), Color(0.052, 0.055, 0.062)]
+const LIGHT_PAINT := Color(0.75, 0.75, 0.78) # light chassis blocks, which are no tier's
 const COLOURS: Array[Color] = [Color(0.86, 0.89, 0.92), Color(0.25, 0.82, 0.95), Color(1.0, 0.50, 0.74), Color(0.95, 0.25, 0.22), Color(0.50, 0.55, 0.62)]
 
 ## The first tier there is of a part, if it isn't tier 1. It's unlocked after the same tier of the part before it (RCStash.TREE).
 const STARTS := { RCGrid.Part.ROD_3: 2, RCGrid.Part.ROD_ELBOW: 3, RCGrid.Part.ROD_4: 4, RCGrid.Part.LEG: 3, RCGrid.Part.RAIL: 2, RCGrid.Part.NANO: 3, RCGrid.Part.TESLA: 4, RCGrid.Part.THRUSTER: 5 }
 ## And the last, if it isn't tier 5.
-const ENDS := { RCGrid.Part.PILOT: 1, RCGrid.Part.MINI_THRUSTER: 4 }
+const ENDS := { RCGrid.Part.PILOT: 1, P.LIGHT: 1, P.LIGHT_WEDGE: 1, P.LIGHT_CORNER: 1, P.LIGHT_INNER: 1, RCGrid.Part.MINI_THRUSTER: 4 }
 ## A part whose tiers carry on as another part's, as they're not the same shape. To the player they're one part.
 const NEXT := { RCGrid.Part.MINI_THRUSTER: RCGrid.Part.THRUSTER }
 
@@ -144,6 +152,17 @@ static func kind(part: int, tier: int) -> int:
 static func part_of(of_kind: int) -> int:
 	return of_kind % STEP
 
+## The part it's the same shape as, which for nearly all of them is itself.
+static func body(of_kind: int) -> int:
+	return LIKE.get(part_of(of_kind), part_of(of_kind))
+
+static func is_light(of_kind: int) -> bool:
+	return LIKE.has(part_of(of_kind))
+
+## What blocks and rods of that kind are painted, linear.
+static func paint(of_kind: int) -> Color:
+	return LIGHT_PAINT if is_light(of_kind) else PAINT[tier_of(of_kind) - 1]
+
 static func tier_of(of_kind: int) -> int:
 	@warning_ignore("integer_division")
 	return of_kind / STEP + 1
@@ -195,17 +214,18 @@ static func colour(tier: int) -> Color:
 
 # --- A whole robot's ---
 
-## Each part adds to its robot's robo ranking, and how much that comes to says which tier the robot is. As in the sheet, it's a part's CPU, and
-## ten times as much for each tier after the first.
-const RANK_STEP := 10
-## The ranking a robot needs to be tier 2, 3 and so on, which are the sheet's too, near enough. Tier 1 parts alone make a tier 2 robot once
-## they come to 1000 CPU, which is how anyone starts to earn tier 2 points, but however many there are they can't make a tier 3 one, as that's more than
-## RCGrid.MAX_CPU of them. It's the same for the tiers after.
-const MARKS: Array[int] = [1000, 6400, 80000, 1300000]
+## Each part adds to its robot's robo ranking, and how much that comes to says which tier the robot is. As in Robocraft, it's a part's CPU times
+## what one block of its tier is: these, in tenths. Light chassis is worth next to nothing.
+const RANKS: Array[int] = [27, 197, 1435, 10460, 76256]
+const LIGHT_RANK := 5
+const RANK_STEP := 7 # about how many times as much each is as the last
+## The ranking a robot needs to be tier 2, 3 and so on. A robot of only one tier's parts gets into the next tier once it's using about 1100 CPU, or sooner with some better
+## parts on it, but never past that.
+const MARKS: Array[int] = [3000, 22000, 160000, 1200000]
 
 ## In tenths, like everything about ranking but MARKS.
 static func rank(of_kind: int) -> int:
-	return own(of_kind, "rank", cpu(of_kind) * 10 * roundi(pow(RANK_STEP, tier_of(of_kind) - 1)))
+	return own(of_kind, "rank", cpu(of_kind) * (LIGHT_RANK if is_light(of_kind) else RANKS[tier_of(of_kind) - 1]))
 
 ## Which tier of robot that ranking makes.
 static func of_rank(ranking: int) -> int:
@@ -228,7 +248,7 @@ static func says_far(ranking: int, tier := of_rank(ranking)) -> String:
 # --- What each is like ---
 
 static func health(of_kind: int) -> float:
-	return own(of_kind, "health", BOOK[part_of(of_kind)][tier_of(of_kind)][ITS_HEALTH] * WORTH if part_of(of_kind) != P.PILOT else SEAT * RCTuning.LASER * HARDER[P.LASER][tier_of(of_kind)])
+	return own(of_kind, "health", float(BOOK[part_of(of_kind)][tier_of(of_kind)][ITS_HEALTH]) if part_of(of_kind) != P.PILOT else SEAT * RCTuning.LASER * HARDER[P.LASER][tier_of(of_kind)])
 
 ## The pilot seat's, in a robot of that ranking. There's only one tier of seat, so it's as strong as the robot's tier, or it'd be the weak spot
 ## of every good one.
@@ -239,7 +259,7 @@ static func cpu(of_kind: int) -> int:
 	return own(of_kind, "cpu", BOOK[part_of(of_kind)][tier_of(of_kind)][ITS_CPU] if part_of(of_kind) != P.PILOT else 0)
 
 static func mass(of_kind: int) -> float:
-	return own(of_kind, "mass", float(BOOK[part_of(of_kind)][tier_of(of_kind)][ITS_KG]) if part_of(of_kind) != P.PILOT else SEAT_KG)
+	return own(of_kind, "mass", BOOK[part_of(of_kind)][tier_of(of_kind)][ITS_KG] if part_of(of_kind) != P.PILOT else SEAT_KG)
 
 ## How many times the damage in RCTuning it does, or healing. An SMG's is for each shot.
 static func strength(of_kind: int) -> float:
@@ -247,7 +267,11 @@ static func strength(of_kind: int) -> float:
 
 ## How many times the splash in RCTuning a plasma shell's blast does.
 static func splash(of_kind: int) -> float:
-	return own(of_kind, "splash", strength(of_kind))
+	return own(of_kind, "splash", SPLASH[tier_of(of_kind)])
+
+## The same for what a nano healer does to enemies.
+static func harm(of_kind: int) -> float:
+	return HARMS[tier_of(of_kind)]
 
 ## How long an SMG takes between shots, next to a tier 5 one. 1 for everything else.
 static func pace(of_kind: int) -> float:
@@ -258,14 +282,14 @@ static func shake(of_kind: int) -> float:
 	return pow(SHAKIER, tier_of(of_kind) - COUNT)
 
 static func thrust(of_kind: int) -> float:
-	return own(of_kind, "thrust", pow(FASTER, tier_of(of_kind) - 1))
+	return own(of_kind, "thrust", PUSHES[tier_of(of_kind)])
 
 ## Next to the big thruster's at tier 1.
 static func push(of_kind: int) -> float:
 	return thrust(of_kind) * own(of_kind, "thruster", RCModels.THRUSTERS[part_of(of_kind)]).power
 
 static func pieces(of_kind: int) -> Array:
-	return own(of_kind, "pieces", RCModels.PIECES[part_of(of_kind)])
+	return own(of_kind, "pieces", RCModels.PIECES[body(of_kind)])
 
 static func gun(of_kind: int) -> Dictionary:
 	return own(of_kind, "gun", RCModels.WEAPONS[part_of(of_kind)])
@@ -276,6 +300,8 @@ static func blade(of_kind: int) -> Dictionary:
 
 ## The first kind that's the same shape as this one, so what's worked out from that needn't be done again for each tier.
 static func shape(of_kind: int) -> int:
+	if is_light(of_kind):
+		return body(of_kind)
 	if _has_shape(of_kind):
 		return of_kind
 	for tier in range(1, COUNT + 1):

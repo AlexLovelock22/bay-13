@@ -2,7 +2,7 @@ class_name RCStash
 extends RefCounted
 ## What a player has: tech points of each tier, and bolts, the blueprints they've unlocked with the first (build/blueprints.gd), each with points of its own tier or the one below, and how many of
 ## each part they've printed with the second (build/forge.gd). A robot can have as many of a part on it as they own; the same ones
-## do for every robot in the garage, as only one goes out at a time. Only the pilot seat never runs out.
+## do for every robot in the garage, as only one goes out at a time. Only the pilot seat and light chassis never run out.
 ## Everything here goes by kind: a part and its tier (build/tiers.gd). TREE is each part's first tier. Each tier after that comes after the last.
 ## It's kept in the player's folder. For anyone who's signed in the server has the last word: whatever's done here happens at once, and is put in
 ## pending for build/account.gd to ask the server for. What comes back is what they have, with anything still pending done to it again.
@@ -14,7 +14,8 @@ enum { MADE, KNOWN, OPEN, SHUT } ## They have some; they have its blueprint but 
 ## which the tutorial has them print and put on (START_BOLTS is enough for that, and 300 over).
 const TREE := {
 	Part.PILOT: [-1, 0, 0, 0],
-	Part.CUBE: [Part.PILOT, 0, 15, 107], Part.WEDGE: [Part.CUBE, 0, 15, 38], Part.CORNER: [Part.WEDGE, 0, 15, 18], Part.INNER_CORNER: [Part.WEDGE, 0, 15, 20], Part.PLATE: [Part.CORNER, 16, 300, 0],
+	Part.LIGHT: [-1, 0, 0, 0], Part.LIGHT_WEDGE: [-1, 0, 0, 0], Part.LIGHT_CORNER: [-1, 0, 0, 0], Part.LIGHT_INNER: [-1, 0, 0, 0],
+	Part.CUBE: [Part.PILOT, 0, 15, 0], Part.WEDGE: [Part.CUBE, 0, 15, 0], Part.CORNER: [Part.WEDGE, 0, 15, 0], Part.INNER_CORNER: [Part.WEDGE, 0, 15, 0], Part.PLATE: [Part.CORNER, 16, 300, 0],
 	Part.ROD_2: [Part.CUBE, 4, 20, 0], Part.ROD_3: [Part.ROD_2, 6, 30, 0], Part.ROD_4: [Part.ROD_3, 8, 40, 0], Part.ROD_ELBOW: [Part.ROD_2, 8, 50, 0],
 	Part.WHEEL: [Part.PILOT, 0, 120, 7], Part.LEG: [Part.WHEEL, 20, 420, 0],
 	Part.HOVER: [Part.PILOT, 0, 160, 0], Part.MINI_THRUSTER: [Part.HOVER, 12, 180, 0], Part.THRUSTER: [Part.MINI_THRUSTER, 18, 380, 0],
@@ -25,7 +26,7 @@ const TREE := {
 ## The other tiers' blueprints cost this many times tier 1's, or times FIRST where that's free, and so do the parts themselves. A match pays twice as many points
 ## each tier (RCPay.TECH_GROWS), so a part's a long way off for someone in the tier below it, and half as far once they're in its own.
 const TECH_STEPS: Array[float] = [0.0, 3.0, 8.0, 24.0, 80.0]
-const BOLT_STEPS: Array[float] = [1.0, 1.25, 1.875, 2.25, 3.0] # as weapons' prices went up in Robocraft (BALANCING.md)
+const BOLT_STEPS: Array[float] = [1.0, 1.5, 2.5, 4.0, 6.0]
 ## Blocks and rods go up by more, as a robot's mostly those and they'd be next to nothing otherwise: a good match pays about 460, which is 7 tier 2 cubes.
 const BLOCK_STEPS: Array[float] = [1.0, 4.0, 20.0 / 3.0, 32.0 / 3.0, 16.0]
 const RODS: Array[int] = [Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW]
@@ -84,7 +85,7 @@ static func bolt_cost(kind: int) -> int:
 	var steps := BLOCK_STEPS if part in BLOCKS or part in RODS else BOLT_STEPS
 	return RCTiers.own(kind, "bolts", roundi(TREE[part][2] * steps[RCTiers.tier_of(kind) - 1]))
 
-## Only the pilot seat: there's no end to those.
+## Only the pilot seat and light chassis: there's no end to those.
 static func is_endless(kind: int) -> bool:
 	return bolt_cost(kind) == 0
 
@@ -163,7 +164,7 @@ static func count_needs() -> void:
 			_uses.get_or_add(part, []).append(here[part])
 
 static func how_many() -> int:
-	return TREE.keys().map(RCTiers.first).filter(is_known).size()
+	return TREE.keys().map(RCTiers.first).filter(func(kind: int) -> bool: return not RCTiers.is_light(kind) and is_known(kind)).size()
 
 ## Tech points are so many of each tier, tier 1's first. Fought is whether it's for a match they saw through.
 static func give(more_tech: PackedInt32Array, more_bolts: int, fought := false, won := false) -> void:

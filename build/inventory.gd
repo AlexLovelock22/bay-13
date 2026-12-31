@@ -11,7 +11,11 @@ const ROD := "Very light, and only its two ends take other parts. Look anywhere 
 const THRUSTER := "Pushes the way it points, so turn it before you place it ({turn}). Forward ones fire on {ahead}, backward ones on {back}, upward ones on {higher}. One off to a side turns the robot, and helps it steer. Heavy robots need more of them."
 const ABOUT := {
 	Part.PILOT: "Where you sit. Every robot needs one, and everything has to connect to it. Goes on top of a block, or on the front of one.",
-	Part.CUBE: "The basic building block. Everything else fixes to its faces.",
+	Part.LIGHT: "What every robot starts from. It costs nothing and never runs out, but one shot goes straight through it.",
+	Part.LIGHT_WEDGE: "A light sloped block. Nothing fixes to the slope.",
+	Part.LIGHT_CORNER: "A light corner piece that finishes where two slopes meet.",
+	Part.LIGHT_INNER: "A light cube with one corner cut off, for inside corners.",
+	Part.CUBE: "An armoured block, nearly three times as tough as light chassis even in tier 1. Everything else fixes to its faces.",
 	Part.WEDGE: "A sloped block. Nothing fixes to the slope.",
 	Part.CORNER: "A corner piece that finishes where two slopes meet.",
 	Part.INNER_CORNER: "A cube with one corner cut off, for inside corners.",
@@ -51,7 +55,7 @@ var _parts := 0
 var _only_asking := false # the Delete key asks without the inventory
 var _side := RCPartSheet.new() # the part being looked at
 var _foot := Budget.new()
-var _held := Part.CUBE # a kind, as are these
+var _held := Part.LIGHT # a kind, as are these
 var _shown := -1 # the part that's being described
 var _back_in := -1.0 # seconds till it goes back to the one in hand
 var _armed := -1
@@ -77,7 +81,7 @@ static func about(kind: int) -> String:
 ## Paints a model that's by itself: blocks and rods are their tier's colour. The rest are left white, as they could be any robot's.
 static func tint(node: MeshInstance3D, kind: int) -> void:
 	if not RCGrid.takes_accent(RCTiers.part_of(kind)):
-		var paint := RCTiers.PAINT[RCTiers.tier_of(kind) - 1]
+		var paint := RCTiers.paint(kind)
 		node.set_instance_shader_parameter("tint", Vector3(paint.r, paint.g, paint.b))
 
 ## Puts a part's models in there, and says how much room they take.
@@ -100,7 +104,7 @@ func icon(kind: int) -> Texture2D:
 		var models := Node3D.new()
 		var bounds := pieces(part, models)
 		var from := Vector3(-0.75, 0.6, 1.0).normalized()
-		var type := RCTiers.part_of(part)
+		var type := RCTiers.body(part)
 		if type == Part.WHEEL:
 			from = Vector3(-1.0, 0.4, 0.7).normalized()
 		elif type == Part.LEG or RCGrid.is_rod(type):
@@ -439,7 +443,7 @@ func _describe(part: int) -> void:
 		if _counts.get(part, 0):
 			more = "%d on this robot" % _counts[part]
 		if RCTiers.part_of(part) == Part.LEG:
-			text += " Carries %d kg." % RCGrid.LEG_CARRY
+			text += " Carries %d kg." % RCGrid.LEG_CARRY[RCTiers.tier_of(part)]
 	_side.show_part(part, text, says, more, icon_)
 	_foot.extra = 0 if _locked(part) else RCTiers.cpu(part)
 

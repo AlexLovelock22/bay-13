@@ -1,10 +1,10 @@
 class_name RCGrid
 ## RC26's part and build rules, ported from Source/RC26/RCTypes.cpp. Cells use RC26's axes: x forward, y right, z up.
 
-enum Part { PILOT, CUBE, WHEEL, HOVER, LASER, PLASMA, WEDGE, CORNER, INNER_CORNER, RAIL, LEG, THRUSTER, MINI_THRUSTER, ROD_2, ROD_3, ROD_4, ROD_ELBOW, NANO, TESLA, PLATE } # saved robots store these numbers: add new ones at the end
+enum Part { PILOT, CUBE, WHEEL, HOVER, LASER, PLASMA, WEDGE, CORNER, INNER_CORNER, RAIL, LEG, THRUSTER, MINI_THRUSTER, ROD_2, ROD_3, ROD_4, ROD_ELBOW, NANO, TESLA, PLATE, LIGHT, LIGHT_WEDGE, LIGHT_CORNER, LIGHT_INNER } # saved robots store these numbers: add new ones at the end
 
 const CELL := 0.5
-const MAX_CPU := 2000
+const MAX_CPU := 1511
 const MAX_BLOCKS := 1600
 const PILOT_CELL := Vector3i(0, 0, 1) # where the seat starts, and what left and right are mirrored across
 
@@ -16,9 +16,9 @@ const MIN_CELL := Vector3i(-12, -12, 0)
 const MAX_CELL := Vector3i(12, 12, 24)
 const DIRS: Array[Vector3i] = [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]
 const UPS: Array[Vector3i] = [Vector3i(0, 0, 1), Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, -1)]
-const NAMES := { Part.PILOT: "Pilot Seat", Part.CUBE: "Cube", Part.WHEEL: "Wheel", Part.HOVER: "Hoverblade", Part.WEDGE: "Wedge", Part.CORNER: "Corner", Part.INNER_CORNER: "Inner Corner", Part.LASER: "SMG", Part.PLASMA: "Plasma Cannon", Part.RAIL: "Rail Gun", Part.LEG: "Walker Leg", Part.THRUSTER: "Thruster", Part.MINI_THRUSTER: "Thruster", Part.ROD_2: "Aerorod 2", Part.ROD_3: "Aerorod 3", Part.ROD_4: "Aerorod 4", Part.ROD_ELBOW: "Aerorod Elbow", Part.NANO: "Nano Healer", Part.TESLA: "Tesla Blade", Part.PLATE: "Electroplate" }
-const CUBE_KG := 10.0 # what each kind of part weighs, takes and can stand is in RCTiers.BOOK
-const LEG_CARRY := 1500.0 # kg each leg can hold up, so that losing one or two of them leaves enough. A robot too heavy for its legs drags its belly.
+const NAMES := { Part.PILOT: "Pilot Seat", Part.CUBE: "Cube", Part.WHEEL: "Wheel", Part.HOVER: "Hoverblade", Part.WEDGE: "Wedge", Part.CORNER: "Corner", Part.INNER_CORNER: "Inner Corner", Part.LASER: "SMG", Part.PLASMA: "Plasma Cannon", Part.RAIL: "Rail Gun", Part.LEG: "Walker Leg", Part.THRUSTER: "Thruster", Part.MINI_THRUSTER: "Thruster", Part.ROD_2: "Aerorod 2", Part.ROD_3: "Aerorod 3", Part.ROD_4: "Aerorod 4", Part.ROD_ELBOW: "Aerorod Elbow", Part.NANO: "Nano Healer", Part.TESLA: "Tesla Blade", Part.PLATE: "Electroplate", Part.LIGHT: "Light Chassis Cube", Part.LIGHT_WEDGE: "Light Chassis Wedge", Part.LIGHT_CORNER: "Light Chassis Corner", Part.LIGHT_INNER: "Light Chassis Inner Corner" }
+const CUBE_KG := 7.0 # a tier 1 one's: what each kind of part weighs, takes and can stand is in RCTiers.BOOK
+const LEG_CARRY := { 3: 925.0, 4: 1191.0, 5: 1500.0 } # kg each leg of that tier can hold up, so that losing one or two of them leaves enough. A robot too heavy for its legs drags its belly.
 const BUILD_ORDER: Array[int] = [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.PLATE, Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW, Part.WHEEL, Part.HOVER, Part.LEG, Part.THRUSTER, Part.MINI_THRUSTER, Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO, Part.TESLA]
 ## Accent colours, linear. Each robot has one (RCDesign.accent). They're saved by their place here, so add new ones to the end.
 const PALETTE: Array[Color] = [Color(0.75, 0.75, 0.78), Color(0.80, 0.08, 0.06), Color(0.95, 0.38, 0.04), Color(0.95, 0.75, 0.05),
@@ -55,7 +55,7 @@ const TO_GODOT := Basis(Vector3(0, 0, 1), Vector3(-1, 0, 0), Vector3(0, 1, 0))
 
 class Block:
 	var cell: Vector3i
-	var type: int # which part it is, whatever its tier
+	var type: int # which part it is, whatever its tier. Light chassis blocks are what they're the shape of
 	var color: int # in PALETTE: its robot's accent. Blocks and rods don't show it, as they're their tier's colour
 	var own_paint := -1 # in PALETTE: for the test area's targets, whose blocks are painted. It isn't saved
 	var rot: int
@@ -67,7 +67,7 @@ class Block:
 	var mass: float
 	func _init(c: Vector3i, k: int, col := 0, r := 0) -> void:
 		cell = c; kind = k; color = col; rot = r
-		type = RCTiers.part_of(k)
+		type = RCTiers.body(k)
 		tier = RCTiers.tier_of(k)
 		if RCTiers.is_kind(k):
 			health = RCTiers.health(k)
@@ -78,7 +78,7 @@ class Block:
 	func paint() -> Color:
 		if own_paint >= 0:
 			return RCGrid.PALETTE[own_paint]
-		return RCGrid.PALETTE[color] if RCGrid.takes_accent(type) else RCTiers.PAINT[tier - 1]
+		return RCGrid.PALETTE[color] if RCGrid.takes_accent(type) else RCTiers.paint(kind)
 
 static var _bases: Array[Basis] = []
 static var _faces := {}
@@ -541,7 +541,7 @@ static func hulls(kind: int, rot: int) -> Array:
 	var key := kind * 64 + rot
 	if _hulls.has(key):
 		return _hulls[key]
-	var type := RCTiers.part_of(kind)
+	var type := RCTiers.body(kind)
 	var list := []
 	if RCTiers.room(kind):
 		for box: AABB in RCTiers.room(kind):

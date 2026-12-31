@@ -6,8 +6,8 @@ class_name RCLevels
 const MOST := 100
 const QUICK := 20 ## Each level's one step till here. After it they take 2 each, 3 from level 30, 4 from 40 and so on.
 const QUICK_STEPS := QUICK - 1
-const START := 750 # CPU at level 1, as a garage bay had in Robocraft. The starter robot's 427
-const GAINS := { 20: 25, 40: 15, 100: 8 } # up to that level, each one's this much more. The last one makes it up to RCGrid.MAX_CPU
+const START := 600 # CPU at level 1. The starter robot's 423
+const GAINS := { 20: 15, 40: 10, 100: 7 } # up to that level, each one's this much more. The last one makes it up to RCGrid.MAX_CPU
 
 ## How many steps it is from that level to the next, or 0 if it's the last.
 static func takes(level: int) -> int:

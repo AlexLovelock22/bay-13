@@ -58,7 +58,7 @@ func a_hit(kind: int) -> float:
 		Part.PLASMA: return tune.plasma_direct * strong
 		Part.RAIL: return tune.rail_damage * strong
 		Part.TESLA: return tune.tesla_damage * strong
-	return tune.nano_damage * strong
+	return tune.nano_damage * RCTiers.harm(kind)
 
 ## Seconds between one gun's hits, reloading and all.
 func every(kind: int) -> float:

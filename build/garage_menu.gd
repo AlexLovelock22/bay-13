@@ -1009,7 +1009,7 @@ func _start_over() -> void:
 		_builder.keep()
 		RCGarage.start_over()
 		RCStash.start_over() # it counts what's on the robots, so they go first
-		_builder.part = RCGrid.Part.CUBE
+		_builder.part = RCGrid.Part.LIGHT
 		_builder.was_swapped()
 		_pictures.clear()
 		_fill()

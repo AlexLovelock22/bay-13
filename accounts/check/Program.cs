@@ -537,7 +537,7 @@ async Task Everything(Settings settings, PretendSteam steam, Store store) {
 	await store.Update();
 	var blocks = await Mine(other);
 	Is("they were given the blocks their robots are made of", Many(blocks, 101) == 1200 && Many(blocks, 406) == 1);
-	Is("and kept what they had", rules.Kinds[1].Start > 1 && Many(blocks, 1) == rules.Kinds[1].Start && Many(blocks, HOVER) == Many(has, HOVER));
+	Is("and kept what they had", Many(blocks, 1) == 1 && Many(blocks, HOVER) == Many(has, HOVER));
 
 	await me.PostAsync("/me/signout", null);
 	Is("signing out works", (await me.GetAsync("/me")).StatusCode == HttpStatusCode.Unauthorized);

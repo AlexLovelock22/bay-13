@@ -36,7 +36,7 @@ func _row(part: int, shop: bool) -> Control:
 	head.custom_minimum_size.y = HEAD
 	head.mouse_filter = MOUSE_FILTER_IGNORE
 	head.draw.connect(func() -> void:
-		var named: String = RCGrid.NAMES[part]
+		var named: String = "Light Chassis" if part == Part.LIGHT else RCGrid.NAMES[part]
 		head.draw_string(RCUi.font(600), Vector2(0, 36), named, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, Color.WHITE)
 		var x := RCUi.font(600).get_string_size(named, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x + 26.0
 		RCIcons.draw(head, "cpu", Vector2(x, 29), 19.0, RCSideRail.QUIET)
@@ -46,16 +46,17 @@ func _row(part: int, shop: bool) -> Control:
 	row.mouse_filter = MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", -20) # they lean over each other, all but 6 of it
 	whole.add_child(row)
-	for tier in range(1, RCTiers.COUNT + 1):
-		var kind := RCTiers.at(part, tier)
+	var kinds := along(part)
+	for place in kinds.size():
+		var kind: int = kinds[place]
 		var one: Control
 		if kind < 0:
 			one = Control.new()
 			one.mouse_filter = MOUSE_FILTER_IGNORE
-			one.draw.connect(_draw_none.bind(one, tier == 1))
+			one.draw.connect(_draw_none.bind(one, place == 0))
 		else:
 			one = RCLocker.new(kind, null)
-			one.first = tier == 1
+			one.first = place == 0
 			one.shop = shop
 			_wire(one, kind)
 		one.custom_minimum_size = LOCKER

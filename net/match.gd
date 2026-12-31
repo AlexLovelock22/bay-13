@@ -115,7 +115,7 @@ static func raised(design: RCDesign, tier: int) -> RCDesign:
 	var rows := design.to_data()
 	for row: Array in rows.slice(1):
 		var part := RCTiers.part_of(row[3])
-		var better := RCTiers.at(part, tier)
+		var better := RCTiers.at(RCTiers.body(row[3]) if tier > 1 else part, tier) # light chassis only in tier 1
 		row[3] = better if better >= 0 else RCTiers.settled(RCTiers.kind(part, tier))
 	var made := RCDesign.new()
 	made.from_data(rows)

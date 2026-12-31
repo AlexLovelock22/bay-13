@@ -8,12 +8,14 @@ signal looked(kind: int) ## It's being pointed at.
 signal looked_away
 
 const Part = RCGrid.Part
-## A part that carries on as another (RCTiers.NEXT) is in here once, as the first of them.
+## A part that carries on as another (RCTiers.NEXT) is in here once, as the first of them. So is light chassis, whose four shapes are all in one row.
 const SECTIONS := {
-	"STRUCTURE": [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.PLATE, Part.PILOT, Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW],
+	"STRUCTURE": [Part.LIGHT, Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.PLATE, Part.PILOT, Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW],
 	"MOVEMENT": [Part.WHEEL, Part.HOVER, Part.LEG, Part.MINI_THRUSTER],
 	"WEAPONS": [Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO, Part.TESLA],
 }
+const LIGHTS: Array[int] = [Part.LIGHT, Part.LIGHT_WEDGE, Part.LIGHT_CORNER, Part.LIGHT_INNER]
+const COLUMNS := RCTiers.COUNT
 const ROUND := 8
 const NOTCH := 150.0 # how far one click of the mouse wheel goes: most of a row
 const GLIDE := 14.0 # how quickly it gets there
@@ -29,7 +31,7 @@ var _scroll := ScrollContainer.new()
 var _down := 0.0 # how far it's scrolled, in fractions too
 var _down_to := 0.0 # and where it's gliding to
 
-## `icons` gives a part's picture. The shop's tiles say what they cost, and it doesn't sell pilot seats.
+## `icons` gives a part's picture. The shop's tiles say what they cost, and it doesn't sell what never runs out.
 func _init(icons: Callable, shop := false) -> void:
 	_icons = icons
 	_rail = _make_rail()
@@ -48,9 +50,20 @@ func _init(icons: Callable, shop := false) -> void:
 		_room.add_child(page)
 		_pages[one] = page
 		for part: int in SECTIONS[one]:
-			if not (shop and part == Part.PILOT):
+			if not (shop and RCStash.is_endless(RCTiers.first(part))):
 				page.add_child(_row(part, shop))
 	show_section(SECTIONS.keys()[0])
+
+## What's in a part's row, left to right: its tiers, or -1 where there isn't one.
+static func along(part: int) -> Array:
+	return range(COLUMNS).map(func(i: int) -> int: return LIGHTS[i] if i < LIGHTS.size() else -1) if part == Part.LIGHT else range(COLUMNS).map(func(i: int) -> int: return RCTiers.at(part, i + 1))
+
+## Which part's row it's in.
+static func row_of(kind: int) -> int:
+	return Part.LIGHT if RCTiers.is_light(kind) else RCTiers.head(RCTiers.part_of(kind))
+
+func _has(kind: int) -> bool:
+	return tiles.has(kind)
 
 func _make_rail() -> Control:
 	return null
@@ -104,9 +117,7 @@ func _process(delta: float) -> void:
 func _kinds() -> Array:
 	var made := []
 	for part: int in SECTIONS[section]:
-		for tier in range(1, RCTiers.COUNT + 1):
-			if tiles.has(RCTiers.at(part, tier)):
-				made.append(RCTiers.at(part, tier))
+		made.append_array(along(part).filter(_has))
 	return made
 
 func show_section(to: String) -> void:
@@ -124,7 +135,7 @@ func show_section(to: String) -> void:
 ## Goes to the section that part's in, and to its row.
 func show_part(kind: int) -> void:
 	for one: String in SECTIONS:
-		if RCTiers.head(RCTiers.part_of(kind)) in SECTIONS[one]:
+		if row_of(kind) in SECTIONS[one]:
 			show_section(one)
 	if tiles.has(kind) and is_inside_tree():
 		await get_tree().process_frame # it isn't laid out till then
@@ -135,10 +146,10 @@ func show_part(kind: int) -> void:
 ## Their shutters open one after another, from this long after.
 func roll_up(after: float) -> void:
 	for i in SECTIONS[section].size():
-		for tier in range(1, RCTiers.COUNT + 1):
-			var kind := RCTiers.at(SECTIONS[section][i], tier)
-			if tiles.has(kind):
-				tiles[kind].roll_up(after + 0.035 * (tier - 1 + i))
+		var row := along(SECTIONS[section][i])
+		for place in row.size():
+			if tiles.has(row[place]):
+				tiles[row[place]].roll_up(after + 0.035 * (place + i))
 
 ## Lights up the one that's chosen, and only that.
 func hold(kind: int) -> void:
@@ -148,17 +159,19 @@ func hold(kind: int) -> void:
 
 ## The next one along the row, or in the row above or below: the nearest tier there is in that. -1 if there's nothing that way.
 func beside(kind: int, way: Vector2i) -> int:
-	var rows: Array = SECTIONS[section].filter(func(part: int) -> bool: return tiles.has(RCTiers.at(part, RCTiers.tier_of(RCTiers.first(part)))))
-	var at := rows.find(RCTiers.head(RCTiers.part_of(kind)))
+	var rows: Array = SECTIONS[section].filter(func(part: int) -> bool: return along(part).any(_has))
+	var at := rows.find(row_of(kind))
 	if at < 0: # it's in another section
-		return _nearest(rows[0], 1)
+		return _nearest(rows[0], 0)
+	var place := along(rows[at]).find(kind)
 	if way.y:
-		return _nearest(rows[at + way.y], RCTiers.tier_of(kind)) if at + way.y >= 0 and at + way.y < rows.size() else -1
-	return RCTiers.at(rows[at], RCTiers.tier_of(kind) + way.x)
+		return _nearest(rows[at + way.y], place) if at + way.y >= 0 and at + way.y < rows.size() else -1
+	return along(rows[at])[place + way.x] if place + way.x >= 0 and place + way.x < COLUMNS else -1
 
-static func _nearest(part: int, tier: int) -> int:
-	for off in RCTiers.COUNT:
-		for to: int in [tier - off, tier + off]:
-			if to >= 1 and to <= RCTiers.COUNT and RCTiers.at(part, to) >= 0:
-				return RCTiers.at(part, to)
+static func _nearest(part: int, place: int) -> int:
+	var row := along(part)
+	for off in COLUMNS:
+		for to: int in [place - off, place + off]:
+			if to >= 0 and to < COLUMNS and row[to] >= 0:
+				return row[to]
 	return -1

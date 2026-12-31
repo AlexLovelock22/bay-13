@@ -274,7 +274,10 @@ func step(delta: float, throttle: float, climb: float, state: PhysicsDirectBodyS
 			return
 
 	# What its legs can hold up, and whether its weight is over them. If it isn't, it tips over that way.
-	var strength := on_ground * RCGrid.LEG_CARRY / body.mass
+	var strength := 0.0
+	for leg in legs:
+		if leg.grounded:
+			strength += RCGrid.LEG_CARRY[leg.block.tier] / body.mass
 	var along := at.basis.z.slide(_slope).normalized()
 	var beside := along.cross(_slope)
 	var feet := []

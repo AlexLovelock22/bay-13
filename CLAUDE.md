@@ -31,13 +31,15 @@ Just finished, and the newest things to break:
 
 - **Tiers** (`build/tiers.gd`). A part and its tier are one number, its kind: the part, and 100 more for each tier after the first. `STARTS`,
   `ENDS` and `NEXT` say which tiers a part has. `OWN` gives one tier of a part its own model or numbers.
-- **Robo ranking**, in the same file. A part's is its CPU, and ten times as much each tier. `MARKS` says what each tier takes: 1000, 6400, 80000 and
-  1300000. Keep it so that a robot of only one tier's parts can get into the next tier, but never past it. The pilot seat's health goes by the robot's tier.
+- **Robo ranking**, in the same file. A part's is its CPU times what one block of its tier is (`RANKS`, in tenths). `MARKS` says what each tier takes: 3000, 22,000, 160,000 and
+  1,200,000. Keep it so that a robot of only one tier's parts can get into the next tier, but never past it. The pilot seat's health goes by the robot's tier.
+- **Light chassis** (`LIKE` in `build/tiers.gd`): white blocks, free and endless, that are parts of their own (20 to 23) in the shape of the four blocks. A block's `type` is that shape, so ask
+  `RCTiers.is_light(kind)` to tell them apart, and use `RCTiers.body(kind)`, not `part_of`, where the shape matters. Tier 1 blocks are grey and printed. The starter robot's all light.
 - **Tech points come in tiers** (`build/stash.gd`, `net/pay.gd`): a match pays the tier of the robot you played as, and a blueprint is paid for with
   its own tier's and the one below's, which go first (`RCStash.split`). Each tier pays twice as many (`TECH_GROWS`), and `TECH_STEPS` is what they cost. The tree's layout is `BRANCHES` in `build/blueprints.gd`.
 - **The tier line** along the bottom while building (`build/rank_bar.gd`), **damage numbers** (`build/damage_numbers.gd`) and the **loading curtain**
   (`build/curtain.gd`).
-- **Levels** (`build/levels.gd`): 100 of them, and each lets a player's robots have more CPU: 750 at level 1, and `RCGrid.MAX_CPU`, 2000, at 100. All that's kept is how many steps they've climbed (`climbed` in `build/stash.gd`,
+- **Levels** (`build/levels.gd`): 100 of them, and each lets a player's robots have more CPU: 600 at level 1, and `RCGrid.MAX_CPU`, 1511, at 100. All that's kept is how many steps they've climbed (`climbed` in `build/stash.gd`,
   `accounts/Store.cs` and `012_levels.sql`): one for each match seen through, and two for a win up to level 20. The match server goes by it too (`cpu` in `net/teller.gd`). Bots, and designs being read, only go by `MAX_CPU`.
   Yours, and the CPU the robot that's out has used, are on the garage's rail and in its top right corner (`build/side_rail.gd`), and `build/level_up.gd` is the LEVEL UP that lands as a match ends, or back in the bay if there wasn't time. "+ 20 of everything" in the Forge gives level 100 for testing, and "Level up" gives one.
 - **Matches by tier**: `net/server.gd` has the queues and says who goes where, and each `net/match.gd` is one match, in a world of its own. Bots are
@@ -75,7 +77,7 @@ Just finished, and the newest things to break:
   same numbers): 5, 6 and 7 cells out. They walk, jump and carry the same, but bigger ones stand taller and take longer strides. With different ones on a robot it stands in between.
 - **Electroplates** (`RCGrid.Part.PLATE`) have their own model and shape in every tier, EP-01 to EP-05, the first two smaller. Their shapes are in `build/electroplate.gd` and
   `tools/make_plates.py`, which have to agree. They come left and right: `rot` 24 to 47 is the left one, with a model of its own, so keys made from a `rot` need room for 48.
-  Most of their health is a shield (`shields` in `build/robot.gd`, `SHIELD` and `CHARGE` in `build/electroplate.gd`). It takes damage first, and charges from nothing in 20
+  Most of their health is a shield (`shields` in `build/robot.gd`, `SHIELDS` and `CHARGE` in `build/electroplate.gd`). It takes damage first, and charges from nothing in 20
   seconds, starting 3 after it was last hit. A shield with anything left soaks up a whole shot, so every plate takes at least
   two of anything, and nothing spreads to the parts round it. Healing only mends the plate, so go by `soundness()`, not `wholeness()`, for whether a robot needs it. Their models are in `parts/plates.glb` (`tools/export_plates.py`), not `parts.glb`, and their panes are `build/plate_pane.gdshader`.
 - **Tesla blades** start at tier 4, and both have their own model: TB-16, with two arcs on shorter arms, and TB-20, with three. What differs is `blade` in `RCTiers.OWN` (arcs,
@@ -103,9 +105,9 @@ Just finished, and the newest things to break:
   going than back on themselves (`_drift`). Waiting for each other, and falling back sooner, were tried: they're outnumbered as often. How tidy that looks is what `watch_bots.gd` calls clean. To weigh one gun against another, use its `--against` and `--set`.
   Healers stand behind whoever they're with and out of the way of wherever anyone's heading (`_tend`); on a bridge, with no room, they go on ahead of them.
   `watch_bots.gd` has no network in it: whatever players are told about bots (`_pass_on` in `net/match.gd`) has to be checked by joining a server.
-- **Balance** comes from the Robocraft Master Data Sheet, on the `balancing` branch: `BALANCING.md` says what's from it and what's ours. `BOOK` in `build/tiers.gd` has every part's
-  CPU, health and weight by tier, `HARDER` and `RATE` what guns do, and `RCTuning` what the first tier of each does. A cube is 2100 there and 112 here (`WORTH`), and everything
-  goes by that. `tools/balance.gd` works out how every gun does, and puts it in `balance.html`: run it after changing any of this. The bots' seats are open, so don't go by how long they last.
+- **Balance** is Robocraft's from April 2015, on the `balancing` branch: `BALANCING.md` says what's from it and what's ours. `BOOK` in `build/tiers.gd` has every part's
+  CPU, health and weight by tier, `HARDER` and `RATE` what guns do, and `RCTuning` what the first tier of each does. `tools/balance.gd` works out how every gun does,
+  and puts it in `balance.html`: run it after changing any of this. The bots' seats are open, so don't go by how long they last.
 
 - **Drawing has its own thread** (`thread_model` in `project.godot`), which took a 10 v 10 from about 200 to 340 FPS. Godot calls it experimental, so there's a switch for it in the settings, kept in
   `user://drawing.cfg`, and it needs a long test before a release. Asking the RenderingServer for anything waits for that thread, so never do it every frame. Only that thread can free what's
@@ -114,7 +116,7 @@ Just finished, and the newest things to break:
 - **Opening and closing**: the curtain is up before the rest of the game's been read, so it can't name `RCUi`, or anything that does: that loads every script and model first, with a black screen
   (`build/lettering.gd` has the font for that reason). What the bay needs is loaded behind it, one file at a time (`BAY` in `build/map_files.gd`): several at once crashed the graphics driver one time in five. Never give an `HTTPRequest`
   in the game `use_threads`: closing the game waits for its answer, and friends and chat are held for 25 seconds. Jobs on `WorkerThreadPool` can't read meshes, or anything else from the RenderingServer: it waits for that pool too, and it all stops for good.
-- **Blocks are printed too** (`TREE` in `build/stash.gd`): 15 cores each in tier 1, whatever their shape, and 60, 100, 160 and 240 in the others (`BLOCK_STEPS`, which rods go by too), and only the pilot seat never runs out. New players own just what `robots/starter.json` is made of, so if that changes, so
+- **Blocks are printed too** (`TREE` in `build/stash.gd`): 15 cores each in tier 1, whatever their shape, and 60, 100, 160 and 240 in the others (`BLOCK_STEPS`, which rods go by too), and only the pilot seat and light chassis never run out. New players own just what `robots/starter.json` is made of, so if that changes, so
   must the last number of each in `TREE`. Whoever had robots from when blocks were free was given what those need: `load_it` there, and `accounts/sql/005_blocks.sql`.
 - **Cores** are what parts are printed with. They used to be bolts, and the code, saves and accounts database still call them that: only what players read says cores.
   Their picture is `build/core.png`, made by `tools/make_core.py`. Tech points' are `build/tech_*.png`, one a tier, made by `tools/make_tech_points.py`.

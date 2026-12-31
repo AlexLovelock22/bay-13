@@ -22,7 +22,7 @@ const HIDDEN_DRIVE := 1.0 / 20.0
 const HIDDEN_GAP := 1.0 / 20.0 # and out of view, where only their shadows might show
 const VISUAL_SINK := 0.08
 const FAN_SPEED := 18.85     # rad/s
-const BLADE_LIFT_KG := 150.0
+const BLADE_LIFT := 15.0 # how many cubes of its own tier a blade holds up without leaning over
 const BANK_SPREAD := 1.0
 const GRAVITY := 9.8
 const WORLD_LAYER := 1
@@ -549,10 +549,12 @@ func _arrange() -> void:
 	# Heavy robots on a few narrow-set blades bank further and level out more slowly.
 	if hovers:
 		var spread := 0.0
+		var lift := 0.0
 		for hover in hovers:
+			lift += BLADE_LIFT * RCTiers.mass(RCTiers.kind(Part.CUBE, hover.block.tier))
 			spread += pow(hover.mount.x - middle.x, 2)
 		spread = maxf(sqrt(spread / hovers.size()), RCGrid.CELL)
-		_looseness = clampf(body.mass / (hovers.size() * BLADE_LIFT_KG) * BANK_SPREAD / spread, 0.1, 4.0)
+		_looseness = clampf(body.mass / lift * BANK_SPREAD / spread, 0.1, 4.0)
 
 ## The cells of a part that bump into things. Wheels: the suspension, and the tyre's middle and top. The bottom stays
 ## clear, or it would drag on the ground and fight the suspension.
@@ -1237,7 +1239,7 @@ func strike(from: Vector3, dir: Vector3, reach: float, part: Block) -> Dictionar
 ## Splash damage: full in the middle, falling to nothing at the edge. Blocks shield what's behind them: each one in the way
 ## lets only some of it through, so it eats armour layer by layer. The part it struck, if it struck one, takes the direct amount instead:
 ## a leg's hip can be a long way from its foot. Returns as damage() does.
-func blast(where: Vector3, radius: float, amount: float, falloff: float, pass_through: float, by: RCRobot, struck: Block = null, direct := 0.0, tier := 0) -> int:
+func blast(where: Vector3, radius: float, amount: float, falloff: float, pass_through: float, by: RCRobot, struck: Block = null, direct := 0.0) -> int:
 	if not alive or not _bounds.grow(radius).has_point(at.affine_inverse() * where):
 		return -1
 	var from := RCGrid.godot_to_cell(at.affine_inverse() * where)
@@ -1267,28 +1269,28 @@ func blast(where: Vector3, radius: float, amount: float, falloff: float, pass_th
 			hurt[block] = share
 	if struck and health.has(struck):
 		hurt[struck] = direct
-	return damage(hurt, by, 0.0, struck, tier)
+	return damage(hurt, by, 0.0, struck)
 
 ## A shot that drills in where it hits: it spends its damage on the part it struck, then on those nearest behind it along
 ## its path, until it's used up or too far in. What's left then goes on through the rest of the robot. Returns as damage() does.
-func pierce(struck: Block, where: Vector3, dir: Vector3, amount: float, reach: float, by: RCRobot, tier := 0) -> int:
+func pierce(struck: Block, where: Vector3, dir: Vector3, amount: float, reach: float, by: RCRobot) -> int:
 	if not alive or not health.has(struck):
 		return -1
 	var hurt := {}
-	var spare := _drill(hurt, struck, where, dir, amount, reach, tier)
-	return damage(hurt, by, spare, struck, tier)
+	var spare := _drill(hurt, struck, where, dir, amount, reach)
+	return damage(hurt, by, spare, struck)
 
 const FEWEST := 5 # parts for a surge to be shared between, if there are that many
 
 ## An SMG's shot or a tesla blade's bite. Some of it (held) drills in, and the rest surges out through the parts joined to the one it
 ## struck, up to that many parts away and less the further it gets. Not into the pilot seat. Returns as damage() does.
-func surge(struck: Block, where: Vector3, dir: Vector3, amount: float, held: float, reach: float, far: int, by: RCRobot, tier := 0) -> int:
+func surge(struck: Block, where: Vector3, dir: Vector3, amount: float, held: float, reach: float, far: int, by: RCRobot) -> int:
 	if not alive or not health.has(struck):
 		return -1
 	var hurt := {}
-	var spare := _drill(hurt, struck, where, dir, amount * held, reach, tier)
+	var spare := _drill(hurt, struck, where, dir, amount * held, reach)
 	if _is_shielded(struck): # it keeps it all off what's round it, or what holds the plate on would go first
-		return damage(hurt, by, 0.0, struck, tier)
+		return damage(hurt, by, 0.0, struck)
 	var shares := {}
 	var whole := 0.0
 	var seen := { struck: true }
@@ -1305,7 +1307,7 @@ func surge(struck: Block, where: Vector3, dir: Vector3, amount: float, held: flo
 		spare += amount * (1.0 - held)
 	for block: Block in shares:
 		hurt[block] = hurt.get(block, 0.0) + amount * (1.0 - held) * shares[block] / whole
-	return damage(hurt, by, spare, struck, tier)
+	return damage(hurt, by, spare, struck)
 
 ## Shows one, from the part it struck. Red if it's from an enemy.
 func show_surge(struck: Block, far: int, hostile: bool) -> void:
@@ -1316,7 +1318,7 @@ func show_surge(struck: Block, far: int, hostile: bool) -> void:
 		_drawn.add_child(threads)
 
 # Spends damage straight in from where a shot struck. Returns what's left of it.
-func _drill(hurt: Dictionary, struck: Block, where: Vector3, dir: Vector3, amount: float, reach: float, tier: int) -> float:
+func _drill(hurt: Dictionary, struck: Block, where: Vector3, dir: Vector3, amount: float, reach: float) -> float:
 	var from := RCGrid.godot_to_cell(at.affine_inverse() * where)
 	var way := (RCGrid.TO_GODOT.transposed() * (at.basis.inverse() * dir)).normalized()
 	var order := []
@@ -1332,7 +1334,7 @@ func _drill(hurt: Dictionary, struck: Block, where: Vector3, dir: Vector3, amoun
 	for next: Array in order:
 		if amount <= 0.0:
 			break
-		hurt[next[1]] = minf(amount, _takes(next[1], tier))
+		hurt[next[1]] = minf(amount, _takes(next[1]))
 		if _is_shielded(next[1]):
 			return 0.0
 		amount -= hurt[next[1]]
@@ -1342,17 +1344,17 @@ func _drill(hurt: Dictionary, struck: Block, where: Vector3, dir: Vector3, amoun
 func _is_shielded(block: Block) -> bool:
 	return shields.get(block, 0.0) > 0.0
 
-# How much of a gun's damage a part can take, going by the gun's tier: only electroplates care which that is.
-func _takes(block: Block, tier: int) -> float:
-	return (shields[block] if _is_shielded(block) else health[block]) * RCElectroplate.toughness(block, tier)
+# How much damage a part can take before it's gone, or its shield is.
+func _takes(block: Block) -> float:
+	return (shields[block] if _is_shielded(block) else health[block])
 
 # Nothing's wasted: whatever's more than a part had left goes on to those joined to it, shared out evenly, then to those joined to
 # them, and so on through the whole robot until it's used up. The pilot seat only gets what nothing else could take.
-func _route(hurt: Dictionary, spare: float, tier: int) -> void:
+func _route(hurt: Dictionary, spare: float) -> void:
 	var ring := []
 	var seen := {}
 	for block: Block in hurt.keys():
-		var most := _takes(block, tier)
+		var most := _takes(block)
 		if _is_shielded(block):
 			hurt[block] = minf(hurt[block], most)
 		elif hurt[block] >= most:
@@ -1365,10 +1367,10 @@ func _route(hurt: Dictionary, spare: float, tier: int) -> void:
 	while spare > 0.5 and ring:
 		ring = design.next_to(ring, seen)
 		var takers := ring.filter(func(b: Block) -> bool: return b.type != Part.PILOT and health.has(b))
-		takers.sort_custom(func(a: Block, b: Block) -> bool: return _takes(a, tier) - hurt.get(a, 0.0) < _takes(b, tier) - hurt.get(b, 0.0))
+		takers.sort_custom(func(a: Block, b: Block) -> bool: return _takes(a) - hurt.get(a, 0.0) < _takes(b) - hurt.get(b, 0.0))
 		for i in takers.size(): # the weakest first, so what they can't take goes to the others
 			var block: Block = takers[i]
-			var given := minf(_takes(block, tier) - hurt.get(block, 0.0), spare / (takers.size() - i))
+			var given := minf(_takes(block) - hurt.get(block, 0.0), spare / (takers.size() - i))
 			hurt[block] = hurt.get(block, 0.0) + given
 			spare -= given
 	if spare > 0.5 and health.has(design.seat):
@@ -1376,18 +1378,18 @@ func _route(hurt: Dictionary, spare: float, tier: int) -> void:
 
 ## Hurts parts (Block -> how much). By is whose shot it was: it can't hurt its own team, and anything over what those parts have
 ## left, or spare, goes on through the rest of the robot. An electroplate's shield goes before the plate does. Struck is the part it hit, if
-## it was one: that's what says whether it hit a shield. Tier is the gun's, for electroplates (RCElectroplate.toughness). Returns how many that destroyed, or -1 if it hit nothing.
-func damage(hurt: Dictionary, by: RCRobot = null, spare := 0.0, struck: Block = null, tier := 0) -> int:
+## it was one: that's what says whether it hit a shield. Returns how many that destroyed, or -1 if it hit nothing.
+func damage(hurt: Dictionary, by: RCRobot = null, spare := 0.0, struck: Block = null) -> int:
 	if not hurts or not alive or hurt.is_empty() or by and same_side(by):
 		return -1
 	if by:
 		hurt_by = by.number
 		hurt_with = by.using
 		wounded.emit()
-		_route(hurt, spare, tier)
+		_route(hurt, spare)
 	for block: Block in hurt:
 		if block.type == Part.PLATE:
-			hurt[block] = (shields[block] if _is_shielded(block) else health[block]) if hurt[block] >= _takes(block, tier) * 0.999999 else hurt[block] / RCElectroplate.toughness(block, tier)
+			hurt[block] = (shields[block] if _is_shielded(block) else health[block]) if hurt[block] >= _takes(block) * 0.999999 else hurt[block]
 	var dead: Array[Block] = []
 	var taken := 0.0
 	var soaked := 0.0 # by shields
