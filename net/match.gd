@@ -41,6 +41,8 @@ class Player:
 	var deaths := 0
 	var healed := 0.0
 	var harm := 0.0 # damage they've done
+	var mended := 0.0 # healing they've done, in whole robots
+	var destroyed_with := {} # part -> how many robots
 	var died_at: Array[int] = [] # how much of their robot was left each time they were destroyed by somebody, in hundredths
 	var killed_at: Array[int] = [] # and of whoever they destroyed
 	var played := 0.0 # seconds of this round
@@ -458,6 +460,8 @@ func _begin_round() -> void:
 		player.deaths = 0
 		player.healed = 0.0
 		player.harm = 0.0
+		player.mended = 0.0
+		player.destroyed_with.clear()
 		player.died_at.clear()
 		player.killed_at.clear()
 		player.played = 0.0
@@ -483,8 +487,8 @@ func _begin_round() -> void:
 		arena.respawn(player.entry)
 	_add_bots()
 
-# Left is how much of the robot there still was, from 0 to 1.
-func _count_kill(player: Player, by: int, left: float) -> void:
+# Left is how much of the robot there still was, from 0 to 1. With is the part that did it.
+func _count_kill(player: Player, by: int, left: float, with := -1) -> void:
 	if _over:
 		return
 	var counts := not _is_kept(player)
@@ -500,6 +504,8 @@ func _count_kill(player: Player, by: int, left: float) -> void:
 		if other.number == by and not _is_kept(other):
 			other.kills += 1
 			other.killed_at.append(roundi(left * 100.0))
+			if with >= 0:
+				other.destroyed_with[with] = other.destroyed_with.get(with, 0) + 1
 	_until_tell = 0.0
 	if not _has_bases() and _score[1 - player.entry.team] >= _limit or not _has_bases() and _left <= 0.0: # with time up it was a draw, so that settles it
 		_end_round()
@@ -535,7 +541,8 @@ func _row(player: Player, stayed: bool) -> Dictionary:
 	return { account = player.account, named = player.named, team = player.entry.team, tier = player.tier, seconds = roundi(player.played), kills = player.kills, deaths = player.deaths,
 		damage = roundi(player.harm), healed = roundi(player.healed), worth = snappedf(player.work, 0.01), stayed = stayed, died_at = player.died_at.duplicate(), killed_at = player.killed_at.duplicate(),
 		robot = _ride(player.design) if player.person else null,
-		bolts = RCPay.bolts(player.pay) if player.settled and player.pay else null, points = player.pay[RCPay.POINTS] if player.settled and player.pay else null }
+		bolts = RCPay.bolts(player.pay) if player.settled and player.pay else null, points = player.pay[RCPay.POINTS] if player.settled and player.pay else null,
+		mended = snappedf(player.mended, 0.01), with = player.destroyed_with.duplicate() } # for the day's challenges (accounts/Challenges.cs)
 
 # A robot as the website gets it, 7 bytes a part: where it is, its kind (two of them), its colour and which way round it is. website/js/stage.js reads it.
 static func _ride(design: PackedInt32Array) -> String:
@@ -630,6 +637,7 @@ func _count_healing(player: Player) -> void:
 		player.healed += player.entry.robot.guns.healed
 		player.entry.robot.guns.healed = 0.0
 		player.work += player.entry.robot.guns.mended
+		player.mended += player.entry.robot.guns.mended
 		player.entry.robot.guns.mended = 0.0
 
 # Whoever hurt a robot last is who did whatever's happened to it since it was last looked at, so this is done after every shot.
@@ -726,7 +734,7 @@ func _on_destroyed(player: Player, robot: RCRobot) -> void:
 	_count_harm(player, robot)
 	player.news = PackedByteArray()
 	_tell(func(peer: int) -> void: _link.destroy.rpc_id(peer, player.number, by))
-	_count_kill(player, by, robot.wholeness())
+	_count_kill(player, by, robot.wholeness(), robot.hurt_with)
 
 func _on_spawned(entry: RCArena.Entry) -> void:
 	for player in players: # not there yet the first time: _add does it

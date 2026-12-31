@@ -5,12 +5,12 @@ using Npgsql;
 
 namespace Bay13.Accounts;
 
-/// A match, and one of those in it, as net/match.gd has them. Bots have no account.
+/// A match, and one of those in it, as net/match.gd has them. Bots have no account. Mended is how much of Worth was healing, and With is how many they destroyed with each gun.
 public sealed record Battle(Guid Request, long Ended, int Tier, string Mode, int Seconds, bool Finished, int[] Score, Fighter[] Who);
-public sealed record Fighter(long Account, string Named, int Team, int Tier, int Seconds, int Kills, int Deaths, long Damage, long Healed, float Worth, bool Stayed, int[] DiedAt, int[] KilledAt, byte[]? Robot = null, long? Bolts = null, int? Points = null);
+public sealed record Fighter(long Account, string Named, int Team, int Tier, int Seconds, int Kills, int Deaths, long Damage, long Healed, float Worth, bool Stayed, int[] DiedAt, int[] KilledAt, byte[]? Robot = null, long? Bolts = null, int? Points = null, float Mended = 0, Dictionary<int, int>? With = null);
 
 /// The matches that have been played, and the page that shows them.
-public sealed class Battles(NpgsqlDataSource data, Store store, Rules rules) {
+public sealed class Battles(NpgsqlDataSource data, Store store, Rules rules, Challenges challenges) {
 	const int LATEST = 100, DAYS = 30;
 	const int PART = 7, PARTS = 1600; // bytes each, and the most on a robot (RCGrid.MAX_BLOCKS)
 
@@ -28,6 +28,7 @@ public sealed class Battles(NpgsqlDataSource data, Store store, Rules rules) {
 				one.Request, i, who.Account == 0, who.Account, who.Account == 0 ? who.Named ?? "Bot" : (object)DBNull.Value, who.Team, who.Tier, who.Seconds, who.Kills, who.Deaths, who.Damage, who.Healed, who.Worth, who.Stayed,
 				who.DiedAt, who.KilledAt, (object?)ride ?? DBNull.Value, who.Account == 0 ? DBNull.Value : (object?)who.Bolts ?? DBNull.Value, who.Account == 0 ? DBNull.Value : (object?)who.Points ?? DBNull.Value).ExecuteNonQueryAsync();
 		}
+		await challenges.Count(on, one);
 		return 0;
 	});
 

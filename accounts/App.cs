@@ -14,6 +14,7 @@ public sealed record Naming(string Name);
 public sealed record Unlocking(Guid Request, int Kind);
 public sealed record Printing(Guid Request, int Kind, int Many);
 public sealed record Taught(Guid Request);
+public sealed record Swapping(int Slot);
 public sealed record Resetting(Guid Request, int[] Points, long Bolts, int[] Known, Dictionary<int, int> Own, int Climbed = 0) { internal Having All => new(Points, Bolts, Known, Own, Climbed); }
 public sealed record Giving(Guid Request, int[] Points, long Bolts, bool Fought = false, bool Won = false);
 public sealed record Entering(string Pass);
@@ -35,7 +36,7 @@ public static class App {
 		});
 		builder.Services.ConfigureHttpJsonOptions(json => json.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower);
 		var rules = new Rules();
-		builder.Services.AddSingleton(settings).AddSingleton(rules).AddSingleton(NpgsqlDataSource.Create(settings.Database)).AddSingleton<Store>().AddSingleton<Garage>().AddSingleton<Battles>().AddSingleton<Public>().AddSingleton<Staff>().AddSingleton<Platoons>().AddSingleton<Friends>().AddHostedService(all => all.GetRequiredService<Friends>()).AddSingleton<Chat>().AddHostedService(all => all.GetRequiredService<Chat>());
+		builder.Services.AddSingleton(settings).AddSingleton(rules).AddSingleton(NpgsqlDataSource.Create(settings.Database)).AddSingleton<Store>().AddSingleton<Garage>().AddSingleton<Challenges>().AddSingleton<Battles>().AddSingleton<Public>().AddSingleton<Staff>().AddSingleton<Platoons>().AddSingleton<Friends>().AddHostedService(all => all.GetRequiredService<Friends>()).AddSingleton<Chat>().AddHostedService(all => all.GetRequiredService<Chat>());
 		builder.Services.AddOutputCache();
 		builder.Services.AddSingleton(new Steam(new HttpClient(steam ?? new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(10) }));
 		builder.Services.AddRateLimiter(limits => {
@@ -143,6 +144,8 @@ public static class App {
 		me.MapPost("/unlock", (Unlocking asked, HttpContext on, Store store) => store.Unlock(Account(on), Numbered(asked.Request), asked.Kind));
 		me.MapPost("/print", (Printing asked, HttpContext on, Store store) => store.Print(Account(on), Numbered(asked.Request), asked.Kind, asked.Many));
 		me.MapPost("/scrap", (Printing asked, HttpContext on, Store store) => store.Scrap(Account(on), Numbered(asked.Request), asked.Kind, asked.Many));
+		me.MapGet("/challenges", (HttpContext on, Challenges challenges) => challenges.Look(Account(on)));
+		me.MapPost("/challenges/swap", (Swapping asked, HttpContext on, Challenges challenges) => challenges.Swap(Account(on), asked.Slot));
 		me.MapPost("/taught", (Taught asked, HttpContext on, Store store) => store.Teach(Account(on), Numbered(asked.Request)));
 		if (settings.Pretend) { // the game's testing buttons. Never on a live server: anyone could ask
 			me.MapPost("/give", (Giving asked, HttpContext on, Store store) => store.Give(Account(on), Numbered(asked.Request), asked.Points, asked.Bolts, "give", asked.Fought, asked.Won));

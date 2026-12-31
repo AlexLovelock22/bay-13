@@ -10,7 +10,10 @@ public sealed class Rules {
 		public bool Endless => Bolts == 0;
 	}
 
-	sealed record File(int Tiers, int Most, double Back, int StartTech, int StartBolts, int FirstTech, int FirstBolts, int QuickSteps, Dictionary<int, Kind> Kinds);
+	/// Something to do in a day (build/challenges.gd). Needs is the part they have to own, On the one it has to be done on, and With the gun it has to be done with, or -1.
+	public sealed record Challenge(string Key, int Set, string What, int Many, int Needs, int On, int With, bool Other, string Says);
+
+	sealed record File(int Tiers, int Most, double Back, int StartTech, int StartBolts, int FirstTech, int FirstBolts, int QuickSteps, int ChallengeBolts, int ChallengesBolts, int[] ChallengesTech, Dictionary<string, Challenge> Challenges, Dictionary<int, Kind> Kinds);
 
 	public int Tiers { get; }
 	public int Most { get; }
@@ -23,11 +26,17 @@ public sealed class Rules {
 	public int FirstBolts { get; }
 	/// How many steps towards the next level it is till a win stops being two (build/levels.gd).
 	public int QuickSteps { get; }
+	/// What each of a day's challenges pays, and all three on top: cores, and points by the tier they were playing in.
+	public int ChallengeBolts { get; }
+	public int ChallengesBolts { get; }
+	public int[] ChallengesTech { get; }
+	public IReadOnlyDictionary<string, Challenge> Challenges { get; }
 	public IReadOnlyDictionary<int, Kind> Kinds { get; }
 
 	public Rules() {
 		using var from = typeof(Rules).Assembly.GetManifestResourceStream("rules.json")!;
 		var file = JsonSerializer.Deserialize<File>(from, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower })!;
+		(ChallengeBolts, ChallengesBolts, ChallengesTech, Challenges) = (file.ChallengeBolts, file.ChallengesBolts, file.ChallengesTech, file.Challenges);
 		(Tiers, Most, Back, StartTech, StartBolts, FirstTech, FirstBolts, QuickSteps, Kinds) = (file.Tiers, file.Most, file.Back, file.StartTech, file.StartBolts, file.FirstTech, file.FirstBolts, file.QuickSteps, file.Kinds);
 	}
 }

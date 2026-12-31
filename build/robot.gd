@@ -124,6 +124,8 @@ var parts: Array[Block] = [] # everything it was built with. The server and ever
 var changed := {} # Block -> true: those hurt or mended since take_changes()
 var number := -1 # what the server calls whoever has it
 var hurt_by := -1 # the number of the last one to damage it, who may be gone by now
+var hurt_with := -1 # and the part they did it with
+var using := -1 # the kind of gun its own last shot to land was from
 var water := -INF # how high the water's surface is, in the world, if there's any
 var wet := 0.0 # how much of it's under, 0 to 1
 var stir := 0.0 # how hard its hoverblades and thrusters blow on the water, 0 to 1 (for the wake, RCRiver.water_look)
@@ -1380,6 +1382,7 @@ func damage(hurt: Dictionary, by: RCRobot = null, spare := 0.0, struck: Block = 
 		return -1
 	if by:
 		hurt_by = by.number
+		hurt_with = by.using
 		wounded.emit()
 		_route(hurt, spare, tier)
 	for block: Block in hurt:

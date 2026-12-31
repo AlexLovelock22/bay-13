@@ -7,6 +7,182 @@
 	"first_tech": 4,
 	"first_bolts": 220,
 	"quick_steps": 19,
+	"challenge_bolts": 200,
+	"challenges_bolts": 300,
+	"challenges_tech": [
+		8,
+		16,
+		32,
+		64,
+		128
+	],
+	"challenges": {
+		"finish_3": {
+			"key": "finish_3",
+			"set": 0,
+			"what": "finish",
+			"many": 3,
+			"needs": -1,
+			"on": -1,
+			"with": -1,
+			"other": false,
+			"says": "Finish 3 matches"
+		},
+		"win_1": {
+			"key": "win_1",
+			"set": 0,
+			"what": "win",
+			"many": 1,
+			"needs": -1,
+			"on": -1,
+			"with": -1,
+			"other": false,
+			"says": "Win a match"
+		},
+		"win_2": {
+			"key": "win_2",
+			"set": 0,
+			"what": "win",
+			"many": 2,
+			"needs": -1,
+			"on": -1,
+			"with": -1,
+			"other": false,
+			"says": "Win 2 matches"
+		},
+		"kills_8": {
+			"key": "kills_8",
+			"set": 1,
+			"what": "kills",
+			"many": 8,
+			"needs": -1,
+			"on": -1,
+			"with": -1,
+			"other": false,
+			"says": "Destroy 8 robots"
+		},
+		"worth_5": {
+			"key": "worth_5",
+			"set": 1,
+			"what": "worth",
+			"many": 500,
+			"needs": -1,
+			"on": -1,
+			"with": -1,
+			"other": false,
+			"says": "Do 5 robots' worth of damage or healing"
+		},
+		"smg": {
+			"key": "smg",
+			"set": 2,
+			"what": "kills",
+			"many": 4,
+			"needs": 4,
+			"on": -1,
+			"with": 4,
+			"other": false,
+			"says": "Destroy 4 robots with SMGs"
+		},
+		"plasma": {
+			"key": "plasma",
+			"set": 2,
+			"what": "kills",
+			"many": 3,
+			"needs": 5,
+			"on": -1,
+			"with": 5,
+			"other": false,
+			"says": "Destroy 3 robots with plasma cannons"
+		},
+		"rail": {
+			"key": "rail",
+			"set": 2,
+			"what": "kills",
+			"many": 3,
+			"needs": 9,
+			"on": -1,
+			"with": 9,
+			"other": false,
+			"says": "Destroy 3 robots with rail guns"
+		},
+		"tesla": {
+			"key": "tesla",
+			"set": 2,
+			"what": "kills",
+			"many": 3,
+			"needs": 18,
+			"on": -1,
+			"with": 18,
+			"other": false,
+			"says": "Destroy 3 robots with tesla blades"
+		},
+		"heal": {
+			"key": "heal",
+			"set": 2,
+			"what": "mended",
+			"many": 200,
+			"needs": 17,
+			"on": -1,
+			"with": -1,
+			"other": false,
+			"says": "Heal 2 robots' worth"
+		},
+		"wheels": {
+			"key": "wheels",
+			"set": 2,
+			"what": "win",
+			"many": 1,
+			"needs": 2,
+			"on": 2,
+			"with": -1,
+			"other": false,
+			"says": "Win a match on wheels"
+		},
+		"hover": {
+			"key": "hover",
+			"set": 2,
+			"what": "win",
+			"many": 1,
+			"needs": 3,
+			"on": 3,
+			"with": -1,
+			"other": false,
+			"says": "Win a match on hoverblades"
+		},
+		"legs": {
+			"key": "legs",
+			"set": 2,
+			"what": "win",
+			"many": 1,
+			"needs": 10,
+			"on": 10,
+			"with": -1,
+			"other": false,
+			"says": "Win a match on walker legs"
+		},
+		"thrusters": {
+			"key": "thrusters",
+			"set": 2,
+			"what": "win",
+			"many": 1,
+			"needs": 11,
+			"on": 11,
+			"with": -1,
+			"other": false,
+			"says": "Win a match with thrusters"
+		},
+		"other_tier": {
+			"key": "other_tier",
+			"set": 2,
+			"what": "finish",
+			"many": 2,
+			"needs": -1,
+			"on": -1,
+			"with": -1,
+			"other": true,
+			"says": "Finish 2 matches as a T{tier} robot"
+		}
+	},
 	"kinds": {
 		"0": {
 			"name": "Pilot Seat",

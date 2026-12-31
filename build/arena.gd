@@ -545,6 +545,8 @@ static func off_centre(view: Transform3D, robot: RCRobot) -> float:
 func land(kind: int, shooter: RCRobot, from: Vector3, dir: Vector3, struck: Dictionary) -> int:
 	var type := RCTiers.part_of(kind)
 	var strength := RCTiers.strength(kind)
+	if shooter:
+		shooter.using = type
 	if not hurts:
 		if shooter == fx.me:
 			claimed.emit(kind, from, dir, struck)

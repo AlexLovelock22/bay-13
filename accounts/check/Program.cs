@@ -626,6 +626,63 @@ async Task Everything(Settings settings, PretendSteam steam, Store store) {
 	Is("and what in", rides.GetArrayLength() == 1 && rides[0].GetProperty("parts").GetBytesFromBase64().SequenceEqual(ride) && rides[0].GetProperty("matches").GetInt64() == 1);
 	Is("a full match of the biggest robots fits", (await telling.PostAsJsonAsync("/match/battle", new { request = Guid.NewGuid(), ended = 1, tier = 5, mode = "deathmatch", seconds = 1, finished = false, score = new[] { 0, 0 },
 		who = Enumerable.Range(0, 24).Select(_ => Fighter(id2, "", 0, 0, true, [])) })).StatusCode == HttpStatusCode.NoContent);
+
+	Console.WriteLine("Challenges");
+	var (days, kills) = (kept.Services.GetRequiredService<Challenges>(), kept.Services.GetRequiredService<Battles>());
+	await using var under = NpgsqlDataSource.Create(own.ConnectionString);
+	async Task Set(string key0, string key1, string key2, int tier2 = 0) {
+		await using var set = under.CreateCommand("update challenges set key = (array[$2, $3, $4])[slot + 1], tier = case slot when 2 then $5 else 0 end, done = 0, paid = false, was = null where account = $1");
+		foreach (var one in new object[] { id2, key0, key1, key2, tier2 }) set.Parameters.Add(new NpgsqlParameter { Value = one });
+		await set.ExecuteNonQueryAsync();
+	}
+	Battle Match(Fighter who, bool finished = true, int[]? score = null) => new(Guid.NewGuid(), DateTimeOffset.UtcNow.ToUnixTimeSeconds(), 1, "deathmatch", 300, finished, score ?? [15, 9], [who]);
+	var fought = new Fighter(id2, "", 0, 2, 300, 5, 1, 1000, 500, 2.5f, true, [], [], [0, 0, 0, (byte)RulesPart("Wheel"), 0, 0, 0], 0, 0, 1.25f, new() { [RulesPart("Plasma")] = 3 });
+	int RulesPart(string named) => rules.Kinds.First(one => one.Value.Name.StartsWith(named) && one.Value.Tier == 1).Key;
+	var today = await days.Look(id2);
+	Is("there are three a day, one of each kind", today.All.Select(one => one.Slot).SequenceEqual([0, 1, 2]) && today.All.All(one => rules.Challenges[one.Key].Set == one.Slot) && today is { Swap: true, Left: > 0 and <= 86400 });
+	Is("and they stay the same", (await days.Look(id2)).All.Select(one => one.Key).SequenceEqual(today.All.Select(one => one.Key)));
+	Is("only for whoever's signed in", (await anyone.GetAsync("/me/challenges")).StatusCode == HttpStatusCode.Unauthorized);
+	await Set("win_1", "kills_8", "plasma");
+	var had = await store.Look(id2);
+	await kills.Keep(Match(fought, false));
+	await kills.Keep(Match(fought with { Stayed = false }));
+	Is("a match that wasn't seen through counts for nothing", (await days.Look(id2)).All.All(one => one.Done == 0));
+	var counted = Match(fought);
+	await kills.Keep(counted);
+	await kills.Keep(counted);
+	today = await days.Look(id2);
+	var got = await store.Look(id2);
+	Is("one that was counts, once", today.All.Select(one => one.Done).SequenceEqual([1, 5, 3]) && today.All.Select(one => one.Paid).SequenceEqual([true, false, true]));
+	Is("and what's done is paid for", rules.ChallengeBolts > 0 && got.Bolts == had.Bolts + 2 * rules.ChallengeBolts && got.Tech.SequenceEqual(had.Tech));
+	await kills.Keep(Match(fought));
+	today = await days.Look(id2);
+	got = await store.Look(id2);
+	Is("all three pay more, by the robot's tier", today.All.All(one => one.Paid) && !today.Swap && today.All[1].Done == 8 && got.Bolts == had.Bolts + 3 * rules.ChallengeBolts + rules.ChallengesBolts && got.Tech[1] == had.Tech[1] + rules.ChallengesTech[1] && got.Tech[0] == had.Tech[0]);
+	await kills.Keep(Match(fought));
+	Is("and that's it for the day", (await store.Look(id2)).Bolts == got.Bolts);
+	await Set("finish_3", "worth_5", "heal");
+	await kills.Keep(Match(fought, true, [3, 9]));
+	Is("losing counts, and so does healing", (await days.Look(id2)).All.Select(one => one.Done).SequenceEqual([1, 250, 125]));
+	await Set("win_2", "worth_5", "wheels");
+	await kills.Keep(Match(fought));
+	Is("and what they were on", (await days.Look(id2)).All[2].Paid);
+	await Set("win_2", "worth_5", "legs");
+	await kills.Keep(Match(fought));
+	Is("but not what they weren't", !(await days.Look(id2)).All[2].Paid);
+	await Set("win_2", "worth_5", "other_tier", 1);
+	await kills.Keep(Match(fought));
+	Is("nor another tier", (await days.Look(id2)).All[2] is { Done: 0 } last && last.Says.Contains("T1"));
+	Is("one can be swapped for another of its kind", (await days.Swap(id2, 1)) is { Swap: false } swapped && swapped.All[1] is { Key: "kills_8", Done: 0 } && swapped.All[0].Done == 1);
+	Is("once a day", await Declined(() => days.Swap(id2, 0)));
+	await Set("win_1", "kills_8", "plasma");
+	await kills.Keep(Match(fought));
+	Is("and not once it's done", await Declined(() => days.Swap(id2, 0)) && await Declined(() => days.Swap(id2, 7)));
+	await using (var past = under.CreateCommand($"update challenges set day = day - 1 where account = {id2}")) await past.ExecuteNonQueryAsync();
+	var next = await days.Look(id2);
+	Is("the next day got others", next.All.Length == 3 && next.All.All(one => one.Done == 0 && one.Key is not ("win_1" or "kills_8" or "plasma")));
+	var could = (await store.Look(id2)).Own.Where(one => one.Value > 0).Select(one => one.Key % 100).ToHashSet();
+	Is("that they own the parts for", rules.Challenges[next.All[2].Key].Needs is var needs && (needs < 0 || could.Contains(needs)));
+	static async Task<bool> Declined(Func<Task> what) { try { await what(); return false; } catch (Trouble) { return true; } }
 	await kept.DisposeAsync();
 	Is("a match server's key can't be a short one", new[] { "short", new string('k', 31) }.All(key => { try { new Settings { Database = "", Address = new Uri("https://accounts.example.com"), MatchKey = key }.Checked(); return false; } catch (Trouble) { return true; } }));
 	Is("and none of it without https", Wrong("http://accounts.example.com", false));

@@ -88,7 +88,7 @@ func _say(now: int, what := "") -> void:
 # What it says: the status, or 0 if it can't be reached, and what came with it.
 func _ask(method: HTTPClient.Method, path: String, body: Variant = null, token := RCPlayer.token()) -> Array:
 	var http := HTTPRequest.new()
-	http.use_threads = true
+	http.use_threads = false # as closing the game would wait for one that is
 	http.timeout = 10.0
 	http.max_redirects = 0
 	http.body_size_limit = 1 << 20
@@ -223,6 +223,7 @@ func sign_out() -> void:
 func _swap() -> void:
 	RCGarage.forget()
 	RCStash.forget()
+	RCChallenges.forget()
 	_emptying = false
 	_marks.clear()
 	_looked = false
@@ -323,7 +324,24 @@ func _look() -> String:
 		return _wrong(got)
 	_looked = true
 	RCStash.answered("", got[1])
+	var who := RCPlayer.id()
+	var things := await _ask(HTTPClient.METHOD_GET, "/me/challenges") # a service from before there were any hasn't got it, and that's fine
+	if things[0] == 200 and who == RCPlayer.id():
+		RCChallenges.answered(things[1])
 	return await _ask_for()
+
+## Changes one of today's challenges for another. Returns what went wrong.
+func swap_challenge(slot: int) -> String:
+	if state != IN:
+		return AGAIN_PLEASE
+	var who := RCPlayer.id()
+	var got := await _ask(HTTPClient.METHOD_POST, "/me/challenges/swap", { slot = slot })
+	if who != RCPlayer.id():
+		return ""
+	if got[0] != 200:
+		return _why(got)
+	RCChallenges.answered(got[1])
+	return ""
 
 func _ask_for() -> String:
 	while RCStash.pending:
