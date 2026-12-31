@@ -8,8 +8,8 @@ its players tuned it, not the 2014 game we're after. Go by how its numbers grow,
 
 | | Robocraft, each tier | Bay 13, each tier |
 |---|---|---|
-| Health of a part | about 1.2 to 1.6 times | 1.69 times |
-| Health for each CPU | about 1.03 to 1.3 times, mostly at the low end | 1.69 times, as CPU doesn't change |
+| Health of a part | mostly 1.2 to 1.6 times | 1.69 times |
+| Health for each CPU | 1 to 1.3 times, mostly at the low end | 1.69 times, as CPU doesn't change |
 | SMG damage a second | about 1.1 times, 1.23 into T4 | 1.59 times |
 | SMG damage a shot | about 1.4 times, 1.64 into T4 | 1.69 times |
 | SMG shots a second | 0.75 to 0.8 times | 0.94 times |
@@ -18,7 +18,7 @@ its players tuned it, not the 2014 game we're after. Go by how its numbers grow,
 - A better part there is mostly a bigger one that uses more of the robot's CPU. Here it's better for nothing.
 - From T1 to T4 an SMG does 1.5 times the damage a second there, and 4 times here. A wheel has 3 times the health there, and 4.8 times here.
 - Counting damage and health together, a robot all of the next tier is about 2.7 times as strong here.
-- T5 is mostly "mega" parts: 4 to 10 times the CPU of T4's, and hardly better for it. We've nothing like those.
+- T5 is mostly "mega" parts: 2 to 10 times the CPU of T4's, and hardly better for it. We've nothing like those.
 
 ## Ranking
 
