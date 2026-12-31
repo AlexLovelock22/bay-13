@@ -5,7 +5,7 @@ uniform sampler2D one : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D two : source_color, filter_linear_mipmap, repeat_disable;
 uniform float blend = 0.0;
 uniform vec2 size = vec2(400.0, 700.0);
-uniform float lean = 90.0; // how much further right its top is than its bottom
+uniform float lean = 90.0; // how much further right its bottom is than its top
 uniform vec2 pan = vec2(0.0);
 uniform float zoom = 1.08;
 uniform float lit = 1.0; // 1 is full colour
@@ -22,8 +22,8 @@ float rand(vec2 at) {
 
 void fragment() {
 	vec2 at = UV * size;
-	float left = lean * (1.0 - UV.y);
-	float right = size.x - lean * UV.y;
+	float left = lean * UV.y;
+	float right = size.x - lean * (1.0 - UV.y);
 	float inside = clamp((min(at.x - left, right - at.x)) / soft, 0.0, 1.0);
 	float cover = max(size.x / SHAPE.x, size.y);
 	vec2 to = (at - size * 0.5) / (SHAPE * cover * zoom) + 0.5 + pan;
@@ -43,9 +43,9 @@ void fragment() {
 	if (shut > 0.0) {
 		color *= 1.0 - shut * 0.35;
 		color += shut * 0.05 * (rand(floor(at / 2.0) + fract(TIME) * 61.0) - 0.5);
-		float band = abs(at.y - size.y * 0.40 + (at.x - size.x * 0.5) * 0.16);
+		float band = abs(at.y - size.y * 0.40 - (at.x - size.x * 0.5) * 0.16);
 		float tape = 1.0 - smoothstep(26.0 - soft, 26.0, band);
-		float stripe = smoothstep(0.0, 0.06, abs(fract((at.x + at.y * 0.9 + TIME * 14.0) / 58.0) - 0.5) - 0.25);
+		float stripe = smoothstep(0.0, 0.06, abs(fract((at.x - at.y * 0.9 + TIME * 14.0) / 58.0) - 0.5) - 0.25);
 		color *= mix(1.0, 0.45, (1.0 - smoothstep(26.0, 40.0, band)) * shut);
 		color = mix(color, mix(vec3(0.03, 0.03, 0.035), vec3(0.82, 0.55, 0.07), stripe) * mix(0.55, 1.0, lit), tape * shut);
 	}

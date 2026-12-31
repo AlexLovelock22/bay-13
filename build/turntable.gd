@@ -10,6 +10,11 @@ var tint := RCUi.CYAN: ## The light it stands in.
 		tint = to
 		queue_redraw()
 		_color_smoke()
+var bare := false: ## Without the box round it, or the smoke.
+	set(to):
+		bare = to
+		for layer: Control in get_children().filter(func(one: Node) -> bool: return one is ColorRect):
+			layer.visible = not to
 var _studio: SubViewport
 var _camera: Camera3D
 var _stand := Node3D.new()
@@ -98,12 +103,14 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	RCUi.hollow(self, size, tint)
+	if not bare:
+		RCUi.hollow(self, size, tint)
 	draw_texture_rect(RCPartTile.glow(), Rect2(size.x * 0.02, size.y * 0.58, size.x * 0.96, size.y * 0.42), false, Color(tint, 0.34))
 	draw_texture_rect(RCPartTile.glow(), Rect2(size.x * 0.12, size.y * 0.06, size.x * 0.76, size.y * 0.80), false, Color(tint, 0.10))
 
 func _draw_front() -> void:
-	RCUi.hollow_edge(_front, size)
+	if not bare:
+		RCUi.hollow_edge(_front, size)
 	# The stand: rings on the floor, with marks going round.
 	var middle := Vector2(size.x / 2.0, size.y * 0.80)
 	_front.draw_set_transform(middle, 0.0, Vector2(1.0, 0.26) * size.x / SHAPE.x)
@@ -115,6 +122,11 @@ func _draw_front() -> void:
 	_front.draw_texture_rect(_studio.get_texture(), Rect2(Vector2.ZERO, size), false)
 	if _fresh > 0.0: # scanned in, top to bottom
 		var y := lerpf(size.y - 6.0, 6.0, _fresh)
+		if bare: # there's nothing at its sides for it to end at
+			for side: float in [-1.0, 1.0]:
+				var middle_ := Vector2(size.x / 2.0, y)
+				_front.draw_polygon(PackedVector2Array([middle_, middle_ + Vector2(side * size.x * 0.42, 0), middle_ + Vector2(0, 3)]), PackedColorArray([Color(RCUi.CYAN, 0.8), Color(RCUi.CYAN, 0), Color(RCUi.CYAN, 0.8)]))
+			return
 		_front.draw_rect(Rect2(4, y, size.x - 8, 2), Color(RCUi.CYAN, 0.9))
 		_front.draw_polygon(PackedVector2Array([Vector2(4, maxf(y - 50, 4)), Vector2(size.x - 4, maxf(y - 50, 4)), Vector2(size.x - 4, y), Vector2(4, y)]),
 			PackedColorArray([Color(RCUi.CYAN, 0), Color(RCUi.CYAN, 0), Color(RCUi.CYAN, 0.2), Color(RCUi.CYAN, 0.2)]))

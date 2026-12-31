@@ -1,85 +1,81 @@
 class_name RCRobotTile
-extends RCPartTile
-## One robot along the bottom at home (build/garage_menu.gd): the same bay as a part has in the Forge, with the light of the robot's tier. Its shutter
-## stays down till its picture's been taken. One that's fresh is where a new robot goes.
+extends Button
+## One robot in its bay, on the garage's page with all of them (build/all_bays.gd). One that's fresh is where a new robot goes.
 
-const SIZE := Vector2(196, 150)
-const WAITING := 99.0
+const SIZE := Vector2(290, 232)
+const DOWN := 182.0 # how tall its picture is
 
 var key := "" ## Which robot, as the garage knows it. "" if it's fresh.
-var number := 0
 var named := ""
 var tier := 1
-var does: Texture2D ## The sign of the weapon it has.
-var fresh := false
+var picture: Texture2D
+var held := false ## It's the one that's out.
+var _over := 0.0
+var _age := 0.0 # since the page opened, less how long it waits for the ones before it
 
-func _init(of: String, place: int, called: String) -> void:
-	super(0, null)
+func _init(of: String, called: String) -> void:
 	key = of
-	number = place
 	named = called
-	fresh = of == ""
 	custom_minimum_size = SIZE
-	mouse_filter = MOUSE_FILTER_PASS # the wheel's for the strip
-	_wait = WAITING
-	if fresh:
-		_shut = 0.0
-		_wait = 0.0
-	mouse_entered.connect(func() -> void:
-		if not held:
-			RCSound.menu("point"))
+	focus_mode = FOCUS_NONE
+	mouse_filter = MOUSE_FILTER_PASS # the wheel's for the page
+	mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	for state: String in ["normal", "hover", "pressed", "disabled", "hover_pressed"]:
+		add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	mouse_entered.connect(func() -> void: RCSound.menu("point"))
+	pressed.connect(func() -> void: RCSound.menu("press"))
 
-## Its picture's ready, and what goes with it.
-func show_robot(picture_: Texture2D, tier_: int, does_: Texture2D, roll: bool) -> void:
+func show_robot(picture_: Texture2D, tier_: int) -> void:
 	picture = picture_
 	tier = tier_
-	does = does_
-	refresh()
 	if picture and picture.get_width() == 0: # it's still being taken
-		picture.changed.connect(_open_up.bind(roll), CONNECT_ONE_SHOT)
-	else:
-		_open_up(roll)
+		picture.changed.connect(queue_redraw, CONNECT_ONE_SHOT)
+	queue_redraw()
 
-func _open_up(roll: bool) -> void:
-	if _wait > 1.0: # it's not been open yet
-		_wait = 0.0
-		if not roll:
-			_shut = 0.0
-	refresh()
+func come_in(after: float) -> void:
+	_age = -after
+	queue_redraw()
+
+func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		return
+	var to := float(is_hovered())
+	if _age < 1.0 or _over != to:
+		_age = minf(_age + delta, 1.0)
+		_over = move_toward(_over, to, delta / 0.12)
+		queue_redraw()
 
 func _draw() -> void:
-	var wide := size.x - LEAN
-	var floor_ := size.y - PLATE
-	if fresh:
-		_draw_fresh(wide)
-		return
-	var color := RCTiers.colour(tier)
-	_draw_bay(color, Vector2(RCGarageMenu.PICTURE) * (floor_ - 8.0) / RCGarageMenu.PICTURE.y)
-
-func _draw_front() -> void:
-	if fresh:
-		return
-	var wide := size.x - LEAN
-	var floor_ := size.y - PLATE
-	var color := RCTiers.colour(tier)
-	_draw_foot(color)
-	_front.draw_string(RCUi.spaced(700), _spot(11, 24), "T%d" % tier if picture else "", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, color.lightened(0.15))
-	if does:
-		_front.draw_texture_rect(does, Rect2(_spot(wide - 31, 9), Vector2(20, 20)), false, RCUi.CYAN)
+	var here := 1.0 - pow(1.0 - clampf(_age / 0.3, 0.0, 1.0), 3.0)
+	draw_set_transform(Vector2(0, 22.0 * (1.0 - here)))
+	var wide := size.x
+	var lit := maxf(_over, float(held))
+	var shade := lerpf(0.55, 1.0, lit)
+	var color := Color(shade, shade, shade, here)
+	var box := Rect2(0, 0, wide, DOWN)
+	# In a little closer when it's pointed at.
+	var share := 0.94 - 0.05 * _over
+	var behind: Texture2D = RCBayWheel.BEHIND if key else RCBayWheel.EMPTY
+	var big := behind.get_size()
+	var part := Vector2(big.x, big.x * DOWN / wide) * share
+	draw_texture_rect_region(behind, box, Rect2((big - part) / 2.0, part), color)
+	if picture and picture.get_width():
+		var scale_ := (DOWN - 14.0) / RCGarageMenu.PICTURE.y * (1.0 + 0.05 * _over)
+		var robot := Vector2(RCGarageMenu.PICTURE) * scale_
+		draw_texture_rect(picture, Rect2((box.size - robot) / 2.0 + Vector2(0, 3), robot), false, color)
+	elif not key:
+		var middle := box.get_center()
+		for way: Vector2 in [Vector2(18, 0), Vector2(0, 18)]:
+			draw_line(middle - way, middle + way, Color(1, 1, 1, here), 3.5, true)
+	var paint := RCTiers.colour(tier) if key else Color("8b959c")
+	draw_rect(Rect2(0, 0, wide, 3.0 + 3.0 * lit), Color(paint, here * lerpf(0.55, 1.0, lit)))
+	var x := 0.0
+	if key:
+		draw_colored_polygon(RCUi.cut(Rect2(0, DOWN + 12, 28, 25), 5.0), Color(paint, here))
+		draw_string(RCUi.font(750), Vector2(0, DOWN + 31), str(tier), HORIZONTAL_ALIGNMENT_CENTER, 28, 18, Color(RCUi.INK, here))
+		x = 40.0
 	var said := TextLine.new()
-	said.add_string(named, RCUi.font(700), 15)
-	said.width = wide - 48.0
+	said.add_string(named, RCUi.font(600), 20)
+	said.width = wide - x
 	said.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	said.draw(_front.get_canvas_item(), Vector2(14, floor_ + (PLATE - said.get_size().y) / 2.0 - 0.5), Color(0.80, 0.84, 0.87).lerp(Color.WHITE, maxf(_lit, _over)))
-	_front.draw_string(RCUi.font(700), Vector2(12, floor_ + 17), "%02d" % number, HORIZONTAL_ALIGNMENT_RIGHT, wide - 18.0, 13, Color(0.68, 0.73, 0.77, 0.75))
-	_draw_edge(color)
-
-## An empty bay.
-func _draw_fresh(wide: float) -> void:
-	draw_polygon(_strip(0, wide, 0, size.y), RCTopBar._shade(RCUi.RECESS.darkened(0.2), RCUi.RECESS.lerp(RCUi.CYAN, 0.05 + 0.20 * _over)))
-	RCPartShelf._draw_blank(self)
-	var ink := Color(0.60, 0.65, 0.69).lerp(RCUi.CYAN.lightened(0.3), _over)
-	var middle := _spot(wide / 2.0, size.y / 2.0 - 12.0)
-	for way: Vector2 in [Vector2(13, 0), Vector2(0, 13)]:
-		draw_line(middle - way, middle + way, ink, 3.0, true)
-	draw_string(RCUi.spaced(700), _spot(0, size.y / 2.0 + 28.0), "NEW ROBOT", HORIZONTAL_ALIGNMENT_CENTER, wide, 14, ink)
+	said.draw(get_canvas_item(), Vector2(x, DOWN + 12.5), Color("b4bdc3").lerp(Color.WHITE, lit) * Color(1, 1, 1, here))

@@ -4,14 +4,14 @@ extends RefCounted
 
 const MAP := "yard" ## Where they're all played: one of RCRiver.SITES. A game and its server have to agree, so RCLink.VERSION goes up with it.
 
-## `ready` is whether PLAY's server runs it yet: only then can it be played from its card. Advanced can start one here for any of them. `shut` puts tape across it, and `look` is whose pictures it has if not
+## `tag` is why it can't be played. `ready` is whether PLAY's server runs it yet: only then can it be played from its card. Advanced can start one here for any of them. `shut` puts tape across it, and `look` is whose pictures it has if not
 ## its own: the arena's are there for when it opens.
 const LIST: Array[Dictionary] = [
-	{ key = "deathmatch", name = "TEAM DEATHMATCH", tag = "PLAY NOW", ready = true, pictures = 2,
-		facts = ["6 V 6", "FIRST TO 15", "15 MINUTES", "BREAKER'S YARD"],
+	{ key = "deathmatch", name = "TEAM DEATHMATCH", ready = true, pictures = 2,
+		facts = ["6 v 6", "First to 15", "15 minutes", "Breaker's Yard"],
 		about = "Destroy the other team's robots. The first side to 15 wins, or whoever's ahead when the time runs out." },
-	{ key = "arena", name = "BATTLE ARENA", tag = "COMING SOON", ready = false, shut = true, look = "soon", pictures = 1,
-		facts = ["6 V 6", "TWO BASES", "BREAKER'S YARD"],
+	{ key = "arena", name = "BATTLE ARENA", tag = "Coming soon", ready = false, shut = true, look = "soon", pictures = 1,
+		facts = ["6 v 6", "Two bases", "Breaker's Yard"],
 		about = "Take the ground between the two bases and hold it, then break into the enemy's and destroy their reactor." },
 ]
 

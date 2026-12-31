@@ -14,8 +14,8 @@ const CLOUDS: Array[Array] = [ # middle, width, height, colour
 const SHIP_SIZE := 3.0 # it is 24 m long at 1: so far off, it has to be big to be seen
 const SHIP_SPEED := 330.0
 
-@export var shafts := 1.4 ## How bright the light shafts are.
-@export var mist := 1.6 ## How thick the mist is.
+@export var shafts := 0.9 ## How bright the light shafts are.
+@export var mist := 0.9 ## How thick the mist is.
 
 var _air: MeshInstance3D
 var _dust := MultiMeshInstance3D.new()

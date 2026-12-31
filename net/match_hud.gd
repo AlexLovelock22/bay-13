@@ -448,7 +448,7 @@ func _draw_word() -> void:
 		RCUi.lamp(self, Vector2(side[1] * 300, 80), Vector2(side[1] * 584, 80), side[2])
 	RCUi.metal(self, RCUi.hung(330.0, 132.0, 72.0), RCUi.FRAME.lightened(0.24), RCUi.FRAME.darkened(0.05), 16.0)
 	var inset := PackedVector2Array([Vector2(-308, 9), Vector2(308, 9), Vector2(248, 122), Vector2(-248, 122)])
-	draw_polygon(inset, RCTopBar._shade(color.lightened(0.18), color.darkened(0.32)))
+	draw_polygon(inset, RCUi.shade(color.lightened(0.18), color.darkened(0.32)))
 	draw_line(inset[0] + Vector2(4, 1.5), inset[1] + Vector2(-4, 1.5), Color(1, 1, 1, 0.7), 1.5, true)
 	draw_string(RCUi.font(700, 88), Vector2(-300, 95), "VICTORY" if won else "DEFEAT", HORIZONTAL_ALIGNMENT_CENTER, 600, 82, RCUi.INK)
 

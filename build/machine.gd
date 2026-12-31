@@ -64,7 +64,6 @@ static var _smashed := {} # part -> its bits, as { mesh, middle, box, points }
 static var _shaders := {} # shader -> the same, with a cut
 
 func _init() -> void:
-	custom_minimum_size = SHAPE
 	mouse_filter = MOUSE_FILTER_IGNORE
 	var ghost := Shader.new() # it shows what's still to be printed, so it starts where the part stops
 	ghost.code = _with_cut(preload("res://build/hologram.gdshader").code, "<", -1000.0)
@@ -537,15 +536,7 @@ func _finish() -> void:
 # --- Drawing ---
 
 func _draw() -> void:
-	# A corner of the bay for it to stand in: a wall with a lamp behind, and the floor.
-	var floor_ := size.y * 0.80
-	RCUi.hollow(self, size, Color(0.35, 0.55, 0.68), 26.0)
-	var dim := Color(0.055, 0.075, 0.092)
-	draw_polygon(PackedVector2Array([Vector2(3, 90), Vector2(size.x - 3, 90), Vector2(size.x - 3, floor_), Vector2(3, floor_)]), PackedColorArray([RCUi.RECESS, RCUi.RECESS, dim.lightened(0.05), dim.lightened(0.05)]))
-	draw_polygon(PackedVector2Array([Vector2(3, floor_), Vector2(size.x - 3, floor_), Vector2(size.x - 3, size.y - 24), Vector2(3, size.y - 24)]), PackedColorArray([dim.darkened(0.25), dim.darkened(0.25), RCUi.RECESS, RCUi.RECESS]))
-	for x: float in [0.09, 0.91]:
-		draw_rect(Rect2(size.x * x - 5, 70, 10, floor_ - 130), Color(RCUi.CYAN, 0.10))
-		draw_rect(Rect2(size.x * x - 1.5, 74, 3, floor_ - 138), Color(RCUi.CYAN, 0.55))
+	draw_texture_rect(RCPartTile.glow(), Rect2(size.x * 0.06, size.y * 0.10, size.x * 0.88, size.y * 0.78), false, Color(0.55, 0.75, 0.90, 0.13)) # a lamp behind it
 	var warm := _warm
 	if warm > 0.005:
 		var middle := Vector2(size.x / 2.0, size.y * 0.55)
@@ -557,4 +548,3 @@ func _draw() -> void:
 		for i in 32:
 			draw_polygon(PackedVector2Array([glow[0], glow[i + 1], glow[i + 2]]), PackedColorArray([shades[0], shades[1], shades[1]]))
 	draw_texture_rect(_studio.get_texture(), Rect2(Vector2.ZERO, size), false)
-	RCUi.hollow_edge(self, size, 26.0)

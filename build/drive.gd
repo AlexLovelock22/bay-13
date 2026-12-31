@@ -397,6 +397,7 @@ func _set_sky(day: bool) -> void:
 	environment.ambient_light_energy = RCArena.DAY[arena.map][3] if day else _was_ambient
 	environment.ambient_light_color = RCArena.DAY[arena.map][2] if day else _was_ambient_color
 	environment.fog_enabled = day
+	environment.adjustment_enabled = not day # the bay's colours are stronger; the yard's are as they come
 	var veil: float = RCArena.DAY[arena.map][6] if day else 0.0
 	(_daylight.sky_material as ShaderMaterial).set_shader_parameter("veil", veil)
 	environment.fog_light_color = VEILED if veil > 0.5 else HAZE

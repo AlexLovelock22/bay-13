@@ -40,10 +40,18 @@ Just finished, and the newest things to break:
   (`build/curtain.gd`).
 - **Levels** (`build/levels.gd`): 100 of them, and each lets a player's robots have more CPU: 600 at level 1, and `RCGrid.MAX_CPU` at 100. All that's kept is how many steps they've climbed (`climbed` in `build/stash.gd`,
   `accounts/Store.cs` and `012_levels.sql`): one for each match seen through, and two for a win up to level 20. The match server goes by it too (`cpu` in `net/teller.gd`). Bots, and designs being read, only go by `MAX_CPU`.
-  Yours, and the CPU the robot that's out has used, are in the top left (`_draw_level` in `build/top_bar.gd`), and `build/level_up.gd` is the LEVEL UP that lands as a match ends, or back in the bay if there wasn't time. "+ 20 of everything" in the Forge gives level 100 for testing, and "Level up" gives one.
+  Yours, and the CPU the robot that's out has used, are on the garage's rail and in its top right corner (`build/side_rail.gd`), and `build/level_up.gd` is the LEVEL UP that lands as a match ends, or back in the bay if there wasn't time. "+ 20 of everything" in the Forge gives level 100 for testing, and "Level up" gives one.
 - **Matches by tier**: `net/server.gd` has the queues and says who goes where, and each `net/match.gd` is one match, in a world of its own. Bots are
   most of the server's work, so it times them and has fewer when there are several matches (`_share`). While you aren't playing the game keeps a line
   open (`net/watch.gd`) for the board on the BATTLE screen (`net/queue_board.gd`). `--wait=3` is quicker for testing.
+- **The garage** (`build/garage_menu.gd`) was laid out again: a rail down the left (`build/side_rail.gd`), which has the pages, your level and the settings, with the money and CPU in the other corner; what's known about the
+  robot beside it (`_draw_info`); BATTLE a lit plate in the rail (`build/battle_plate.gd`); and your robots on a wheel in the bottom right corner, about three at a time
+  (`build/bay_wheel.gd`), whose middle opens a page of all of them (`build/all_bays.gd`). Today's challenges slide out of the rail. The inventory (`build/inventory.gd`) has the rail too, and no BATTLE: three bays along the top say what sort of part
+  (`build/section_bays.gd`), under them are lockers (`build/lockers.gd` and `locker.gd`, over `part_shelf.gd` and `part_tile.gd`), and the part itself is on the right (`build/part_sheet.gd`). Clicking a part they can't use goes to
+  its blueprint, or to the Forge (`_get_from`). The Forge (`build/forge.gd`) is laid out the same, with what each part costs on its locker and the printer or the press on the right. So are the blueprints, but for the drawing, which is as it was: tech points are
+  along the top. And friends (`build/friends_page.gd`): your platoon in four seats along the top, whoever you've picked on the right. The BATTLE screen (`net/lobby.gd`) has no rail, and PLAY is a bay door that opens on a fight when pointed at, in the bottom right corner (`build/play_button.gd`, on `battle_door.gd`). The bar that was along the top of them all is gone. Everything's placed in `_settle`, as if the screen were 1080 high. The small drawings are all in `build/icons.svg` (`RCIcons`), and new pictures here have to be PNGs: building the server on GitHub deletes any WebP.
+  The player finds labels over numbers and text in boxes generic, and tried and turned down 3D panels and a metal monitor. How it was arrived at is in `art/concepts/garage/`, the last being `garage_concepts_5.png`. All lettering is in Exo 2 (`build/exo2.ttf`).
+  The bay's stronger colours are `adjustment_*` in `bay13.tscn`, off in the yard (`_set_sky` in `build/drive.gd`).
 - **Colours**: blocks and rods are always their tier's (`PAINT` in `build/tiers.gd`), and everything else is the robot's one accent colour
   (`RCDesign.accent`, saved in each part's colour), picked with C (`build/accent_strip.gd`). Add accents to the end of `PALETTE` only.
 - **What fits where** (`build/shapes.gd`): parts fit if their models don't go through each other, and F4 while building shows the shapes it goes
@@ -105,6 +113,9 @@ Just finished, and the newest things to break:
   `user://drawing.cfg`, and it needs a long test before a release. Asking the RenderingServer for anything waits for that thread, so never do it every frame. Only that thread can free what's
   made with a RenderingDevice (`call_on_render_thread`). Pictures of parts wait two frames (`RCInventory.take`). Fonts need `generate_mipmaps`, or letters can go missing. Tools that take pictures start with `--render-thread safe`.
   Other players' robots work out their wheels and legs less often far off or out of view (`follow` in `build/robot.gd`).
+- **Opening and closing**: the curtain is up before the rest of the game's been read, so it can't name `RCUi`, or anything that does: that loads every script and model first, with a black screen
+  (`build/lettering.gd` has the font for that reason). What the bay needs is loaded behind it, one file at a time (`BAY` in `build/map_files.gd`): several at once crashed the graphics driver one time in five. Never give an `HTTPRequest`
+  in the game `use_threads`: closing the game waits for its answer, and friends and chat are held for 25 seconds. Jobs on `WorkerThreadPool` can't read meshes, or anything else from the RenderingServer: it waits for that pool too, and it all stops for good.
 - **Blocks are printed too** (`TREE` in `build/stash.gd`): 15 cores each in tier 1, whatever their shape, and 60, 100, 160 and 240 in the others (`BLOCK_STEPS`, which rods go by too), and only the pilot seat never runs out. New players own just what `robots/starter.json` is made of, so if that changes, so
   must the last number of each in `TREE`. Whoever had robots from when blocks were free was given what those need: `load_it` there, and `accounts/sql/005_blocks.sql`.
 - **Cores** are what parts are printed with. They used to be bolts, and the code, saves and accounts database still call them that: only what players read says cores.
@@ -116,10 +127,13 @@ Just finished, and the newest things to break:
   `Development server.bat` runs everything on this computer. The live server is Sconch's, and only gets what's released.
 - **Losing the line** (`lose`, `come_back` and `give_up` in `net/match.gd`): somebody signed in has their place kept for `HELD` seconds, with a bot driving. Nothing it does counts for them. `_people()` is who
   can be told things, and `_persons()` everyone whose place it is, there or not. The game remembers where it was in `net/way_back.gd`, and the lobby asks (`_ask_back`). Leaving on purpose (`your_seat`) keeps nothing.
+- **Daily challenges** (`build/challenges.gd` has what there are and what they pay): three a day for each player, one of each set, new at midnight UTC, and one can be swapped. The accounts service picks them, counts them
+  as each match is kept and pays (`accounts/Challenges.cs`, `014_challenges.sql`), going by `rules.json`: run `tools/export_rules.gd` after changing any. Only matches seen through count. The match server says which gun each kill was
+  with (`with`) and how much was healing (`mended`), in `_row` in `net/match.gd`. They're behind the trophy on the garage's rail (`build/challenge_card.gd`), and come out by themselves after a match to run up. Signed out, or without the service, there are none.
 - **Friends** (`accounts/Friends.cs`, `build/friends.gd`, and the FRIENDS page, `build/friends_page.gd`): each game keeps a question waiting at `/me/friends`, answered as soon as there's news. People are added by the code
   on that page, or by number if they've played together lately. Nobody's told they've been blocked.
   Which of your Steam friends play is at `/me/friends/steam`, asked for when the page is opened. The service asks Steam (`Friends` in `accounts/Steam.cs`), with the key in `BAY13_STEAM_KEY`: without one, or for a private list, there
-  are only codes. Steam IDs never go to the game. On the development server test players 1 to 9 are each other's Steam friends, and 3's list is private. `Pretend friend.bat` is somebody to try it with. Settings is the gear by the game's name.
+  are only codes. Steam IDs never go to the game. On the development server test players 1 to 9 are each other's Steam friends, and 3's list is private. `Pretend friend.bat` is somebody to try it with. Settings is the gear at the foot of the garage's rail.
 - **Platoons** (never "parties"; `accounts/Platoons.cs`): up to 4 friends who fight on the same side, kept only in the accounts service's memory. Everyone says they're ready, the leader starts, and each game joins the match server by
   itself (`set_off` in `build/friends.gd`, `play_together` in `net/lobby.gd`). `/match/enter` tells the server who came together, and it waits `GATHER` seconds for them, queues them for their best robot's tier, and only calls
   them to a match with room for them all on one side (`Platoon`, `_groups` and `_fits` in `net/server.gd`, `side_for` in `net/match.gd`). The game and server say nothing new to each other for it.
@@ -153,7 +167,7 @@ Agreed, but not started. Ask before starting one:
    rails since tiers came in, and they're a good deal stronger. Gun fights (`tools/gun_fights.py`) from before 29 December 2026 had shots going through robots, so run them again, and `tools/balance.gd`.
 2. Done, in v16: getting back into a match, restart warnings, and kick, ban and report.
 3. Done, for v17: the tutorial going on into a first fight, and explaining tiers, robo ranking, cores and tech points.
-4. Music. 5. Parties. 6. Daily and weekly challenges. 7. Battle Arena: polish, bots that take ground, its scores and pay, and the towers' models. 8. Maybe more to build with.
+4. Music. 5. Done, in v17: platoons and chat. 6. Done, in v17.1: daily challenges. 7. Release, with team deathmatch. 8. After it, Battle Arena as the first big update: polish, bots that take ground, its scores and pay, and the towers' models. 9. Maybe more to build with.
 
 The live accounts service is on Sconch's server (`docker/NEW_DOCKERS.md`). Make sure it's backed up before there are real players.
 

@@ -99,7 +99,7 @@ func _make_steps() -> void:
 	_steps = [
 		{ title = "WELCOME TO BAY 13", page = "garage", next = "Show me round",
 			says = "This is your garage, where every robot you build is kept.\n\nHere's how to get new parts and where to build with them. Then there's a first fight. It takes a few minutes." },
-		{ title = "OPEN THE BLUEPRINTS", page = "garage", at = tab.call("blueprints"), side = "below", keys = ["blueprints"], hints = [[["blueprints"], "Blueprints"]],
+		{ title = "OPEN THE BLUEPRINTS", page = "garage", at = tab.call("blueprints"), side = "beside", keys = ["blueprints"], hints = [[["blueprints"], "Blueprints"]],
 			begin = func() -> void:
 				for one: int in [Part.WHEEL, Part.CUBE, Part.LASER] + RCStash.WITH[Part.CUBE]:
 					RCStash.sealed[one] = true,
@@ -108,7 +108,7 @@ func _make_steps() -> void:
 		_unlocking(Part.WHEEL, "UNLOCK THE WHEEL", "Hold the mouse down on the wheel until it's powered up."),
 		_unlocking(Part.CUBE, "UNLOCK THE CUBE", "Now the cube, which most robots are made of. The wedge and both corners come with it."),
 		_unlocking(Part.LASER, "UNLOCK THE SMG", "And something to fight with. Amber parts are ready to unlock, and grey ones need the part before them first."),
-		{ title = "TECH POINTS", page = "blueprints", side = "left", next = "Next",
+		{ title = "TECH POINTS", page = "blueprints", side = "below", next = "Next",
 			begin = func() -> void: _garage._blueprints._choose(RCTiers.at(Part.WHEEL, 2)), # so both tiers that'll do for it are lit
 			at = func() -> Dictionary: return { look = [_rect(_garage._blueprints._points)] },
 			says = "Those were free, but the rest cost tech points. Battles pay them, and you spend them here. The better the parts on your robot, the higher its tier, and you're paid that tier's points. Each tier pays twice as many as the last.\n\nPoints unlock parts of their own tier or the next one up. So T1 points get you T1 and T2 parts, and that's how you move up." },
@@ -131,10 +131,10 @@ func _make_steps() -> void:
 				return "Printing costs cores, for each one you make. Pick how many with + and -, then hold the button down.\n\nBlocks are printed here too. Keep + held to go up faster.",
 			next = func() -> String: return "" if RCStash.bolts >= RCStash.bolt_cost(_part) or RCStash.many(_part) > _had else "Next",
 			done = func() -> bool: return RCStash.many(_part) > _had and not _garage._forge._machine.is_running() },
-		{ title = "BACK TO THE GARAGE", page = "forge", at = tab.call("garage"), side = "below", keys = ["garage"], hints = [[["garage"], "Garage"]],
+		{ title = "BACK TO THE GARAGE", page = "forge", at = tab.call("garage"), side = "beside", keys = ["garage"], hints = [[["garage"], "Garage"]],
 			says = func() -> String: return "Now to put it on your robot. %s takes you back to the garage from anywhere in the bay." % RCKeys.says("garage"),
 			done = func() -> bool: return _garage._page == "garage" },
-		{ title = "GO AND BUILD", page = "garage", side = "left", keys = ["edit"], hints = [[["edit"], "Build"]],
+		{ title = "GO AND BUILD", page = "garage", side = "beside", keys = ["edit"], hints = [[["edit"], "Build"]],
 			at = func() -> Dictionary: return { use = [_rect(_garage._build)] },
 			begin = _get_robot,
 			says = "This is the robot that's out on the pad. To work on it, go into build mode.",
@@ -171,7 +171,7 @@ func _make_steps() -> void:
 		{ title = "WHAT BATTLES PAY", page = "garage", side = "below", next = "Next",
 			at = func() -> Dictionary: return { look = [_purse()] },
 			says = func() -> String: return ("You're paid for that one just the once. Real battles pay every time, win or lose." if RCStash.taught and not _had_pay else "Practice only pays the first time you win. Real battles pay every time, win or lose.") + "\n\nCores are for the time you play, and the damage you do. They print parts.\n\nTech points unlock new parts, but you only get them if you stay to the end. They're the same tier as the robot you play." },
-		{ title = "THAT'S EVERYTHING", page = "garage", side = "below", keys = ["test_area", "multiplayer"], next = "Finish",
+		{ title = "THAT'S EVERYTHING", page = "garage", side = "beside", keys = ["test_area", "multiplayer"], next = "Finish",
 			at = func() -> Dictionary: return { use = [_tab("battle"), _tab("test")] },
 			hints = [[["test_area"], "Test area"], [["multiplayer"], "Battle"]],
 			says = "Build something, try it out in the test area, then take it into battle. There are always bots to fill the gaps, so you never have to wait for a full match.\n\nAll the keys are in the settings, and so is this tutorial.",
@@ -230,15 +230,11 @@ static func _rect(what: Control) -> Rect2:
 	return what.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, what.size)
 
 func _tab(which: String) -> Rect2:
-	var bar := _garage._bar
-	var place := bar._place(which)
-	var deep := RCTopBar.WEDGE if which == "battle" else RCTopBar.DEEP
-	var from := bar._lean(place.x, deep / 2.0) if which != "battle" else place.x # they're on a slant
-	return bar.get_global_transform_with_canvas() * Rect2(from + 10.0, 0, place.y - place.x - 20.0, deep)
+	var rail := _garage._rail
+	return _rect(_garage._door) if which == "battle" else rail.get_global_transform_with_canvas() * rail.place(which)
 
 func _purse() -> Rect2:
-	var bar := _garage._bar
-	return bar.get_global_transform_with_canvas() * Rect2(bar.size.x - RCTopBar.PURSE - 6, 0.0 if bar.purse_fits() else RCTopBar.DEEP + 4.0, RCTopBar.PURSE + 6, 47)
+	return _garage._rail.get_global_transform_with_canvas() * _garage._rail.purse()
 
 # --- Going through them ---
 

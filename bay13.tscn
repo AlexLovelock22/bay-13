@@ -44,6 +44,9 @@ ssao_intensity = 1.4
 glow_enabled = true
 glow_intensity = 0.5
 glow_bloom = 0.02
+adjustment_enabled = true
+adjustment_contrast = 1.14
+adjustment_saturation = 1.28
 
 [sub_resource type="StandardMaterial3D" id="glow_mat"]
 shading_mode = 0

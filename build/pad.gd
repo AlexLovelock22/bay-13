@@ -42,6 +42,7 @@ func _ready() -> void:
 	env.tonemap_exposure = 1.0
 	env.ssao_enabled = false
 	env.glow_enabled = false
+	env.adjustment_enabled = false
 	_mirror.environment = env
 	if has_node("../Hangar/Floor"):
 		var floor_: MeshInstance3D = $"../Hangar/Floor"

@@ -1,6 +1,7 @@
 class_name RCInventory
 extends Control
-## The parts you can build with, on the whole screen under the bar along the top. Q opens and closes it; clicking a part takes it and goes back to building.
+## The parts you can build with, on the whole screen beside the rail down the left (build/side_rail.gd). Q opens and closes it; clicking a part takes it and
+## goes back to building. Clicking one they can't use yet goes to where they can get it.
 
 const OUT := 0.14 ## Seconds for its pieces to slide off.
 const LIGHT := 0.62 # how bright the bay is behind it
@@ -35,42 +36,33 @@ const QUIET := Color(0.70, 0.74, 0.77)
 const ICON := 256
 
 signal picked(part: int)
+signal wanted(page: String, part: int) ## They clicked one they'd have to unlock or print first: where that is, and which.
 signal deleted # the whole robot, once they've said they're sure
 signal closed
 
 static var _icons := {} # kind -> its picture. Tiers that look the same share one
 
-var _shelf: RCPartShelf
-var _panel := MarginContainer.new() # everything but what's behind it
+var _shelf: RCLockers
+var _panel := Control.new() # everything but what's behind it
 var _shade := ColorRect.new()
-var _delete: Button
+var _dark := Control.new() # over that, behind the lockers
 var _sure := RCConfirm.new() # before deleting the robot
 var _parts := 0
 var _only_asking := false # the Delete key asks without the inventory
-var _view := RCTurntable.new()
-var _side := Housing.new() # the part being looked at
-var _foot := HBoxContainer.new()
-var _chip := Chip.new()
-var _name := RCUi.text(32, Color.WHITE, 700)
-var _about := _text(16, QUIET)
-var _bars: Array[RCGauge] = []
-var _amounts: Array[Label] = []
-var _amounts_shown: Array[float] = [0.0, 0.0, 0.0]
-var _budget := RCGauge.new(60, 16.0)
-var _rank := RCUi.text(18, Color.WHITE, 600)
-var _budget_text := RCUi.text(17, Color.WHITE, 600)
+var _side := RCPartSheet.new() # the part being looked at
+var _foot := Budget.new()
 var _held := Part.CUBE # a kind, as are these
 var _shown := -1 # the part that's being described
 var _back_in := -1.0 # seconds till it goes back to the one in hand
 var _armed := -1
 var _seated := false
 var _endless := false
+static var _outlines := {} # a part's mesh -> its outermost points, for the ones that are known
 var _counts := {} # part -> how many are on the robot
 var _cpu := 0
 var _open := false
 var follows := false ## It's opening in place of the Forge or the like, so what's behind it is out of focus already.
 var _gone := false # its pieces have slid off already, before it closes
-var _reading: Tween
 
 static func _text(size_: int, color: Color) -> Label:
 	return RCUi.text(size_, color)
@@ -124,6 +116,28 @@ func icon(kind: int) -> Texture2D:
 ## Takes them all, a few to a frame, while the curtain's up: taking them as a menu opens makes it stutter.
 func take_pictures() -> void:
 	var kinds: Array = _shelf.tiles.keys()
+	var meshes := []
+	for kind: int in kinds:
+		for model: String in RCTiers.pieces(kind):
+			if not meshes.has(RCModels.meshes[model]) and not _outlines.has(RCModels.meshes[model]):
+				meshes.append(RCModels.meshes[model])
+	var found := []
+	found.resize(meshes.size())
+	# Nearly all the time pictures take is this, so the processor's cores share it. On threads of its own, not WorkerThreadPool's: reading a mesh
+	# waits for the thread that draws, which can be waiting for one of those.
+	var threads: Array[Thread] = []
+	var many := clampi(OS.get_processor_count() - 2, 1, 8)
+	for first in many:
+		threads.append(Thread.new())
+		threads[-1].start(func() -> void:
+			for i in range(first, meshes.size(), many):
+				found[i] = (meshes[i] as Mesh).create_convex_shape().points)
+	for thread in threads:
+		while thread.is_alive(): # with frames in between, as if drawing hasn't a thread of its own it's this one that has to answer
+			await get_tree().process_frame
+		thread.wait_to_finish()
+	for i in meshes.size():
+		_outlines[meshes[i]] = found[i]
 	for i in kinds.size():
 		_shelf.tiles[kinds[i]].show_picture(icon(kinds[i]))
 		if i % 8 == 7:
@@ -159,7 +173,7 @@ static func studio(size_: Vector2i, bounds: AABB, from: Vector3, away: float) ->
 static func fit(camera: Camera3D, models: Node3D) -> void:
 	var points := PackedVector3Array()
 	for node: MeshInstance3D in models.get_children():
-		for point in node.mesh.create_convex_shape().points: # only its outermost ones
+		for point: Vector3 in _outlines[node.mesh] if _outlines.has(node.mesh) else node.mesh.create_convex_shape().points: # only its outermost ones
 			points.append(node.position + point)
 	var most := tan(deg_to_rad(camera.fov / 2.0)) * 0.94
 	for turn in 3: # moving it changes what looks biggest, a little
@@ -193,102 +207,55 @@ func _ready() -> void:
 	add_child(_shade)
 	_shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(_panel)
-	for edge: Array in [["top", 106], ["left", 0], ["right", 0], ["bottom", 0]]:
-		_panel.add_theme_constant_override("margin_" + edge[0], edge[1])
-	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 10)
-	_panel.add_child(rows)
-	var body := HBoxContainer.new()
-	body.add_theme_constant_override("separation", 22)
-	body.size_flags_vertical = SIZE_EXPAND_FILL
-	rows.add_child(body)
-	_shelf = RCPartShelf.new(icon)
-	_shelf.size_flags_horizontal = SIZE_EXPAND_FILL
-	body.add_child(_shelf)
-	_shelf.picked.connect(func(kind: int) -> void: picked.emit(kind))
+	_panel.mouse_filter = MOUSE_FILTER_IGNORE
+	_dark.mouse_filter = MOUSE_FILTER_IGNORE
+	_dark.draw.connect(draw_dark.bind(_dark))
+	_shade.add_child(_dark)
+	_dark.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_shelf = RCLockers.new(icon)
+	for piece: Control in [_shelf, _side, _foot]:
+		_panel.add_child(piece)
+	_shelf.picked.connect(_click)
 	_shelf.looked.connect(func(kind: int) -> void:
 		_back_in = -1.0
 		_describe(kind))
 	_shelf.looked_away.connect(func() -> void: _back_in = 0.25)
 
-	# What's being looked at.
-	body.add_child(_side)
-	var side := VBoxContainer.new()
-	side.add_theme_constant_override("separation", 11)
-	_side.add_child(side)
-	_view.custom_minimum_size = RCTurntable.SHAPE * 1.25
-	side.add_child(_view)
-	var titled := HBoxContainer.new()
-	titled.add_theme_constant_override("separation", 14)
-	side.add_child(titled)
-	titled.add_child(_chip)
-	titled.add_child(_name)
-	_about.custom_minimum_size = Vector2(_view.custom_minimum_size.x, 100)
-	_about.size_flags_vertical = SIZE_EXPAND_FILL
-	_about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_about.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING # or words jump lines as they're written
-	side.add_child(_about)
-	for stat: Array in [["CPU", RCGrid.CPU, RCUi.AMBER], ["HEALTH", RCGrid.HEALTH, RCUi.CYAN], ["WEIGHT", RCGrid.MASS, RCUi.ARMOUR]]:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 14)
-		side.add_child(row)
-		var named := RCUi.text(15, QUIET, 600)
-		named.text = stat[0]
-		named.custom_minimum_size.x = 66
-		row.add_child(named)
-		var bar := RCGauge.new(20)
-		bar.color = stat[2]
-		bar.most = stat[1].values().max() * (RCTiers.strength(RCTiers.kind(0, RCTiers.COUNT)) if stat[0] == "HEALTH" else 1.0)
-		bar.size_flags_horizontal = SIZE_EXPAND_FILL
-		row.add_child(bar)
-		var amount := RCUi.text(18, Color.WHITE, 600)
-		amount.custom_minimum_size.x = 72
-		amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		row.add_child(amount)
-		_bars.append(bar)
-		_amounts.append(amount)
-
-	var ranked := HBoxContainer.new()
-	side.add_child(ranked)
-	var ranking := RCUi.text(15, QUIET, 600)
-	ranking.text = "ROBO RANKING"
-	ranking.size_flags_horizontal = SIZE_EXPAND_FILL
-	ranked.add_child(ranking)
-	ranked.add_child(_rank)
-
-	# The robot's CPU, and what this part would add to it.
-	rows.add_child(_foot)
-	_foot.custom_minimum_size.y = Foot.TALL
-	_foot.add_theme_constant_override("separation", 6)
-	var back := _foot_button("Back to building", func() -> void: closed.emit())
-	RCSettings._paint(back, false)
-	var housing := Foot.new()
-	housing.size_flags_horizontal = SIZE_EXPAND_FILL
-	_foot.add_child(housing)
-	_delete = _foot_button("Delete robot", ask_delete.bind(false))
-	RCConfirm.redden(_delete, 0.45)
-	var budget := HBoxContainer.new()
-	budget.add_theme_constant_override("separation", 16)
-	housing.add_child(budget)
-	var label := RCUi.text(17, QUIET, 600)
-	label.text = "ROBOT CPU"
-	budget.add_child(label)
-	_budget.size_flags_horizontal = SIZE_EXPAND_FILL
-	budget.add_child(_budget)
-	_budget_text.custom_minimum_size.x = 210
-	_budget_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	budget.add_child(_budget_text)
-
+	_foot.empty.pressed.connect(ask_delete.bind(false))
 	add_child(_sure)
-	_panel.resized.connect(_centre)
 	get_viewport().size_changed.connect(_centre)
 	_centre()
+
+## Behind the lockers, for the Forge as well.
+static func draw_dark(on: Control) -> void:
+	var all := on.size
+	for part: Array in [[0.0, 0.55, 0.85, 0.63], [0.55, 0.8, 0.63, 0.0]]:
+		var from := Color(0.047, 0.059, 0.071, part[2])
+		var to := Color(from, part[3])
+		on.draw_polygon(PackedVector2Array([Vector2(all.x * part[0], 0), Vector2(all.x * part[1], 0), Vector2(all.x * part[1], all.y), Vector2(all.x * part[0], all.y)]), PackedColorArray([from, to, to, from]))
 
 func _process(delta: float) -> void:
 	if _back_in >= 0.0:
 		_back_in -= delta
 		if _back_in < 0.0 and _open:
 			_describe(_held)
+
+# Takes it, or goes to where they can get one.
+func _click(kind: int) -> void:
+	if not _locked(kind):
+		picked.emit(kind)
+	elif _get_from(kind):
+		wanted.emit(_get_from(kind), kind)
+	else:
+		RCUi.shake(_shelf.tiles[kind], 5.0)
+
+## Where they'd get one they haven't got: "blueprints", "forge", or nowhere if that isn't what's stopping them.
+func _get_from(kind: int) -> String:
+	return "" if _left(kind) else "forge" if RCStash.is_known(kind) else "blueprints"
+
+## What clicking it does, for a controller's hints.
+func does(kind: int) -> String:
+	return "Pick" if not _locked(kind) else { blueprints = "Unlock it", forge = "Print more" }.get(_get_from(kind), "")
 
 ## Asks whether to delete the robot, in place of the inventory. Alone if it's all they opened it for.
 func ask_delete(alone: bool) -> void:
@@ -304,12 +271,20 @@ func ask_delete(alone: bool) -> void:
 				_see_robot(false)
 				_arrive())
 
-# All of the screen, clear of BATTLE and the money along the top. What's on it is the same share of the screen at any resolution.
+# All of the screen but the rail. What's on it is the same share of the screen at any resolution.
 func _centre() -> void:
 	var view := get_viewport_rect().size
-	var by := minf(view.y / 1080.0, view.x / 1500.0) # as the bar goes by
+	var by := minf(view.y / 1080.0, view.x / 1500.0) # as the rail goes by
+	var all := view / by
+	var wide := all.x - RCSideRail.WIDE - RCPartSheet.WIDE - 34.0
 	_panel.scale = Vector2.ONE * by
-	_panel.size = view / by
+	_panel.size = all
+	_shelf.position = Vector2(RCSideRail.WIDE, 0)
+	_shelf.size = Vector2(wide, all.y - Budget.TALL)
+	_side.position = Vector2(all.x - RCPartSheet.WIDE, 0)
+	_side.size = Vector2(RCPartSheet.WIDE, all.y)
+	_foot.position = Vector2(RCSideRail.WIDE, all.y - Budget.TALL)
+	_foot.size = Vector2(wide, Budget.TALL)
 
 ## Not the same as being visible: it takes a moment to go once it's closed.
 func is_open() -> bool:
@@ -333,15 +308,11 @@ func open(held: int, design: RCDesign, endless := false) -> void:
 	_set_tiles()
 	_shelf.show_part(held)
 	_shelf.roll_up(0.12)
-	_budget.empty()
-	_budget.value = _cpu
-	for bar in _bars:
-		bar.empty()
+	_foot.cpu = _cpu
 	_shown = -1
 	_back_in = -1.0
 	_sure.hide()
-	_delete.disabled = design.is_bare()
-	_delete.modulate.a = 0.35 if _delete.disabled else 1.0
+	_foot.empty.disabled = design.is_bare()
 	_parts = design.blocks.size() - (1 if design.seat else 0)
 	mouse_filter = MOUSE_FILTER_STOP
 	show()
@@ -362,7 +333,6 @@ func _set_tiles() -> void:
 	for kind: int in _shelf.tiles:
 		var tile: RCPartTile = _shelf.tiles[kind]
 		tile.locked = _locked(kind)
-		tile.disabled = tile.locked
 		tile.count = _counts.get(kind, 0)
 		tile.left = _left(kind)
 	_shelf.hold(_held)
@@ -386,10 +356,11 @@ func _fade(to: float, seconds: float) -> void:
 func _see_robot(on: bool) -> void:
 	_shade.material.set_shader_parameter("blur", 0.0 if on else 4.0)
 	_shade.material.set_shader_parameter("light", 0.5 if on else LIGHT)
+	_dark.visible = not on
 
 # Each piece comes in from its own edge of the screen, as home's do, and goes back to it.
 func _pieces() -> Array:
-	return [[_shelf._rail, Vector2(-240, 0)], [_shelf._scroll, Vector2(0, 46)], [_side, Vector2(660, 0)], [_foot, Vector2(0, 110)]]
+	return [[_shelf._rail, Vector2(0, -130)], [_shelf._scroll, Vector2(0, 46)], [_side, Vector2(660, 0)], [_foot, Vector2(0, 110)]]
 
 func _arrive() -> void:
 	bring_in(_pieces())
@@ -430,15 +401,6 @@ func clear_off() -> void:
 	send_out(_pieces())
 	dim(_shade, LIGHT, DIM, OUT)
 
-func _foot_button(named: String, pressed: Callable) -> Button:
-	var edge := MarginContainer.new() # clear of the edge of the screen
-	for side: Array in [["left", 18], ["right", 18], ["top", 8], ["bottom", 14]]:
-		edge.add_theme_constant_override("margin_" + side[0], side[1])
-	_foot.add_child(edge)
-	var button := RCSettings._button(edge, named, pressed)
-	button.custom_minimum_size.x = 156
-	return button
-
 ## How many more of it could go on.
 func _left(part: int) -> int:
 	return maxi(RCStash.many(part) - _counts.get(part, 0), 0) if not (_endless or RCStash.is_endless(part) and RCStash.is_known(part)) else RCStash.MOST
@@ -452,91 +414,83 @@ func _describe(part: int) -> void:
 	if part == _shown:
 		return
 	_shown = part
-	_view.show_part(part, true)
-	_name.text = RCGrid.NAMES[RCTiers.part_of(part)].to_upper()
-	_chip.tier = RCTiers.tier_of(part)
-	_chip.queue_redraw()
-	_view.tint = RCTiers.colour(RCTiers.tier_of(part))
-	_about.text = about(part)
-	_rank.text = "+" + RCTiers.says_rank(RCTiers.rank(part))
-	_rank.add_theme_color_override("font_color", RCTiers.colour(RCTiers.tier_of(part)).lightened(0.2))
-	if RCTiers.part_of(part) == Part.PILOT and _seated:
-		_about.text = RCKeys.fill("This robot has its pilot seat. Take the seat off with {remove}, then put it somewhere else.")
-	elif _left(part) == 0 and not RCStash.is_known(part) and RCStash.is_endless(part):
-		_about.text = "Unlock its blueprint first. After that there's no end to them."
-	elif not _endless and not RCStash.many(part):
-		_about.text = "You have its blueprint, but none to build with. Print some in the Forge." if RCStash.is_known(part) else "Unlock its blueprint first, then print some in the Forge."
-	elif not _left(part):
-		_about.text = "All %d of yours are on this robot. Print more in the Forge." % RCStash.many(part)
+	var says := "No limit"
+	var more := ""
+	var icon_ := ""
+	var text := about(part)
+	var left := _left(part)
+	var from := _get_from(part)
+	if from:
+		icon_ = from
+		says = "Unlock it first" if from == "blueprints" else "None left. Print more" if not RCStash.many(part) else "All %d are on this robot" % RCStash.many(part)
+		if not RCGamepad.used:
+			says = "Click to unlock it" if from == "blueprints" else "None left. Click to print more" if not RCStash.many(part) else "All %d are on this robot. Click to print more" % RCStash.many(part)
 	elif _locked(part):
-		_about.text = "Robots carry one kind of gun. Remove this robot's %ss to use these." % RCGrid.NAMES[_armed]
-	elif RCTiers.part_of(part) == Part.LEG:
-		_about.text += " Carries %d kg." % RCGrid.LEG_CARRY
-	_about.add_theme_color_override("font_color", RCUi.AMBER if _locked(part) else QUIET)
-	_budget.extra = 0.0 if _locked(part) else float(RCTiers.cpu(part))
-	_budget.most = RCLevels.budget()
-	_budget_text.text = "%d / %d" % [_cpu, RCLevels.budget()] + ("   +%d" % _budget.extra if _budget.extra else "")
-	# The words write themselves out and the numbers run up.
-	if _reading:
-		_reading.kill()
-	_reading = create_tween().set_parallel()
-	_name.visible_ratio = 0.0
-	_about.visible_ratio = 0.0
-	_reading.tween_property(_name, "visible_ratio", 1.0, 0.16)
-	_reading.tween_property(_about, "visible_ratio", 1.0, 0.35).set_delay(0.05)
-	var worth: Array[float] = [RCTiers.cpu(part), RCTiers.health(part), RCTiers.mass(part)]
-	for i in 3:
-		_bars[i].value = worth[i]
-		_reading.tween_method(_count.bind(i), _amounts_shown[i], worth[i], 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		icon_ = "lock"
+		if RCTiers.part_of(part) == Part.PILOT:
+			says = "One's all it can have"
+			text = RCKeys.fill("This robot has its pilot seat. Take the seat off with {remove}, then put it somewhere else.")
+		else:
+			says = "Robots carry one kind of gun"
+			text = "Remove this robot's %ss to use these." % RCGrid.NAMES[_armed]
+	else:
+		if left < RCStash.MOST:
+			says = "%d left" % left
+		if _counts.get(part, 0):
+			more = "%d on this robot" % _counts[part]
+		if RCTiers.part_of(part) == Part.LEG:
+			text += " Carries %d kg." % RCGrid.LEG_CARRY
+	_side.show_part(part, text, says, more, icon_)
+	_foot.extra = 0 if _locked(part) else RCTiers.cpu(part)
 
-func _count(now: float, which: int) -> void:
-	_amounts_shown[which] = now
-	_amounts[which].text = "%d%s" % [roundi(now), " kg" if which == 2 else ""]
+## The robot's CPU along the bottom, with what this part would add to it, and the bin that empties the robot.
+class Budget extends Control:
+	const TALL := 64.0
+	const LEAN := 14.0
 
-## A piece of the bay's equipment that's come out of the right of the screen, with its corners cut off.
-class Housing extends PanelContainer:
-	const CUT := 34.0
-
-	func _init() -> void:
-		var room := StyleBoxEmpty.new()
-		room.content_margin_left = 26
-		room.content_margin_right = 24
-		room.content_margin_top = 24
-		room.content_margin_bottom = 20
-		add_theme_stylebox_override("panel", room)
-		size_flags_vertical = SIZE_FILL
-
-	func _draw() -> void:
-		RCUi.metal(self, PackedVector2Array([Vector2(CUT, 0), Vector2(size.x + 4, 0), Vector2(size.x + 4, size.y), Vector2(CUT, size.y), Vector2(0, size.y - CUT), Vector2(0, CUT)]), RCUi.FRAME.lightened(0.11), RCUi.FRAME.darkened(0.25))
-		RCUi.hazard(self, Rect2(CUT + 8, 9, 96, 5), 0.0, RCUi.HAZARD.darkened(0.15))
-		for at: Vector2 in [Vector2(size.x - 14, 12), Vector2(size.x - 14, size.y - 12), Vector2(CUT + 2, size.y - 11)]:
-			RCUi.bolt(self, at, 3.5)
-
-## The bar along the top, the other way up: it stands on the bottom of the screen.
-class Foot extends PanelContainer:
-	const TALL := 60.0
+	var cpu := 0
+	var extra := 0
+	var empty := Button.new() ## Deletes the robot.
+	var _shown := 0.0
+	var _time := 0.0
+	var _warm := 0.0
 
 	func _init() -> void:
-		var room := StyleBoxEmpty.new()
-		room.content_margin_left = TALL + 16.0
-		room.content_margin_right = TALL + 16.0
-		room.content_margin_top = 4
-		add_theme_stylebox_override("panel", room)
+		mouse_filter = MOUSE_FILTER_IGNORE
+		empty.focus_mode = FOCUS_NONE
+		empty.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+		empty.tooltip_text = "Delete robot"
+		for state: String in ["normal", "hover", "pressed", "disabled", "hover_pressed"]:
+			empty.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+		empty.size = Vector2(56, 56)
+		add_child(empty)
+		resized.connect(func() -> void: empty.position = Vector2(size.x - 84.0, 4))
+
+	func _process(delta: float) -> void:
+		if not is_visible_in_tree():
+			_shown = 0.0
+			return
+		_time += delta
+		_shown = lerpf(_shown, cpu, 1.0 - exp(-11.0 * delta)) if absf(_shown - cpu) > 0.5 else float(cpu)
+		_warm = move_toward(_warm, float(empty.is_hovered() and not empty.disabled), delta / 0.12)
+		queue_redraw()
 
 	func _draw() -> void:
-		RCUi.metal(self, PackedVector2Array([Vector2(size.y, 0), Vector2(size.x - size.y, 0), Vector2(size.x, size.y), Vector2(0, size.y)]))
-		draw_line(Vector2(size.y + 6, 0), Vector2(size.x - size.y - 6, 0), Color(RCUi.CYAN, 0.25), 6.0, true)
-		draw_line(Vector2(size.y + 6, 0), Vector2(size.x - size.y - 6, 0), RCUi.CYAN.lightened(0.2), 2.0, true)
-
-## Which tier it is, in its colour.
-class Chip extends Control:
-	var tier := 1
-
-	func _init() -> void:
-		custom_minimum_size = Vector2(66, 32)
-		size_flags_vertical = SIZE_SHRINK_CENTER
-
-	func _draw() -> void:
-		var paint := RCTiers.colour(tier)
-		draw_polygon(PackedVector2Array([Vector2(12, 0), Vector2(size.x, 0), Vector2(size.x - 12, size.y), Vector2(0, size.y)]), RCTopBar._shade(paint.lightened(0.2), paint.darkened(0.18)))
-		draw_string(RCUi.spaced(700), Vector2(0, 23), "T%d" % tier, HORIZONTAL_ALIGNMENT_CENTER, size.x, 20, RCUi.INK)
+		var most := RCLevels.budget()
+		draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x - LEAN, 0), size, Vector2(0, TALL)]), Color("191d21"))
+		draw_line(Vector2(size.x - LEAN, 0), size, Color("191d21"), 1.5, true)
+		var over := cpu + extra > most
+		var bold := RCUi.font(650)
+		var right := size.x - 104.0
+		if extra:
+			draw_string(bold, Vector2(right - 60, 41), "+%d" % extra, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, RCUi.RED if over else RCSideRail.LAMP)
+		right -= 74.0
+		var under := "/ %d" % most
+		var small := RCUi.font(500).get_string_size(under, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+		draw_string(RCUi.font(500), Vector2(right - small, 40), under, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, RCSideRail.QUIET)
+		var long := bold.get_string_size(str(cpu), HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x
+		draw_string(bold, Vector2(right - small - long - 8, 41), str(cpu), HORIZONTAL_ALIGNMENT_LEFT, -1, 25, RCUi.RED if cpu > most else Color.WHITE)
+		RCIcons.draw(self, "cpu", Vector2(64, 32), 26.0, RCSideRail.QUIET)
+		var pulse := 0.55 + 0.35 * sin(_time * 4.0)
+		RCPartSheet.blocks(self, Rect2(90, 25, right - small - 80.0 - 90.0, 14), 16.0, minf(_shown / most, 1.0), RCUi.RED if cpu > most else Color("8fdcff"), float(extra) / most, Color(RCUi.RED if over else RCSideRail.LAMP, pulse))
+		RCIcons.draw(self, "del", empty.position + empty.size / 2.0 + Vector2(0, float(empty.button_pressed)), 27.0, Color(RCSideRail.QUIET, 0.3) if empty.disabled else RCSideRail.QUIET.lerp(RCUi.RED.lightened(0.25), _warm))

@@ -1,37 +1,52 @@
 class_name RCGarageMenu
 extends CanvasLayer
 ## Home: where the game starts, and G while building. Your robot in the bay with the camera going round it, every robot you've
-## saved (build/garage.gd) along the bottom, what's known about this one on the right, and everywhere you can go along the top.
+## saved (build/garage.gd) on a wheel in the corner, what's known about this one on the left, and everywhere you can go down the side.
 ## Picking a robot brings it out onto the pad.
 
+const SHADED := ["forge", "friends"] # the pages with the bay out of focus behind them, as it is behind the inventory
 const PICTURE := Vector2i(440, 280)
 const LENS := 50.0 # how wide the camera sees, up and down
 const ROOM := AABB(Vector3(-8.0, 0.5, -15.0), Vector3(16.0, 11.5, 32.0)) # where the camera can be without going into a wall
 const ARRIVING := 0.55 # seconds
 const LEAVING := 0.32
-const MOVES := { RCGrid.Part.WHEEL: "Wheels", RCGrid.Part.HOVER: "Hoverblades", RCGrid.Part.LEG: "Walker legs", RCGrid.Part.THRUSTER: "Thrusters", RCGrid.Part.MINI_THRUSTER: "Thrusters" }
+const SHEET := 640.0 # how wide what's said about the robot is
+const EDGE := 52.0 # where it's all lined up to
+const PLACES := { name = Rect2(128, 27, 500, 84), rank = Rect2(52, 112, 390, 50), build = Rect2(52, 366, 214, 62), accent = Rect2(284, 371, 52, 52), copy = Rect2(336, 371, 52, 52), delete = Rect2(388, 371, 52, 52) }
+const QUIET := Color("a4adb4")
 
 var _root := Control.new()
-var _bar := RCTopBar.new()
-var _over_parts := RCTopBar.new() # the same again over the inventory, which is in the bay and not in here
+var _over_parts := RCSideRail.new() # the rail the same again over the inventory, which is in the bay and not in here
 var _to_parts := false # on the way from here to the inventory
 var _swap := Callable() # between the inventory and a page: what to do once the one that's going has slid off
 var _swap_in := 0.0
 var _level := 0 # theirs when it last looked, and whose it was
 var _leveller := ""
-var _bar_stays := false # they came from there, so the bar's up already
+var _rail_stays := false # they came from there, so the rail's out already
 var _forge: RCForge
 var _blueprints := RCBlueprints.new()
 var _people: RCFriendsPage
 var _page := "garage" # or "forge", "blueprints" or "friends", over the bay
-var _info := RCPlate.new()
-var _low := VBoxContainer.new() # what's along the bottom
-var _strip := RCBayStrip.new()
-var _rack := RCPartShelf.Rack.new("YOUR ROBOTS") # the housing they're in
+var _info := Control.new() # the robot that's out
+var _over_sheet := { build = 0.0, accent = 0.0, copy = 0.0, delete = 0.0 } # which of its buttons the mouse is over, eased
+var _full := 0.0 # how much of its tier's line is drawn, on its way to `_fills()`
+var _since := 0.0 # it's been this one that's out
+var _told := "" # which robot it was last about
+var _far := "" # and how much more robo ranking makes it the next tier
+var _drawn := [] # how it looked when it was last drawn
+var _here := 1.0 # how far what's on this page has come in, 0 to 1, and the bar for the other pages
+var _rail := RCSideRail.new()
+var _door := RCBattlePlate.new()
+var _wheel := RCBayWheel.new()
+var _all := RCAllBays.new()
+var _day := RCChallengeCard.new() # today's challenges
+var _day_asked := -1 # which of them it's asked for the next day's after
+var _is_swapping := false
+var _day_tall := 0.0
 var _name := LineEdit.new()
-var _cpu := RCGauge.new(30, 12.0)
-var _facts := {} # what it's about -> the label that says it
-var _wrong := RCUi.text(15, RCUi.RED, 600)
+var _rank := Control.new()
+var _facts := {} # what it's about -> how much, and how much is shown on its way there
+var _wrong := "" # what's the matter with it
 var _message := RCUi.text(18, RCUi.AMBER, 600)
 var _message_left := 0.0
 var _copy: Button
@@ -43,7 +58,6 @@ var _shade := ColorRect.new()
 var _sure := RCConfirm.new()
 var _pictures := {} # key -> [what it was taken of, the picture]
 var _to_fill: Array[RCRobotTile] = [] # tiles still to be given their picture, one a frame
-var _version := -1
 var _stale := false # the robots along the bottom aren't what's in the garage any more
 
 var _open := false
@@ -73,17 +87,18 @@ func _ready() -> void:
 	_root.hide()
 	_root.gui_input.connect(_look_round)
 	_make_info()
-	_make_strip()
+	_make_day()
+	_make_corners()
 	_make_pages()
-	_make_bar()
+	_make_over_parts()
+	_root.add_child(_all)
+	_all.closed.connect(_show_pieces)
 	_accents = RCAccentStrip.new(_builder)
 	_root.add_child(_accents)
 	_accents.chosen.connect(func() -> void:
 		_builder.keep()
 		_fill_tile(_tile_of(RCGarage.current())))
-	_accents.closed.connect(func() -> void:
-		_low.visible = _page == "garage"
-		_accent.queue_redraw())
+	_accents.closed.connect(_show_pieces)
 	_message.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_message.add_theme_stylebox_override("normal", RCUi.box(Color(RCUi.FRAME, 0.9), RCUi.AMBER.darkened(0.25), 9, 9))
 	_message.hide()
@@ -100,18 +115,16 @@ func _ready() -> void:
 		_message.show()
 		_message.reset_size()
 		_settle())
-	for piece: Control in [_info, _low]:
-		piece.resized.connect(_settle)
 	get_viewport().size_changed.connect(_settle)
 
-func _make_bar() -> void:
-	_root.add_child(_bar)
-	_bar.picked.connect(_on_tab)
+func _make_over_parts() -> void:
 	add_child(_over_parts)
-	_over_parts.here = "inventory"
+	_over_parts.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_over_parts.with_cpu = false
 	_over_parts.coming = 0.0
 	_over_parts.hide()
 	_over_parts.picked.connect(_leave_parts)
+	_builder._hud.inventory.wanted.connect(_leave_parts)
 
 func _make_pages() -> void:
 	_forge = RCForge.new(_builder._hud.inventory.icon)
@@ -120,9 +133,11 @@ func _make_pages() -> void:
 		page.go.connect(show_page)
 		page.started_over.connect(_start_over)
 	_forge.scrapped.connect(_builder.forget_undone)
-	_people = RCFriendsPage.new($"../Friends", $"../Chat")
+	_people = RCFriendsPage.new($"../Friends", $"../Chat", _builder._hud.inventory.icon)
 	_people.play = func() -> String: return await _lobby.play_together()
 	_root.add_child(_people)
+	_root.move_child(_rail, -1) # it's over them all
+	_root.move_child(_door, -1) # and this is set into it
 
 func _page_now() -> Control:
 	return { forge = _forge, blueprints = _blueprints, friends = _people }.get(_page)
@@ -133,17 +148,30 @@ func show_page(to: String, part := -1, follows := false) -> void:
 		return
 	_name.release_focus()
 	_accents.close()
+	_all.close()
+	_day.slide(false)
 	if _page_now():
 		_page_now().close()
+	follows = follows or _page in SHADED # the bay's out of focus already
 	_page = to
-	_bar.here = to
-	for piece: Control in [_info, _low]:
-		piece.visible = to == "garage"
-	if to == "forge":
-		_forge.open(part, follows)
+	_rail.here = to
+	_rail.with_cpu = to == "garage"
+	if to == "garage":
+		_here = 0.0
+	_show_pieces()
+	if to in SHADED:
+		_page_now().open(part, follows)
 	elif _page_now():
 		_page_now().open(part)
 	_save_drawing()
+
+# What's on the garage's own page, and what makes way for something else on it.
+func _show_pieces() -> void:
+	var on := _page == "garage"
+	_info.visible = on
+	_rail.show() # going to the inventory hides it
+	for piece: Control in [_door, _wheel]:
+		piece.visible = on and not _accents.is_open()
 
 ## To somebody on the FRIENDS page, from here or while building.
 func show_person(id: int) -> void:
@@ -165,23 +193,30 @@ func _on_tab(tab: String) -> void:
 		"battle": _go_battle()
 		"test": _go_drive()
 		"settings": get_parent()._settings.open()
+		"challenges":
+			var was_out := _day.is_out()
+			show_page("garage") # they're in there
+			_day.slide(not was_out)
 
 func _in_parts() -> bool:
 	return _builder._hud.inventory.is_open() and not _builder._hud.inventory.is_asking()
 
-## From the inventory straight to somewhere else.
-func _leave_parts(tab: String) -> void:
+## From the inventory straight to somewhere else, and to a part there if one's given.
+func _leave_parts(tab: String, part := -1) -> void:
 	if not _in_parts() or _builder.locked or _swap:
 		return
 	match tab:
 		"garage":
 			_from_parts(tab)
+		"challenges": # they're in there
+			_from_parts("garage")
+			_day.slide(true)
 		"forge", "blueprints", "friends":
 			_over_parts.here = tab
 			_builder._hud.inventory.clear_off()
 			_swap_soon(func() -> void:
 				if _in_parts(): # nothing's closed it meanwhile
-					_from_parts(tab))
+					_from_parts(tab, part))
 		"battle":
 			_builder.show_inventory(false, true)
 			_lobby.open()
@@ -194,120 +229,214 @@ func _leave_parts(tab: String) -> void:
 			_builder.show_inventory(false, true)
 			get_parent()._settings.open()
 
-func _from_parts(tab: String) -> void:
+func _from_parts(tab: String, part := -1) -> void:
 	_builder.show_inventory(false, true)
-	_bar_stays = true
-	_pass_bar(_over_parts, _bar)
 	open(tab != "garage") # the pages hide the bay, so there's no flight to see
-	show_page(tab, -1, true)
+	_rail_stays = true # it's where this one is
+	_rail.take_from(_over_parts)
+	_over_parts.coming = 0.0
+	_over_parts.hide()
+	_settle()
+	show_page(tab, part, true)
 
 func _swap_soon(then: Callable) -> void:
 	_swap = then
 	_swap_in = RCInventory.OUT
 
-## One bar takes over from the other without anyone seeing: it's down already, with its light where the other's was.
-func _pass_bar(from: RCTopBar, to: RCTopBar) -> void:
-	to.catch_up()
-	to._light = from._light
-	to._time = from._time
-	to._warm = from._warm.duplicate()
-	to._drop = from._drop
-	to.coming = 1.0
-	to.show()
-
 func _show_over_parts(delta: float) -> void:
-	var on := _in_parts() or _to_parts
-	if on and not _over_parts.visible:
-		_over_parts.show()
-		_over_parts.catch_up()
+	var on := _to_parts or _in_parts()
 	if on:
-		_over_parts.waiting = _lobby.waiting()
+		if not _over_parts.visible:
+			_over_parts.show()
+			_over_parts.catch_up()
+		if not _swap:
+			_over_parts.here = "inventory"
 		_over_parts.asks = _people.asks()
 		_over_parts.cpu = _builder.design.cpu
 		_over_parts.tier = _builder.design.tier()
-	if _to_parts: # it was here already
-		_over_parts.coming = 1.0
-	elif _open: # and it still is
-		_over_parts.coming = 0.0
-	else:
-		_over_parts.coming = move_toward(_over_parts.coming, float(on), delta / (ARRIVING if on else LEAVING))
+	_over_parts.coming = move_toward(_over_parts.coming, float(on), delta / (ARRIVING if on else RCInventory.OUT)) # gone by when another page comes in
 	_over_parts.visible = _over_parts.coming > 0.0 or on
 
+## The robot that's out: what it's called, how far it's got, and what to do with it. It's all drawn at once, with buttons over it that aren't seen.
 func _make_info() -> void:
 	_root.add_child(_info)
-	var rows := VBoxContainer.new()
-	rows.custom_minimum_size.x = 300
-	rows.add_theme_constant_override("separation", 7)
-	_info.add_child(rows)
+	RCUi.loosen(_info)
+	_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_info.draw.connect(_draw_info)
 	_name.max_length = RCGarage.NAME_LENGTH
 	_name.tooltip_text = "Click to rename it"
-	_name.add_theme_font_override("font", RCUi.font(700, 88))
-	_name.add_theme_font_size_override("font_size", 24)
-	for color: String in ["font_color", "caret_color", "font_selected_color"]:
-		_name.add_theme_color_override(color, RCUi.INK)
-	_name.add_theme_color_override("selection_color", Color(RCUi.CYAN, 0.6))
-	var plate := RCUi.box(RCUi.ARMOUR, RCUi.ARMOUR.darkened(0.25), 6, 12)
-	plate.content_margin_left = 16
-	_name.add_theme_stylebox_override("normal", plate)
-	_name.add_theme_stylebox_override("focus", RCUi.box(Color.TRANSPARENT, RCUi.CYAN, 6, 12))
+	_name.add_theme_font_override("font", RCUi.font(650))
+	_name.add_theme_color_override("font_color", Color.WHITE)
+	_name.add_theme_color_override("caret_color", RCUi.CYAN)
+	_name.add_theme_color_override("selection_color", Color(RCUi.CYAN, 0.35))
+	_name.caret_blink = true
+	for state: String in ["normal", "focus"]:
+		_name.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	_name.text_submitted.connect(func(_text: String) -> void: _name.release_focus())
+	_name.text_changed.connect(func(_text: String) -> void: _fit_name())
 	_name.focus_exited.connect(_rename)
-	rows.add_child(_name)
-	_cpu.custom_minimum_size.x = 300
-	rows.add_child(_cpu)
-	for about: String in ["CPU", "Robo ranking", "Parts", "Health", "Weight", "Weapons", "Moves on"]:
-		var row := HBoxContainer.new()
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rows.add_child(row)
-		var label := RCUi.text(16, RCInventory.QUIET)
-		label.text = about
-		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		row.add_child(label)
-		var says := RCUi.text(16, Color.WHITE, 600)
-		says.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		row.add_child(says)
-		_facts[about] = says
-	_wrong.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_wrong.custom_minimum_size.x = 300
-	rows.add_child(_wrong)
-	_build = RCSettings._button(rows, "BUILD", _go_build)
-	_build.draw.connect(func() -> void: # its key, after the name
-		RCUi.key_cap(_build, RCKeys.badge("edit"), Vector2(_build.size.x / 2.0 + 40.0, _build.size.y / 2.0), Color(1, 1, 1, 0.75)))
-	_build.custom_minimum_size.y = 46
-	_build.add_theme_font_size_override("font_size", 19)
-	RCSettings._paint(_build, true)
-	_accent = RCSettings._button(rows, "Accent colour", _choose_accent)
-	_accent.custom_minimum_size.y = 38
-	RCSettings._paint(_accent, false)
-	_accent.draw.connect(func() -> void: # the one it has, before the name, and its key after
-		_accent.draw_style_box(RCUi.box(RCGrid.PALETTE[_builder.design.accent].linear_to_srgb(), RCUi.ARMOUR, 0, 5), Rect2(12, 8, 34, _accent.size.y - 16))
-		RCUi.key_cap(_accent, RCPadIcons.of(JOY_BUTTON_X) if RCGamepad.used else RCKeys.badge("accent"), Vector2(_accent.size.x / 2.0 + 62.0, _accent.size.y / 2.0), Color(1, 1, 1, 0.75)))
-	var pair := HBoxContainer.new()
-	pair.add_theme_constant_override("separation", 7)
-	rows.add_child(pair)
-	_copy = RCSettings._button(pair, "Copy", _on_copy)
-	_delete = RCSettings._button(pair, "Delete", _on_delete)
-	for button: Button in [_copy, _delete]:
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		RCSettings._paint(button, false)
-	RCConfirm.redden(_delete, 0.45)
+	_info.add_child(_name)
+	_info.add_child(_rank)
+	_build = _over("", _go_build)
+	_accent = _over("", _choose_accent)
+	_copy = _over("Copy it", _on_copy)
+	_delete = _over("Delete it", _on_delete)
+	var all := { name = _name, rank = _rank, build = _build, accent = _accent, copy = _copy, delete = _delete }
+	for what: String in all:
+		all[what].position = PLACES[what].position
+		all[what].size = PLACES[what].size
 
-## Swaps the robots along the bottom for the colours.
+func _over(says: String, pressed: Callable) -> Button:
+	var button := Button.new()
+	button.tooltip_text = says
+	button.focus_mode = Control.FOCUS_NONE
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	for state: String in ["normal", "hover", "pressed", "disabled", "hover_pressed"]:
+		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	button.mouse_entered.connect(func() -> void: RCSound.menu("point"))
+	button.pressed.connect(func() -> void:
+		RCSound.menu("press")
+		pressed.call())
+	_info.add_child(button)
+	return button
+
+# As big as there's room for.
+func _fit_name() -> void:
+	var big := 66
+	while big > 26 and RCUi.font(650).get_string_size(_name.text, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x > PLACES.name.size.x - 12.0:
+		big -= 1
+	_name.add_theme_font_size_override("font_size", big)
+	_name.size = PLACES.name.size
+
+# How far one line of it has come in, after a swap: each is a little behind the one above.
+func _line(i: int) -> float:
+	return 1.0 - pow(1.0 - clampf((_since - i * 0.045) / 0.32, 0.0, 1.0), 3.0)
+
+func _draw_info() -> void:
+	var tall := _info.size.y
+	for part: Array in [[0.0, 300.0, 0.90, 0.72], [300.0, 580.0, 0.72, 0.0]]: # dark behind it, so it can be read over anything
+		var from := Color(0.055, 0.067, 0.075, part[2])
+		var to := Color(from, part[3])
+		_info.draw_polygon(PackedVector2Array([Vector2(part[0], 0), Vector2(part[1], 0), Vector2(part[1], tall), Vector2(part[0], tall)]), PackedColorArray([from, to, to, from]))
+	var tier := _builder.design.tier()
+	var color := RCTiers.colour(tier)
+	var line := func(i: int) -> float:
+		var here := _line(i)
+		_info.draw_set_transform(Vector2(-34.0 * (1.0 - here), 0))
+		return here
+	var here: float = line.call(0)
+	_info.draw_colored_polygon(RCUi.cut(Rect2(EDGE, 44, 58, 50), 9.0), Color(color, here))
+	_info.draw_string(RCUi.font(750), Vector2(EDGE, 81), str(tier), HORIZONTAL_ALIGNMENT_CENTER, 58, 34, Color(RCUi.INK, here))
+	here = line.call(1)
+	_info.draw_rect(Rect2(EDGE, 122, 390, 6), Color(1, 1, 1, 0.13 * here))
+	_info.draw_rect(Rect2(EDGE, 122, 390 * _full, 6), Color(color, here))
+	_info.draw_string(RCUi.font(500), Vector2(EDGE, 159), _far, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(QUIET, here))
+	for i in 3:
+		here = line.call(2 + i)
+		var about: String = ["health", "weight", "parts"][i]
+		var y := 229.0 + 48.0 * i
+		var says := RCCoin.spaced(roundi(_facts.get(about, [0.0, 0.0])[1]))
+		RCIcons.draw(_info, about, Vector2(EDGE + 14, y - 9), 28.0, Color(QUIET, here))
+		_info.draw_string(RCUi.font(600), Vector2(EDGE + 44, y), says, HORIZONTAL_ALIGNMENT_LEFT, -1, 27, Color(1, 1, 1, here))
+		if about == "weight":
+			var long := RCUi.font(600).get_string_size(says, HORIZONTAL_ALIGNMENT_LEFT, -1, 27).x
+			_info.draw_string(RCUi.font(500), Vector2(EDGE + 54 + long, y), "kg", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(QUIET, here))
+	_info.draw_set_transform(Vector2.ZERO)
+	_draw_buttons()
+	if _wrong:
+		var small := 19
+		while small > 12 and RCUi.font(600).get_string_size(_wrong, HORIZONTAL_ALIGNMENT_LEFT, -1, small).x > 480.0:
+			small -= 1
+		_info.draw_string(RCUi.font(600), Vector2(EDGE, 468), _wrong, HORIZONTAL_ALIGNMENT_LEFT, -1, small, Color(1.0, 0.50, 0.42))
+
+func _draw_buttons() -> void:
+	var box: Rect2 = PLACES.build
+	box.position.y += 2.0 if _build.button_pressed else 0.0
+	box.size.x += 10.0 * _over_sheet.build
+	var paper := Color("eef1f3").lerp(Color.WHITE, _over_sheet.build)
+	_info.draw_colored_polygon(PackedVector2Array([box.position, box.position + Vector2(box.size.x - 13, 0), box.end, Vector2(box.position.x, box.end.y)]), paper)
+	_info.draw_line(box.position + Vector2(box.size.x - 13, 0), box.end, paper, 1.5, true)
+	var y := box.get_center().y
+	RCIcons.draw(_info, "build", Vector2(box.position.x + 39, y), 27.0, RCUi.INK)
+	_info.draw_string(RCUi.font(700), Vector2(box.position.x + 66, y + 10), "Build", HORIZONTAL_ALIGNMENT_LEFT, -1, 30, RCUi.INK)
+	RCUi.key_cap(_info, "" if RCGamepad.used else RCKeys.badge("edit"), Vector2(box.position.x + 154, y + 1), Color(RCUi.INK, 0.75))
+	for one: Array in [["accent", "paint", _accent], ["copy", "copy", _copy], ["delete", "del", _delete]]:
+		var middle: Vector2 = PLACES[one[0]].get_center() + Vector2(0, float(one[2].button_pressed))
+		var ink := QUIET.lerp(RCUi.RED.lightened(0.25) if one[0] == "delete" else Color.WHITE, _over_sheet[one[0]])
+		RCIcons.draw(_info, one[1], middle, 28.0, Color(ink, 0.3) if one[2].disabled else ink)
+		if one[0] == "accent": # with the colour it is now under it
+			_info.draw_rect(Rect2(middle.x - 14, middle.y + 20, 28, 5), RCGrid.PALETTE[_builder.design.accent].linear_to_srgb())
+
+# How far through its tier the robot is.
+func _fills() -> float:
+	var tier := _builder.design.tier()
+	return float(_builder.design.rank) / (RCTiers.MARKS[tier - 1] * 10) if tier < RCTiers.COUNT else 1.0
+
+# Whatever's moving in what's said about the robot.
+func _run_info(delta: float) -> void:
+	if not _info.is_visible_in_tree():
+		return
+	_since += delta
+	_name.position.x = PLACES.name.position.x - 34.0 * (1.0 - _line(0))
+	_name.modulate.a = _line(0)
+	var soon := 1.0 - exp(-9.0 * delta)
+	_full = lerpf(_full, _fills(), soon) if absf(_full - _fills()) > 0.002 else _fills()
+	for about: String in _facts: # they run from the last robot's to this one's
+		var now: Array = _facts[about]
+		now[1] = lerpf(now[1], now[0], soon) if absf(now[1] - now[0]) > 0.6 else now[0]
+	for one: Array in [["build", _build], ["accent", _accent], ["copy", _copy], ["delete", _delete]]:
+		_over_sheet[one[0]] = move_toward(_over_sheet[one[0]], float(one[1].is_hovered() and not one[1].disabled), delta / 0.12)
+	var looks := [minf(_since, 1.0), _full, _facts.values().map(func(one: Array) -> float: return one[1]), _over_sheet.values(), _build.button_pressed, _accent.button_pressed, _copy.button_pressed, _delete.button_pressed,
+		_copy.disabled, _builder.design.accent, _builder.design.tier(), _far, _wrong, RCGamepad.used, RCKeys.version, _info.size]
+	if looks != _drawn:
+		_drawn = looks
+		_accent.tooltip_text = "Accent colour (%s)" % RCKeys.says("accent")
+		_info.queue_redraw()
+
+func _make_day() -> void:
+	_root.add_child(_day)
+	_day.can_run = func() -> bool: return _coming >= 1.0 and not RCCurtain.is_up() and not _lobby.has_banner()
+	_day.swap.connect(func(slot: int) -> void:
+		if _is_swapping:
+			return
+		_is_swapping = true
+		var why: String = await $"../Account".swap_challenge(slot)
+		_is_swapping = false
+		if why:
+			_builder._hud.say(why))
+
+func _look_at_day() -> void:
+	_day.visible = _page == "garage" and not RCChallenges.today.is_empty() and not $"../Tutorial".is_running() and not _accents.is_open()
+	_rail.is_out = _day.visible and _day.is_out()
+	if _day.size.y != _day_tall:
+		_settle()
+	if RCChallenges.today and RCChallenges.left() <= 0 and _day_asked != RCChallenges.version:
+		_day_asked = RCChallenges.version
+		$"../Account".look_soon(3.0)
+
+## Swaps what's along the bottom for the colours.
 func _choose_accent() -> void:
 	if _accents.is_open():
 		_accents.close()
 		return
 	_name.release_focus()
-	_low.hide()
+	_day.slide(false)
 	_accents.open()
+	_show_pieces()
 
-func _make_strip() -> void:
-	_root.add_child(_low)
-	_low.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_rack.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_low.add_child(_rack)
-	_rack.add_child(_strip)
+func _make_corners() -> void:
+	for piece: Control in [_wheel, _rail, _door]:
+		_root.add_child(piece)
+	_door.pressed.connect(_go_battle)
+	_rail.picked.connect(_on_tab)
+	_wheel.picked.connect(_pick)
+	_wheel.again.connect(func() -> void: _go_build.call_deferred())
+	_wheel.fresh.connect(_on_new)
+	_wheel.stepped.connect(_step)
+	_wheel.all.connect(func() -> void:
+		_name.release_focus()
+		_day.slide(false)
+		_all.open())
 
 # --- Coming and going ---
 
@@ -317,7 +446,7 @@ func is_open() -> bool:
 
 ## Whether the keys are going into the robot's name, or there's a question to answer.
 func is_busy() -> bool:
-	return is_open() and (not _open or _page != "garage" or _name.has_focus() or _sure.visible or _accents.is_open())
+	return is_open() and (not _open or _page != "garage" or _name.has_focus() or _sure.visible or _accents.is_open() or _all.is_open())
 
 func open(at_once := false) -> void:
 	if _open:
@@ -326,6 +455,7 @@ func open(at_once := false) -> void:
 		_was_view = _camera.global_transform
 	_open = true
 	_return = false
+	_root.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED
 	_to_parts = false
 	_then = Callable()
 	_builder.build(RCGarage.current()) # in case the test robot's out
@@ -340,10 +470,13 @@ func open(at_once := false) -> void:
 	_measure()
 	_middle = _middle_to
 	_reach = _reach_to
+	_here = 1.0
+	_since = 0.0
+	_rail.catch_up()
+	_show_pieces()
 	if at_once:
 		_coming = 1.0
 	_root.show()
-	_cpu.empty()
 	if not at_once:
 		RCSound.menu("open")
 	_settle()
@@ -368,13 +501,18 @@ func _go(then := Callable()) -> void:
 	if not _open:
 		return
 	RCSound.menu("close")
+	var home := _page == "garage"
 	show_page("garage")
 	_leave_menu()
+	_root.visible = home and not _is_covered() # what's on it slides off while the camera flies back
+	_root.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
 	_then = then
 
 func _leave_menu() -> void:
-	_bar_stays = false
+	_rail_stays = false
 	_accents.close()
+	_all.close()
+	_day.slide(false)
 	_rename()
 	_name.release_focus()
 	_open = false
@@ -383,6 +521,7 @@ func _leave_menu() -> void:
 
 func _land() -> void:
 	_coming = 0.0
+	_root.hide()
 	_camera.global_transform = _was_view
 	_camera.fov = RCSettings.lens("bay_view")
 	if not _to_parts: # that wants them as they are, and the mouse would jump
@@ -400,23 +539,31 @@ func _go_build() -> void:
 func _go_inventory() -> void:
 	if not _open or _swap:
 		return
-	if _page != "forge":
+	if not _page in SHADED:
 		_enter_parts()
 		return
-	_bar.here = "inventory"
-	_forge.clear_off()
+	_rail.here = "inventory"
+	var from := _page
+	_page_now().clear_off()
 	_swap_soon(func() -> void:
-		if _open and _page == "forge": # nothing's closed it meanwhile
+		if _open and _page == from: # nothing's closed it meanwhile
 			_enter_parts())
 
 func _enter_parts() -> void:
 	var straight := _page != "garage" # the bay's behind a page, so there's no flight to see
+	if straight: # its rail stays too
+		_over_parts.take_from(_rail)
+		_over_parts.show()
 	_builder._hud.inventory.follows = straight
 	_to_parts = true
-	_pass_bar(_bar, _over_parts)
 	_go(_builder.show_inventory.bind(true))
 	if straight:
 		_land()
+	else: # the rail stays, and the rest slides off
+		_over_parts.here = "garage"
+		_over_parts.take_from(_rail)
+		_over_parts.show()
+		_rail.hide()
 
 func _go_battle() -> void:
 	_name.release_focus()
@@ -440,7 +587,7 @@ func _input(event: InputEvent) -> void:
 	if not is_open() and _in_parts():
 		if not _builder.locked and not _is_covered() and key and key.pressed and not key.echo:
 			for tab: String in ["garage", "forge", "blueprints", "friends", "battle"]: # the inventory hears its own key, and the test area its
-				if RCKeys.is_it(key, RCTopBar.CONTROLS[tab]):
+				if RCKeys.is_it(key, RCSideRail.CONTROLS[tab]):
 					_leave_parts(tab)
 					get_viewport().set_input_as_handled()
 					break
@@ -477,6 +624,13 @@ func _input(event: InputEvent) -> void:
 	if _accents.is_open():
 		if not key.echo and (key.keycode == KEY_ESCAPE or RCKeys.is_it(key, "accent")):
 			_accents.close()
+		return
+	if _all.is_open():
+		if not key.echo and (key.keycode == KEY_ESCAPE or RCKeys.is_it(key, "garage")):
+			_all.close()
+		return
+	if _day.is_out() and key.keycode == KEY_ESCAPE:
+		_day.slide(false)
 		return
 	if _page != "garage":
 		if key.echo and not key.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]:
@@ -523,6 +677,8 @@ func _look_round(event: InputEvent) -> void:
 	var click := event as InputEventMouseButton
 	if click and click.pressed:
 		_name.release_focus()
+		if click.button_index == MOUSE_BUTTON_LEFT:
+			_day.slide(false)
 		if click.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_zoom = maxf(_zoom * 0.92, 0.45)
 		elif click.button_index == MOUSE_BUTTON_WHEEL_DOWN:
@@ -538,27 +694,23 @@ func _process(delta: float) -> void:
 			var swap := _swap
 			_swap = Callable()
 			swap.call()
-			_over_parts.here = "inventory"
-			_bar.here = _page
+			_rail.here = _page
 	_show_over_parts(delta)
 	if not is_open():
 		if _return and not _drive.active:
 			open(RCCurtain.is_up()) # already there as it leaves
 		return
-	if _version != RCKeys.version:
-		_version = RCKeys.version
-		_build.queue_redraw()
-		_accent.queue_redraw()
 	if _open:
 		var covered := _is_covered()
-		_bar.waiting = _lobby.waiting()
-		_bar.asks = _people.asks()
-		_bar.cpu = _builder.design.cpu
+		_rail.asks = _people.asks()
+		_rail.cpu = _builder.design.cpu
+		_rail.tier = RCTiers.tier_of(_blueprints._chosen) if _page == "blueprints" else _builder.design.tier()
+		_door.waiting = _lobby.waiting()
 		_look_at_level()
+		_look_at_day()
 		_people.set_tier(_builder.design.tier())
 		_people.waiting = _lobby.waiting()
 		_blueprints.earns = _builder.design.tier()
-		_bar.tier = RCTiers.tier_of(_blueprints._chosen) if _page == "blueprints" else _blueprints.earns
 		_save_drawing()
 		var show_it := not covered and not _builder.bare
 		if show_it != _root.visible:
@@ -574,9 +726,12 @@ func _process(delta: float) -> void:
 			_message_left -= delta
 			_message.modulate.a = clampf(_message_left / 0.3, 0.0, 1.0)
 			_message.visible = _message_left > 0.0
-	var was := _coming
+	var was := [_coming, _here]
 	_coming = move_toward(_coming, float(_open), delta / (ARRIVING if _open else LEAVING))
-	if was != _coming:
+	_here = move_toward(_here, float(_page == "garage"), delta / 0.45)
+	if _coming == 1.0:
+		_rail_stays = false
+	if was != [_coming, _here]:
 		if _coming == 0.0:
 			_land()
 			return
@@ -592,7 +747,7 @@ func _move_camera(delta: float) -> void:
 	var turned := Basis.from_euler(Vector3(deg_to_rad(_view.y + 0.8 * sin(_time * 0.31)), deg_to_rad(_view.x + 3.0 * sin(_time * 0.22)), 0.0))
 	var half := tan(deg_to_rad(LENS / 2.0))
 	var want := maxf(_reach, 1.6) / half * 1.12 * _view.z
-	var at := _middle + turned * Vector3(0.13, -0.10, 0.0) * want # up and to the left, clear of what's along the bottom and right
+	var at := _middle + turned * Vector3(-0.10, -0.04, 0.0) * want # a little up and to the right, clear of what's said about it
 	var away := want
 	for axis in 3: # no further than the wall
 		var wall: float = ROOM.end[axis] if turned.z[axis] > 0.0 else ROOM.position[axis]
@@ -603,6 +758,7 @@ func _move_camera(delta: float) -> void:
 	var share := smoothstep(0.0, 1.0, _coming)
 	_camera.global_transform = _was_view.interpolate_with(there, share)
 	_camera.fov = lerpf(RCSettings.lens("bay_view"), lens, share)
+	_run_info(delta)
 
 ## Finds the robot, to look at it.
 func _measure() -> void:
@@ -622,60 +778,61 @@ static func _bounds(design: RCDesign) -> AABB:
 func _settle() -> void:
 	var view := _root.get_viewport_rect().size
 	var by := minf(view.y / 1080.0, view.x / 1500.0)
+	var share := minf(_coming, _here)
 	var out := func(late: float) -> float: # 1 is off the screen
-		var left := 1.0 - clampf((_coming - late) / (1.0 - late), 0.0, 1.0)
+		var left := 1.0 - clampf((share - late) / (1.0 - late), 0.0, 1.0)
 		return left * left * left
-	for piece: Control in [_bar, _over_parts, _info, _low, _message]:
+	for piece: Control in [_over_parts, _info, _day, _door, _wheel, _rail, _all, _message]:
 		piece.scale = Vector2.ONE * by
-	for bar: RCTopBar in [_bar, _over_parts]:
-		bar.size = Vector2(view.x / by, bar.custom_minimum_size.y)
-	_bar.coming = 1.0 if _bar_stays else _coming
-	_strip.fit(view.x / by - 90.0)
-	_low.size = Vector2(view.x / by, 0.0) # and as tall as it has to be
-	_low.position = Vector2(0, view.y - (_low.size.y + 16.0) * by + 260.0 * by * out.call(0.25))
-	_info.position = Vector2(view.x - (_info.size.x + 22.0) * by + 460.0 * by * out.call(0.4), (78.0 if _bar.purse_fits() else 112.0) * by)
+	var all := view / by
+	var side := RCSideRail.WIDE
+	_rail.size = all
+	_over_parts.size = all
+	_rail.coming = 1.0 if _rail_stays else _coming
+	_info.size = Vector2(SHEET, all.y)
+	_info.position = Vector2(side - 640.0 * out.call(0.1), 0) * by
+	_door.position = Vector2(-(side + 24.0) * out.call(0.0), all.y - RCBattlePlate.FROM_FOOT) * by
+	_day_tall = _day.size.y
+	_day.position = Vector2(side, RCSideRail.CHALLENGES + 92.0 - _day_tall) * by # beside its trophy
+	_wheel.position = (all - Vector2.ONE * RCBayWheel.BIG * (1.0 - out.call(0.35))) * by
+	_all.position = Vector2(side, 0) * by
+	_all.size = all - Vector2(side, 0)
 	_message.position = Vector2((view.x - _message.size.x * by) / 2.0, 122.0 * by)
 
 # --- The robots ---
 
 func _tile_of(key: String) -> RCRobotTile:
-	for tile: RCRobotTile in _strip.row.get_children():
+	for tile: RCRobotTile in _all.tiles():
 		if tile.key == key:
 			return tile
 	return null
 
 func _fill() -> void:
-	_strip.clear()
+	_all.clear()
 	_to_fill.clear()
 	var robots := RCGarage.keys()
-	for i in robots.size():
-		var tile := _tile(robots[i], i + 1)
-		_strip.row.add_child(tile)
+	var bays: Array[Dictionary] = []
+	for key in robots:
+		var tile := RCRobotTile.new(key, RCGarage.name_of(key))
+		tile.pressed.connect(func() -> void:
+			_all.close()
+			_pick(key))
+		_all.add(tile)
 		_to_fill.append(tile)
+		bays.append({ key = key, name = tile.named, tier = 1, picture = null })
 	if not RCGarage.is_full():
-		var more := RCRobotTile.new("", 0, "")
+		var more := RCRobotTile.new("", "New robot")
 		more.pressed.connect(_on_new)
-		_strip.row.add_child(more)
-	_rack.beside = "%d / %d" % [robots.size(), RCGarage.SLOTS]
+		_all.add(more)
+		bays.append({ key = "", name = "New robot", tier = 1 })
+	_all.say(robots.size())
+	_wheel.fill(bays, RCGarage.current())
+	# The ones that show first.
+	_to_fill.sort_custom(func(a: RCRobotTile, b: RCRobotTile) -> bool: return _wheel.shown().has(a.key) and not _wheel.shown().has(b.key))
 	_copy.disabled = RCGarage.is_full()
-	_copy.modulate.a = 0.35 if _copy.disabled else 1.0
 	_mark()
 	_tell()
 	_settle()
-	_find_tile.call_deferred(true)
-
-func _find_tile(at_once := false) -> void:
-	var tile := _tile_of(RCGarage.current())
-	if tile:
-		_strip.show_tile(tile, at_once)
-
-func _tile(key: String, number: int) -> RCRobotTile:
-	var tile := RCRobotTile.new(key, number, RCGarage.name_of(key))
-	tile.pressed.connect(_pick.bind(key))
-	tile.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventMouseButton and event.double_click and event.button_index == MOUSE_BUTTON_LEFT:
-			_go_build.call_deferred())
-	return tile
 
 func _fill_tile(tile: RCRobotTile) -> void:
 	if not is_instance_valid(tile):
@@ -683,9 +840,15 @@ func _fill_tile(tile: RCRobotTile) -> void:
 	var parts := RCGarage.parts_of(tile.key)
 	var design := RCDesign.new()
 	design.from_data(parts)
-	tile.show_robot(_picture(tile.key, design, parts), design.tier(), RCMatchHud.CLASSES.get(design.weapon_type()), _coming < 1.0)
+	var picture := _picture(tile.key, design, parts)
+	tile.show_robot(picture, design.tier())
+	_wheel.show_robot(tile.key, picture, design.tier())
 
 ## Taken again only if the robot's changed.
+## What's been taken of one of them, if it has been.
+func picture_of(key: String) -> Texture2D:
+	return _pictures[key][1] if _pictures.has(key) else null
+
 func _picture(key: String, design: RCDesign, parts: Array) -> Texture2D:
 	if _pictures.has(key) and _pictures[key][0] == parts:
 		return _pictures[key][1]
@@ -726,9 +889,10 @@ static func _frame(camera: Camera3D, design: RCDesign) -> void:
 		camera.position += camera.basis * Vector3(middle.x, middle.y, away * (maxf(seen.size.x / 2.0 / wide, seen.size.y / 2.0 / high) - 1.0))
 
 func _mark() -> void:
-	for tile: RCRobotTile in _strip.row.get_children():
+	for tile: RCRobotTile in _all.tiles():
 		tile.held = tile.key == RCGarage.current()
-		tile.refresh()
+		tile.queue_redraw()
+	_wheel.turn_to(RCGarage.current())
 
 func _pick(key: String) -> void:
 	_name.release_focus()
@@ -739,7 +903,6 @@ func _pick(key: String) -> void:
 	_message.hide()
 	_mark()
 	_tell()
-	_find_tile()
 	_measure()
 	RCSound.menu("set")
 	# It's set down on the pad.
@@ -774,8 +937,7 @@ func can_swap() -> bool:
 
 func _step(by: int) -> void:
 	var robots := RCGarage.keys()
-	var to := clampi(robots.find(RCGarage.current()) + by, 0, robots.size() - 1)
-	_pick(robots[to])
+	_pick(robots[posmod(robots.find(RCGarage.current()) + by, robots.size())])
 
 # How much CPU they can have goes by it. build/level_up.gd says when they've gone up.
 func _look_at_level() -> void:
@@ -789,46 +951,22 @@ func _look_at_level() -> void:
 ## What there is to know about the one that's out.
 func _tell() -> void:
 	var design := _builder.design
-	_accent.queue_redraw()
 	_name.text = RCGarage.name_of(RCGarage.current())
+	_fit_name()
 	var health := 0.0
 	var weight := 0.0
-	var many := {}
 	for block: RCGrid.Block in design.blocks.values():
 		health += block.health if block != design.seat else RCTiers.seat_health(design.rank)
 		weight += block.mass
-		many[block.kind] = many.get(block.kind, 0) + 1
-	var most := RCLevels.budget()
-	_cpu.most = most
-	_cpu.value = design.cpu
-	_cpu.color = RCUi.RED if design.cpu > most else RCUi.AMBER if design.cpu > most * 0.9 else RCUi.CYAN
-	_facts["CPU"].text = "%d / %d" % [design.cpu, most]
-	_facts["Robo ranking"].text = "T%d   %s" % [design.tier(), RCTiers.says_far(design.rank)]
-	_facts["Robo ranking"].add_theme_color_override("font_color", RCTiers.colour(design.tier()))
-	_facts["Parts"].text = str(design.blocks.size())
-	_facts["Health"].text = _spaced(roundi(health))
-	_facts["Weight"].text = _spaced(roundi(weight)) + " kg"
-	var guns := PackedStringArray()
-	var moves := PackedStringArray()
-	var kinds := many.keys()
-	kinds.sort()
-	for kind: int in kinds:
-		var type := RCTiers.part_of(kind)
-		var tier := " T%d" % RCTiers.tier_of(kind)
-		if RCGrid.is_weapon(type):
-			guns.append("%d x %s" % [many[kind], RCTiers.named(kind)])
-		elif MOVES.has(type):
-			moves.append("%d x %s" % [many[kind], (MOVES[type] if many[kind] > 1 else RCGrid.NAMES[type]) + tier])
-	_facts["Weapons"].text = "\n".join(guns) if guns else "None"
-	_facts["Moves on"].text = "\n".join(moves) if moves else "Nothing"
+	_rank.tooltip_text = "Robo ranking " + RCTiers.says_far(design.rank)
+	_far = "%s ranking to tier %d" % [RCCoin.spaced(ceili((RCTiers.MARKS[design.tier() - 1] * 10 - design.rank) / 10.0)), design.tier() + 1] if design.tier() < RCTiers.COUNT else "Robo ranking " + RCTiers.says_far(design.rank)
+	for now: Array in [["health", health], ["weight", weight], ["parts", float(design.blocks.size())]]:
+		_facts[now[0]] = [now[1], _facts.get(now[0], [0.0, 0.0])[1]]
+	if _told != RCGarage.current():
+		_told = RCGarage.current()
+		_since = 0.0
 	var loose := design.disconnected().size() if design.seat else 0
-	_wrong.text = "No pilot seat: it can't be driven" if not design.seat else "%d parts aren't connected to the pilot seat" % loose if loose > 1 else "1 part isn't connected to the pilot seat" if loose else RCLevels.too_big(design.cpu)
-	_wrong.visible = _wrong.text != ""
-	_info.reset_size()
-
-static func _spaced(number: int) -> String:
-	var said := str(number)
-	return said if number < 1000 else said.left(-3) + " " + said.right(3) if number < 1000000 else said
+	_wrong = "No pilot seat: it can't be driven" if not design.seat else "%d parts aren't connected to the pilot seat" % loose if loose > 1 else "1 part isn't connected to the pilot seat" if loose else "Needs level %d: it's %d CPU, and you have %d" % [RCLevels.needed(design.cpu), design.cpu, RCLevels.budget()] if RCLevels.too_big(design.cpu) else ""
 
 func _rename() -> void:
 	var key := RCGarage.current()
@@ -837,11 +975,13 @@ func _rename() -> void:
 	_builder.keep()
 	RCGarage.rename(key, _name.text)
 	_name.text = RCGarage.name_of(key)
+	_fit_name()
+	_wheel.rename(key, _name.text)
 	_builder.refresh_name()
 	var tile := _tile_of(key)
 	if tile:
 		tile.named = _name.text
-		tile.refresh()
+		tile.queue_redraw()
 
 func _on_new() -> void:
 	_rename()

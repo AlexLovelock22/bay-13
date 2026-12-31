@@ -13,6 +13,7 @@ const SETTLE := 3.0 # seconds your robot has to have been another tier before yo
 const SWAPPED := 1.2 # and if you picked another one here. The server won't hear of it sooner (RCServer.AGAIN)
 const HOST_PORT := RCLink.PORT + 1 # for one started here, as this computer may have another server running (tools/dev.ps1)
 const BOTS: Array[int] = [0, 3, 6, 10] # each side made up to this many
+const PLAY := 0.85 # how big its door is, next to BATTLE's
 const KILLS := { 10: 25 } # to win, where it's not the usual: with this many it'd be over in no time
 
 static var in_the_making := OS.is_debug_build() ## Not the game that people have: Advanced is hidden there.
@@ -29,12 +30,12 @@ var _head := Head.new()
 var _foot := Foot.new() # what you're bringing, and PLAY
 var _cards := RCModeCards.new()
 var _play := RCPlayButton.new()
-var _leave: Button
-var _robot := RCUi.text(26, Color.WHITE, 700)
-var _robot_about := RCUi.text(16, RCInventory.QUIET, 600)
-var _robot_kind := TextureRect.new()
-var _panel := RCPlate.new() # Advanced
-var _more: Button
+var _leave := RCFriendsPage.Press.new(40.0, 18)
+var _robot := RCUi.text(38, Color.WHITE, 750)
+var _robot_about := RCUi.text(18, RCSideRail.QUIET, 500)
+var _robot_picture := TextureRect.new()
+var _panel := Sheet.new() # Advanced
+var _more: RCFriendsPage.Press
 var _typed: Array[Key] = [] # the last few keys, in case they're the code
 var _were: Array[int] = [] # and which mode was picked before each, as the arrows change that too
 var _address := LineEdit.new()
@@ -45,7 +46,7 @@ var _bot_buttons: Array[Button] = []
 var _play_what := "deathmatch" # what a server we start plays: one of RCModes.LIST
 var _mode_buttons: Array[Button] = []
 var _go: Array[Button] = []
-var _line := RCInventory._text(20, RCInventory.ACCENT) # shown over everything but this screen while in the queue
+var _line := RCInventory._text(20, RCSideRail.LAMP) # shown over everything but this screen while in the queue
 var _client: RCClient
 var _board := RCQueueBoard.new()
 var _banner: RCMatchBanner # how the last one went
@@ -74,7 +75,7 @@ func _ready() -> void:
 	add_child(_line)
 	_line.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_line.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_line.offset_top = 150 # under the tabs at home
+	_line.offset_top = 36
 	var file := ConfigFile.new()
 	file.load(FILE)
 	_usual = RCLink.config()
@@ -107,7 +108,7 @@ func _make_back() -> void:
 	_root.add_child(_back)
 	_back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var shade := ColorRect.new()
-	shade.color = Color(0.010, 0.016, 0.022, 0.66)
+	shade.color = Color(0.035, 0.043, 0.050, 0.72)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -116,8 +117,9 @@ func _make_page() -> void:
 	_root.add_child(_page)
 	_page.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_page.add_child(_head)
-	_leave = RCSettings._button(_page, "Back  (Esc)", close)
-	RCSettings._paint(_leave, false)
+	_page.add_child(_leave)
+	_leave.set_to("Back  (Esc)")
+	_leave.pressed.connect(close)
 	_page.add_child(_cards)
 	_cards.chosen.connect(func(_mode: int) -> void: _tell())
 	_cards.played.connect(_on_play)
@@ -130,10 +132,11 @@ func _make_page() -> void:
 	_says.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_says.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_foot.add_child(_says)
-	_robot_kind.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_robot_kind.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_robot_kind.modulate = RCUi.CYAN
-	for piece: Control in [_robot_kind, _robot, _robot_about]:
+	_robot.clip_text = true
+	_robot.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_robot_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_robot_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	for piece: Control in [_robot_picture, _robot, _robot_about]:
 		piece.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_foot.add_child(piece)
 
@@ -162,8 +165,11 @@ func _make_advanced() -> void:
 	rows.add_child(others)
 	_go.append(RCSettings._button(others, "Join that server", _join))
 	_go.append(RCSettings._button(others, "Start one here and join", _host))
-	_more = RCSettings._button(_page, "Advanced", func() -> void: _show_advanced(not _panel.visible))
-	for button: Button in _go + [_more]:
+	_more = RCFriendsPage.Press.new(40.0, 18)
+	_more.set_to("Advanced")
+	_more.pressed.connect(func() -> void: _show_advanced(not _panel.visible))
+	_page.add_child(_more)
+	for button in _go:
 		button.custom_minimum_size.x = 190
 		RCSettings._paint(button, false)
 	_address.text_submitted.connect(func(_text: String) -> void: _join())
@@ -219,29 +225,32 @@ func _place() -> void:
 	_page.scale = Vector2.ONE * by
 	_page.size = Vector2(wide, tall)
 	_head.size = Vector2(wide, Head.DEEP)
-	_leave.size = Vector2(170, 40)
-	_leave.position = Vector2(wide - 48 - 170, 40)
+	_leave.size = Vector2(150, 40)
+	_leave.position = Vector2(wide - 48 - 150, 40)
 	# The first card runs off the left of the screen, and the board off the right.
 	_cards.position = Vector2(-RCModeCards.OFF, 112)
-	# The board leans with the cards, so it starts where the last one's foot has made room for it.
+	# The board leans with the cards, so it starts where the last one's top has made room for it.
 	_cards.size = Vector2(wide - 48 + RCModeCards.OFF - RCQueueBoard.WIDE + RCModeCards.LEAN - RCModeCards.GAP, tall - 112 - 196)
 	_board.position = Vector2(wide - 48 - RCQueueBoard.WIDE, 112)
 	_board.size = Vector2(RCQueueBoard.WIDE + 48 + 8, tall - 112 - 196)
-	_play.size = _play.custom_minimum_size
 	_foot.position = Vector2(0, tall - Foot.TALL)
 	_foot.size = Vector2(wide, Foot.TALL)
-	_play.position = Vector2(wide - 48 - _play.size.x, 0)
-	_foot.step = _play.position.x - 40.0
-	_says.size = Vector2(500, 100)
-	_says.position = Vector2(_play.position.x - 64 - _says.size.x, 48)
-	_robot_kind.size = Vector2(46, 46)
-	_robot_kind.position = Vector2(52, 76)
-	_robot.position.y = 66 # how far along they are is up to _tell()
-	_robot_about.position.y = 101
+	_play.scale = Vector2.ONE * PLAY
+	_play.position = Vector2(wide, Foot.TALL) - RCBattleDoor.BIG * PLAY # right in the corner
+	_says.size = Vector2(_wide_says(), 100)
+	_says.position = Vector2(_play.position.x - 36 - _says.size.x, 40)
+	_robot_picture.size = Vector2(170, 140)
+	_robot_picture.position = Vector2(30, 14)
+	_robot.position.y = 48 # how far along they are is up to _tell()
+	_robot_about.position.y = 96
 	if _more:
-		_more.size = Vector2(190, 40)
-		_more.position = Vector2(wide - 48 - 170 - 200, 40)
+		_more.size = Vector2(130, 40)
+		_more.position = Vector2(wide - 48 - 150 - 136, 40)
 		_panel.position = Vector2(wide - 48 - _panel.size.x, 96)
+
+# Narrower in a narrow window, to leave the robot's name some room.
+func _wide_says() -> float:
+	return clampf(_page.size.x - 1130.0, 370.0, 440.0)
 
 func is_open() -> bool:
 	return _root.visible
@@ -265,22 +274,25 @@ func _mode() -> Dictionary:
 func _tell() -> void:
 	var design: RCDesign = $"../Builder".design
 	_robot.text = RCGarage.name_of(RCGarage.current())
-	_robot_about.text = "T%d    %d / %d CPU    %d parts" % [design.tier(), design.cpu, RCLevels.budget(), design.blocks.size()] if design.seat else "It needs a pilot seat before it can fight"
-	_robot_about.add_theme_color_override("font_color", RCInventory.QUIET if design.seat and design.cpu <= RCLevels.budget() else RCUi.RED)
-	_robot_kind.texture = RCMatchHud.CLASSES.get(design.weapon_type())
-	var x := 116.0 if _robot_kind.texture else 52.0
+	_robot_about.text = "Tier %d    %d of %d CPU    %d parts" % [design.tier(), design.cpu, RCLevels.budget(), design.blocks.size()] if design.seat else "It needs a pilot seat before it can fight"
+	_robot_about.add_theme_color_override("font_color", RCSideRail.QUIET if design.seat and design.cpu <= RCLevels.budget() else RCUi.RED)
+	_robot_picture.texture = $"../Garage".picture_of(RCGarage.current())
+	var x := 216.0 if _robot_picture.texture else 48.0
 	_robot.position.x = x
+	_robot.size.x = _says.position.x - 30.0 - x # up to what's said beside it
 	_robot_about.position.x = x
+	_board.robot = _robot.text
 	_board.tier = design.tier()
+	_board.queue_redraw()
 	if not _client:
-		_says.text = _platoon_says() if _friends.is_together() and _mode().ready else "Your robot's T%d, so it plays T%d matches. Bots fill any gaps, and you can leave whenever you like." % [design.tier(), design.tier()] if _mode().ready else "This one isn't ready to play yet."
+		_says.text = _platoon_says() if _friends.is_together() and _mode().ready else "Your robot's tier %d, so it plays tier %d matches. Bots fill any gaps, and you can leave whenever you like." % [design.tier(), design.tier()] if _mode().ready else "This one isn't ready to play yet."
 	_set_busy(_client != null)
 	if _is_stranger() and _mode().ready:
 		_on_account()
 
 func _platoon_says() -> String:
 	var held := _friends.holds_up()
-	return held if held else "Your platoon's ready, and plays T%d matches. Start whenever you like." % _friends.plays() if _friends.is_leading() else "Your platoon's ready. Waiting for %s to start." % _friends.members()[0].name
+	return held if held else "Your platoon's ready, and plays tier %d matches. Start whenever you like." % _friends.plays() if _friends.is_leading() else "Your platoon's ready. Waiting for %s to start." % _friends.members()[0].name
 
 func _process(delta: float) -> void:
 	if _friends.platoon:
@@ -340,7 +352,7 @@ func _keep_place(delta: float) -> void:
 	tier = _queue_tier()
 	var news := _board.news
 	var many := news.queued(tier) if news else 0
-	_line.text = "T%d queue" % tier + (": %d waiting    %s" % [many, news.says(tier)] if many else "")
+	_line.text = "Tier %d queue" % tier + (": %d waiting    %s" % [many, news.says(tier)] if many else "")
 
 # A platoon waits in the queue for its best robot.
 func _queue_tier() -> int:
@@ -479,7 +491,7 @@ func _on_queued(position: int) -> void:
 		_client.come_in()
 		return
 	var tier := _queue_tier()
-	_says.text = "You're in the T%d queue. Bots fill any gaps when it starts. Close this and keep building if you like: you'll be taken in with the robot you have then." % tier
+	_says.text = "You're in the tier %d queue. Bots fill any gaps when it starts. Close this and keep building if you like: you'll be taken in with the robot you have then." % tier
 	_set_busy(true)
 
 func _host() -> void:
@@ -567,12 +579,11 @@ func _connect_to(address: String, ours := false, returning := false) -> void:
 func _set_busy(on: bool) -> void:
 	_play.busy = on
 	_play.ready_ = _mode().ready
-	_play.says = "LEAVE THE QUEUE" if waiting() else "CANCEL" if on or _is_stranger() and _account.state in [RCAccount.ASKING, RCAccount.WAITING] else "SIGN IN TO PLAY" if _is_stranger() and _mode().ready else "PLAY" if _mode().ready else "NOT READY YET"
+	_play.says = "Leave the queue" if waiting() else "Cancel" if on or _is_stranger() and _account.state in [RCAccount.ASKING, RCAccount.WAITING] else "Sign in to play" if _is_stranger() and _mode().ready else "Play" if _mode().ready else "Not ready yet"
 	if not on and _friends.is_together() and _mode().ready and not _is_stranger():
 		var ready_: bool = _friends.mine().get("ready", false)
-		_play.says = "PLAY" if _friends.is_leading() else "YOU'RE READY" if ready_ else "READY"
+		_play.says = "Play" if _friends.is_leading() else "You're ready" if ready_ else "Ready"
 		_play.ready_ = _friends.holds_up() == "" if _friends.is_leading() else not ready_
-	_play.under = "" if on or not _mode().ready else "ENTER"
 	for button in _go:
 		button.disabled = on
 
@@ -632,42 +643,29 @@ func _on_ended(why: String) -> void:
 	elif why:
 		$"../Builder".say(why)
 
-## Hung along the top, the same shape as the bar at home, with the screen's name on it.
+## The screen's name, along the top.
 class Head extends Control:
-	const DEEP := 78.0
-	const RAIL := 12.0
-	const HALF := 250.0
+	const DEEP := 112.0
 
 	func _init() -> void:
 		mouse_filter = MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
-		var c := size.x / 2.0
-		RCUi.metal(self, PackedVector2Array([Vector2(-4, -4), Vector2(size.x + 4, -4), Vector2(size.x + 4, RAIL), Vector2(c + HALF + DEEP - RAIL, RAIL), Vector2(c + HALF, DEEP),
-			Vector2(c - HALF, DEEP), Vector2(c - HALF - DEEP + RAIL, RAIL), Vector2(-4, RAIL)]))
-		for side: float in [-1.0, 1.0]:
-			RCUi.hazard(self, Rect2(c + side * (HALF + DEEP + 60.0) - 50.0, 3, 100, 5), 0.0, RCUi.HAZARD.darkened(0.15))
-			RCUi.bolt(self, Vector2(c + side * (HALF + 8.0), 24), 3.5)
-		RCUi.lamp(self, Vector2(c - HALF + 6, DEEP), Vector2(c + HALF - 6, DEEP), RCUi.AMBER)
-		draw_string(RCUi.font(700, 88), Vector2(c - HALF, 57), "BATTLE", HORIZONTAL_ALIGNMENT_CENTER, HALF * 2.0, 50, Color.WHITE)
+		draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]), RCUi.fade(Color(0, 0, 0, 0.45)))
+		draw_string(RCUi.font(750), Vector2(0, 76), "Battle", HORIZONTAL_ALIGNMENT_CENTER, size.x, 60, Color.WHITE)
 
-## Standing along the bottom. It steps up under PLAY.
+## What you're bringing, along the bottom. PLAY's in its corner.
 class Foot extends Control:
 	const TALL := 160.0
-	const LOW := 48.0 # how far down it its top is, but for the step
-	const HIGH := 20.0
-
-	var step := 1000.0: # how far along that is
-		set(to):
-			step = to
-			queue_redraw()
 
 	func _init() -> void:
 		mouse_filter = MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
-		RCUi.metal(self, PackedVector2Array([Vector2(-4, LOW), Vector2(step - 28, LOW), Vector2(step, HIGH), Vector2(size.x + 4, HIGH), Vector2(size.x + 4, size.y + 4), Vector2(-4, size.y + 4)]))
-		RCUi.lamp(self, Vector2(0, LOW), Vector2(step - 32, LOW), RCUi.CYAN)
-		RCUi.hazard(self, Rect2(step + 40, size.y - 12, 100, 5), 0.0, RCUi.HAZARD.darkened(0.15))
-		RCUi.bolt(self, Vector2(size.x - 16, HIGH + 14), 3.5)
-		RCUi.bolt(self, Vector2(18, size.y - 14), 3.5)
+		draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]), RCUi.shade(Color(RCSideRail.DARK, 0.0), Color(RCSideRail.DARK, 0.95)))
+
+## What Advanced is on.
+class Sheet extends RCPlate:
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), Color("171c20"))
+		draw_rect(Rect2(0, 0, size.x, 4), RCSideRail.LAMP)

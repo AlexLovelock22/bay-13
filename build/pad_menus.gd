@@ -61,7 +61,7 @@ func _menu() -> String:
 	if _garage._open:
 		if _garage._page == "friends" and _garage._people.is_reporting():
 			return "complaint"
-		return "sure" if _garage._sure.visible else "accents" if _garage._accents.is_open() else _garage._page
+		return "sure" if _garage._sure.visible else "accents" if _garage._accents.is_open() else "all" if _garage._all.is_open() else _garage._page
 	if _builder._hud.inventory.is_asking():
 		return "delete"
 	if _builder._hud.inventory.is_open():
@@ -76,6 +76,7 @@ func _roots() -> Array:
 		"lobby": return [_lobby._page]
 		"sure": return [_garage._sure]
 		"accents": return [_garage._accents]
+		"all": return [_garage._all]
 		"delete": return [_builder._hud.inventory._sure]
 		"inventory": return [_builder._hud.inventory, _garage._over_parts]
 		"colours": return [_builder._hud.accents]
@@ -108,7 +109,7 @@ func _look_in(node: Node, found: Array[Dictionary]) -> void:
 	if one is BaseButton:
 		if one.mouse_filter != Control.MOUSE_FILTER_IGNORE and (not one.disabled or one is RCPartTile): # you can still read about those
 			found.append({ who = one, tag = null })
-	elif one is RCSlider or one is RCHold or one is RCPlayButton:
+	elif one is RCSlider or one is RCHold:
 		found.append({ who = one, tag = null })
 	else:
 		for tag: Variant in _tags(one):
@@ -119,10 +120,12 @@ func _look_in(node: Node, found: Array[Dictionary]) -> void:
 
 # The ones that draw several things to click themselves.
 func _tags(on: Control) -> Array:
-	if on is RCTopBar:
-		return RCTopBar.TABS if on.coming >= 1.0 else []
-	if on is RCPartRail:
-		return on._names
+	if on is RCSideRail:
+		return RCSideRail.tabs().filter(func(tab: String) -> bool: return tab != on.here and (tab != "challenges" or RCChallenges.today)) if on.coming >= 1.0 else []
+	if on is RCBayWheel:
+		return on.shown()
+	if on is RCSectionBays:
+		return on.names
 	if on is RCForge.Switch:
 		return RCForge.Switch.MODES
 	if on is RCModeCards:
@@ -138,14 +141,12 @@ func _rect(one: Dictionary) -> Rect2:
 	var on: Control = one.who
 	var at := Rect2(Vector2.ZERO, on.size)
 	var tag: Variant = one.tag
-	if on is RCTopBar:
-		var tall := RCTopBar.WEDGE if tag == "battle" else RCTopBar.DEEP
-		var place: Vector2 = on._place(tag)
-		var from: float = on._lean(place.x, tall / 2.0)
-		at = Rect2(from, 0.0, on._lean(place.y, tall / 2.0) - from, tall) if tag != "settings" else on.gear()
-	elif on is RCPartRail:
-		var place: Vector2 = on._place(tag)
-		at = Rect2(0.0, place.x, RCPartRail.WIDE, place.y - place.x)
+	if on is RCSideRail:
+		at = on.place(tag)
+	elif on is RCBayWheel:
+		at = on.box_of(tag)
+	elif on is RCSectionBays:
+		at = on.place(tag)
 	elif on is RCForge.Switch:
 		at = Rect2(on.size.x / 2.0 * RCForge.Switch.MODES.find(tag), 0.0, on.size.x / 2.0, on.size.y)
 	elif on is RCModeCards:
@@ -173,7 +174,10 @@ func _start() -> Dictionary:
 	var tag: Variant = null
 	if not _is_taught():
 		match _where:
-			"garage": who = _garage._tile_of(RCGarage.current())
+			"garage":
+				who = _garage._wheel
+				tag = RCGarage.current()
+			"all": who = _garage._tile_of(RCGarage.current())
 			"sure": who = _garage._sure._keep
 			"delete": who = _builder._hud.inventory._sure._keep
 			"accents": who = _garage._accents._swatches[_garage._accents._was]
@@ -202,7 +206,7 @@ func _start() -> Dictionary:
 
 # --- What the buttons do ---
 
-## A row of them, for whatever it's on. The top bar and some buttons have theirs on already.
+## A row of them, for whatever it's on. The rail and some buttons have theirs on already.
 func _hints() -> Array:
 	var list := []
 	var a := _does()
@@ -221,6 +225,8 @@ func _hints() -> Array:
 	elif _shelf():
 		list.append([[RCGamepad.LT, RCGamepad.RT], "Section"])
 	elif _where in ["garage", "blueprints"]:
+		if _where == "garage":
+			list.append([[JOY_BUTTON_X], "Colour"])
 		list.append([[RCGamepad.LT, RCGamepad.RT], "Zoom"])
 		list.append([[RCPadIcons.RIGHT], "Look round" if _where == "garage" else "Move"])
 	return list
@@ -240,6 +246,8 @@ func _does() -> String:
 		return "Play" if _on.tag == on.at else "Choose"
 	if on is RCRobotTile:
 		return "New robot" if not on.key else "Build" if on.key == RCGarage.current() else "Take out"
+	if on is RCBayWheel:
+		return "See them all" if _on.tag == "all" else "New robot" if not _on.tag else "Build" if _on.tag == RCGarage.current() else "Take out"
 	if _is_taught():
 		return "Select"
 	if _where == "forge" and on is RCPartTile:
@@ -247,13 +255,17 @@ func _does() -> String:
 		return ("Hold to print" if forge._mode == "print" else "Hold to salvage") if forge._buying.visible else "See its blueprint" if forge._other.visible else ""
 	if on is RCBlueprints:
 		return "Hold to unlock" if on._hold.visible else "Go and print it" if on._next.visible else ""
-	return "Pick" if on is RCPartTile else "Select"
+	return _builder._hud.inventory.does(on.part) if on is RCLocker else "Select"
 
 func _draw_hints() -> void:
 	var view := get_viewport().get_visible_rect().size
 	var by := minf(view.y / 1080.0, view.x / 1500.0)
-	if _where in PAGES: # under the tabs, beside BATTLE
-		RCPadIcons.row(_frame, _hints(), Vector2(view.x / 2.0 - (RCTopBar.HALF + 22.0) * by, 80.0 * by), 19.0 * by, 1.0)
+	if _where == "garage": # under what they've got to spend
+		RCPadIcons.row(_frame, _hints(), Vector2(view.x - 52.0 * by, 106.0 * by), 19.0 * by, 1.0)
+	elif _where == "inventory" or _where in PAGES: # in the corner, under what's on the right
+		RCPadIcons.row(_frame, _hints(), Vector2(view.x - 52.0 * by, view.y - 34.0 * by), 19.0 * by, 1.0)
+	elif _where == "lobby": # across from Back
+		RCPadIcons.row(_frame, _hints(), Vector2(48.0 * by, 60.0 * by), 19.0 * by, 0.0)
 	else:
 		RCPadIcons.row(_frame, _hints(), Vector2(view.x / 2.0, view.y - 19.0 * by), 19.0 * by, 0.5)
 
@@ -262,8 +274,9 @@ func _next(way: Vector2) -> Dictionary:
 	var from := _rect(_on)
 	var best := {}
 	var least := INF
+	var down_here: Control = _garage._forge._side if _on.who is RCForge.Switch and way.y > 0.0 else null # rather than back to the lockers, which are nearer
 	for one in _things():
-		if one.who == _on.who and one.tag == _on.tag:
+		if one.who == _on.who and one.tag == _on.tag or down_here and not down_here.is_ancestor_of(one.who):
 			continue
 		var to := _rect(one)
 		var gap := to.get_center() - from.get_center()
@@ -289,8 +302,8 @@ func _go_to(one: Dictionary) -> void:
 	if not one:
 		return
 	var on: Control = one.who
-	if on is RCRobotTile and _garage._strip.is_ancestor_of(on):
-		_garage._strip.show_tile(on)
+	if on is RCRobotTile:
+		_garage._all.show_tile(on)
 	elif on is RCPartTile:
 		if _where == "forge" and not _is_taught():
 			_garage._forge._choose(on.part) # as its keys do
@@ -397,7 +410,7 @@ func _use() -> void:
 		return
 	var on: Control = _on.who
 	if not _is_taught():
-		if on is RCRobotTile and on.key and on.key == RCGarage.current(): # it's out already, so on to building
+		if on is RCRobotTile and on.key and on.key == RCGarage.current() or on is RCBayWheel and _on.tag == RCGarage.current(): # it's out already, so on to building
 			_garage._go_build()
 			return
 		if on is RCModeCards and _on.tag == on.at:
@@ -437,8 +450,9 @@ func _let_go() -> void:
 func _process(delta: float) -> void:
 	if _version != RCKeys.version:
 		_version = RCKeys.version
-		for button: Button in [_settings.back, _lobby._leave]:
-			button.text = "Back  (%s)" % (RCPadIcons.word(JOY_BUTTON_B) if RCGamepad.used else "Esc")
+		var back := "Back  (%s)" % (RCPadIcons.word(JOY_BUTTON_B) if RCGamepad.used else "Esc")
+		_settings.back.text = back
+		_lobby._leave.set_to(back)
 	var menu := _menu()
 	if menu != _where:
 		if not _where: # it was being used for something else
@@ -533,7 +547,7 @@ func _look_round(delta: float) -> void:
 		_garage._zoom = clampf(_garage._zoom / nearer, 0.45, 1.5)
 	elif _where == "blueprints":
 		var page := _garage._blueprints
-		page._zoom_to = clampf(page._zoom_to * nearer, 0.3, 2.2)
+		page._zoom_to = clampf(page._zoom_to * nearer, page.furthest(), 2.2)
 		if at:
 			page._at_to += at * PAN / page._zoom
 			page._keep_near()

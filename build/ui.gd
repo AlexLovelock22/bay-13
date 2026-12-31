@@ -14,21 +14,9 @@ const AMBER := Color(1.0, 0.66, 0.24)
 const RED := Color(1.0, 0.36, 0.28)
 const HAZARD := Color(0.93, 0.68, 0.12)
 
-static var _fonts := {}
-
-## Close to the lettering painted on the walls. It comes with Windows; anywhere else it's Godot's own.
+## What it's all written in (build/lettering.gd).
 static func font(weight := 600, width := 100) -> Font:
-	var key := weight * 1000 + width
-	if not _fonts.has(key):
-		var base := SystemFont.new()
-		base.font_names = ["Bahnschrift", "DIN Alternate"]
-		base.generate_mipmaps = true # which has Godot copy its picture before drawing with it. Otherwise letters go missing, now that drawing has its own thread
-		var made := FontVariation.new()
-		made.base_font = base
-		var axes := TextServerManager.get_primary_interface()
-		made.variation_opentype = { axes.name_to_tag("wght"): weight, axes.name_to_tag("wdth"): width }
-		_fonts[key] = made
-	return _fonts[key]
+	return RCLettering.font(weight, width)
 
 ## Two corners cut off, top left and bottom right.
 static func box(back: Color, border := Color.TRANSPARENT, margin := 10, cut := 8) -> StyleBoxFlat:
@@ -67,14 +55,9 @@ class Title extends Label:
 		RCUi.bolt(self, Vector2(18, size.y / 2.0), 4.5)
 		RCUi.hazard(self, Rect2(size.x - 82, 9, 62, size.y - 18))
 
-## The same, with a little more room between the letters, as on the bar along the top.
-static func spaced(weight: int) -> FontVariation:
-	var key := -weight
-	if not _fonts.has(key):
-		var made: FontVariation = font(weight).duplicate()
-		made.spacing_glyph = 1
-		_fonts[key] = made
-	return _fonts[key]
+## For lettering in capitals. Exo 2 has room enough between its letters, so none's added.
+static func spaced(weight: int) -> Font:
+	return font(weight)
 
 ## A hollow in a housing for something to stand in: dark at the top, and lit from its floor. Two corners are cut off.
 static func hollow(on: CanvasItem, size: Vector2, light: Color, cut := 30.0) -> void:
@@ -112,7 +95,7 @@ static func _grain() -> ImageTexture:
 	return _brushed
 
 ## A piece of the bay's equipment: brushed metal, lit from above, with a shadow under it. The corners go clockwise. Seen is less than 1 for one that's fading.
-static func metal(on: CanvasItem, shape: PackedVector2Array, top := FRAME.lightened(0.13), bottom := FRAME.darkened(0.18), shadow := 14.0, seen := 1.0) -> void:
+static func metal(on: CanvasItem, shape: PackedVector2Array, top := FRAME.lightened(0.13), bottom := FRAME.darkened(0.18), shadow := 14.0, seen := 1.0, brushed := true) -> void:
 	if on.texture_repeat != CanvasItem.TEXTURE_REPEAT_ENABLED:
 		on.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	var box := Rect2(shape[0], Vector2.ZERO)
@@ -129,7 +112,7 @@ static func metal(on: CanvasItem, shape: PackedVector2Array, top := FRAME.lighte
 		var b := shape[(i + 1) % shape.size()]
 		if a.x - b.x > 1.0 and shadow:
 			on.draw_polygon(PackedVector2Array([a, b, b + Vector2(0, shadow), a + Vector2(0, shadow)]), PackedColorArray([dark, dark, Color(dark, 0), Color(dark, 0)]))
-	on.draw_polygon(shape, colors, grain, _grain())
+	on.draw_polygon(shape, colors, grain, _grain() if brushed else null)
 	for i in shape.size(): # its edges: light catches the ones that face up
 		var a := shape[i]
 		var b := shape[(i + 1) % shape.size()]
@@ -319,3 +302,11 @@ static func shake(what: Control, by := 9.0) -> void:
 	for i in 5:
 		made.tween_property(what, "offset_transform_position:x", by * (1.0 - i / 5.0) * (1 if i % 2 else -1), 0.035)
 	made.tween_property(what, "offset_transform_position:x", 0.0, 0.04)
+
+## The colours for four corners, the top two first: from one down to the other.
+static func shade(top: Color, bottom: Color) -> PackedColorArray:
+	return PackedColorArray([top, top, bottom, bottom])
+
+## And from one down to nothing.
+static func fade(color: Color) -> PackedColorArray:
+	return shade(color, Color(color, 0.0))

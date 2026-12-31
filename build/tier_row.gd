@@ -4,32 +4,42 @@ extends HBoxContainer
 
 signal picked(tier: int)
 
+const LEAN := 9.0
+
 var _buttons: Array[Button] = []
+var _on := 0
 
 func _init(wide := 50.0) -> void:
-	add_theme_constant_override("separation", 6)
-	size_flags_vertical = SIZE_SHRINK_CENTER
+	add_theme_constant_override("separation", 5 - int(LEAN))
 	for tier in range(1, RCTiers.COUNT + 1):
-		var button := RCSettings._button(self, "T%d" % tier, func() -> void: picked.emit(tier))
-		button.custom_minimum_size = Vector2(wide, 36)
-		button.add_theme_font_override("font", RCUi.font(700))
+		var button := Button.new()
+		RCForge._blank(button)
+		button.custom_minimum_size = Vector2(wide, 40)
+		button.tooltip_text = "Tier %d" % tier
+		button.pressed.connect(func() -> void:
+			RCSound.menu("press")
+			picked.emit(tier))
+		button.draw.connect(_draw_one.bind(button, tier))
+		add_child(button)
 		_buttons.append(button)
+
+func _draw_one(button: Button, tier: int) -> void:
+	var color := RCTiers.colour(tier)
+	var big := button.size
+	var lean := 0.0 if button.position.x < 1.0 else LEAN # the first's upright on the left
+	var plate := PackedVector2Array([Vector2.ZERO, Vector2(big.x - LEAN, 0), big, Vector2(lean, big.y)])
+	button.draw_colored_polygon(plate, color if tier == _on else Color(1, 1, 1, 0.16 if button.is_hovered() else 0.07))
+	button.draw_string(RCUi.font(750), Vector2(0, big.y / 2.0 + 8.0), str(tier), HORIZONTAL_ALIGNMENT_CENTER, big.x, 23, RCUi.INK if tier == _on else color)
 
 ## Lights up the chosen one, in its colour. Those that can't be used yet are dim: usable takes a tier. With a part, only the tiers there are of it are shown.
 func show_tier(chosen: int, usable: Callable, part := -1) -> void:
 	visible = part < 0 or RCTiers.named(RCTiers.first(part)) != RCGrid.NAMES[part] # nothing to choose between
+	_on = chosen
 	for tier in range(1, RCTiers.COUNT + 1):
 		var button := _buttons[tier - 1]
-		var colour := RCTiers.colour(tier)
-		var on := tier == chosen
-		var back := colour.darkened(0.62) if on else RCUi.FRAME.lightened(0.06)
-		button.add_theme_stylebox_override("normal", RCUi.box(back, colour if on else RCUi.EDGE, 5))
-		button.add_theme_stylebox_override("hover", RCUi.box(back.lightened(0.12), Color(colour, 1.0 if on else 0.6), 5))
-		button.add_theme_stylebox_override("pressed", RCUi.box(back.lightened(0.2), colour, 5))
-		for state: String in ["font_color", "font_hover_color", "font_pressed_color"]:
-			button.add_theme_color_override(state, Color.WHITE if on else colour)
 		button.visible = part < 0 or RCTiers.at(part, tier) >= 0
-		button.modulate.a = 1.0 if on or usable.call(tier) else 0.45
+		button.modulate.a = 1.0 if tier == chosen or usable.call(tier) else 0.5
+		button.queue_redraw()
 
 ## A part's tier in the corner of its picture, from the top right.
 static func badge(on: CanvasItem, corner: Vector2, tier: int, tall := 20.0) -> void:

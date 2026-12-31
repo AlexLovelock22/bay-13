@@ -23,7 +23,7 @@ const COMPACT := { # where each is on the compact drawing
 	Part.LASER: Vector2(350, 0), Part.PLASMA: Vector2(670, 0), Part.RAIL: Vector2(990, 0),
 	Part.NANO: Vector2(350, 310), Part.TESLA: Vector2(670, 310),
 }
-const COMPACT_SYSTEMS := [["STRUCTURE", Vector2(0, -585)], ["MOVEMENT", Vector2(-670, 345)], ["WEAPONS", Vector2(760, 165)], ["SUPPORT", Vector2(130, 335)]]
+const COMPACT_SYSTEMS := [["Structure", Vector2(0, -585)], ["Movement", Vector2(-670, 345)], ["Weapons", Vector2(760, 165)], ["Support", Vector2(130, 335)]]
 const COMPACT_AREA := Rect2(-1110, -770, 2220, 1210)
 ## With every tier on it: where each of a part's tiers is, from its first. They curve out from the seat, and there's more room between
 ## them the further out they are, as that's where the parts that come later start.
@@ -48,14 +48,17 @@ const BRANCHES := {
 	Part.NANO: [Vector2(1050, -30), Vector2(1405, -15), Vector2(1760, 0)],
 	Part.TESLA: [Vector2(1330, 470), Vector2(1660, 540)],
 }
-const SYSTEMS := [["STRUCTURE", Vector2(60, -790)], ["MOVEMENT", Vector2(-560, 945)], ["WEAPONS AND SUPPORT", Vector2(215, 945)]]
+const SYSTEMS := [["Structure", Vector2(60, -790)], ["Movement", Vector2(-560, 945)], ["Weapons and support", Vector2(215, 945)]]
 const AREA := Rect2(-1868, -1188, 3736, 2376)
-const BOX := 196.0 # each part's square. It's a bay as in the Forge (build/part_tile.gd), leaning inside that
-const LEAN := 26.0
+const BOX := 196.0 # each part's square. It's a bay that leans inside that
+const LEAN := 26.0 # as the lockers do
 const FOOT := 40.0 # the strip its name's on
 const K := 0.01 # metres to one of those
-const WIDE := 372.0 # what's in the housing down the side
-const PURSE := Vector2(154, 372) # and the tech points, on the other side
+const EDGE := RCPartSheet.EDGE
+const LONG := RCPartSheet.LONG
+const PURSE := Vector2(780, 76) # the tech points, along the top
+const SLOT := 164.0 # and each tier's of those
+const LAMP := Color("ffc872")
 const PAPER := Color(0.024, 0.046, 0.060)
 const FILLING := 1.15 # seconds for one to fill in
 const AT_ONCE := 8 # boxes drawn again in one frame
@@ -84,21 +87,18 @@ var _dirty := 2 # frames left to draw the models again for
 var _drawn := 0.0 # pixels to one of the drawing's, when it was last drawn
 var _lit := -1 # the box that's drawn as pointed at
 var _cables_in := 0.0
-var _panel := RCInventory.Housing.new() # down the side, as in the Forge
-var _foot := HBoxContainer.new()
+var _panel := Control.new() # down the side, as in the inventory and the Forge
+var _foot := RCForge.Bench.new()
 var _model := RCTurntable.new()
-var _chip := RCInventory.Chip.new()
-var _name := RCUi.text(28, Color.WHITE, 700)
-var _where := RCUi.text(15, RCUi.CYAN, 700)
-var _about := RCUi.text(16, RCInventory.QUIET)
-var _stats := RCUi.text(14, Color.WHITE, 600)
-var _hold := RCHold.new()
-var _next: Button
-var _either := RCUi.text(14, RCInventory.QUIET, 600) # whose points will do
-var _test := HBoxContainer.new()
+var _about := RCUi.text(17, Color("b4bdc3"))
+var _hold := RCForge.Plate.new()
+var _next := RCForge.Way.new("forge", "Print it in the Forge")
+var _either := "" # whose points will do
+var _since := 9.0 # it's been this one that's chosen
+var _looked := []
 var _points := Control.new() # how many tech points there are of each tier
 var _chosen: int = Part.PILOT # its kind: the part and its tier
-var _tiers := RCTierRow.new(69.0)
+var _tiers := RCTierRow.new(82.0)
 var _over := -1
 var _at := Vector2.ZERO # the middle of the view, on the drawing
 var _at_to := Vector2.ZERO
@@ -245,47 +245,60 @@ func _redraw(one: Dictionary) -> void:
 
 func _make_panel() -> void:
 	add_child(_panel)
-	var rows := VBoxContainer.new()
-	rows.custom_minimum_size.x = WIDE
-	rows.add_theme_constant_override("separation", 10)
-	_panel.add_child(rows)
-	rows.add_child(_where)
-	var titled := HBoxContainer.new()
-	titled.add_theme_constant_override("separation", 14)
-	rows.add_child(titled)
-	titled.add_child(_chip)
-	titled.add_child(_name)
-	_model.custom_minimum_size = Vector2(WIDE, WIDE * RCTurntable.SHAPE.y / RCTurntable.SHAPE.x)
-	rows.add_child(_model)
-	rows.add_child(_tiers)
+	_panel.draw.connect(_draw_panel)
+	_panel.mouse_entered.connect(func() -> void: _over = -1) # it covers whatever's behind it
+	_model.bare = true
+	_model.size = Vector2(RCTurntable.SHAPE) * 1.12
+	_model.position = Vector2((RCPartSheet.WIDE - _model.size.x) / 2.0 - 4.0, 92)
+	_panel.add_child(_model)
+	_tiers.position = Vector2(EDGE, 654)
 	_tiers.picked.connect(func(tier: int) -> void:
 		_choose(RCTiers.at(RCTiers.part_of(_chosen), tier))
 		_look_at(_place_of(_chosen)))
-	_about.custom_minimum_size = Vector2(WIDE, 46)
+	_panel.add_child(_tiers)
 	_about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_about.max_lines_visible = 4
 	_about.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_about.size_flags_vertical = SIZE_EXPAND_FILL
-	_about.clip_text = true
-	rows.add_child(_about)
-	_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rows.add_child(_stats)
-	var does := MarginContainer.new() # one of these at a time
-	does.custom_minimum_size.y = 56
-	rows.add_child(does)
+	_panel.add_child(_about)
 	_hold.kind = RCCoin.TECH
 	_hold.done.connect(_learn)
-	does.add_child(_hold)
-	_next = RCSettings._button(does, "", func() -> void: go.emit("forge", _chosen))
-	_next.add_theme_font_size_override("font_size", 17)
-	RCSettings._paint(_next, true)
-	_either.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rows.add_child(_either)
+	_next.pressed.connect(func() -> void: go.emit("forge", _chosen))
+	for button: Control in [_hold, _next]:
+		button.position = Vector2(EDGE, 912)
+		button.size = Vector2(LONG, 80)
+		_panel.add_child(button)
 	add_child(_points)
 	_points.size = PURSE
 	_points.draw.connect(_draw_points)
-	_points.mouse_entered.connect(func() -> void: _over = -1) # it covers whatever's behind it
+	_points.mouse_entered.connect(func() -> void: _over = -1)
 	add_child(_foot)
-	RCForge.make_foot(_foot, _test, func() -> void: go.emit("garage", -1), started_over.emit)
+	_foot.mouse_filter = MOUSE_FILTER_STOP
+	RCForge.add_tests(_foot, started_over.emit)
+
+func _draw_panel() -> void:
+	var dark := Color("0e1113", 0.97) # solid, as there's a drawing behind it
+	var clear := Color(dark, 0.0)
+	var tall := _panel.size.y
+	_panel.draw_polygon(PackedVector2Array([Vector2(-22, 0), Vector2(12, 0), Vector2(12, tall), Vector2(-22, tall)]), PackedColorArray([clear, dark, dark, clear]))
+	_panel.draw_rect(Rect2(12, 0, RCPartSheet.WIDE - 12.0, tall), dark)
+	RCPartSheet.draw_name(_panel, _chosen, 543.0, _since)
+	var state: int = RCStash.state(_chosen)
+	var bold := RCUi.font(600)
+	var x := EDGE
+	if state in [RCStash.OPEN, RCStash.SHUT]:
+		RCIcons.draw(_panel, "lock", Vector2(x + 12, 625), 24.0, LAMP if state == RCStash.OPEN else RCPartSheet.QUIET)
+		x += 34.0
+	_panel.draw_string(bold, Vector2(x, 632), ["Unlocked", "Unlocked", "Ready to unlock", "Locked"][state], HORIZONTAL_ALIGNMENT_LEFT, -1, 21, [Color.WHITE, Color.WHITE, LAMP, RCPartSheet.QUIET][state])
+	x = EDGE
+	for one: Array in [["health", RCCoin.spaced(roundi(RCTiers.health(_chosen))), Color.WHITE], ["weight", "%d kg" % RCTiers.mass(_chosen), Color.WHITE], ["cpu", str(RCTiers.cpu(_chosen)), Color.WHITE],
+			["win", "+" + RCTiers.says_rank(RCTiers.rank(_chosen)), RCTiers.colour(RCTiers.tier_of(_chosen))]]:
+		RCIcons.draw(_panel, one[0], Vector2(x + 11, 838), 22.0, RCPartSheet.QUIET)
+		_panel.draw_string(bold, Vector2(x + 28, 845), one[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 19, one[2])
+		x += 112.0
+	if _either:
+		_panel.draw_string(RCUi.font(500), Vector2(EDGE, 894), _either, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, RCPartSheet.QUIET)
+	if not RCGamepad.used: # a controller has its own row of them here
+		RCPartSheet.draw_way_back(_panel, "garage", "Back to the garage")
 
 # --- Coming and going ---
 
@@ -305,7 +318,7 @@ func open(part := -1) -> void:
 	RCUi.move(self, Tween.TRANS_LINEAR).tween_property(self, "modulate:a", 1.0, 0.16)
 	_choose(_chosen, true)
 	_model.show_part(_chosen, true)
-	RCInventory.bring_in([[_panel, Vector2(500, 0)], [_foot, Vector2(0, 110)], [_points, Vector2(-PURSE.x - 20.0, 0)]])
+	RCInventory.bring_in([[_panel, Vector2(660, 0)], [_foot, Vector2(0, 110)], [_points, Vector2(0, -130)]])
 
 func close() -> void:
 	_hold.let_go()
@@ -328,12 +341,13 @@ func _place() -> void:
 	_by = minf(size.y / 1080.0, size.x / 1500.0)
 	for piece: Control in [_panel, _foot, _points]:
 		piece.scale = Vector2.ONE * _by
-	var tall := RCInventory.Foot.TALL
-	_panel.size = Vector2(0, size.y / _by - 106.0 - tall - 10.0)
-	_panel.position = Vector2(size.x - _panel.size.x * _by, 106.0 * _by)
-	_foot.size = Vector2(size.x / _by, tall)
-	_foot.position = Vector2(0, size.y - tall * _by)
-	_points.position = Vector2(0, _view().get_center().y - PURSE.y / 2.0 * _by)
+	var all := size / _by
+	var wide := all.x - RCSideRail.WIDE - RCPartSheet.WIDE - 34.0
+	_panel.position = Vector2(all.x - RCPartSheet.WIDE, 0) * _by
+	_panel.size = Vector2(RCPartSheet.WIDE, all.y)
+	_foot.position = Vector2(RCSideRail.WIDE, all.y - RCForge.Bench.TALL) * _by
+	_foot.size = Vector2(wide, RCForge.Bench.TALL)
+	_points.position = Vector2(RCSideRail.WIDE, 0) * _by
 	for studio: SubViewport in [_metal, _shapes]:
 		studio.size = Vector2i(size) * (2 if studio == _shapes else 1)
 	_fit()
@@ -342,10 +356,19 @@ func _place() -> void:
 	_paper_layer.queue_redraw()
 
 func _view() -> Rect2: # the part of the screen the drawing's looked at in
-	return Rect2((PURSE.x + 4.0) * _by, 70.0 * _by, size.x - (440.0 + PURSE.x) * _by, size.y - 144.0 * _by)
+	var from := Vector2(RCSideRail.WIDE + 6.0, PURSE.y + 6.0)
+	return Rect2(from * _by, size - (from + Vector2(RCPartSheet.WIDE + 12.0, RCForge.Bench.TALL + 4.0)) * _by)
+
+## Zoomed out until it all fits.
+func _whole() -> float:
+	return minf(_view().size.x / _area().size.x, _view().size.y / _area().size.y) / _by
+
+## As far out as it goes.
+func furthest() -> float:
+	return minf(_whole(), 0.3)
 
 func _fit() -> void:
-	_zoom_to = minf(_view().size.x / _area().size.x, _view().size.y / _area().size.y) / _by
+	_zoom_to = _whole()
 	_at_to = _area().get_center()
 
 func _to(spot: Vector2) -> Vector2:
@@ -397,7 +420,7 @@ func _gui_input(event: InputEvent) -> void:
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			if event.pressed:
 				var under := _from(event.position) # stays under the mouse
-				_zoom_to = clampf(_zoom_to * (1.14 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.14), 0.3, 2.2)
+				_zoom_to = clampf(_zoom_to * (1.14 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.14), furthest(), 2.2)
 				_at_to = under - (event.position - _view().get_center()) / (_zoom_to * _by)
 				_keep_near()
 			return
@@ -480,6 +503,7 @@ func _choose(part: int, again := false) -> void:
 	if part == _chosen and not again:
 		return
 	_chosen = part
+	_since = 0.0
 	_hold.let_go()
 	_tell()
 
@@ -489,27 +513,26 @@ func _tell() -> void:
 	_model.show_part(part)
 	_tiers.show_tier(RCTiers.tier_of(part), func(tier: int) -> bool: return RCStash.is_known(RCTiers.at(RCTiers.part_of(part), tier)), RCTiers.part_of(part))
 	var state: int = RCStash.state(part)
-	_where.text = ["UNLOCKED", "UNLOCKED", "READY TO UNLOCK", "LOCKED"][state]
-	_where.add_theme_color_override("font_color", [RCUi.CYAN, RCUi.HAZARD, RCUi.AMBER, GREY][state])
-	_chip.tier = RCTiers.tier_of(part)
-	_chip.queue_redraw()
-	_name.text = RCGrid.NAMES[RCTiers.part_of(part)].to_upper()
 	_about.text = RCInventory.about(part)
-	_stats.text = "%d CPU   +%s RANKING   %d HEALTH   %d KG" % [RCTiers.cpu(part), RCTiers.says_rank(RCTiers.rank(part)), roundi(RCTiers.health(part)), RCTiers.mass(part)]
+	var small := 17
+	while small > 15 and RCUi.font(500).get_multiline_string_size(_about.text, HORIZONTAL_ALIGNMENT_LEFT, LONG, small).y > 92.0:
+		small -= 1
+	_about.add_theme_font_size_override("font_size", small)
+	_about.position = Vector2(EDGE, 712 if _tiers.visible else 656)
+	_about.size = Vector2(LONG, 100)
 	_hold.visible = state in [RCStash.OPEN, RCStash.SHUT]
 	var tier := RCTiers.tier_of(part)
 	var from := RCStash.split(part)
 	_hold.tier = tier if from[1] else tier - 1
 	_hold.amount = RCStash.tech_cost(part)
 	_hold.enough = state == RCStash.OPEN and RCStash.can_pay(part)
-	_hold.says = "HOLD TO UNLOCK" if _hold.enough else "NOT ENOUGH POINTS"
+	_hold.says = "Hold to unlock" if _hold.enough else "Not enough points"
 	if state == RCStash.SHUT:
-		_hold.says = "NEEDS " + RCTiers.named(RCStash.after(part)).to_upper()
-	_either.visible = _hold.visible and tier > 1
-	_either.text = "T%d OR T%d POINTS" % [tier - 1, tier]
+		_hold.says = "Needs " + RCTiers.named(RCStash.after(part))
+	_either = "Tier %d or tier %d points will do" % [tier - 1, tier] if _hold.visible and tier > 1 else ""
 	_next.visible = state in [RCStash.KNOWN, RCStash.MADE] and not RCStash.is_endless(part)
-	_next.text = "PRINT IT IN THE FORGE"
 	_points.queue_redraw()
+	_panel.queue_redraw()
 
 func _learn() -> void:
 	var more: Array = RCStash.WITH.get(_chosen, []) if RCStash.sealed.has(_chosen) else []
@@ -534,6 +557,11 @@ func _process(delta: float) -> void:
 		return
 	delta = minf(delta, 0.05)
 	_time += delta
+	_since += delta
+	var looks := [minf(_since, 0.4), RCGamepad.used, RCKeys.version]
+	if looks != _looked:
+		_looked = looks
+		_panel.queue_redraw()
 	if _full != (RCSettings.value("tree") == "full"): # they've just changed it
 		_lay_out()
 		_place()
@@ -678,16 +706,16 @@ func _draw_paper() -> void:
 	for system: Array in SYSTEMS if _full else COMPACT_SYSTEMS:
 		var big := roundi(44.0 * z)
 		if big > 6:
-			var wide := RCUi.spaced(700).get_string_size(system[0], HORIZONTAL_ALIGNMENT_LEFT, -1, big).x
+			var wide := RCUi.font(650).get_string_size(system[0], HORIZONTAL_ALIGNMENT_LEFT, -1, big).x
 			var at := _to(system[1]) - Vector2(wide / 2.0, 0)
 			on.draw_rect(Rect2(at - Vector2(24, 33) * z, Vector2(8, 34) * z), RCUi.AMBER)
-			on.draw_string(RCUi.spaced(700), at, system[0], HORIZONTAL_ALIGNMENT_LEFT, -1, big, Color(0.72, 0.78, 0.82))
+			on.draw_string(RCUi.font(650), at, system[0], HORIZONTAL_ALIGNMENT_LEFT, -1, big, Color(0.72, 0.78, 0.82))
 	# It's darker towards the edges.
 	var dark := Color(0, 0, 0, 0.42)
 	var clear := Color(0, 0, 0, 0)
 	var edge := 210.0 * _by
-	on.draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), Vector2(size.x, edge), Vector2(0, edge)]), RCTopBar._shade(dark, clear))
-	on.draw_polygon(PackedVector2Array([Vector2(0, size.y - edge), Vector2(size.x, size.y - edge), size, Vector2(0, size.y)]), RCTopBar._shade(clear, dark))
+	on.draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), Vector2(size.x, edge), Vector2(0, edge)]), RCUi.shade(dark, clear))
+	on.draw_polygon(PackedVector2Array([Vector2(0, size.y - edge), Vector2(size.x, size.y - edge), size, Vector2(0, size.y)]), RCUi.shade(clear, dark))
 
 ## Straight there, or in the compact tree along, then on the slant, then along again, like the wiring in the walls.
 func _path(part: int) -> PackedVector2Array:
@@ -748,7 +776,7 @@ func _draw_cable(part: int) -> void:
 
 ## A place in a box, by how far along and down it is: they lean.
 static func _spot(x: float, y: float) -> Vector2:
-	return Vector2(x + LEAN * (1.0 - y / BOX), y)
+	return Vector2(x + LEAN * y / BOX, y)
 
 static func _bay(from: float, to: float, top: float, bottom: float, z: float) -> PackedVector2Array:
 	return PackedVector2Array([_spot(from, top) * z, _spot(to, top) * z, _spot(to, bottom) * z, _spot(from, bottom) * z])
@@ -767,9 +795,8 @@ func _draw_box(part: int) -> void:
 	var paint := _light_of(part)
 	var known: bool = one.state in [RCStash.MADE, RCStash.KNOWN]
 	var lit: float = (0.22 if known else 0.13 if one.state == RCStash.OPEN else 0.05) + 0.20 * float(part == _over) + 0.5 * one.flash
-	RCUi.metal(on, _bay(-7.0, BOX - LEAN + 7.0, -7.0, BOX + 7.0, z), RCUi.FRAME.lightened(0.16), RCUi.FRAME.darkened(0.1), 12.0 * z) # what it's cut into
-	on.draw_polygon(_bay(0, BOX - LEAN, 0, BOX, z), RCTopBar._shade(RCUi.RECESS.darkened(0.35), RCUi.RECESS.lerp(paint, lit)))
-	on.draw_polygon(_bay(0, BOX - LEAN, 0, 22, z), RCTopBar._shade(Color(0, 0, 0, 0.7), Color(0, 0, 0, 0)))
+	on.draw_colored_polygon(_bay(-6.0, BOX - LEAN + 6.0, -6.0, BOX + 6.0, z), Color("0a0f13")) # so the cables stop short of it
+	on.draw_polygon(_bay(0, BOX - LEAN, 0, BOX, z), RCUi.shade(Color("12161a"), Color("14181c").lerp(paint, lit)))
 	on.draw_texture_rect(RCPartTile.glow(), Rect2(Vector2(4, 4) * z, Vector2(BOX - 8.0, BOX - FOOT - 6.0) * z), false, Color(paint, lit * 1.3))
 
 ## A part's piece of a studio's picture. `cut` keeps what's above or below that share of it.
@@ -806,25 +833,26 @@ func _draw_plate(part: int) -> void:
 	var paint := _light_of(part)
 	if one.fill >= 0.0: # the line it's filled in up to
 		var y: float = floor_ * (1.0 - one.fill)
-		on.draw_polygon(_bay(0, wide, y, minf(y + 34.0, floor_), z), RCTopBar._shade(Color(RCUi.CYAN, 0.5), Color(RCUi.CYAN, 0)))
+		on.draw_polygon(_bay(0, wide, y, minf(y + 34.0, floor_), z), RCUi.shade(Color(RCUi.CYAN, 0.5), Color(RCUi.CYAN, 0)))
 		on.draw_line(_spot(-5, y) * z, _spot(wide + 5, y) * z, RCUi.CYAN.lightened(0.6), 3.0 * z)
 	# Its foot: which tier it is, and what it costs or how many there are.
-	on.draw_polygon(_bay(0, wide, floor_, BOX, z), RCTopBar._shade(Color(0.02, 0.026, 0.033, 0.94), Color(0.045, 0.055, 0.066, 0.94).lerp(paint, 0.16)))
+	on.draw_polygon(_bay(0, wide, floor_, BOX, z), RCUi.shade(Color(0.03, 0.038, 0.046, 0.94), Color(0.045, 0.055, 0.066, 0.94).lerp(paint, 0.16)))
 	var middle := (floor_ + BOX) / 2.0 - 1.0
+	var end := _spot(wide - 12.0, middle).x
 	var near := not _full or z > 0.7 # far off only the first of a row says what they all are
 	var first := part == RCTiers.first(RCTiers.head(type))
 	var big := maxi(roundi((21.0 if near else 26.0) * z), 7)
 	if not known:
 		var price: int = RCStash.tech_cost(part)
 		var long := RCCoin.price_width(price, big)
-		RCCoin.price(on, RCCoin.TECH, price, Vector2((wide - 9.0) * z - long, middle * z), big, RCUi.AMBER.lightened(0.2) if open else Color(0.50, 0.58, 0.63), 1.0 if open else 0.25, tier)
+		RCCoin.price(on, RCCoin.TECH, price, Vector2(end * z - long, middle * z), big, RCUi.AMBER.lightened(0.2) if open else Color(0.50, 0.58, 0.63), 1.0 if open else 0.25, tier)
 	elif one.fill < 0.0 and _full and not RCStash.is_endless(part):
 		var spare := RCStash.spare(part) # what's on a robot doesn't count
 		var says := "x%d" % spare
 		var long := RCUi.font(700).get_string_size(says, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x
-		on.draw_string(RCUi.font(700), Vector2((wide - 9.0) * z - long, middle * z + big * 0.36), says, HORIZONTAL_ALIGNMENT_LEFT, -1, big, RCUi.CYAN if spare else RCUi.AMBER)
+		on.draw_string(RCUi.font(700), Vector2(end * z - long, middle * z + big * 0.36), says, HORIZONTAL_ALIGNMENT_LEFT, -1, big, RCUi.CYAN if spare else RCUi.AMBER)
 	if (_full or tier > 1 and not known) and part != Part.PILOT:
-		on.draw_string(RCUi.font(700), Vector2(15.0 * z, middle * z + big * 0.36), "T%d" % tier, HORIZONTAL_ALIGNMENT_LEFT, -1, big, RCTiers.colour(tier).lightened(0.15) if known or open else RCTiers.colour(tier).darkened(0.2))
+		on.draw_string(RCUi.font(750), Vector2(_spot(13.0, middle).x * z, middle * z + big * 0.36), str(tier), HORIZONTAL_ALIGNMENT_LEFT, -1, big, RCTiers.colour(tier).lightened(0.15) if known or open else RCTiers.colour(tier).darkened(0.2))
 	if known and one.fill < 0.0 and not _full and part != Part.PILOT: # its tiers: lit once they're unlocked, and the next one's outlined
 		for its in range(tier, RCTiers.COUNT + 1):
 			var state := RCStash.state(RCTiers.at(type, its))
@@ -835,52 +863,50 @@ func _draw_plate(part: int) -> void:
 				light.append(light[0])
 				on.draw_polyline(light, RCTiers.colour(its), maxf(1.5 * z, 1.0), true)
 	if near or first: # and its name along the top
-		var named: String = RCGrid.NAMES[type].to_upper()
-		var size_ := maxi(roundi((19.0 if near else 25.0) * z), 7)
-		while size_ > 6 and RCUi.font(700, 88).get_string_size(named, HORIZONTAL_ALIGNMENT_LEFT, -1, size_).x > (wide - 20.0) * z:
+		var named: String = RCGrid.NAMES[type]
+		var size_ := maxi(roundi((22.0 if near else 28.0) * z), 7)
+		while size_ > 6 and RCUi.font(600).get_string_size(named, HORIZONTAL_ALIGNMENT_LEFT, -1, size_).x > (wide - 18.0) * z:
 			size_ -= 1
-		on.draw_string(RCUi.font(700, 88), _spot(11, 27) * z, named, HORIZONTAL_ALIGNMENT_LEFT, -1, size_, Color.WHITE if known or open else Color(0.62, 0.69, 0.74))
+		on.draw_string(RCUi.font(600), _spot(12, 29) * z, named, HORIZONTAL_ALIGNMENT_LEFT, -1, size_, Color.WHITE if known or open else Color(0.62, 0.69, 0.74))
 	# The light along it, and its edge.
 	var shine := 0.35 if one.state == RCStash.SHUT else 0.8
-	on.draw_line(_spot(3, BOX - 2.0) * z, _spot(wide - 3, BOX - 2.0) * z, Color(paint, 0.35 * shine), 10.0 * z, true)
-	on.draw_line(_spot(3, BOX - 2.0) * z, _spot(wide - 3, BOX - 2.0) * z, Color(paint, shine), 4.0 * z, true)
-	var edge := _bay(0, wide, 0, BOX, z)
-	edge.append(edge[0])
-	on.draw_polyline(edge, Color(RCUi.AMBER, 0.75) if open else Color(0, 0, 0, 0.8), 2.5 * z, true)
+	on.draw_colored_polygon(_bay(0, wide, BOX - 5.0, BOX, z), Color(paint, shine))
+	if open:
+		var edge := _bay(0, wide, 0, BOX, z)
+		edge.append(edge[0])
+		on.draw_polyline(edge, Color(RCUi.AMBER, 0.75), 2.5 * z, true)
 	if one.flash > 0.0:
 		var out: float = 7.0 + (1.0 - one.flash) * 34.0
 		var ring := _bay(-out, wide + out, -out, BOX + out, z)
 		ring.append(ring[0])
 		on.draw_polyline(ring, Color(RCUi.CYAN if known else RCUi.AMBER, one.flash), 3.0 * z, true)
 
-## How many tech points they have of each tier, one under another in a housing on the edge of the screen. The two that what's chosen can
-## be paid for with are lit, and the one their robot earns says so.
+## How many tech points they have of each tier, along the top. The two that what's chosen can be paid for with are lit, and the one their robot earns says so.
 func _draw_points() -> void:
-	var cut := 22.0
-	RCUi.metal(_points, PackedVector2Array([Vector2(-4, 0), Vector2(PURSE.x - cut, 0), Vector2(PURSE.x, cut), Vector2(PURSE.x, PURSE.y - cut), Vector2(PURSE.x - cut, PURSE.y), Vector2(-4, PURSE.y)]), RCUi.FRAME.lightened(0.11), RCUi.FRAME.darkened(0.25))
-	_points.draw_string(RCUi.spaced(700), Vector2(14, 27), "TECH POINTS", HORIZONTAL_ALIGNMENT_LEFT, PURSE.x - 24.0, 13, RCInventory.QUIET)
-	var tall := 60.0
-	var wide := PURSE.x - 10.0
+	var cut := 17.0
+	var long := (SLOT - 11.0) * RCTiers.COUNT + 11.0
+	_points.draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(long - cut, 0), Vector2(long, PURSE.y), Vector2(0, PURSE.y)]), Color("0a0f13"))
 	for tier in range(1, RCTiers.COUNT + 1):
-		var top := 40.0 + (tall + 4.0) * (tier - 1)
-		var middle := top + tall / 2.0
+		var x := (SLOT - 11.0) * (tier - 1)
 		var color := RCTiers.colour(tier)
 		var many := RCStash.points(tier)
 		var chosen := RCTiers.tier_of(_chosen) - tier in [0, 1]
-		var bay := PackedVector2Array([Vector2(0, top), Vector2(wide, top), Vector2(wide, top + tall), Vector2(0, top + tall)])
-		_points.draw_polygon(bay, RCTopBar._shade(RCUi.RECESS.darkened(0.35), RCUi.RECESS.lerp(color, 0.32 if chosen else 0.10)))
-		RCUi.lamp(_points, Vector2(1.5, top + 3), Vector2(1.5, top + tall - 3), Color(color, 1.0 if chosen else 0.45))
-		RCCoin.draw(_points, RCCoin.TECH, Vector2(36, middle), 20.5, 1.0 if many else 0.3, tier) # its tier's number is on it
+		var band := func(top: float, bottom: float) -> PackedVector2Array:
+			var a := cut * top / PURSE.y
+			var b := cut * bottom / PURSE.y
+			var first := float(tier > 1)
+			return PackedVector2Array([Vector2(x + a * first, top), Vector2(x + SLOT - cut + a, top), Vector2(x + SLOT - cut + b, bottom), Vector2(x + b * first, bottom)])
+		_points.draw_polygon(band.call(0.0, PURSE.y), RCUi.shade(Color("12161a"), Color("171c20").lerp(color, 0.30 if chosen else 0.05)))
+		_points.draw_colored_polygon(band.call(PURSE.y - (5.0 if chosen else 3.0), PURSE.y), Color(color, 1.0 if chosen else 0.4))
+		RCCoin.draw(_points, RCCoin.TECH, Vector2(x + 48, 37), 19.0, 1.0 if many else 0.3, tier) # its tier's number is on it
 		var says := RCCoin.spaced(many)
-		var big := 23
-		while big > 11 and RCUi.font(700).get_string_size(says, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x > wide - 74.0:
+		var big := 25
+		while big > 11 and RCUi.font(650).get_string_size(says, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x > 66.0:
 			big -= 1
+		var up := 8.0 if tier == earns else 0.0
+		_points.draw_string(RCUi.font(650), Vector2(x + 79, 37 - up + big * 0.36), says, HORIZONTAL_ALIGNMENT_LEFT, -1, big, Color(1, 1, 1, 1.0 if many else 0.45))
 		if tier == earns:
-			_points.draw_string(RCUi.font(700), Vector2(67, middle + 19), "EARNING", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, RCUi.AMBER)
-		_points.draw_string(RCUi.font(700), Vector2(68, middle - (6.0 if tier == earns else 0.0) + big * 0.36), says, HORIZONTAL_ALIGNMENT_LEFT, -1, big, Color(1, 1, 1, 1.0 if many else 0.45))
-		if chosen:
-			bay.append(bay[0])
-			_points.draw_polyline(bay, color, 2.0, true)
+			_points.draw_string(RCUi.font(550), Vector2(x + 79, 58), "Earning", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, LAMP)
 
 ## The edge of the chosen one lit up, and of what's pointed at a little.
 func _draw_clamps() -> void:
@@ -896,5 +922,4 @@ func _draw_edge(part: int, lit: float) -> void:
 	edge.append(edge[0])
 	for i in edge.size():
 		edge[i] += box.position
-	_clamp_layer.draw_polyline(edge, Color(RCUi.CYAN, 0.30 * lit), 14.0 * z, true)
-	_clamp_layer.draw_polyline(edge, Color(RCUi.CYAN.lightened(0.15), lit), 5.0 * z, true)
+	_clamp_layer.draw_polyline(edge, Color(1, 1, 1, 0.9 * lit), 5.0 * z, true) # amber's for what could be unlocked

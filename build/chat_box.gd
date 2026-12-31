@@ -7,7 +7,8 @@ extends CanvasLayer
 const LEFT := 24.0
 const FOOT := 848.0 # where the lines end, if the screen were 1080 high
 const WIDE := 520.0
-const BOX := 430.0 # clear of the robots along the bottom
+const BOX := 430.0
+const AT_HOME := Vector2(132, 122) # and this much further along and down in the garage, in line with what's said about the robot
 const HIGHER := 68.0 # it's all this much further up in a match, clear of your robot's health
 const SHOWN := 8 # lines at once
 const OPEN := 14 # and with it open
@@ -84,7 +85,9 @@ func _exit_tree() -> void:
 
 func _settle() -> void:
 	_page.scale = Vector2.ONE * _page.get_viewport_rect().size.y / 1080.0
-	_page.position.y = -HIGHER * _page.scale.y if _drive.active else 0.0
+	var home := _garage._open and not _drive.active
+	_page.position = AT_HOME * _page.scale if home else Vector2(0, -HIGHER * _page.scale.y if _drive.active else 0.0)
+	_box.size.x = clampf(_page.get_viewport_rect().size.x / _page.scale.x - AT_HOME.x - LEFT - RCBayWheel.BIG, 250.0, BOX) if home else BOX
 	_lines.size = Vector2(WIDE, 0)
 	_lines.position = Vector2(LEFT, FOOT - _lines.get_combined_minimum_size().y)
 
@@ -100,7 +103,7 @@ func _can_show() -> bool:
 	if _drive.active:
 		return typing or not _camera.held # or one of its menus is open
 	if _garage._open:
-		return _garage._page == "garage" and not _garage._sure.visible and not _garage._accents.is_open()
+		return _garage._page == "garage" and not _garage._sure.visible and not _garage._accents.is_open() and not _garage._all.is_open()
 	return not _garage.is_open() and _builder.active and not _builder._hud.inventory.is_open() and not _builder._hud.accents.is_open()
 
 # Whether there's a match, and whose words to listen for.
@@ -122,6 +125,8 @@ func _process(delta: float) -> void:
 	_look_for_match()
 	_settle()
 	visible = _can_show()
+	for piece: Control in [_lines, _hint]: # the challenges come out over them
+		piece.modulate.a = 1.0 - _garage._day.slid() if _garage._open and not typing else 1.0
 	if typing and (not visible or not _field.has_focus()):
 		close()
 	for line: Control in _lines.get_children():

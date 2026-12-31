@@ -1,13 +1,13 @@
 class_name RCModeCards
 extends Control
-## The modes to pick from: leaning cards side by side, like the tabs along the top of home. The chosen one opens up over the others,
+## The modes to pick from: leaning cards side by side, like the bays in the inventory. The chosen one opens up over the others,
 ## its picture comes to life and it says what it's about. Click one, or go along them with the keys.
 
 signal chosen(mode: int)
 signal played ## The chosen one was clicked twice.
 
 const LEAN := 96.0
-const GAP := 16.0
+const GAP := 10.0
 const OFF := LEAN + 24.0 # how far off the screen's left the first one starts, so its lean's never seen, even when it shakes
 const MARGIN := 48.0 # from there to what's on it
 const OPEN := 2.7 # how much wider the chosen one is
@@ -52,7 +52,7 @@ func _card_at(where: Vector2) -> int:
 	for i in _cards.size():
 		var on := where - _cards[i].position
 		var down := on.y / maxf(size.y, 1.0)
-		if down >= 0.0 and down <= 1.0 and on.x > LEAN * (1.0 - down) and on.x < _cards[i].size.x - LEAN * down:
+		if down >= 0.0 and down <= 1.0 and on.x > LEAN * down and on.x < _cards[i].size.x - LEAN * (1.0 - down):
 			return i
 	return -1
 
@@ -153,7 +153,7 @@ class Card extends Control:
 
 	## Its left edge, this far down.
 	func _left(y: float) -> float:
-		return LEAN * (1.0 - y / size.y)
+		return LEAN * y / size.y
 
 	## Where what's on it starts, this far down: so far in from its left edge, or straight down the screen's margin on the first.
 	func _start(y: float, inset := 28.0) -> float:
@@ -164,54 +164,37 @@ class Card extends Control:
 		return size.x - LEAN - (OFF if _number == 0 else 0.0)
 
 	func _draw() -> void:
-		var edge := RCUi.EDGE.lerp(RCUi.CYAN, warm * 0.8).lerp(RCUi.AMBER if mode.ready else RCUi.HAZARD.darkened(0.2), open)
-		var shape := PackedVector2Array([Vector2(LEAN, 0), Vector2(size.x, 0), Vector2(size.x - LEAN, size.y), Vector2(0, size.y), Vector2(LEAN, 0)])
-		# A metal frame, with the picture set into it.
-		draw_polyline(shape, RCUi.FRAME.lightened(0.10 + 0.06 * open), 15.0, true)
-		var inner := PackedVector2Array([Vector2(LEAN + 6.5, 7.5), Vector2(size.x - 9.5, 7.5), Vector2(size.x - LEAN - 6.5, size.y - 7.5), Vector2(9.5, size.y - 7.5)])
-		draw_polyline(inner + PackedVector2Array([inner[0]]), Color(0, 0, 0, 0.8), 2.5, true)
-		draw_line(inner[3] + Vector2(0, 2.5), inner[2] + Vector2(0, 2.5), Color(1, 1, 1, 0.16), 1.5, true)
-		draw_polyline(shape, edge, 2.0 + open, true)
-		if open > 0.0: # a light along its foot
-			var long := (size.x - LEAN) * open
-			draw_line(Vector2(0, size.y), Vector2(long, size.y), Color(edge, 0.35), 12.0, true)
-			draw_line(Vector2(0, size.y), Vector2(long, size.y), edge.lightened(0.4), 4.0, true)
-		_draw_tag()
+		var amber := RCSideRail.LAMP
+		draw_polyline(PackedVector2Array([Vector2.ZERO, Vector2(size.x - LEAN, 0), size, Vector2(LEAN, size.y), Vector2.ZERO]), Color(1, 1, 1, 0.10 + 0.25 * warm * (1.0 - open)), 1.5, true)
+		if open > 0.0: # a light along the top of the chosen one, as BATTLE has
+			draw_rect(Rect2(0, 0, (size.x - LEAN) * open, 4), amber if mode.ready else RCSideRail.QUIET)
 		# Its name grows and rises to make room for the rest.
-		var named := RCUi.font(700, 88)
-		var full := named.get_string_size(mode.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 64).x
-		var fits := minf((_across() - 56.0) / full, 1.0)
-		var big := minf(lerpf(0.50, 1.0, open), fits)
-		var y := lerpf(size.y - 34.0, size.y - 158.0, open)
+		var named := RCUi.font(750)
+		var says: String = mode.name.capitalize()
+		var full := named.get_string_size(says, HORIZONTAL_ALIGNMENT_LEFT, -1, 76).x
+		var big := minf(lerpf(0.46, 1.0, open), (_across() - 56.0) / full)
+		var y := lerpf(size.y - 34.0, size.y - 146.0, open)
 		var x := _start(y)
 		draw_set_transform(Vector2(x, y), 0.0, Vector2.ONE * big)
-		draw_string(named, Vector2(0, 3), mode.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 64, Color(0, 0, 0, 0.55))
-		draw_string(named, Vector2.ZERO, mode.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 64, Color(0.72, 0.78, 0.82).lerp(Color.WHITE, maxf(open, warm)))
+		draw_string_outline(named, Vector2(0, 3), says, HORIZONTAL_ALIGNMENT_LEFT, -1, 76, 10, Color(0, 0, 0, 0.2))
+		draw_string(named, Vector2.ZERO, says, HORIZONTAL_ALIGNMENT_LEFT, -1, 76, Color("c3cbd0").lerp(Color.WHITE, maxf(open, warm)))
 		draw_set_transform(Vector2.ZERO)
+		if not mode.ready:
+			var above := y - 76.0 * big * 0.74 - 14.0
+			draw_string(RCUi.font(650), Vector2(_start(above), above), mode.tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, amber)
 		if _said > 0.0:
 			_draw_about(y)
 
-	func _draw_tag() -> void:
-		var says: String = mode.tag
-		var wide := RCUi.font(700).get_string_size(says, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 30.0
-		var tall := 28.0
-		var y := 24.0
-		var x := _start(y, 24.0)
-		var slip := LEAN * tall / size.y
-		var back := RCUi.CYAN if mode.ready else RCUi.HAZARD
-		draw_colored_polygon(PackedVector2Array([Vector2(x + slip, y), Vector2(x + wide + slip, y), Vector2(x + wide, y + tall), Vector2(x, y + tall)]), back.lerp(RCUi.FRAME, 0.35 * (1.0 - maxf(open, warm))))
-		draw_string(RCUi.font(700), Vector2(x + 16, y + 19.5), says, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, RCUi.INK)
-
 	func _draw_about(y: float) -> void:
-		var ink := Color(1, 1, 1, _said)
 		var x := _start(y + 40.0) + (1.0 - _said) * 30.0
 		draw_multiline_string(RCUi.font(500), Vector2(x, y + 36.0), mode.about, HORIZONTAL_ALIGNMENT_LEFT, minf(_across() - 80.0, 640.0), 19, 2, Color(0.84, 0.88, 0.91, _said))
-		x = _start(size.y - 40.0) + (1.0 - _said) * 50.0
-		for fact: String in mode.facts:
-			var wide := RCUi.font(700).get_string_size(fact, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 26.0
+		y = size.y - 34.0
+		x = _start(y) + (1.0 - _said) * 50.0
+		for i: int in mode.facts.size():
+			var wide := RCUi.font(700).get_string_size(mode.facts[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 			if x + wide > size.x - LEAN:
 				break
-			var chip := Rect2(x, size.y - 62.0, wide, 32)
-			RCUi.metal(self, PackedVector2Array([chip.position + Vector2(4, 0), Vector2(chip.end.x + 4, chip.position.y), chip.end - Vector2(4, 0), Vector2(x - 4, chip.end.y)]), RCUi.FRAME.lightened(0.16), RCUi.FRAME.darkened(0.1), 0.0, _said)
-			draw_string(RCUi.font(700), chip.position + Vector2(13, 21.5), fact, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ink)
-			x += wide + 8.0
+			if i > 0: # a stroke between two, leaning as everything does
+				draw_line(Vector2(x - 20, y - 17), Vector2(x - 16, y + 3), Color(RCSideRail.LAMP, 0.8 * _said), 2.0, true)
+			draw_string(RCUi.font(700), Vector2(x, y), mode.facts[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 1, 1, _said))
+			x += wide + 36.0
