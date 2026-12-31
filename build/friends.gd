@@ -74,7 +74,7 @@ func _hang_up() -> void:
 
 func _listen() -> void:
 	_http = HTTPRequest.new()
-	_http.use_threads = true
+	_http.use_threads = false # on a thread, closing the game would wait for the service to answer, which can be 25 seconds
 	_http.timeout = PATIENCE
 	_http.max_redirects = 0
 	_http.body_size_limit = 1 << 20

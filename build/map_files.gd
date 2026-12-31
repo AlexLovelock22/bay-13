@@ -1,15 +1,73 @@
 class_name RCMapFiles
 extends RefCounted
-## The breaker's yard's models, shaders, pictures and sounds, to be loaded ahead on other threads (build/curtain.gd). It's only to save time: anything
+## The breaker's yard's models, shaders, pictures and sounds, and some of the bay's, to be loaded ahead on other threads (build/curtain.gd). It's only to save time: anything
 ## that's missing from here gets loaded when it's needed, and holds everything up while it is.
 
 ## What to call them on the screen, by how their paths begin: the first that fits.
 const NAMES := {
-	"res://bay13": "The bay", "res://audio": "Sounds", "res://build": "Paint", "res://maps/bridge": "Bridges",
+	"res://bay13": "The bay", "res://hangar": "The bay", "res://parts": "Robot parts", "res://audio": "Sounds", "res://build": "Paint", "res://maps/bridge": "Bridges",
 	"res://maps/plants": "Plants", "res://maps/grass": "Grass", "res://maps/props": "Containers and drums",
 	"res://maps/river": "The river", "res://maps/textures": "The ground", "res://maps/wreck": "The wreck",
 	"res://maps/yard": "The yard", "res://maps": "The canyon", "res://rocks": "Rocks",
 }
+
+## What the bay needs that isn't named in its scene, or by the scripts on it: loaded with it as the game opens (start.gd). To see if there's
+## anything else, run the game with --verbose and look for "Loading resource" once it's on to the garage and your robots.
+const BAY: PackedStringArray = [
+	"res://audio/build_deny.wav",
+	"res://audio/build_pick.wav",
+	"res://audio/build_place_1.wav",
+	"res://audio/build_place_2.wav",
+	"res://audio/build_place_3.wav",
+	"res://audio/build_remove_1.wav",
+	"res://audio/build_remove_2.wav",
+	"res://audio/build_turn.wav",
+	"res://audio/hover_idle.wav",
+	"res://audio/hover_momentum.wav",
+	"res://audio/hover_power.wav",
+	"res://audio/menu_open.wav",
+	"res://audio/thruster.wav",
+	"res://audio/wheel_roll.wav",
+	"res://audio/wheel_skid.wav",
+	"res://hangar/ship.res",
+	"res://maps/textures/ground_noise.png",
+	"res://maps/wreck/adrift.gdshader",
+	"res://maps/wreck/fins_color.png",
+	"res://maps/wreck/fins_normal.png",
+	"res://maps/wreck/fins_orm.png",
+	"res://maps/wreck/inside_color.png",
+	"res://maps/wreck/inside_normal.png",
+	"res://maps/wreck/inside_orm.png",
+	"res://maps/wreck/mount_color.png",
+	"res://maps/wreck/mount_normal.png",
+	"res://maps/wreck/mount_orm.png",
+	"res://maps/wreck/name.png",
+	"res://maps/wreck/peel_color.png",
+	"res://maps/wreck/peel_normal.png",
+	"res://maps/wreck/peel_orm.png",
+	"res://maps/wreck/torn_color.png",
+	"res://maps/wreck/torn_normal.png",
+	"res://maps/wreck/torn_orm.png",
+	"res://maps/wreck/wear.png",
+	"res://maps/wreck/wreck.glb",
+	"res://parts/machines.glb",
+	"res://parts/slim.glb",
+	"res://rocks/asteroid_0.res",
+	"res://rocks/asteroid_1.res",
+	"res://rocks/asteroid_2.res",
+	"res://rocks/asteroid_3.res",
+	"res://rocks/asteroid_far_0.res",
+	"res://rocks/asteroid_far_1.res",
+	"res://rocks/asteroid_far_2.res",
+	"res://rocks/asteroid_far_3.res",
+	"res://rocks/asteroid_far_4.res",
+	"res://rocks/asteroid_mid_0.res",
+	"res://rocks/asteroid_mid_1.res",
+	"res://rocks/asteroid_mid_2.res",
+	"res://rocks/asteroid_mid_3.res",
+	"res://rocks/asteroid_mid_4.res",
+	"res://rocks/pebble.res",
+]
 
 const LIST: PackedStringArray = [
 	"res://audio/field_hit_1.wav",

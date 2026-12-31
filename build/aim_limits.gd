@@ -15,12 +15,24 @@ const LIFT_RATE := 3.0 # how fast a gun lifts over something as it turns, next t
 static var _undersides := {} # weapon (RCTiers.shape) -> [front, tail]: the lowest the gun comes, by distance from its hinge and from its middle
 static var _parts := {} # a part next to a weapon -> what it stops: [bin, lowest, highest] in a row
 
-## Measures every gun while the game loads, so the first drive doesn't wait for it.
+## Measures every gun while the game loads, so the first drive doesn't wait for it. They're shared out between the processor's cores.
 static func warm_up() -> void:
+	RCModels._load_meshes()
+	var shapes := []
 	for type: int in RCModels.WEAPONS:
 		for tier in range(1, RCTiers.COUNT + 1):
-			if RCTiers.exists(RCTiers.kind(type, tier)):
-				_underside(RCTiers.shape(RCTiers.kind(type, tier)))
+			var shape := RCTiers.shape(RCTiers.kind(type, tier)) if RCTiers.exists(RCTiers.kind(type, tier)) else -1
+			if shape >= 0 and not shapes.has(shape) and not _undersides.has(shape):
+				shapes.append(shape)
+	# The models are read first: reading one waits for the thread that draws, and if everything on the pool did that, there'd be nobody left to
+	# do what that thread's waiting for, and it'd all stop for good.
+	var corners := shapes.map(_corners)
+	var found := []
+	found.resize(shapes.size())
+	var work := WorkerThreadPool.add_group_task(func(i: int) -> void: found[i] = _measure(corners[i]), shapes.size(), -1, true)
+	WorkerThreadPool.wait_for_group_task_completion(work)
+	for i in shapes.size():
+		_undersides[shapes[i]] = found[i]
 
 ## Lowest and highest tilt for each way round, in radians. Counted from the weapon's front.
 static func of(design: RCDesign, weapon: RCGrid.Block) -> PackedVector2Array:
@@ -111,14 +123,20 @@ static func _stopped_by(weapon: RCGrid.Block, offset: Vector3i, part: RCGrid.Blo
 
 # The gun held level, seen from its hinge: the lowest angle it fills, in front and behind.
 static func _underside(shape: int) -> Array:
-	if _undersides.has(shape):
-		return _undersides[shape]
-	RCModels._load_meshes()
+	if not _undersides.has(shape):
+		RCModels._load_meshes()
+		_undersides[shape] = _measure(_corners(shape))
+	return _undersides[shape]
+
+static func _corners(shape: int) -> PackedVector3Array:
+	return RCModels.full[RCTiers.pieces(shape)[1]].get_faces()
+
+# Only goes by what it's given, as several are done at once.
+static func _measure(corners: PackedVector3Array) -> Array:
 	var rough: Array[PackedFloat32Array] = [PackedFloat32Array(), PackedFloat32Array()]
 	for side in rough:
 		side.resize(ALONG * ACROSS)
 		side.fill(INF)
-	var corners: PackedVector3Array = RCModels.full[RCTiers.pieces(shape)[1]].get_faces()
 	for i in range(0, corners.size(), 3):
 		var a := corners[i]
 		var ab := corners[i + 1] - a
@@ -143,5 +161,4 @@ static func _underside(shape: int) -> Array:
 					for c in range(maxi(column - 1, 0), mini(column + 2, ACROSS)):
 						least = minf(least, rough[side][r * ACROSS + c])
 				smooth[side][row * ACROSS + column] = least
-	_undersides[shape] = smooth
 	return smooth

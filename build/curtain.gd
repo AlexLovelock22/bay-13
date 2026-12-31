@@ -6,6 +6,8 @@ extends CanvasLayer
 ##
 ## Files load on other threads, so it keeps moving. What can't be done there stops everything for a moment, so before that the
 ## drifting eases to a stop by itself, and there's nothing moving to be seen to stop.
+##
+## This is up before the rest of the game's been read, so it can only name scripts that need little themselves: never RCUi.
 
 const COMING := 1.25 # seconds to get to where it waits
 const GOING := 1.05
@@ -40,6 +42,7 @@ var _says := ""
 var _under := ""
 var _files := PackedStringArray()
 var _asked := false
+var _sent := 0 # how many of them have been asked for
 var _kept := [] # what's been loaded, until it's in use
 var _work: Dictionary # what can only be done with everything stopped, a piece at a time, by what to call it
 var _doing := "" # what it says it's doing, roughly
@@ -157,6 +160,9 @@ func _load() -> void:
 
 func _ask() -> void:
 	_asked = true
+	if _opening: # the rest follow, in _loaded
+		return
+	_sent = _files.size()
 	for file in _files:
 		ResourceLoader.load_threaded_request(file, "", true)
 
@@ -185,7 +191,12 @@ func _loaded() -> float:
 	var share := 0.0
 	var part := []
 	var waiting := ""
-	for file in _files:
+	# The game opens with these one at a time, on one thread. All at once is half a second quicker, but the graphics driver crashed one time in five:
+	# they bring hundreds of pictures with them, and this is being drawn meanwhile, on a thread of its own.
+	while _opening and _sent < _files.size() and (_sent == 0 or ResourceLoader.load_threaded_get_status(_files[_sent - 1]) != ResourceLoader.THREAD_LOAD_IN_PROGRESS):
+		ResourceLoader.load_threaded_request(_files[_sent])
+		_sent += 1
+	for file in _files.slice(0, _sent):
 		var how := ResourceLoader.load_threaded_get_status(file, part)
 		share += part[0] if how == ResourceLoader.THREAD_LOAD_IN_PROGRESS else 1.0 # if it couldn't be, whatever needs it says so
 		if how == ResourceLoader.THREAD_LOAD_IN_PROGRESS and not waiting:
@@ -224,8 +235,8 @@ func _draw_title() -> void:
 	var at := Vector2(110.0 - 46.0 * pow(1.0 - seen, 2.0) + 90.0 * leaving * leaving, 0)
 	_title.modulate.a = seen * (1.0 - leaving)
 	_title.draw_set_transform(Vector2(at.x * tall, view.y - 128.0 * tall), 0.0, Vector2.ONE * tall)
-	var big := RCUi.font(600, 100)
-	var small := RCUi.font(400, 100)
+	var big := RCLettering.font(600, 100)
+	var small := RCLettering.font(400, 100)
 	_title.draw_string(big, Vector2(-5, -34), _says, HORIZONTAL_ALIGNMENT_LEFT, -1, 92, PALE)
 	if _under:
 		_title.draw_string(small, Vector2(0, -136), _under, HORIZONTAL_ALIGNMENT_LEFT, -1, 27, _style.sheets[4])
