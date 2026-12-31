@@ -5,8 +5,8 @@ class_name RCElectroplate
 
 const LEFT := 24
 ## Tier -> how much of its health (RCTiers.BOOK) is its shield. The rest is the plate itself, once that's down, which is as strong as a block. An SMG of its own tier takes
-## between 5 and 7 shots to get through one.
-const SHIELDS := { 1: 1522.0, 2: 4323.0, 3: 9698.0, 4: 17311.0, 5: 24420.0 }
+## between 7 and 9 shots to get through one.
+const SHIELDS := { 1: 817.0, 2: 1522.0, 3: 2645.0, 4: 4323.0, 5: 6663.0 }
 const CHARGE := 20.0 # seconds a shield takes to charge from nothing
 const PAUSE := 3.0 # and it only starts this long after it was last hit
 const THICK := 0.25 # cells

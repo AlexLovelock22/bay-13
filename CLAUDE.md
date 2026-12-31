@@ -31,15 +31,15 @@ Just finished, and the newest things to break:
 
 - **Tiers** (`build/tiers.gd`). A part and its tier are one number, its kind: the part, and 100 more for each tier after the first. `STARTS`,
   `ENDS` and `NEXT` say which tiers a part has. `OWN` gives one tier of a part its own model or numbers.
-- **Robo ranking**, in the same file. A part's is its CPU times what one block of its tier is (`RANKS`, in tenths). `MARKS` says what each tier takes: 3000, 22,000, 160,000 and
-  1,200,000. Keep it so that a robot of only one tier's parts can get into the next tier, but never past it. The pilot seat's health goes by the robot's tier.
+- **Robo ranking**, in the same file. A part's is its CPU times what one block of its tier is (`RANKS`, in tenths). `MARKS` says what each tier takes: 950, 2500, 6800 and
+  18,000. Keep it so that a robot of only one tier's parts can get into the next tier, but never past it. The pilot seat's health goes by the robot's tier.
 - **Light chassis** (`LIKE` in `build/tiers.gd`): white blocks, free and endless, that are parts of their own (20 to 23) in the shape of the four blocks. A block's `type` is that shape, so ask
   `RCTiers.is_light(kind)` to tell them apart, and use `RCTiers.body(kind)`, not `part_of`, where the shape matters. Tier 1 blocks are grey and printed. The starter robot's all light.
 - **Tech points come in tiers** (`build/stash.gd`, `net/pay.gd`): a match pays the tier of the robot you played as, and a blueprint is paid for with
   its own tier's and the one below's, which go first (`RCStash.split`). Each tier pays twice as many (`TECH_GROWS`), and `TECH_STEPS` is what they cost. The tree's layout is `BRANCHES` in `build/blueprints.gd`.
 - **The tier line** along the bottom while building (`build/rank_bar.gd`), **damage numbers** (`build/damage_numbers.gd`) and the **loading curtain**
   (`build/curtain.gd`).
-- **Levels** (`build/levels.gd`): 100 of them, and each lets a player's robots have more CPU: 600 at level 1, and `RCGrid.MAX_CPU`, 1511, at 100. All that's kept is how many steps they've climbed (`climbed` in `build/stash.gd`,
+- **Levels** (`build/levels.gd`): 100 of them, and each lets a player's robots have more CPU: 422 at level 1, and `RCGrid.MAX_CPU`, 1511, at 100. All that's kept is how many steps they've climbed (`climbed` in `build/stash.gd`,
   `accounts/Store.cs` and `012_levels.sql`): one for each match seen through, and two for a win up to level 20. The match server goes by it too (`cpu` in `net/teller.gd`). Bots, and designs being read, only go by `MAX_CPU`.
   Yours, and the CPU the robot that's out has used, are on the garage's rail and in its top right corner (`build/side_rail.gd`), and `build/level_up.gd` is the LEVEL UP that lands as a match ends, or back in the bay if there wasn't time. "+ 20 of everything" in the Forge gives level 100 for testing, and "Level up" gives one.
 - **Matches by tier**: `net/server.gd` has the queues and says who goes where, and each `net/match.gd` is one match, in a world of its own. Bots are
@@ -105,7 +105,7 @@ Just finished, and the newest things to break:
   going than back on themselves (`_drift`). Waiting for each other, and falling back sooner, were tried: they're outnumbered as often. How tidy that looks is what `watch_bots.gd` calls clean. To weigh one gun against another, use its `--against` and `--set`.
   Healers stand behind whoever they're with and out of the way of wherever anyone's heading (`_tend`); on a bridge, with no room, they go on ahead of them.
   `watch_bots.gd` has no network in it: whatever players are told about bots (`_pass_on` in `net/match.gd`) has to be checked by joining a server.
-- **Balance** is Robocraft's from April 2015, on the `balancing` branch: `BALANCING.md` says what's from it and what's ours. `BOOK` in `build/tiers.gd` has every part's
+- **Balance** is that of Robocraft's first five tiers in April 2015, on the `balancing` branch: `BALANCING.md` says what's from it and what's ours. `BOOK` in `build/tiers.gd` has every part's
   CPU, health and weight by tier, `HARDER` and `RATE` what guns do, and `RCTuning` what the first tier of each does. `tools/balance.gd` works out how every gun does,
   and puts it in `balance.html`: run it after changing any of this. The bots' seats are open, so don't go by how long they last.
 

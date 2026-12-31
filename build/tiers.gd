@@ -7,50 +7,50 @@ class_name RCTiers
 const COUNT := 5
 const STEP := 100
 const P := RCGrid.Part
-## What every part is like, from Robocraft as it was in April 2015 (BALANCING.md): part -> tier -> its CPU, its health and its kg. It had ten tiers, and
-## ours are its 2nd, 4th, 6th, 8th and 10th. Rods, and tier 3 legs, weren't in it: rods go by what blocks have, and those legs carry on the way the others go.
+## What every part is like, from Robocraft as it was in April 2015 (BALANCING.md): part -> tier -> its CPU, its health and its kg. It had ten tiers, and ours are its
+## first five. Some parts only started later on in it, and rods weren't in it: those have what they'd have come to, next to the parts that were (BALANCING.md says how).
 ## A plate's health is its shield and what's under it (RCElectroplate.SHIELDS).
 const BOOK := {
 	P.LIGHT: { 1: [1, 55, 5.0] }, P.LIGHT_WEDGE: { 1: [1, 55, 2.5] }, P.LIGHT_CORNER: { 1: [1, 55, 1.65] }, P.LIGHT_INNER: { 1: [1, 55, 3.35] },
-	P.CUBE: { 1: [1, 149, 7.0], 2: [1, 318, 9.0], 3: [1, 570, 11.0], 4: [1, 849, 13.0], 5: [1, 1026, 15.0] },
-	P.WEDGE: { 1: [1, 149, 3.5], 2: [1, 318, 4.5], 3: [1, 570, 5.5], 4: [1, 849, 6.5], 5: [1, 1026, 7.5] },
-	P.CORNER: { 1: [1, 149, 2.3], 2: [1, 318, 3.0], 3: [1, 570, 3.6], 4: [1, 849, 4.3], 5: [1, 1026, 4.95] },
-	P.INNER_CORNER: { 1: [1, 149, 4.7], 2: [1, 318, 6.0], 3: [1, 570, 7.4], 4: [1, 849, 8.7], 5: [1, 1026, 10.05] },
-	P.ROD_2: { 1: [2, 255, 1.5], 2: [2, 545, 2.0], 3: [2, 977, 2.0], 4: [2, 1455, 2.5], 5: [2, 1759, 3.0] },
-	P.ROD_3: { 2: [3, 817, 3.0], 3: [3, 1465, 3.0], 4: [3, 2182, 4.0], 5: [3, 2637, 4.5] },
-	P.ROD_4: { 4: [4, 2912, 5.0], 5: [4, 3519, 6.0] },
-	P.ROD_ELBOW: { 3: [3, 1465, 3.0], 4: [3, 2182, 4.0], 5: [3, 2637, 4.5] },
-	P.WHEEL: { 1: [21, 225, 14.0], 2: [23, 705, 14.0], 3: [25, 1858, 14.0], 4: [27, 4060, 14.0], 5: [29, 7211, 14.0] },
-	P.HOVER: { 1: [21, 321, 5.0], 2: [23, 1003, 7.5], 3: [25, 2645, 10.0], 4: [27, 5779, 12.5], 5: [29, 10264, 15.0] },
-	P.LEG: { 3: [38, 5700, 10.0], 4: [42, 12447, 12.5], 5: [46, 22108, 15.0] },
-	P.MINI_THRUSTER: { 1: [11, 164, 5.0], 2: [13, 514, 7.5], 3: [15, 1356, 10.0], 4: [17, 2964, 12.5] },
-	P.THRUSTER: { 5: [19, 5264, 15.0] },
-	P.LASER: { 1: [12, 575, 5.0], 2: [16, 1801, 7.5], 3: [20, 4747, 10.0], 4: [24, 10373, 12.5], 5: [28, 18423, 15.0] },
-	P.PLASMA: { 1: [16, 575, 5.0], 2: [20, 1801, 7.5], 3: [24, 4747, 10.0], 4: [28, 10373, 12.5], 5: [32, 18423, 15.0] },
-	P.RAIL: { 2: [20, 1801, 7.5], 3: [24, 4747, 10.0], 4: [28, 10373, 12.5], 5: [32, 18423, 15.0] },
-	P.NANO: { 3: [20, 4747, 10.0], 4: [24, 10373, 12.5], 5: [28, 18423, 15.0] },
-	P.TESLA: { 4: [20, 4060, 12.5], 5: [24, 7211, 15.0] },
-	P.PLATE: { 1: [24, 1671, 9.0], 2: [32, 4641, 14.0], 3: [40, 10268, 30.0], 4: [48, 18160, 42.0], 5: [56, 25446, 83.0] },
+	P.CUBE: { 1: [1, 96, 6.0], 2: [1, 149, 7.0], 3: [1, 222, 8.0], 4: [1, 318, 9.0], 5: [1, 435, 10.0] },
+	P.WEDGE: { 1: [1, 96, 3.0], 2: [1, 149, 3.5], 3: [1, 222, 4.0], 4: [1, 318, 4.5], 5: [1, 435, 5.0] },
+	P.CORNER: { 1: [1, 96, 1.98], 2: [1, 149, 2.31], 3: [1, 222, 2.64], 4: [1, 318, 2.97], 5: [1, 435, 3.3] },
+	P.INNER_CORNER: { 1: [1, 96, 4.02], 2: [1, 149, 4.69], 3: [1, 222, 5.36], 4: [1, 318, 6.03], 5: [1, 435, 6.7] },
+	P.ROD_2: { 1: [2, 165, 1.5], 2: [2, 255, 2.0], 3: [2, 381, 2.0], 4: [2, 545, 2.0], 5: [2, 746, 2.5] },
+	P.ROD_3: { 2: [3, 383, 2.5], 3: [3, 571, 2.5], 4: [3, 818, 3.0], 5: [3, 1119, 3.5] },
+	P.ROD_4: { 4: [4, 1090, 4.0], 5: [4, 1491, 4.0] },
+	P.ROD_ELBOW: { 3: [3, 571, 2.5], 4: [3, 818, 3.0], 5: [3, 1119, 3.5] },
+	P.WHEEL: { 1: [20, 120, 12.0], 2: [21, 225, 12.0], 3: [22, 407, 12.0], 4: [23, 705, 12.0], 5: [24, 1170, 12.0] },
+	P.HOVER: { 1: [20, 171, 5.0], 2: [21, 321, 5.0], 3: [22, 579, 7.5], 4: [23, 1003, 7.5], 5: [24, 1666, 10.0] },
+	P.LEG: { 3: [32, 1248, 7.5], 4: [34, 2162, 7.5], 5: [36, 3587, 10.0] },
+	P.MINI_THRUSTER: { 1: [10, 88, 5.0], 2: [11, 164, 5.0], 3: [12, 297, 7.5], 4: [13, 514, 7.5] },
+	P.THRUSTER: { 5: [14, 854, 10.0] },
+	P.LASER: { 1: [10, 306, 5.0], 2: [12, 575, 5.0], 3: [14, 1039, 7.5], 4: [16, 1801, 7.5], 5: [18, 2990, 10.0] },
+	P.PLASMA: { 1: [14, 306, 5.0], 2: [16, 575, 5.0], 3: [18, 1039, 7.5], 4: [20, 1801, 7.5], 5: [22, 2990, 10.0] },
+	P.RAIL: { 2: [16, 575, 5.0], 3: [18, 1039, 7.5], 4: [20, 1801, 7.5], 5: [22, 2990, 10.0] },
+	P.NANO: { 3: [14, 1039, 7.5], 4: [16, 1801, 7.5], 5: [18, 2990, 10.0] },
+	P.TESLA: { 4: [12, 705, 7.5], 5: [14, 1170, 10.0] },
+	P.PLATE: { 1: [20, 913, 8.0], 2: [24, 1671, 9.0], 3: [28, 2867, 11.0], 4: [32, 4641, 14.0], 5: [36, 7098, 22.0] },
 }
 enum { ITS_CPU, ITS_HEALTH, ITS_KG }
 ## Blocks that are a part of their own, but the same shape as another. What's on a robot goes by that shape (RCGrid.Block.type), and what players have by the part.
 const LIKE := { P.LIGHT: P.CUBE, P.LIGHT_WEDGE: P.WEDGE, P.LIGHT_CORNER: P.CORNER, P.LIGHT_INNER: P.INNER_CORNER }
 ## The pilot seat's our own: it takes about three shots from an SMG of its robot's tier, as it can't be covered up as well as theirs could.
 const SEAT := 2.8
-const SEAT_KG := 28.0
+const SEAT_KG := 24.0
 ## How much harder each tier of gun hits than the first there is of it. What the first does is in RCTuning, all of it as it was then. It's for each
 ## shot, but for healers, which go by what they heal in a second. What they do to enemies is HARMS.
 const HARDER := {
-	P.LASER: { 1: 1.0, 2: 3.218, 3: 7.726, 4: 14.389, 5: 20.902 }, # 234, 753, 1808, 3367 and 4891
-	P.PLASMA: { 1: 1.0, 2: 2.845, 3: 6.830, 4: 12.721, 5: 20.328 }, # 847, 2410, 5785, 10775 and 17218
-	P.RAIL: { 2: 1.0, 3: 2.400, 4: 4.470, 5: 6.493 }, # 4258, 10218, 19033 and 27647
-	P.NANO: { 3: 1.0, 4: 1.863, 5: 3.383 }, # 1226, 2284 and 4147
-	P.TESLA: { 4: 1.0, 5: 1.640 }, # 28910 and 47400
+	P.LASER: { 1: 1.0, 2: 2.071, 3: 3.876, 4: 6.664, 5: 10.673 }, # 113, 234, 438, 753 and 1206
+	P.PLASMA: { 1: 1.0, 2: 2.076, 3: 3.434, 4: 5.907, 5: 9.458 }, # 408, 847, 1401, 2410 and 3859
+	P.RAIL: { 2: 1.0, 3: 1.871, 4: 3.218, 5: 5.152 }, # 1323, 2476, 4258 and 6816
+	P.NANO: { 3: 1.0, 4: 1.720, 5: 2.754 }, # 297, 511 and 818
+	P.TESLA: { 4: 1.0, 5: 1.602 }, # 6465 and 10355
 }
-const HARMS := { 3: 1.0, 4: 1.862, 5: 2.705 } # 1808, 3367 and 4891, as an SMG's shot
+const HARMS := { 3: 1.0, 4: 1.719, 5: 2.753 } # 438, 753 and 1206, as an SMG's shot
 ## What's round where a plasma shell strikes takes as much of a block's health in every tier. The one it strikes takes all of HARDER, and what's left goes on.
-const SPLASH := { 1: 1.0, 2: 2.134, 3: 3.826, 4: 5.698, 5: 6.886 }
-const PUSHES := { 1: 1.0, 2: 1.941, 3: 2.882, 4: 3.824, 5: 1.715 } # how hard thrusters push, next to tier 1's. Tier 5's big one starts from more (RCModels.THRUSTERS)
+const SPLASH := { 1: 1.0, 2: 1.552, 3: 2.313, 4: 3.313, 5: 4.531 }
+const PUSHES := { 1: 1.0, 2: 1.889, 3: 2.778, 4: 3.667, 5: 1.640 } # how hard thrusters push, next to tier 1's. Tier 5's big one starts from more (RCModels.THRUSTERS)
 ## How many shots a second six SMGs of each tier fire between them. Theirs all fired 9.3, but ours start quick and light and get slower and heavier.
 ## RCTuning.laser_refire is for a tier 5 one, the slowest.
 const RATE: Array[float] = [10.0, 9.4, 8.8, 8.3, 7.8]
@@ -216,12 +216,12 @@ static func colour(tier: int) -> Color:
 
 ## Each part adds to its robot's robo ranking, and how much that comes to says which tier the robot is. As in Robocraft, it's a part's CPU times
 ## what one block of its tier is: these, in tenths. Light chassis is worth next to nothing.
-const RANKS: Array[int] = [27, 197, 1435, 10460, 76256]
+const RANKS: Array[int] = [10, 27, 73, 197, 530]
 const LIGHT_RANK := 5
-const RANK_STEP := 7 # about how many times as much each is as the last
-## The ranking a robot needs to be tier 2, 3 and so on. A robot of only one tier's parts gets into the next tier once it's using about 1100 CPU, or sooner with some better
+const RANK_STEP := 3 # about how many times as much each is as the last
+## The ranking a robot needs to be tier 2, 3 and so on. A robot of only one tier's parts gets into the next tier once it's using about 950 CPU, or sooner with some better
 ## parts on it, but never past that.
-const MARKS: Array[int] = [3000, 22000, 160000, 1200000]
+const MARKS: Array[int] = [950, 2500, 6800, 18000]
 
 ## In tenths, like everything about ranking but MARKS.
 static func rank(of_kind: int) -> int:

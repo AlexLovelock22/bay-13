@@ -15,7 +15,7 @@ const ABOUT := {
 	Part.LIGHT_WEDGE: "A light sloped block. Nothing fixes to the slope.",
 	Part.LIGHT_CORNER: "A light corner piece that finishes where two slopes meet.",
 	Part.LIGHT_INNER: "A light cube with one corner cut off, for inside corners.",
-	Part.CUBE: "An armoured block, nearly three times as tough as light chassis even in tier 1. Everything else fixes to its faces.",
+	Part.CUBE: "An armoured block, nearly twice as tough as light chassis even in tier 1. Everything else fixes to its faces.",
 	Part.WEDGE: "A sloped block. Nothing fixes to the slope.",
 	Part.CORNER: "A corner piece that finishes where two slopes meet.",
 	Part.INNER_CORNER: "A cube with one corner cut off, for inside corners.",

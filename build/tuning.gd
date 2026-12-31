@@ -3,7 +3,7 @@ extends Resource
 ## How robots and their weapons behave: every number to tune. They're on the Drive node, under Tune.
 ## The same for everyone in a match.
 
-const LASER := 234.0 # what laser_damage starts as. The pilot seat's health goes by it (RCTiers.SEAT)
+const LASER := 113.0 # what laser_damage starts as. The pilot seat's health goes by it (RCTiers.SEAT)
 
 @export_group("Wheels")
 @export var wheel_accel := 12.0 ## m/s² at full throttle.
@@ -56,7 +56,7 @@ const LASER := 234.0 # what laser_damage starts as. The pilot seat's health goes
 @export var leg_damping := 0.6 ## 1 = no bounce.
 @export var leg_upright := 35.0 ## How firmly it's kept level with the ground.
 @export_group("Thrusters")
-@export var thruster_force := 6300.0 ## Newtons, from the big one if it were tier 1. One lifts about 630 kg.
+@export var thruster_force := 5400.0 ## Newtons, from the big one if it were tier 1. One lifts about 540 kg.
 @export var thruster_max_speed := 32.0 ## m/s: they push less the nearer it gets to this.
 @export var thruster_upright := 0.7 ## How firmly they keep it level in the air.
 @export var thruster_turn_rate := 1.8 ## rad/s, in the air.
@@ -73,14 +73,14 @@ const LASER := 234.0 # what laser_damage starts as. The pilot seat's health goes
 @export var laser_unsteady := 1.0 ## Seconds from then until it's at its worst.
 @export var laser_settle := 0.5 ## Seconds after letting go, from its worst, until they're exact again.
 @export var laser_swivel := 720.0 ## Swivel speed: how fast the gun can turn, degrees per second. This keeps up with the mouse.
-@export var plasma_direct := 847.0 ## To the part a tier 1 shell strikes, wherever on it that is. A tier 1 cube has 149 health, and what that leaves goes on into what it's joined to.
-@export var plasma_damage := 90.0 ## To everything else at the middle of the blast, fading to nothing at its edge.
+@export var plasma_direct := 408.0 ## To the part a tier 1 shell strikes, wherever on it that is. A tier 1 cube has 96 health, and what that leaves goes on into what it's joined to.
+@export var plasma_damage := 58.0 ## To everything else at the middle of the blast, fading to nothing at its edge.
 @export var plasma_radius := 4.5 ## Metres its blast reaches.
 @export var plasma_refire := 4.0 ## Seconds between volleys. The charging sound lasts 4.
 @export var plasma_ragged := 0.1 ## Seconds after the click by which a whole volley's gone. Two shells go at once, and the rest whenever they like before then.
 @export var plasma_speed := 120.0 ## m/s.
 @export var plasma_swivel := 150.0 ## Degrees per second: just over a second to turn right round.
-@export var rail_damage := 4258.0 ## Per shot, from a tier 2 rail gun. Spent on the part it hits, then the ones just behind it.
+@export var rail_damage := 1323.0 ## Per shot, from a tier 2 rail gun. Spent on the part it hits, then the ones just behind it.
 @export var rail_depth := 3.0 ## Metres: the furthest in it can do damage.
 @export var rail_refire := 0.5 ## Seconds between one gun's shot and the next gun's.
 @export var rail_reload := 12.0 ## Seconds, however many shots are missing: charging, and then each going in (RCWeapons.RAIL_LOAD).
@@ -88,11 +88,11 @@ const LASER := 234.0 # what laser_damage starts as. The pilot seat's health goes
 @export var rail_shake := 4.0 ## How hard firing shakes the screen. An SMG is 0.25, a plasma volley up to 1.
 @export var rail_zoom := 6.0 ## Times closer while right click is held.
 @export var gun_zoom := 2.5 ## The same for SMGs and plasma cannons. Nano healers can't zoom.
-@export var nano_heal := 1226.0 ## Health a second from each tier 3 nano healer's beam.
-@export var nano_damage := 1808.0 ## Health a second each beam takes off an enemy.
+@export var nano_heal := 297.0 ## Health a second from each tier 3 nano healer's beam.
+@export var nano_damage := 438.0 ## Health a second each beam takes off an enemy.
 @export var nano_range := 45.0 ## Metres.
 @export var nano_swivel := 360.0 ## Degrees per second.
-@export var tesla_damage := 28910.0 ## Each time a tier 4 tesla blade bites, however fast it's going.
+@export var tesla_damage := 6465.0 ## Each time a tier 4 tesla blade bites, however fast it's going.
 @export var tesla_held := 0.4 ## How much of that goes straight into the part it touches, then the ones just behind it. The rest surges out through the parts joined to them.
 @export var tesla_spread := 5 ## How many parts out the surge gets, less in each.
 @export var tesla_depth := 2.5 ## Metres: the furthest straight in it can do damage.

@@ -17,8 +17,8 @@ const MAX_CELL := Vector3i(12, 12, 24)
 const DIRS: Array[Vector3i] = [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]
 const UPS: Array[Vector3i] = [Vector3i(0, 0, 1), Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, -1)]
 const NAMES := { Part.PILOT: "Pilot Seat", Part.CUBE: "Cube", Part.WHEEL: "Wheel", Part.HOVER: "Hoverblade", Part.WEDGE: "Wedge", Part.CORNER: "Corner", Part.INNER_CORNER: "Inner Corner", Part.LASER: "SMG", Part.PLASMA: "Plasma Cannon", Part.RAIL: "Rail Gun", Part.LEG: "Walker Leg", Part.THRUSTER: "Thruster", Part.MINI_THRUSTER: "Thruster", Part.ROD_2: "Aerorod 2", Part.ROD_3: "Aerorod 3", Part.ROD_4: "Aerorod 4", Part.ROD_ELBOW: "Aerorod Elbow", Part.NANO: "Nano Healer", Part.TESLA: "Tesla Blade", Part.PLATE: "Electroplate", Part.LIGHT: "Light Chassis Cube", Part.LIGHT_WEDGE: "Light Chassis Wedge", Part.LIGHT_CORNER: "Light Chassis Corner", Part.LIGHT_INNER: "Light Chassis Inner Corner" }
-const CUBE_KG := 7.0 # a tier 1 one's: what each kind of part weighs, takes and can stand is in RCTiers.BOOK
-const LEG_CARRY := { 3: 925.0, 4: 1191.0, 5: 1500.0 } # kg each leg of that tier can hold up, so that losing one or two of them leaves enough. A robot too heavy for its legs drags its belly.
+const CUBE_KG := 6.0 # a tier 1 one's: what each kind of part weighs, takes and can stand is in RCTiers.BOOK
+const LEG_CARRY := { 3: 566.0, 4: 675.0, 5: 792.0 } # kg each leg of that tier can hold up, so that losing one or two of them leaves enough. A robot too heavy for its legs drags its belly.
 const BUILD_ORDER: Array[int] = [Part.CUBE, Part.WEDGE, Part.CORNER, Part.INNER_CORNER, Part.PLATE, Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW, Part.WHEEL, Part.HOVER, Part.LEG, Part.THRUSTER, Part.MINI_THRUSTER, Part.LASER, Part.PLASMA, Part.RAIL, Part.NANO, Part.TESLA]
 ## Accent colours, linear. Each robot has one (RCDesign.accent). They're saved by their place here, so add new ones to the end.
 const PALETTE: Array[Color] = [Color(0.75, 0.75, 0.78), Color(0.80, 0.08, 0.06), Color(0.95, 0.38, 0.04), Color(0.95, 0.75, 0.05),

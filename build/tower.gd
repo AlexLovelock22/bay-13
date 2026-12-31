@@ -3,7 +3,7 @@ extends RCCells
 ## A tower to fight over, under a wide dish that floats round it, turning. Get rid of every crystal and they grow back in your team's colour. One that's left alone for a
 ## while mends itself. WORK IN PROGRESS: see build/cells.gd.
 
-const HEALTH := 412.0 # each crystal's in a tier 1 match
+const HEALTH := 199.0 # each crystal's in a tier 1 match
 const GROW := 3.0 # seconds they take to grow back once it's taken. Nothing hurts it until they have
 const QUIET := 10.0 # and how long it has to be left alone before it starts mending
 const MEND := 1.5 # between one lot of crystals growing back and the next
