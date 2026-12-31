@@ -3,7 +3,7 @@ extends RCCells
 ## A base's reactor: lose every crystal and you've lost. They don't grow back. Nothing hurts it while its shield (build/shield.gd) is up, even
 ## from inside. WORK IN PROGRESS: see build/cells.gd.
 
-const HEALTH := 255.0 # each crystal's in a tier 1 match
+const HEALTH := 1975.0 # each crystal's in a tier 1 match
 const PAINT := "REACTOR"
 const TIMES := 2.0 # how much bigger than it's modelled
 const FOOT := 4.6 # metres from its middle to its foot's edge, before that

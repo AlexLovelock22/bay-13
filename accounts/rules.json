@@ -365,7 +365,7 @@
 			"tier": 2,
 			"after": 19,
 			"tech": 48,
-			"bolts": 450,
+			"bolts": 375,
 			"start": 0
 		},
 		"219": {
@@ -373,7 +373,7 @@
 			"tier": 3,
 			"after": 119,
 			"tech": 128,
-			"bolts": 750,
+			"bolts": 563,
 			"start": 0
 		},
 		"319": {
@@ -381,7 +381,7 @@
 			"tier": 4,
 			"after": 219,
 			"tech": 384,
-			"bolts": 1200,
+			"bolts": 675,
 			"start": 0
 		},
 		"419": {
@@ -389,7 +389,7 @@
 			"tier": 5,
 			"after": 319,
 			"tech": 1280,
-			"bolts": 1800,
+			"bolts": 900,
 			"start": 0
 		},
 		"13": {
@@ -517,7 +517,7 @@
 			"tier": 2,
 			"after": 2,
 			"tech": 36,
-			"bolts": 180,
+			"bolts": 150,
 			"start": 0
 		},
 		"202": {
@@ -525,7 +525,7 @@
 			"tier": 3,
 			"after": 102,
 			"tech": 96,
-			"bolts": 300,
+			"bolts": 225,
 			"start": 0
 		},
 		"302": {
@@ -533,7 +533,7 @@
 			"tier": 4,
 			"after": 202,
 			"tech": 288,
-			"bolts": 480,
+			"bolts": 270,
 			"start": 0
 		},
 		"402": {
@@ -541,7 +541,7 @@
 			"tier": 5,
 			"after": 302,
 			"tech": 960,
-			"bolts": 720,
+			"bolts": 360,
 			"start": 0
 		},
 		"210": {
@@ -549,7 +549,7 @@
 			"tier": 3,
 			"after": 202,
 			"tech": 160,
-			"bolts": 1050,
+			"bolts": 788,
 			"start": 0
 		},
 		"310": {
@@ -557,7 +557,7 @@
 			"tier": 4,
 			"after": 210,
 			"tech": 480,
-			"bolts": 1680,
+			"bolts": 945,
 			"start": 0
 		},
 		"410": {
@@ -565,7 +565,7 @@
 			"tier": 5,
 			"after": 310,
 			"tech": 1600,
-			"bolts": 2520,
+			"bolts": 1260,
 			"start": 0
 		},
 		"3": {
@@ -581,7 +581,7 @@
 			"tier": 2,
 			"after": 3,
 			"tech": 42,
-			"bolts": 240,
+			"bolts": 200,
 			"start": 0
 		},
 		"203": {
@@ -589,7 +589,7 @@
 			"tier": 3,
 			"after": 103,
 			"tech": 112,
-			"bolts": 400,
+			"bolts": 300,
 			"start": 0
 		},
 		"303": {
@@ -597,7 +597,7 @@
 			"tier": 4,
 			"after": 203,
 			"tech": 336,
-			"bolts": 640,
+			"bolts": 360,
 			"start": 0
 		},
 		"403": {
@@ -605,7 +605,7 @@
 			"tier": 5,
 			"after": 303,
 			"tech": 1120,
-			"bolts": 960,
+			"bolts": 480,
 			"start": 0
 		},
 		"12": {
@@ -621,7 +621,7 @@
 			"tier": 2,
 			"after": 12,
 			"tech": 36,
-			"bolts": 270,
+			"bolts": 225,
 			"start": 0
 		},
 		"212": {
@@ -629,7 +629,7 @@
 			"tier": 3,
 			"after": 112,
 			"tech": 96,
-			"bolts": 450,
+			"bolts": 338,
 			"start": 0
 		},
 		"312": {
@@ -637,7 +637,7 @@
 			"tier": 4,
 			"after": 212,
 			"tech": 288,
-			"bolts": 720,
+			"bolts": 405,
 			"start": 0
 		},
 		"411": {
@@ -645,7 +645,7 @@
 			"tier": 5,
 			"after": 312,
 			"tech": 1440,
-			"bolts": 2280,
+			"bolts": 1140,
 			"start": 0
 		},
 		"4": {
@@ -661,7 +661,7 @@
 			"tier": 2,
 			"after": 4,
 			"tech": 42,
-			"bolts": 330,
+			"bolts": 275,
 			"start": 0
 		},
 		"204": {
@@ -669,7 +669,7 @@
 			"tier": 3,
 			"after": 104,
 			"tech": 112,
-			"bolts": 550,
+			"bolts": 413,
 			"start": 0
 		},
 		"304": {
@@ -677,7 +677,7 @@
 			"tier": 4,
 			"after": 204,
 			"tech": 336,
-			"bolts": 880,
+			"bolts": 495,
 			"start": 0
 		},
 		"404": {
@@ -685,7 +685,7 @@
 			"tier": 5,
 			"after": 304,
 			"tech": 1120,
-			"bolts": 1320,
+			"bolts": 660,
 			"start": 0
 		},
 		"5": {
@@ -701,7 +701,7 @@
 			"tier": 2,
 			"after": 5,
 			"tech": 48,
-			"bolts": 570,
+			"bolts": 475,
 			"start": 0
 		},
 		"205": {
@@ -709,7 +709,7 @@
 			"tier": 3,
 			"after": 105,
 			"tech": 128,
-			"bolts": 950,
+			"bolts": 713,
 			"start": 0
 		},
 		"305": {
@@ -717,7 +717,7 @@
 			"tier": 4,
 			"after": 205,
 			"tech": 384,
-			"bolts": 1520,
+			"bolts": 855,
 			"start": 0
 		},
 		"405": {
@@ -725,7 +725,7 @@
 			"tier": 5,
 			"after": 305,
 			"tech": 1280,
-			"bolts": 2280,
+			"bolts": 1140,
 			"start": 0
 		},
 		"109": {
@@ -733,7 +733,7 @@
 			"tier": 2,
 			"after": 105,
 			"tech": 72,
-			"bolts": 780,
+			"bolts": 650,
 			"start": 0
 		},
 		"209": {
@@ -741,7 +741,7 @@
 			"tier": 3,
 			"after": 109,
 			"tech": 192,
-			"bolts": 1300,
+			"bolts": 975,
 			"start": 0
 		},
 		"309": {
@@ -749,7 +749,7 @@
 			"tier": 4,
 			"after": 209,
 			"tech": 576,
-			"bolts": 2080,
+			"bolts": 1170,
 			"start": 0
 		},
 		"409": {
@@ -757,7 +757,7 @@
 			"tier": 5,
 			"after": 309,
 			"tech": 1920,
-			"bolts": 3120,
+			"bolts": 1560,
 			"start": 0
 		},
 		"217": {
@@ -765,7 +765,7 @@
 			"tier": 3,
 			"after": 204,
 			"tech": 128,
-			"bolts": 900,
+			"bolts": 675,
 			"start": 0
 		},
 		"317": {
@@ -773,7 +773,7 @@
 			"tier": 4,
 			"after": 217,
 			"tech": 384,
-			"bolts": 1440,
+			"bolts": 810,
 			"start": 0
 		},
 		"417": {
@@ -781,7 +781,7 @@
 			"tier": 5,
 			"after": 317,
 			"tech": 1280,
-			"bolts": 2160,
+			"bolts": 1080,
 			"start": 0
 		},
 		"318": {
@@ -789,7 +789,7 @@
 			"tier": 4,
 			"after": 304,
 			"tech": 384,
-			"bolts": 1600,
+			"bolts": 900,
 			"start": 0
 		},
 		"418": {
@@ -797,7 +797,7 @@
 			"tier": 5,
 			"after": 318,
 			"tech": 1280,
-			"bolts": 2400,
+			"bolts": 1200,
 			"start": 0
 		}
 	}

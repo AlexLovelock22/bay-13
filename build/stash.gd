@@ -25,7 +25,7 @@ const TREE := {
 ## The other tiers' blueprints cost this many times tier 1's, or times FIRST where that's free, and so do the parts themselves. A match pays twice as many points
 ## each tier (RCPay.TECH_GROWS), so a part's a long way off for someone in the tier below it, and half as far once they're in its own.
 const TECH_STEPS: Array[float] = [0.0, 3.0, 8.0, 24.0, 80.0]
-const BOLT_STEPS: Array[float] = [1.0, 1.5, 2.5, 4.0, 6.0]
+const BOLT_STEPS: Array[float] = [1.0, 1.25, 1.875, 2.25, 3.0] # as weapons' prices went up in Robocraft (BALANCING.md)
 ## Blocks and rods go up by more, as a robot's mostly those and they'd be next to nothing otherwise: a good match pays about 460, which is 7 tier 2 cubes.
 const BLOCK_STEPS: Array[float] = [1.0, 4.0, 20.0 / 3.0, 32.0 / 3.0, 16.0]
 const RODS: Array[int] = [Part.ROD_2, Part.ROD_3, Part.ROD_4, Part.ROD_ELBOW]

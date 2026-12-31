@@ -4,13 +4,8 @@ class_name RCElectroplate
 ## It comes left and right, which no amount of turning makes the same. A block's rot says which: LEFT more than the right one's.
 
 const LEFT := 24
-## Tier -> how many shots of an SMG of its own tier, up close, its shield takes. The one after that breaks the plate. The small ones take fewer,
-## but lower tiers' SMGs fire faster too (RCTiers.LASER_PACE): one gun takes 3 seconds over a tier 1 plate, then 3.2, 4.1, 4.3 and 4.6. Guns of other tiers take GAIN times as many for each tier
-## they're below it, and as many fewer above (toughness).
-const HITS := { 1: 4.0, 2: 4.0, 3: 5.0, 4: 5.0, 5: 5.0 }
-const GAIN := 1.3 # less than the 1.69 everything else goes by, so plates are fair in matches of other tiers. SMGs fire 1.125 times as slowly each tier, so any less and better ones would hardly be better
-const BARE := 0.95 # and the plate itself, once that's down: a bit under one, so that one's always enough
-const SHOT := 62.42 # what a tier 1 SMG does (RCTuning.laser_damage)
+const SHIELD := 5.0 / 6.0 # how much of its health (RCTiers.BOOK) is its shield. The rest is the plate itself, once that's down
+const EVEN := 1.0 # how much less each tier's guns do to plates of the tier below. None: tiers are near enough that it needs no help
 const CHARGE := 20.0 # seconds a shield takes to charge from nothing
 const PAUSE := 3.0 # and it only starts this long after it was last hit
 const THICK := 0.25 # cells
@@ -73,18 +68,14 @@ static func pane_edge(tier: int) -> Dictionary:
 		sides.append(Vector4(ends[i].x, ends[i].y, to.x, to.y))
 	return { sides = sides, turns = turns, ways = ways, corners = many }
 
-## Its health at tier 1's strength (RCTiers.health), shield and all.
-static func health(tier: int) -> float:
-	return SHOT * (HITS[tier] + BARE)
+## How much of its health is its shield.
+static func shield_share(_tier: int) -> float:
+	return SHIELD
 
-## How much of that is its shield.
-static func shield_share(tier: int) -> float:
-	return HITS[tier] / (HITS[tier] + BARE)
-
-## How many times as much of a gun's damage it takes to do the same to an electroplate, as that gun is of another tier: most of what each tier's
-## guns gain on the last is taken off again, leaving GAIN. Gun is its tier, or 0 for damage that isn't to be changed. 1 for every other part.
+## How many times as much of a gun's damage it takes to do the same to an electroplate, as that gun is of another tier. Gun is its tier, or 0 for
+## damage that isn't to be changed. 1 for every other part.
 static func toughness(block: RCGrid.Block, gun: int) -> float:
-	return pow(RCTiers.STRONGER * RCTiers.SLOWER / GAIN, gun - block.tier) if gun > 0 and block.type == RCGrid.Part.PLATE else 1.0
+	return pow(EVEN, gun - block.tier) if gun > 0 and block.type == RCGrid.Part.PLATE else 1.0
 
 static func is_left(rot: int) -> bool:
 	return rot >= LEFT

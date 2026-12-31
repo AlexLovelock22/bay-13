@@ -274,10 +274,10 @@ static func balance_of(blocks: Array) -> Vector3:
 		var weight := 0.0
 		var where := RCGrid.model_transform(block).origin
 		if RCGrid.is_rod(block.type):
-			weight = pow(RCGrid.CELL, 3) * block.mass / RCGrid.MASS[Part.CUBE]
+			weight = pow(RCGrid.CELL, 3) * block.mass / RCGrid.CUBE_KG
 			where = in_metres(_moved(RCGrid.box_of(block), block.cell)).get_center()
 		elif RCGrid.is_thruster(block.type):
-			weight = pow(RCGrid.CELL, 3) * block.mass / RCGrid.MASS[Part.CUBE]
+			weight = pow(RCGrid.CELL, 3) * block.mass / RCGrid.CUBE_KG
 			where = RCGrid.model_transform(block) * Vector3(0, RCTiers.own(block.kind, "thruster", RCModels.THRUSTERS[block.type]).nozzle.y, 0)
 		elif block.type == Part.WHEEL and RCWheelSize.of(block.kind).is_small():
 			var size := RCWheelSize.of(block.kind)
@@ -299,7 +299,7 @@ static func balance_of(blocks: Array) -> Vector3:
 
 ## What a part counts towards the balance by its weight, as the room that many cubes would take up.
 static func _weight_of(block: Block) -> float:
-	return pow(RCGrid.CELL, 3) * block.mass / RCGrid.MASS[Part.CUBE]
+	return pow(RCGrid.CELL, 3) * block.mass / RCGrid.CUBE_KG
 
 ## Where a weapon's or a leg's weight is: the middle of the gun and its stand, or of the thigh. It doesn't move as they do.
 static func _gear_middle(block: Block) -> Vector3:
@@ -404,7 +404,7 @@ func _build_body() -> void:
 			_solid_low = minf(_solid_low, (thruster.root * box).position.y)
 		if made:
 			_other_shapes[thruster.block] = made
-		var weight: float = pow(RCGrid.CELL, 3) * thruster.block.mass / RCGrid.MASS[Part.CUBE]
+		var weight: float = pow(RCGrid.CELL, 3) * thruster.block.mass / RCGrid.CUBE_KG
 		volume += weight
 		balance += thruster.mount * weight
 	for hover in hovers: # the smaller ones
@@ -532,7 +532,7 @@ func _add_rod(block: Block) -> float:
 	var ends := RCGrid.rod_ends(block)
 	for end: Array in ends:
 		_solid_low = minf(_solid_low, RCGrid.cell_to_godot(Vector3(end[0])).y - 0.15)
-	return pow(RCGrid.CELL, 3) * block.mass / RCGrid.MASS[Part.CUBE]
+	return pow(RCGrid.CELL, 3) * block.mass / RCGrid.CUBE_KG
 
 ## How the wheels steer and how easily the robot leans: needs its centre of mass, so the body has to be in the world.
 func _arrange() -> void:

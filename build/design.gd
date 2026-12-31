@@ -13,7 +13,7 @@ var worth_saying := false # whether that reason isn't plain to see, so they shou
 var seat: Block # the pilot seat, or null while it's off
 var accent := 0 # what colour its guns, seat and whatever moves it are, in RCGrid.PALETTE. There's one for the whole robot
 var cpu := 0
-var rank := 0 # its robo ranking, in tenths, which says what tier it is: see RCTiers.RANKS
+var rank := 0 # its robo ranking, in tenths, which says what tier it is: see RCTiers.rank
 var lift := 0 # cells it's raised in the build area. Cells are counted from where the pilot seat starts, so those below go negative.
 var slide := Vector2i.ZERO # and how many it's been moved forward and across, from the middle of the bay
 

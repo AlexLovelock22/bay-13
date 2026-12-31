@@ -31,14 +31,13 @@ Just finished, and the newest things to break:
 
 - **Tiers** (`build/tiers.gd`). A part and its tier are one number, its kind: the part, and 100 more for each tier after the first. `STARTS`,
   `ENDS` and `NEXT` say which tiers a part has. `OWN` gives one tier of a part its own model or numbers.
-- **Robo ranking**, in the same file. Every part adds to it (`RANKS`, in tenths; three times as much each tier) and `MARKS` says what each
-  tier takes: 450, 900, 2700, 8100. Keep it so that a robot of only one tier's parts can get into the next tier, but never past it.
-  The pilot seat's health goes by the robot's tier, so changing `MARKS` changes that too.
+- **Robo ranking**, in the same file. A part's is its CPU, and ten times as much each tier. `MARKS` says what each tier takes: 1000, 6400, 80000 and
+  1300000. Keep it so that a robot of only one tier's parts can get into the next tier, but never past it. The pilot seat's health goes by the robot's tier.
 - **Tech points come in tiers** (`build/stash.gd`, `net/pay.gd`): a match pays the tier of the robot you played as, and a blueprint is paid for with
   its own tier's and the one below's, which go first (`RCStash.split`). Each tier pays twice as many (`TECH_GROWS`), and `TECH_STEPS` is what they cost. The tree's layout is `BRANCHES` in `build/blueprints.gd`.
 - **The tier line** along the bottom while building (`build/rank_bar.gd`), **damage numbers** (`build/damage_numbers.gd`) and the **loading curtain**
   (`build/curtain.gd`).
-- **Levels** (`build/levels.gd`): 100 of them, and each lets a player's robots have more CPU: 600 at level 1, and `RCGrid.MAX_CPU` at 100. All that's kept is how many steps they've climbed (`climbed` in `build/stash.gd`,
+- **Levels** (`build/levels.gd`): 100 of them, and each lets a player's robots have more CPU: 750 at level 1, and `RCGrid.MAX_CPU`, 2000, at 100. All that's kept is how many steps they've climbed (`climbed` in `build/stash.gd`,
   `accounts/Store.cs` and `012_levels.sql`): one for each match seen through, and two for a win up to level 20. The match server goes by it too (`cpu` in `net/teller.gd`). Bots, and designs being read, only go by `MAX_CPU`.
   Yours, and the CPU the robot that's out has used, are on the garage's rail and in its top right corner (`build/side_rail.gd`), and `build/level_up.gd` is the LEVEL UP that lands as a match ends, or back in the bay if there wasn't time. "+ 20 of everything" in the Forge gives level 100 for testing, and "Level up" gives one.
 - **Matches by tier**: `net/server.gd` has the queues and says who goes where, and each `net/match.gd` is one match, in a world of its own. Bots are
@@ -62,7 +61,7 @@ Just finished, and the newest things to break:
 - **What shots hit**: `RCGrid.targets` for parts that stay put (rods are a whole block thick), and boxes that move with the models for guns and legs
   (`build/moving_hits.gd`). After changing a gun's or a leg's model, run `tools/bake_hits.gd`. F4 while driving shows them all. The server takes a player's word
   for which gun or leg they hit, if the shot went through the room it moves in: it doesn't know where players' legs and guns are.
-- **SMGs**: tier 1 is quickest and weakest a shot, with the least shake, and each tier's slower and harder. Tier 5 is as slow as they should get. How fast each fires is `LASER_PACE` in `build/tiers.gd`, apart from its damage (`SLOWER`), so it changes no hit counts.
+- **SMGs**: tier 1 is quickest and weakest a shot, with the least shake, and each tier's slower and harder. How fast each fires is `RATE` in `build/tiers.gd`.
   Every tier has its own model: SG-01, SG-02, SG-03, SG-12 and SG-20. So do plasma cannons, on the same stands: PC-01, PC-02, PC-03, PC-08 and PC-12.
   And rail guns, which start at tier 2: RG-02, RG-03, RG-16 and RG-20. And nano healers, which start at tier 3: NH-03, NH-04 and NH-05.
 - **Thrusters**: every tier has its own model, VT-01 to VT-05, and size (`cells` in `RCTiers.OWN`): 2x1x1 blocks, 3x2x2, 4x2x2, 4x2x2 and 5x3x3. The ones 2 across are in
@@ -76,10 +75,9 @@ Just finished, and the newest things to break:
   same numbers): 5, 6 and 7 cells out. They walk, jump and carry the same, but bigger ones stand taller and take longer strides. With different ones on a robot it stands in between.
 - **Electroplates** (`RCGrid.Part.PLATE`) have their own model and shape in every tier, EP-01 to EP-05, the first two smaller. Their shapes are in `build/electroplate.gd` and
   `tools/make_plates.py`, which have to agree. They come left and right: `rot` 24 to 47 is the left one, with a model of its own, so keys made from a `rot` need room for 48.
-  Most of their health is a shield (`shields` in `build/robot.gd`, `HITS` and `CHARGE` in `build/electroplate.gd`). It takes damage first, and charges from nothing in 20
+  Most of their health is a shield (`shields` in `build/robot.gd`, `SHIELD` and `CHARGE` in `build/electroplate.gd`). It takes damage first, and charges from nothing in 20
   seconds, starting 3 after it was last hit. A shield with anything left soaks up a whole shot, so every plate takes at least
-  two of anything, and nothing spreads to the parts round it, and guns gain only 1.3 times a
-  tier on plates (`GAIN`), not the 1.69 they do on everything else. Healing only mends the plate, so go by `soundness()`, not `wholeness()`, for whether a robot needs it. Their models are in `parts/plates.glb` (`tools/export_plates.py`), not `parts.glb`, and their panes are `build/plate_pane.gdshader`.
+  two of anything, and nothing spreads to the parts round it. Healing only mends the plate, so go by `soundness()`, not `wholeness()`, for whether a robot needs it. Their models are in `parts/plates.glb` (`tools/export_plates.py`), not `parts.glb`, and their panes are `build/plate_pane.gdshader`.
 - **Tesla blades** start at tier 4, and both have their own model: TB-16, with two arcs on shorter arms, and TB-20, with three. What differs is `blade` in `RCTiers.OWN` (arcs,
   how much shorter the arms are, and cells), and the arcs' ends have to meet the model's emitters. Tier 4's model is in `parts/tesla4.glb` (`tools/export_tesla4.py`), not `parts.glb`.
 - **Moving things about the yard**: containers, drums, scrap, boulders and rock ledges are in `maps/yard_layout.json`, not in code (`RCYard.things`), and the player moves them in
@@ -105,9 +103,9 @@ Just finished, and the newest things to break:
   going than back on themselves (`_drift`). Waiting for each other, and falling back sooner, were tried: they're outnumbered as often. How tidy that looks is what `watch_bots.gd` calls clean. To weigh one gun against another, use its `--against` and `--set`.
   Healers stand behind whoever they're with and out of the way of wherever anyone's heading (`_tend`); on a bridge, with no room, they go on ahead of them.
   `watch_bots.gd` has no network in it: whatever players are told about bots (`_pass_on` in `net/match.gd`) has to be checked by joining a server.
-- **Balance** is counted in hits from an SMG of the part's own tier, up close: a cube 1.8, an electroplate 5, 5, 6, 6 and 6 by tier, a hoverblade, a thruster or the pilot seat 3, a wheel or an SMG 4, a nano healer or a rail
-  gun 5, a leg or a plasma cannon 6, a tesla blade 8. `STEADY` in `build/tiers.gd` is the parts that keep that at every tier: all
-  of them. `tools/balance.gd` works out how every gun does against robots of its tier, and puts it in `balance.html`: run it after changing any of this. A plasma shell does `plasma_direct` to the part it strikes and `plasma_damage` to what's round it, and grows as fast.
+- **Balance** comes from the Robocraft Master Data Sheet, on the `balancing` branch: `BALANCING.md` says what's from it and what's ours. `BOOK` in `build/tiers.gd` has every part's
+  CPU, health and weight by tier, `HARDER` and `RATE` what guns do, and `RCTuning` what the first tier of each does. A cube is 2100 there and 112 here (`WORTH`), and everything
+  goes by that. `tools/balance.gd` works out how every gun does, and puts it in `balance.html`: run it after changing any of this. The bots' seats are open, so don't go by how long they last.
 
 - **Drawing has its own thread** (`thread_model` in `project.godot`), which took a 10 v 10 from about 200 to 340 FPS. Godot calls it experimental, so there's a switch for it in the settings, kept in
   `user://drawing.cfg`, and it needs a long test before a release. Asking the RenderingServer for anything waits for that thread, so never do it every frame. Only that thread can free what's
