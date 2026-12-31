@@ -178,8 +178,8 @@ const RANKS := { RCGrid.Part.PILOT: 0, RCGrid.Part.CUBE: 3, RCGrid.Part.WEDGE: 3
 const RANK_STEP := 3 # each tier of a part gives this many times the last one's
 ## The ranking a robot needs to be tier 2, 3 and so on. Enough tier 1 parts make a tier 2 robot, which is how anyone starts to earn
 ## tier 2 points, but however many there are they can't make a tier 3 one: the most that fit in RCGrid.MAX_CPU come to about 800. As both
-## go up by RANK_STEP, it's the same for the tiers after. Tier 2's is a little over a third of tier 3's, so that a good tier 1 robot stays one.
-const MARKS: Array[int] = [350, 900, 2700, 8100]
+## go up by RANK_STEP, it's the same for the tiers after. Tier 2's is half of tier 3's, not a third, so that a good tier 1 robot stays one till it's about 1200 CPU.
+const MARKS: Array[int] = [450, 900, 2700, 8100]
 
 ## In tenths, like everything about ranking but MARKS.
 static func rank(of_kind: int) -> int:

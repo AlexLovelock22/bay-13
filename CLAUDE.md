@@ -32,7 +32,7 @@ Just finished, and the newest things to break:
 - **Tiers** (`build/tiers.gd`). A part and its tier are one number, its kind: the part, and 100 more for each tier after the first. `STARTS`,
   `ENDS` and `NEXT` say which tiers a part has. `OWN` gives one tier of a part its own model or numbers.
 - **Robo ranking**, in the same file. Every part adds to it (`RANKS`, in tenths; three times as much each tier) and `MARKS` says what each
-  tier takes: 350, 900, 2700, 8100. Keep it so that a robot of only one tier's parts can get into the next tier, but never past it.
+  tier takes: 450, 900, 2700, 8100. Keep it so that a robot of only one tier's parts can get into the next tier, but never past it.
   The pilot seat's health goes by the robot's tier, so changing `MARKS` changes that too.
 - **Tech points come in tiers** (`build/stash.gd`, `net/pay.gd`): a match pays the tier of the robot you played as, and a blueprint is paid for with
   its own tier's and the one below's, which go first (`RCStash.split`). Each tier pays twice as many (`TECH_GROWS`), and `TECH_STEPS` is what they cost. The tree's layout is `BRANCHES` in `build/blueprints.gd`.
