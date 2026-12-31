@@ -1,4 +1,6 @@
 // Draws the game's own robots and parts, straight from its models: no libraries, just WebGL. tools/make_website.py makes what it loads.
+// Light chassis: white blocks in no tier's colour, in the shape of the other four (LIKE in build/tiers.gd)
+const WHITE = [0.75, 0.75, 0.78], light = kind => kind >= 20 && kind <= 23, isCube = kind => kind % 100 == 1 || kind == 20;
 // A robot is a list of parts, each with a place of its own, so it can be put together, pulled apart, shot to bits and grown back.
 
 const ASSETS = new URL("../assets/", import.meta.url);
@@ -15,10 +17,10 @@ export const parts = () => get("parts.json", "json");
 export const built = async told => {
 	const [all, { paint }] = await Promise.all([get("places.json", "json"), models()]), raw = Uint8Array.from(atob(told), c => c.charCodeAt(0)), list = [], cubes = new Set();
 	for (let i = 0; i + 7 <= raw.length; i += 7) list.push({ cell: [raw[i] - 128, raw[i + 1] - 128, raw[i + 2] - 128], kind: raw[i + 3] + raw[i + 4] * 256, colour: raw[i + 5], rot: raw[i + 6] });
-	for (const p of list) if (p.kind % 100 == 1) cubes.add(p.cell.join());
+	for (const p of list) if (isCube(p.kind)) cubes.add(p.cell.join());
 	const hidden = ([x, y, z]) => [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].every(([a, b, c]) => cubes.has([x + a, y + b, z + c].join()));
-	return { models: all.models, turns: all.turns, parts: list.filter(p => all.places[p.kind]?.[p.rot]).map(({ cell, kind, colour, rot }) => [kind, cell, kind % 100 == 1 && hidden(cell) ? 1 : 0,
-		all.accented.includes(kind % 100) ? all.palette[colour] ?? all.palette[0] : paint[Math.floor(kind / 100)], all.places[kind][rot].map(([m, t, x, y, z]) => [m, t, x - cell[1] / 2, y + cell[2] / 2, z + cell[0] / 2])]) };
+	return { models: all.models, turns: all.turns, parts: list.filter(p => all.places[p.kind]?.[p.rot]).map(({ cell, kind, colour, rot }) => [kind, cell, isCube(kind) && hidden(cell) ? 1 : 0,
+		all.accented.includes(kind % 100) ? all.palette[colour] ?? all.palette[0] : light(kind) ? WHITE : paint[Math.floor(kind / 100)], all.places[kind][rot].map(([m, t, x, y, z]) => [m, t, x - cell[1] / 2, y + cell[2] / 2, z + cell[0] / 2])]) };
 };
 
 // --- Sums. A matrix is 12 numbers: three columns that turn, then where it is.
@@ -209,7 +211,7 @@ const pane = (gl, info, vertices, index, [, from, many]) => {
 	return { t, box };
 };
 
-const BLOCKS = new Set([0, 1, 6, 7, 8]);
+const BLOCKS = new Set([0, 1, 6, 7, 8, 20, 21, 22, 23]);
 const ROUND = 17; // numbers for each piece: its matrix, its paint and how new it is, how hurt it is and a number of its own
 const MAP = 1536;
 
@@ -321,7 +323,7 @@ export class Stage {
 			let low = [9, 9, 9], high = [-9, -9, -9];
 			for (const [m, ...o] of k.pieces) { const i = all.models[m]; if (i) for (let a = 0; a < 3; a++) { low[a] = Math.min(low[a], i.low[a] + o[a]); high[a] = Math.max(high[a], i.high[a] + o[a]); } }
 			const by = [x - low[0], -low[1], -(low[2] + high[2]) / 2]; x += high[0] - low[0] + gap;
-			const colour = [1, 6, 7, 8, 13, 14, 15, 16].includes(k.part) ? all.paint[k.tier - 1] : paint || [0.75, 0.75, 0.78];
+			const colour = [1, 6, 7, 8, 13, 14, 15, 16].includes(k.part) ? all.paint[k.tier - 1] : light(k.part) ? WHITE : paint || WHITE;
 			return { kind: k.kind, cell: [k.kind, 0, 0], buried: 0, paint: colour, which: k, pieces: k.pieces.map(([model, a, b, c]) => ({ model, rest: at(a + by[0], b + by[1], c + by[2]) })) };
 		});
 		for (const p of list) for (const q of p.pieces) q.rest[9] -= (x - gap) / 2;

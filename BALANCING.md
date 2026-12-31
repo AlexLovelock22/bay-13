@@ -36,7 +36,7 @@ It had ten tiers. **Ours are its first five**, one for one, so each tier is abou
 - **How robots drive**, and what wheels weigh.
 - **Prices and tech points**.
 
-## Before it's released
+## After changing any of it
 
-- `VERSION` in `net/link.gd` has to go up, as games and servers with different numbers would disagree about who's been destroyed.
-- `tools/website_robots.gd` and `tools/make_website.py` have to be run, as the website shows these numbers and doesn't know light chassis.
+- `VERSION` in `net/link.gd` has to go up before it's released, as games and servers with different numbers would disagree about who's been destroyed.
+- Run `tools/export_rules.gd` if prices or parts changed, `tools/balance.gd`, and `tools/website_robots.gd` with `tools/make_website.py`, as the website shows these numbers.

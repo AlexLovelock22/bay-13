@@ -105,7 +105,7 @@ Just finished, and the newest things to break:
   going than back on themselves (`_drift`). Waiting for each other, and falling back sooner, were tried: they're outnumbered as often. How tidy that looks is what `watch_bots.gd` calls clean. To weigh one gun against another, use its `--against` and `--set`.
   Healers stand behind whoever they're with and out of the way of wherever anyone's heading (`_tend`); on a bridge, with no room, they go on ahead of them.
   `watch_bots.gd` has no network in it: whatever players are told about bots (`_pass_on` in `net/match.gd`) has to be checked by joining a server.
-- **Balance** is that of Robocraft's first five tiers in April 2015, on the `balancing` branch: `BALANCING.md` says what's from it and what's ours. `BOOK` in `build/tiers.gd` has every part's
+- **Balance** is that of Robocraft's first five tiers in April 2015: `BALANCING.md` says what's from it and what's ours. `BOOK` in `build/tiers.gd` has every part's
   CPU, health and weight by tier, `HARDER` and `RATE` what guns do, and `RCTuning` what the first tier of each does. `tools/balance.gd` works out how every gun does,
   and puts it in `balance.html`: run it after changing any of this. The bots' seats are open, so don't go by how long they last.
 
